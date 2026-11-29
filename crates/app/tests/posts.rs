@@ -177,12 +177,19 @@ const EXEMPT: [(u32, Exempt, &str); 9] = [
 /// выше в исключения не попадает.
 const LAST_BEFORE_RULE: u32 = 9;
 
+/// Разделитель частей поста на двух языках — отдельная строка в блоке ```
+/// с текстом поста (как в разделе 9).
+const PART_BREAK: &str = "———";
+
 /// Раздел `posts.md`: номер из заголовка `## N. …` и строки до следующего
 /// заголовка `## `. Строк внутри блоков ``` в нём нет: в блоке — текст
 /// поста, и «Структура:» или `##` в нём — не заметка и не заголовок.
 struct Section<'a> {
     number: u32,
     lines: Vec<&'a str>,
+    /// Частей поста на двух языках: по каждому блоку ``` с разделителями
+    /// `PART_BREAK` — их число и ещё одна; 0 — разделителей нет.
+    parts: usize,
 }
 
 fn sections(text: &str) -> Vec<Section<'_>> {
@@ -190,19 +197,32 @@ fn sections(text: &str) -> Vec<Section<'_>> {
     // Строки шапки файла и раздела без номера — ничьи.
     let mut current = false;
     let mut fence = false;
+    // Разделителей в открытом блоке ```.
+    let mut breaks = 0;
     for line in text.lines() {
         if line.trim_start().starts_with("```") {
+            if fence
+                && breaks > 0
+                && current
+                && let Some(section) = out.last_mut()
+            {
+                section.parts += breaks + 1;
+            }
+            breaks = 0;
             fence = !fence;
             continue;
         }
         if fence {
+            if line.trim() == PART_BREAK {
+                breaks += 1;
+            }
             continue;
         }
         if let Some(heading) = line.strip_prefix("## ") {
             let number = heading.split_once(". ").and_then(|(n, _)| n.parse().ok());
             current = number.is_some();
             if let Some(number) = number {
-                out.push(Section { number, lines: Vec::new() });
+                out.push(Section { number, lines: Vec::new(), parts: 0 });
             }
         } else if current && let Some(section) = out.last_mut() {
             section.lines.push(line);
@@ -224,8 +244,10 @@ fn part(item: &str) -> (String, bool) {
 /// Заметка — строка `Структура:` (или `Структура, по-армянски:` у поста на
 /// двух языках) и под ней список `- **Часть** — текст` из четырёх частей
 /// `PARTS` по порядку; продолжение пункта — строкой с отступом. Каждая
-/// заметка раздела полна, и хотя бы одна есть.
-fn structure_problems(lines: &[&str]) -> Vec<String> {
+/// заметка раздела полна, и хотя бы одна есть, а у поста на двух языках
+/// (`parts` — частей по разделителям `PART_BREAK`, 0 — их нет) заметок
+/// столько же, сколько частей.
+fn structure_problems(lines: &[&str], parts: usize) -> Vec<String> {
     let mut problems = Vec::new();
     let mut notes = 0;
     let mut at = 0;
@@ -239,13 +261,13 @@ fn structure_problems(lines: &[&str]) -> Vec<String> {
         while at < lines.len() && lines[at].trim().is_empty() {
             at += 1;
         }
-        let mut parts: Vec<(String, bool)> = Vec::new();
+        let mut items: Vec<(String, bool)> = Vec::new();
         while at < lines.len() {
             let line = lines[at];
             if let Some(item) = line.strip_prefix("- ") {
-                parts.push(part(item));
+                items.push(part(item));
             } else if line.starts_with("  ") && !line.trim().is_empty() {
-                if let Some(last) = parts.last_mut() {
+                if let Some(last) = items.last_mut() {
                     last.1 = true;
                 }
             } else {
@@ -253,11 +275,11 @@ fn structure_problems(lines: &[&str]) -> Vec<String> {
             }
             at += 1;
         }
-        let names: Vec<&str> = parts.iter().map(|(name, _)| name.as_str()).collect();
+        let names: Vec<&str> = items.iter().map(|(name, _)| name.as_str()).collect();
         if names != PARTS {
             problems.push(format!("«{head}»: части {names:?}, а нужны {PARTS:?} в этом порядке"));
         }
-        for (name, _) in parts.iter().filter(|(_, text)| !text) {
+        for (name, _) in items.iter().filter(|(_, text)| !text) {
             problems.push(format!("«{head}»: у части «{name}» нет текста"));
         }
     }
@@ -267,6 +289,12 @@ fn structure_problems(lines: &[&str]) -> Vec<String> {
              `- **Польза** — …`, `- **Проблема** — …`, `- **Сведения** — …` (Правило 15)"
                 .to_owned(),
         );
+    }
+    if parts > 1 && notes != parts {
+        problems.push(format!(
+            "пост на двух языках: частей {parts} (строки «{PART_BREAK}» в тексте поста), а заметок «Структура…:» — \
+             {notes}; у каждой части своя"
+        ));
     }
     problems
 }
@@ -290,7 +318,7 @@ fn every_post_has_its_structure_note() {
             wrong.push(format!("раздел {number} («{what}») в исключениях, а в файле его нет — номера сдвинулись?"));
             continue;
         };
-        if matches!(why, Exempt::Draft) && structure_problems(&section.lines).is_empty() {
+        if matches!(why, Exempt::Draft) && structure_problems(&section.lines, section.parts).is_empty() {
             wrong.push(format!("раздел {number} переписан по Правилу 15 — убрать его из `EXEMPT`, и тест начнёт его проверять"));
         }
     }
@@ -298,7 +326,7 @@ fn every_post_has_its_structure_note() {
         if EXEMPT.iter().any(|(number, ..)| *number == section.number) {
             continue;
         }
-        for problem in structure_problems(&section.lines) {
+        for problem in structure_problems(&section.lines, section.parts) {
             wrong.push(format!("раздел {}: {problem}", section.number));
         }
     }
@@ -321,7 +349,7 @@ fn structure_note_is_read_strictly() {
     let continued = ["Структура:", "- **Зацепка** —", "  а", "- **Польза** — б", "- **Проблема** — в", "- **Сведения** — г"];
     let mut wrong = Vec::new();
     for (what, lines) in [("полная", &good[..]), ("без жирного", &plain[..]), ("текст строкой ниже", &continued[..])] {
-        let problems = structure_problems(lines);
+        let problems = structure_problems(lines, 0);
         if !problems.is_empty() {
             wrong.push(format!("{what}: зря {problems:?}"));
         }
@@ -337,21 +365,44 @@ fn structure_note_is_read_strictly() {
         ("вторая заметка неполная", &second[..]),
     ];
     for (what, lines) in bad {
-        if structure_problems(lines).is_empty() {
+        if structure_problems(lines, 0).is_empty() {
             wrong.push(format!("{what}: не замечено"));
         }
     }
+    // Пост на двух языках: частей — разделителей в блоке ``` и ещё одна,
+    // и у каждой части своя полная заметка.
+    let note = "- **Зацепка** — а\n- **Польза** — б\n- **Проблема** — в\n- **Сведения** — г\n";
+    let one = format!("## 1. Пост\n\n```text\nПо-армянски\n{PART_BREAK}\nПо-русски\n```\n\nСтруктура, по-армянски:\n{note}");
+    let two = format!("{one}\nСтруктура, по-русски:\n{note}");
+    for (what, text, ok) in [("на двух языках, одна заметка", &one, false), ("на двух языках, две заметки", &two, true)] {
+        let found = sections(text);
+        let Some(section) = found.first() else {
+            wrong.push(format!("{what}: раздела не нашлось"));
+            continue;
+        };
+        if section.parts != 2 {
+            wrong.push(format!("{what}: частей {}, а нужно 2", section.parts));
+        }
+        let problems = structure_problems(&section.lines, section.parts);
+        if problems.is_empty() != ok {
+            wrong.push(format!("{what}: {}", if ok { format!("зря {problems:?}") } else { "не замечено".to_owned() }));
+        }
+    }
     // Заметка в блоке ``` — текст поста, а не заметка; `## ` без номера
-    // раздела не начинает и не продолжает.
+    // раздела не начинает и не продолжает; разделитель вне блока — не
+    // разделитель частей поста.
     let text = "# Шапка\n\nСтруктура:\n\n## 1. Пост\n\n```text\nСтруктура:\n- **Зацепка** — а\n- **Польза** — б\n\
                 - **Проблема** — в\n- **Сведения** — г\n## 2. Не заголовок\n```\n\n## Без номера\n\nСтруктура:\n\n\
-                ## 10. Новый\n\nСтрока\n";
+                ## 10. Новый\n\nСтрока\n———\n";
     let found = sections(text);
     let numbers: Vec<u32> = found.iter().map(|section| section.number).collect();
     if numbers != [1, 10] {
         wrong.push(format!("разделы {numbers:?}, а нужны [1, 10]"));
     }
-    if found.first().is_some_and(|section| structure_problems(&section.lines).is_empty()) {
+    if found.iter().any(|section| section.parts != 0) {
+        wrong.push("разделитель вне блока ``` или пост без разделителя засчитан частями".to_owned());
+    }
+    if found.first().is_some_and(|section| structure_problems(&section.lines, section.parts).is_empty()) {
         wrong.push("заметка в блоке ``` засчитана".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
