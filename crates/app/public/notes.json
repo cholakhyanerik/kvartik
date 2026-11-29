@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.217",
+      "date": "2026-11-29",
+      "hy": [
+        "Մասերով ավտոմատ պատճենն այլևս թղթապանակում չի թողնում երկու պատճենի խառնուրդ, եթե գրելու ընթացքում ներդիրը փակվել է կամ դիտարկիչը խափանվել է. քանի դեռ գրվում են նոր պատճենի մասերը, օրվա նախորդ պատճենը մնում է ամբողջական, և թղթապանակից վերականգնումը վերցնում է այն։",
+        "Նոր պատճենի մասերը սկզբում գրվում են .writing.json-ով ավարտվող ժամանակավոր անուններով և իրենց անունները ստանում են միայն, երբ գրված են բոլորը. ընդհատված գրելուց մնացած ժամանակավոր ֆայլերն ավտոմատ պատճենը հեռացնում է ինքը։"
+      ],
+      "ru": [
+        "Автокопия частями больше не оставляет в папке смесь двух копий, если вкладку закрыли или браузер упал посреди записи: пока пишутся части новой копии, прежняя копия дня цела, и восстановление из папки берёт её.",
+        "Части новой копии ложатся сначала под временными именами с .writing.json в конце и получают свои, только когда записаны все; временные файлы оборванной записи автокопия убирает сама."
+      ],
+      "en": [
+        "An automatic backup in parts no longer leaves a mix of two backups in the folder when the tab is closed or the browser crashes while it’s being written: as long as the new backup’s parts are being written, the day’s previous backup stays whole, and restoring from the folder takes it.",
+        "The new backup’s parts are first written under temporary names ending in .writing.json and get their own names only once all are written; the automatic backup removes the temporary files of an interrupted write by itself."
+      ]
+    },
+    {
       "version": "0.0.216",
       "date": "2026-11-28",
       "hy": [
@@ -254,19 +270,6 @@
       ],
       "en": [
         "QR codes on “Another device” no longer wait for the next round: after the first round new codes keep coming, and any of them add up to the code, so there is no need to wait for a missed one. A 32 KiB code is scanned about twice as fast. Earlier versions of the app can’t scan the new QR codes."
-      ]
-    },
-    {
-      "version": "0.0.197",
-      "date": "2026-11-25",
-      "hy": [
-        "«Այլ սարք» էկրանին՝ «Իմ սարքերը». այս և մյուս սարքերի անունները, վերջին փոխանակման օրը և թե որն է թողարկում հաշիվներն ու ակտերը։ Թողարկող սարքն ընտրում եք այստեղ կամ կարգավորումներում, և ծրագիրը թույլ չի տա, որ երկու սարք լուռ թողարկեն։ Կոդերը նոր տարբերակի են. նախկին տարբերակը կխնդրի թարմացնել էջը։"
-      ],
-      "ru": [
-        "«Мои устройства» на экране «Другое устройство»: имена этого и других устройств, день последнего обмена и кто выпускает счета и акты. Выпускающее устройство выбирают здесь или в настройках, и молча выпускать на двух программа не даст. Коды — новой версии: прежняя версия программы попросит перезагрузить страницу."
-      ],
-      "en": [
-        "“My devices” on the “Another device” screen: names of this and other devices, the day of the last exchange and which one issues invoices and acts. You choose the issuing device here or in Settings, and the app won’t let two devices issue silently. Codes are of a new version: an earlier version of the app will ask you to reload the page."
       ]
     }
   ]

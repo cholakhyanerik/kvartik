@@ -441,10 +441,11 @@ pub(super) async fn enable(
 
 /// Файлы автокопии — до папки (задача 122): копия отдаёт их по одному, как
 /// только файл готов, и в памяти wasm их нет, — они уже в браузере. А в папку
-/// они ложатся только целой копией, когда готовы все: части пишутся под
-/// именем дня (`-1of3`), поверх частей прежней копии дня, и копия, оборванная
-/// посреди сборки — закрыли вкладку, другая вкладка обновила базу, — оставила
-/// бы в папке части двух копий, похожие на одну (ревью задачи 122).
+/// они ложатся только целой копией, когда готовы все: части зовутся по дню
+/// (`-1of3`), как части прежней копии дня, и копия, оборванная посреди
+/// сборки — закрыли вкладку, другая вкладка обновила базу, — оставила бы
+/// в папке части двух копий, похожие на одну (ревью задачи 122). Обрыв уже
+/// посреди записи в папку держит [`lay`] (задача 130).
 struct Held {
     name: String,
     files: Vec<(String, web_sys::File)>,
@@ -515,18 +516,13 @@ pub(super) async fn write_file(backups: Backups) -> Result<Option<Wrote>, Hitch>
     };
     let made = make_file(backups, &store, &sealing, &mut held).await?;
     let (size, parts) = (made.size, made.sheets);
-    // Копия частями (задача 117) — файлы частей рядом, по одному.
-    let mut written = Vec::with_capacity(held.files.len());
-    for (name, file) in held.files {
-        folders::write_file(&saved.folder, &name, &file).await?;
-        written.push(name);
-    }
+    lay(&saved.folder, &held.files).await?;
     // Старые свои файлы и брошенные временные — уже после нового: не
     // убрались — копия всё равно записана, а лишнее уберёт следующая.
     // Сегодняшние, кроме только что записанных, — прежняя копия дня: у неё
     // частей могло быть больше (`autobackup::stale`).
     if let Ok(names) = folders::names(&saved.folder, autobackup::PREFIX).await {
-        let written: Vec<&str> = written.iter().map(String::as_str).collect();
+        let written: Vec<&str> = held.files.iter().map(|(name, _)| name.as_str()).collect();
         let leftovers = names
             .iter()
             .map(String::as_str)
@@ -549,4 +545,159 @@ pub(super) async fn write_file(backups: Backups) -> Result<Option<Wrote>, Hitch>
         at,
         unreadable: made.unreadable,
     }))
+}
+
+/// Положить файлы копии в папку под их именами (задача 130). Копия одним
+/// файлом — сразу под своим: браузер пишет его во временный `.crswap`
+/// и подменяет прежний только целым (`platform::autobackup::write_file`).
+/// Части так не уберечь: каждая — свой файл, а зовутся они, как части
+/// прежней копии дня, и запись по одной, оборванная на второй — вкладку
+/// закрыли, браузер упал, — оставила бы новую первую и прежние остальные:
+/// имена одной копии, а внутри две (у каждой части свой идентификатор копии
+/// в шапке), и восстановление из папки взяло бы их цепочкой, а целой не было
+/// бы ни одной.
+///
+/// Поэтому части сначала ложатся все под временными именами
+/// (`autobackup::writing_name`), прежняя копия дня тем временем цела; потом
+/// уходят части прежней с теми же именами, и только потом временные
+/// получают свои — переименованием. Обрыв на первом шаге оставляет прежнюю
+/// копию целой, а дальше — одну из двух неполной, и восстановление скажет,
+/// каких частей нет, — но не смесь двух. Прежняя уходит с последней части,
+/// а новая встаёт с первой: в первой — записи без файлов книги, и неполная
+/// копия держит их дольше всего. Удаление и переименование в папке на
+/// диске — мгновения, а не мегабайты записи.
+///
+/// Чего это стоит и куда отступает (ревью задачи 130):
+/// - у браузера нет `move` — части пишутся по одной поверх прежних, как до
+///   задачи 130, без временных имён: копия с этим риском лучше, чем никакой
+///   (Правило 2);
+/// - двум копиям рядом нужно до двух раз больше места, пока ложатся
+///   временные: места нет — они убираются, и дальше так же, по одной поверх
+///   прежних; прочий отказ их записи — беда, как прежде: временные
+///   убираются, прежняя копия цела;
+/// - отказ, когда прежние части уже начали уходить, прежней копии не
+///   возвращает. Отказало удаление — беда, и под своими именами остаётся
+///   неполная прежняя. Отказал `move` (облако держит файл) — оставшиеся
+///   части пишутся под своими именами записью, а не переименованием, и всё
+///   это время под своими лежит неполная новая; каждая записанная освобождает
+///   место своей временной. Целая новая до тех пор лежит под временными
+///   именами, которых восстановление не берёт, а довершит её следующая
+///   автокопия: такая беда её не останавливает (`Hitch::stops`).
+///
+/// Брошенные временные (вкладку закрыли) следующая копия дня пишет заново
+/// под теми же именами, а прошлых дней убирает `autobackup::leftover`.
+async fn lay(folder: &FileSystemDirectoryHandle, files: &[(String, web_sys::File)]) -> Result<(), FolderError> {
+    if files.len() < 2 || !folders::renames() {
+        return put_each(folder, files).await;
+    }
+    for (at, (name, file)) in files.iter().enumerate() {
+        #[cfg(test)]
+        if probe::cut() {
+            return Err(FolderError::Failed);
+        }
+        if let Err(error) = put(folder, &autobackup::writing_name(name), file).await {
+            for (name, _) in &files[..=at] {
+                let _ = folders::remove(folder, &autobackup::writing_name(name)).await;
+            }
+            return match error {
+                FolderError::Full => put_each(folder, files).await,
+                error => Err(error),
+            };
+        }
+    }
+    for (name, _) in files.iter().rev() {
+        folders::remove(folder, name).await?;
+    }
+    for (at, (name, _)) in files.iter().enumerate() {
+        #[cfg(test)]
+        if probe::cut_move() {
+            return Err(FolderError::Failed);
+        }
+        if rename(folder, &autobackup::writing_name(name), name).await.is_err() {
+            for (name, file) in &files[at..] {
+                put(folder, name, file).await?;
+                let _ = folders::remove(folder, &autobackup::writing_name(name)).await;
+            }
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+/// Файлы — под своими именами, по одному.
+async fn put_each(folder: &FileSystemDirectoryHandle, files: &[(String, web_sys::File)]) -> Result<(), FolderError> {
+    for (name, file) in files {
+        #[cfg(test)]
+        if probe::cut() {
+            return Err(FolderError::Failed);
+        }
+        put(folder, name, file).await?;
+    }
+    Ok(())
+}
+
+/// Записать файл в папку — или в тесте ответить, что места нет.
+async fn put(folder: &FileSystemDirectoryHandle, name: &str, file: &web_sys::File) -> Result<(), FolderError> {
+    #[cfg(test)]
+    if probe::full() {
+        return Err(FolderError::Full);
+    }
+    folders::write_file(folder, name, file).await
+}
+
+/// Переименовать файл папки — или в тесте отказать, как браузер без `move`.
+async fn rename(folder: &FileSystemDirectoryHandle, from: &str, to: &str) -> Result<(), FolderError> {
+    #[cfg(test)]
+    if probe::NO_MOVE.with(std::cell::Cell::get) {
+        return Err(FolderError::Failed);
+    }
+    folders::rename(folder, from, to).await
+}
+
+/// Пробы записи частей в папку (задача 130): браузерный тест не закроет
+/// вкладку посреди записи и не заполнит диск.
+#[cfg(test)]
+pub(super) mod probe {
+    use std::cell::Cell;
+
+    thread_local! {
+        /// Через сколько записей файла в папку вкладку «закроют»: на этой
+        /// запись автокопии кончается сразу, ничего за собой не убрав; 0 —
+        /// не закроют.
+        pub static CUT_AT_FILE: Cell<usize> = const { Cell::new(0) };
+        /// То же — перед переименованием временной части в свою.
+        pub static CUT_AT_MOVE: Cell<usize> = const { Cell::new(0) };
+        /// На какой по счёту записи файла браузер ответит «нет места»; 0 —
+        /// ни на какой.
+        pub static FULL_AT_FILE: Cell<usize> = const { Cell::new(0) };
+        /// `move` отказывает.
+        pub static NO_MOVE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Счёт до пробы: `true` — пора, и проба снята.
+    fn due(left: &Cell<usize>) -> bool {
+        match left.get() {
+            0 => false,
+            1 => {
+                left.set(0);
+                true
+            }
+            more => {
+                left.set(more - 1);
+                false
+            }
+        }
+    }
+
+    pub(super) fn cut() -> bool {
+        CUT_AT_FILE.with(due)
+    }
+
+    pub(super) fn cut_move() -> bool {
+        CUT_AT_MOVE.with(due)
+    }
+
+    pub(super) fn full() -> bool {
+        FULL_AT_FILE.with(due)
+    }
 }

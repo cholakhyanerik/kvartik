@@ -103,6 +103,43 @@ async fn folder_writes_lists_and_removes() {
     assert!(wrong.is_empty(), "папка: {wrong:#?}");
 }
 
+/// Переименование (задача 130): файл получает новое имя со своим текстом,
+/// прежнего имени нет, файл с тем же именем заменяется, а файла, которого
+/// нет, не переименовать.
+#[wasm_bindgen_test]
+async fn a_file_is_renamed_over_another() {
+    let (folder, name) = scratch().await;
+    let (written, own) = ("kvartik-auto-2026-11-01-1a2b-1of2.writing.json", "kvartik-auto-2026-11-01-1a2b-1of2.json");
+    let mut wrong = Vec::new();
+    for (file, text) in [(written, "новая часть"), (own, "прежняя часть")] {
+        if let Err(error) = folders::write(&folder, file, text.as_bytes()).await {
+            wrong.push(format!("запись {file}: {error:?}"));
+        }
+    }
+    if let Err(error) = folders::rename(&folder, written, own).await {
+        wrong.push(format!("переименование поверх: {error:?}"));
+    }
+    if read_file(&folder, own).await.as_deref() != Some("новая часть") {
+        wrong.push(format!("под своим именем — {:?}", read_file(&folder, own).await));
+    }
+    if read_file(&folder, written).await.is_some() {
+        wrong.push("временное имя осталось".to_owned());
+    }
+    let moved = "kvartik-auto-2026-11-01-1a2b-2of2.json";
+    if let Err(error) = folders::rename(&folder, own, moved).await {
+        wrong.push(format!("переименование на свободное имя: {error:?}"));
+    }
+    match folders::names(&folder, "").await {
+        Ok(names) if names == [moved] => {}
+        other => wrong.push(format!("в папке: {other:?}")),
+    }
+    if folders::rename(&folder, written, own).await.is_ok() {
+        wrong.push("переименован файл, которого нет".to_owned());
+    }
+    drop_scratch(&name).await;
+    assert!(wrong.is_empty(), "переименование: {wrong:#?}");
+}
+
 /// Ключ проб и пароль устройства, из которого он.
 async fn sample_key() -> (crypto::Key, DeviceKey) {
     let salt = crypto::random(SALT_BYTES).expect("соль");

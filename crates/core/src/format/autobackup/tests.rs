@@ -21,6 +21,19 @@ fn file_name_is_day_then_device() {
     assert_eq!(file_name(day(2027, 1, 9), tag("00ff")), "kvartik-auto-2027-01-09-00ff.json");
 }
 
+/// Временное имя части (задача 130) — пометка перед тем же расширением.
+#[test]
+fn a_part_is_written_under_a_temporary_name() {
+    assert_eq!(
+        writing_name("kvartik-auto-2026-11-03-1a2b-1of3.json"),
+        "kvartik-auto-2026-11-03-1a2b-1of3.writing.json"
+    );
+    assert_eq!(
+        writing_name("kvartik-auto-2026-11-03-1a2b-12of999.json"),
+        "kvartik-auto-2026-11-03-1a2b-12of999.writing.json"
+    );
+}
+
 #[test]
 fn own_names_are_read_back() {
     let mine = tag("1a2b");
@@ -71,6 +84,10 @@ fn foreign_names_are_not_ours() {
         "kvartik-auto-2026-11-03-1a2b-1of3-1of3.json",
         "kvartik-auto-2026-11-03-9f9f-1of3.json",
         "kvartik-auto-2026-11-03-1a2b-Աof3.json",
+        // Часть под временным именем (задача 130): копии из неё нет, пока
+        // она не получила своё.
+        "kvartik-auto-2026-11-03-1a2b-1of3.writing.json",
+        "kvartik-auto-2026-11-03-1a2b.writing.json",
         // Дня нет в календаре или он записан не так.
         "kvartik-auto-2026-02-30-1a2b.json",
         "kvartik-auto-2026-1-03-1a2b.json",
@@ -201,21 +218,35 @@ fn leftovers_are_own_swap_files_of_past_days() {
         "kvartik-auto-2025-12-31-1a2b.json.17.crswap",
         // Часть копии (задача 117).
         "kvartik-auto-2026-11-02-1a2b-2of3.json.crswap",
+        // Часть под временным именем, которую не успели переименовать,
+        // и временный файл браузера рядом с ней (задача 130).
+        "kvartik-auto-2026-11-02-1a2b-2of3.writing.json",
+        "kvartik-auto-2026-11-02-1a2b-2of3.writing.json.crswap",
+        "kvartik-auto-2026-11-02-1a2b-2of3.writing.json.3.crswap",
     ];
     let kept = [
         // Сегодняшний: его, может быть, пишет другая вкладка.
         "kvartik-auto-2026-11-03-1a2b.json.crswap",
         "kvartik-auto-2026-11-03-1a2b.json.1.crswap",
+        "kvartik-auto-2026-11-03-1a2b-1of3.writing.json",
+        "kvartik-auto-2026-11-03-1a2b-1of3.writing.json.crswap",
         // Чужое устройство.
         "kvartik-auto-2026-11-02-9f9f.json.crswap",
+        "kvartik-auto-2026-11-02-9f9f-1of3.writing.json",
         // Сам файл копии и ручная копия.
         "kvartik-auto-2026-11-02-1a2b.json",
+        "kvartik-auto-2026-11-02-1a2b-2of3.json",
         "kvartik-2026-11-02.json.crswap",
-        // Не временный файл браузера.
+        "kvartik-2026-11-02-1of3.writing.json",
+        // Не временный файл браузера и не своё временное имя.
         "kvartik-auto-2026-11-02-1a2b.json.crswap.txt",
         "kvartik-auto-2026-11-02-1a2b.json.x.crswap",
         "kvartik-auto-2026-11-02-1a2b.json..crswap",
+        "kvartik-auto-2026-11-02-1a2b-2of3.writing.writing.json",
+        "kvartik-auto-2026-11-02-1a2b-2of3.WRITING.json",
+        "kvartik-auto-2026-11-02-1a2b-2of3.json.writing",
         ".crswap",
+        ".writing.json",
     ];
     let mut wrong: Vec<String> = gone
         .iter()
@@ -439,6 +470,43 @@ fn an_older_copy_of_the_same_day_stays_out() {
     );
     assert_eq!((found[0].of, found[0].missing.clone()), (2, vec![]));
     assert_eq!((found[1].of, found[1].missing.clone()), (2, vec![2]));
+}
+
+/// Вкладку закрыли, пока ложилась новая копия дня (задача 130): её части —
+/// под временными именами и свежее прежней, но берётся прежняя, целиком,
+/// а временные — ни в какую копию; убирать их — не дело `stale`.
+#[test]
+fn a_copy_cut_while_written_leaves_the_former_whole() {
+    let folder = files(&[
+        ("kvartik-auto-2026-11-03-1a2b-1of3.json", 10),
+        ("kvartik-auto-2026-11-03-1a2b-2of3.json", 11),
+        ("kvartik-auto-2026-11-03-1a2b-3of3.json", 12),
+        ("kvartik-auto-2026-11-03-1a2b-1of3.writing.json", 50),
+        ("kvartik-auto-2026-11-03-1a2b-2of3.writing.json.crswap", 51),
+        // Другое устройство писало новую копию частями другого числа.
+        ("kvartik-auto-2026-11-03-00ff.json", 20),
+        ("kvartik-auto-2026-11-03-00ff-1of2.writing.json", 60),
+    ]);
+    let found = newest(&folder, NOW);
+    assert_eq!(
+        names(&found),
+        [
+            vec!["kvartik-auto-2026-11-03-00ff.json"],
+            vec![
+                "kvartik-auto-2026-11-03-1a2b-1of3.json",
+                "kvartik-auto-2026-11-03-1a2b-2of3.json",
+                "kvartik-auto-2026-11-03-1a2b-3of3.json",
+            ],
+        ]
+    );
+    assert!(found.iter().all(|copy| copy.missing.is_empty()), "{found:?}");
+    let written = [
+        "kvartik-auto-2026-11-03-1a2b-1of3.json",
+        "kvartik-auto-2026-11-03-1a2b-2of3.json",
+        "kvartik-auto-2026-11-03-1a2b-3of3.json",
+    ];
+    let stale = stale(folder.iter().map(|(name, _)| name.as_str()), tag("1a2b"), day(2026, 11, 3), &written);
+    assert!(stale.is_empty(), "{stale:?}");
 }
 
 #[test]

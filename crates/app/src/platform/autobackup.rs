@@ -30,6 +30,14 @@
 //!   сразу создаёт пустой файл. Упал браузер — `.crswap` остаётся в папке
 //!   навсегда: свои такие убирает окно (`format::autobackup::leftover`).
 //!   Сброса на диск после `close` нет.
+//! - Переименовать файл можно и в папке на диске, а не только в OPFS
+//!   ([`rename`], задача 130): `move(папка, имя)` — у `FileSystemFileHandle`
+//!   с Chrome 102 (MDN browser-compat-data, `api/FileSystemHandle.json`,
+//!   2026-11-29), а с правом записи в папку он заменяет и файл с тем же
+//!   именем (по исходникам Chromium main, `file_system_access_handle_base.cc`,
+//!   `DidResolveTokenToMove`, 2026-11-29). Пометку «из интернета» Windows
+//!   ставит и переименованному (`RequireQuarantine`), а заново Safe Browsing
+//!   проверяет, только если сменилось расширение.
 //!
 //! Где автокопии нет, остаётся ручная копия.
 //!
@@ -417,6 +425,37 @@ pub fn modified(file: &web_sys::File) -> i64 {
         .ok()
         .and_then(|value| value.as_f64())
         .map_or(0, |millis| millis as i64)
+}
+
+/// Есть ли у браузера переименование файлов папки ([`rename`]) — `move`
+/// у `FileSystemFileHandle`. Спрашивается до записи: браузеру без него
+/// ни к чему временные имена (ревью задачи 130).
+pub fn renames() -> bool {
+    web_sys::window()
+        .and_then(|window| Reflect::get(&window, &"FileSystemFileHandle".into()).ok())
+        .and_then(|class| Reflect::get(&class, &"prototype".into()).ok())
+        .and_then(|prototype| Reflect::get(&prototype, &"move".into()).ok())
+        .is_some_and(|call| call.is_function())
+}
+
+/// Переименовать файл `from` папки в `to` — `move(папка, to)` (шапка модуля):
+/// файл с именем `to` он заменяет. Вызов — через `Reflect`, как `getFile`
+/// ([`files`]): привязки `move` в web-sys 0.3.107 нет, а своя легла бы
+/// импортом в главный wasm (Правило 6, «Импорт JS — в главном wasm»); `call2`
+/// у окна уже есть. Нет `move` у браузера — отказ, как любой другой.
+pub async fn rename(folder: &FileSystemDirectoryHandle, from: &str, to: &str) -> Result<(), FolderError> {
+    let handle: FileSystemFileHandle =
+        settle("getFileHandle", folder.get_file_handle_with_options(from, &FileSystemGetFileOptions::new())).await?;
+    let call = Reflect::get(&handle, &"move".into()).map_err(|error| failure("move", &error))?;
+    if !call.is_function() {
+        return Err(failure("move", &call));
+    }
+    let started = call
+        .unchecked_into::<js_sys::Function>()
+        .call2(&handle, folder, &to.into())
+        .map_err(|error| failure("move", &error))?;
+    // Обещание исполняется без значения.
+    settle::<JsValue>("move", started.unchecked_into()).await.map(drop)
 }
 
 /// Убрать файл `file` из папки. Его уже нет — тоже хорошо, и не повод для

@@ -788,6 +788,228 @@ async fn an_interrupted_auto_backup_leaves_the_copy_of_the_day() {
     assert!(wrong.is_empty(), "оборванная автокопия: {wrong:#?}");
 }
 
+/// Автокопия частями, оборванная уже посреди записи в папку (задача 130):
+/// вкладку закрыли, когда легла первая часть новой копии дня. Части новой
+/// ложатся сначала под временными именами, и прежняя копия дня остаётся
+/// под своими целой — одной копией, а не частями двух, — и восстановление из
+/// папки берёт её. Обрыв между переименованиями оставляет неполную новую, а не
+/// смесь. Следующая копия дня ложится целой и убирает брошенное, а свои
+/// временные прошлых дней — тоже. Отказ `move` и нехватка места для двух
+/// копий — оставшиеся части записью под своими именами, а браузер без `move`
+/// пишет их по одной поверх прежних, как до задачи 130.
+#[wasm_bindgen_test]
+async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
+    if !folders::available() {
+        web_sys::console::log_1(&"автокопии в этом браузере нет — тест пропущен".into());
+        return;
+    }
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let _ = remembered::forget().await;
+    forget_device();
+    let device = Device::new();
+    let tag = DeviceTag::parse(TAG).expect("метка");
+    device.set_auto_tag(tag);
+    let store = Rc::new(Store::open(|_| {}).await.expect("база открыта"));
+    let mut writes = Writes::default();
+    for name in ["Acme ֏", "Beispiel GmbH", "Example LLC"] {
+        let data = ClientData {
+            name: Line::new(name).expect("имя"),
+            country: Country::from_code("US"),
+            address: Lines::default(),
+            tin: None,
+            tax_id: Line::default(),
+            currency: Some(Currency::Usd),
+            lang: Some(Lang::En),
+            payment_days: Some(15),
+        };
+        writes.insert(&Client::create(data, clock::now()).expect("годный клиент"));
+    }
+    store.write().expect("транзакция").commit(writes).await.expect("клиенты записаны");
+    let (chosen, scratch_name) = scratch().await;
+    let backups = backups_over(Rc::clone(&store));
+    device.set_backup_key(&device_password(PASSWORD).await);
+    let folder = match run(backups, enabling(&chosen, PASSWORD, None)).await {
+        Ok(Made::Status(Some(place))) => place.folder,
+        _ => panic!("автокопия не включилась"),
+    };
+    let mut wrong = Vec::new();
+    // Каждая запись — своей частью: три клиента — три файла.
+    PART_LIMIT.with(|limit| limit.set(1));
+    let stem = autobackup::file_name(clock::today().expect("часы с датой"), tag);
+    let stem = stem.strip_suffix(".json").expect("имя файла дня").to_owned();
+    let parts: Vec<String> = (1..=3).map(|n| format!("{stem}-{n}of3.json")).collect();
+    let mut copies = Vec::new();
+    if !matches!(run(backups, Job::Auto).await, Ok(Made::Ran(Ok(_)))) {
+        wrong.push("первая автокопия не записалась".to_owned());
+    }
+    copies.push(one_copy(&folder, &parts, "первая", &mut wrong).await);
+    let mut before = Vec::new();
+    for name in &parts {
+        before.push(read_file(&folder, name).await);
+    }
+
+    // Вторая — обрыв перед второй записью в папку.
+    auto::probe::CUT_AT_FILE.with(|left| left.set(2));
+    let cut = run(backups, Job::Auto).await;
+    auto::probe::CUT_AT_FILE.with(|left| left.set(0));
+    if !matches!(cut, Ok(Made::Ran(Err(_)))) {
+        wrong.push("оборванная автокопия не сказала о сбое".to_owned());
+    }
+    for (name, was) in parts.iter().zip(&before) {
+        if read_file(&folder, name).await != *was || was.is_none() {
+            wrong.push(format!("{name} тронут оборванной копией"));
+        }
+    }
+    let mut expected: Vec<String> = parts.iter().cloned().chain([autobackup::writing_name(&parts[0])]).collect();
+    expected.sort_unstable();
+    let mut names = folders::names(&folder, "").await.expect("папка читается");
+    names.sort_unstable();
+    if names != expected {
+        wrong.push(format!("после обрыва в папке {names:?}, а не {expected:?}"));
+    }
+    match folders::files(&folder, autobackup::PREFIX).await {
+        Ok(files) => {
+            let listed: Vec<(String, i64)> = files.iter().map(|file| (file.name(), folders::modified(file))).collect();
+            let found = autobackup::newest(&listed, clock::now().unix_millis());
+            let taken: Vec<Vec<&str>> = found.iter().map(|copy| copy.names.clone()).collect();
+            if taken != [parts.iter().map(String::as_str).collect::<Vec<_>>()] || found.iter().any(|copy| !copy.missing.is_empty()) {
+                wrong.push(format!("из папки восстановится {found:?}"));
+            }
+        }
+        Err(error) => wrong.push(format!("файлы папки: {error:?}")),
+    }
+    if one_copy(&folder, &parts, "после обрыва", &mut wrong).await != copies[0] {
+        wrong.push("после обрыва в папке не первая копия".to_owned());
+    }
+
+    // Третья — обрыв, когда первая часть уже получила своё имя: прежних
+    // частей под теми же именами уже нет, и в папке неполная новая, а не
+    // новая первая с прежними остальными.
+    auto::probe::CUT_AT_MOVE.with(|left| left.set(2));
+    let cut = run(backups, Job::Auto).await;
+    auto::probe::CUT_AT_MOVE.with(|left| left.set(0));
+    if !matches!(cut, Ok(Made::Ran(Err(_)))) {
+        wrong.push("автокопия, оборванная между переименованиями, не сказала о сбое".to_owned());
+    }
+    let mut expected: Vec<String> = [parts[0].clone()]
+        .into_iter()
+        .chain(parts[1..].iter().map(|name| autobackup::writing_name(name)))
+        .collect();
+    expected.sort_unstable();
+    let mut names = folders::names(&folder, "").await.expect("папка читается");
+    names.sort_unstable();
+    if names != expected {
+        wrong.push(format!("после обрыва переименований в папке {names:?}, а не {expected:?}"));
+    }
+    match folders::files(&folder, autobackup::PREFIX).await {
+        Ok(files) => {
+            let listed: Vec<(String, i64)> = files.iter().map(|file| (file.name(), folders::modified(file))).collect();
+            let found = autobackup::newest(&listed, clock::now().unix_millis());
+            let taken: Vec<(Vec<&str>, Vec<u16>)> = found.iter().map(|copy| (copy.names.clone(), copy.missing.clone())).collect();
+            if taken != [(vec![parts[0].as_str()], vec![2, 3])] {
+                wrong.push(format!("после обрыва переименований из папки восстановится {found:?}"));
+            }
+        }
+        Err(error) => wrong.push(format!("файлы папки: {error:?}")),
+    }
+    let first = read_file(&folder, &parts[0]).await;
+    let first = first.as_deref().and_then(|text| open(text).ok()).and_then(|sealed| sealed.header().part());
+    if first.is_none_or(|part| Some(part.copy()) == copies[0]) {
+        wrong.push(format!("после обрыва переименований первая часть — не новой копии: {first:?}"));
+    }
+
+    // Следующая — целая; брошенное своё прошлых дней уходит.
+    let past = ["kvartik-auto-2020-01-01-1a2b-1of2.writing.json", "kvartik-auto-2020-01-01-1a2b-2of2.writing.json.crswap"];
+    for name in past {
+        folders::write(&folder, name, b"{}").await.expect("брошенный файл записан");
+    }
+    // Пробы шага: включить и снять.
+    let probe = |step: &str, on: bool| match step {
+        "без move" => auto::probe::NO_MOVE.with(|refuse| refuse.set(on)),
+        "без места для двух копий" => auto::probe::FULL_AT_FILE.with(|left| left.set(if on { 2 } else { 0 })),
+        _ => {}
+    };
+    for step in ["следующая", "без move", "без места для двух копий"] {
+        probe(step, true);
+        let ran = run(backups, Job::Auto).await;
+        probe(step, false);
+        if !matches!(ran, Ok(Made::Ran(Ok(_)))) {
+            wrong.push(format!("автокопия {step} не записалась"));
+        }
+        let mut names = folders::names(&folder, "").await.expect("папка читается");
+        names.sort_unstable();
+        if names != parts {
+            wrong.push(format!("{step}: в папке {names:?}, а не {parts:?}"));
+        }
+        let copy = one_copy(&folder, &parts, step, &mut wrong).await;
+        if copy.is_none() || copies.contains(&copy) {
+            wrong.push(format!("{step}: в папке не новая копия"));
+        }
+        copies.push(copy);
+    }
+
+    // Браузер без `move` (ревью задачи 130): части — по одной поверх прежних,
+    // как до задачи 130, без временных имён вовсе, и прежние не убираются до
+    // записи.
+    {
+        use wasm_bindgen::JsCast;
+        let window = web_sys::window().expect("окно");
+        let prototype = js_sys::Reflect::get(&window, &"FileSystemFileHandle".into())
+            .and_then(|class| js_sys::Reflect::get(&class, &"prototype".into()))
+            .expect("FileSystemFileHandle");
+        let moving = js_sys::Reflect::get(&prototype, &"move".into()).expect("move");
+        js_sys::Reflect::delete_property(prototype.unchecked_ref::<js_sys::Object>(), &"move".into()).expect("move убран");
+        auto::probe::CUT_AT_FILE.with(|left| left.set(2));
+        let cut = run(backups, Job::Auto).await;
+        auto::probe::CUT_AT_FILE.with(|left| left.set(0));
+        let mut names = folders::names(&folder, "").await.expect("папка читается");
+        names.sort_unstable();
+        if !matches!(cut, Ok(Made::Ran(Err(_)))) || names != parts {
+            wrong.push(format!("без move в браузере, обрыв: {names:?}"));
+        }
+        let ran = run(backups, Job::Auto).await;
+        js_sys::Reflect::set(&prototype, &"move".into(), &moving).expect("move вернулся");
+        let mut names = folders::names(&folder, "").await.expect("папка читается");
+        names.sort_unstable();
+        if !matches!(ran, Ok(Made::Ran(Ok(_)))) || names != parts {
+            wrong.push(format!("без move в браузере: {names:?}"));
+        }
+        let copy = one_copy(&folder, &parts, "без move в браузере", &mut wrong).await;
+        if copy.is_none() || copies.contains(&copy) {
+            wrong.push("без move в браузере: в папке не новая копия".to_owned());
+        }
+    }
+    PART_LIMIT.with(|limit| limit.set(backup::PART_PLAIN_BYTES));
+    drop(store);
+    let _ = remembered::forget().await;
+    drop_scratch(&scratch_name).await;
+    forget_device();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    assert!(wrong.is_empty(), "автокопия, оборванная посреди записи: {wrong:#?}");
+}
+
+/// Идентификатор копии, чьи части лежат в папке под именами `parts`, —
+/// если все они одной копии; иначе — провал словами `step`.
+async fn one_copy(
+    folder: &FileSystemDirectoryHandle,
+    parts: &[String],
+    step: &str,
+    wrong: &mut Vec<String>,
+) -> Option<kvartik_core::format::backup::CopyId> {
+    let mut ids = Vec::new();
+    for name in parts {
+        let text = read_file(folder, name).await;
+        ids.push(text.as_deref().and_then(|text| open(text).ok()).and_then(|sealed| sealed.header().part()).map(|part| part.copy()));
+    }
+    match ids.first() {
+        Some(Some(first)) if ids.iter().all(|id| *id == Some(*first)) => Some(*first),
+        _ => {
+            wrong.push(format!("{step}: части в папке не одной копии: {ids:?}"));
+            None
+        }
+    }
+}
+
 /// Две работы под одной блокировкой не идут разом: вторая начинается,
 /// когда кончилась первая (`platform::autobackup::alone`).
 #[wasm_bindgen_test]
