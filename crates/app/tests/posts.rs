@@ -12,6 +12,12 @@
 //! расхождения прожили в файле неделю после редакции от 21.11.2026 (найдено
 //! 2026-11-27).
 //!
+//! И с Правила 15 (решение человека 2026-11-29) под каждым постом —
+//! заметка «Структура»: какая строка или кадр — зацепка, польза, проблема
+//! и сведения. Без проверки заметку забыли бы под первым же новым постом,
+//! и пост ушёл бы в сеть с первой строкой о нас, как раздел 9. Тест видит,
+//! что заметка есть и полна; хороша ли зацепка — решает человек.
+//!
 //! Тест машинный: читает файл с диска. Под wasm32 его нет — там нечего
 //! читать.
 #![cfg(not(target_arch = "wasm32"))]
@@ -33,10 +39,14 @@ fn flat(text: &str) -> String {
     lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn posts() -> String {
+/// Файл как есть, строками.
+fn posts_text() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/channels/posts.md");
-    let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    flat(&text)
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+fn posts() -> String {
+    flat(&posts_text())
 }
 
 /// Месяцы по-английски полностью, как их пишет `Key::BuyAccept`. Свои:
@@ -128,4 +138,221 @@ fn posts_offer_the_trial_key_and_no_days_without_one() {
         wrong.push(format!("Ru: нет слов о пробном ключе «{trial}»"));
     }
     assert!(wrong.is_empty(), "docs/channels/posts.md: {wrong:#?}");
+}
+
+/// Части заметки «Структура» — ровно эти имена и в этом порядке: порядок
+/// поста по Правилу 15.
+const PARTS: [&str; 4] = ["Зацепка", "Польза", "Проблема", "Сведения"];
+
+/// Почему раздел `posts.md` пока без заметки «Структура».
+#[derive(Clone, Copy)]
+enum Exempt {
+    /// Письмо или ответ людям, а не пост: у них свой порядок (Правило 15).
+    NotAPost,
+    /// Опубликован до Правила 15 и здесь не правится (шапка `posts.md`).
+    Published,
+    /// Черновик, написанный до Правила 15: приводится к порядку перед
+    /// публикацией. Переписан — номер уходит из списка, и тест начинает
+    /// проверять раздел.
+    Draft,
+}
+
+/// Разделы без заметки — по номеру `## N.`, с причиной у каждого. Список
+/// только сокращается: новый раздел с постом в него не попадает.
+const EXEMPT: [(u32, Exempt, &str); 9] = [
+    (1, Exempt::Draft, "бета по-русски — черновик до Правила 15"),
+    (2, Exempt::Draft, "запуск по-русски — черновик до Правила 15"),
+    (3, Exempt::Draft, "пост по-английски — черновик до Правила 15"),
+    (4, Exempt::Draft, "пост по-армянски — черновик до Правила 15"),
+    (5, Exempt::NotAPost, "письмо бухгалтерам — не пост"),
+    // Шестой — решение агента 2026-11-29: заготовки ответов на частые
+    // вопросы — ответы людям, как раздел 7, а не пост.
+    (6, Exempt::NotAPost, "заготовки ответов на частые вопросы — не пост"),
+    (7, Exempt::NotAPost, "ответ участнику беты — не пост"),
+    (8, Exempt::Draft, "сообщение под постом Russian team — черновик до Правила 15"),
+    (9, Exempt::Published, "пост в LinkedIn — опубликован 2026-11-29, до Правила 15, и не правится"),
+];
+
+/// Последний раздел `posts.md` на день Правила 15 (2026-11-29): номер
+/// выше в исключения не попадает.
+const LAST_BEFORE_RULE: u32 = 9;
+
+/// Раздел `posts.md`: номер из заголовка `## N. …` и строки до следующего
+/// заголовка `## `. Строк внутри блоков ``` в нём нет: в блоке — текст
+/// поста, и «Структура:» или `##` в нём — не заметка и не заголовок.
+struct Section<'a> {
+    number: u32,
+    lines: Vec<&'a str>,
+}
+
+fn sections(text: &str) -> Vec<Section<'_>> {
+    let mut out: Vec<Section<'_>> = Vec::new();
+    // Строки шапки файла и раздела без номера — ничьи.
+    let mut current = false;
+    let mut fence = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            fence = !fence;
+            continue;
+        }
+        if fence {
+            continue;
+        }
+        if let Some(heading) = line.strip_prefix("## ") {
+            let number = heading.split_once(". ").and_then(|(n, _)| n.parse().ok());
+            current = number.is_some();
+            if let Some(number) = number {
+                out.push(Section { number, lines: Vec::new() });
+            }
+        } else if current && let Some(section) = out.last_mut() {
+            section.lines.push(line);
+        }
+    }
+    out
+}
+
+/// Пункт списка заметки: имя части (жирное или нет) и есть ли у него текст
+/// после « — ».
+fn part(item: &str) -> (String, bool) {
+    match item.split_once(" —") {
+        Some((name, text)) => (name.trim().trim_matches('*').to_owned(), !text.trim().is_empty()),
+        None => (item.trim().trim_matches('*').to_owned(), false),
+    }
+}
+
+/// Что не так с заметками «Структура» раздела; пусто — всё на месте.
+/// Заметка — строка `Структура:` (или `Структура, по-армянски:` у поста на
+/// двух языках) и под ней список `- **Часть** — текст` из четырёх частей
+/// `PARTS` по порядку; продолжение пункта — строкой с отступом. Каждая
+/// заметка раздела полна, и хотя бы одна есть.
+fn structure_problems(lines: &[&str]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut notes = 0;
+    let mut at = 0;
+    while at < lines.len() {
+        let head = lines[at].trim_end();
+        at += 1;
+        if !(head.starts_with("Структура") && head.ends_with(':')) {
+            continue;
+        }
+        notes += 1;
+        while at < lines.len() && lines[at].trim().is_empty() {
+            at += 1;
+        }
+        let mut parts: Vec<(String, bool)> = Vec::new();
+        while at < lines.len() {
+            let line = lines[at];
+            if let Some(item) = line.strip_prefix("- ") {
+                parts.push(part(item));
+            } else if line.starts_with("  ") && !line.trim().is_empty() {
+                if let Some(last) = parts.last_mut() {
+                    last.1 = true;
+                }
+            } else {
+                break;
+            }
+            at += 1;
+        }
+        let names: Vec<&str> = parts.iter().map(|(name, _)| name.as_str()).collect();
+        if names != PARTS {
+            problems.push(format!("«{head}»: части {names:?}, а нужны {PARTS:?} в этом порядке"));
+        }
+        for (name, _) in parts.iter().filter(|(_, text)| !text) {
+            problems.push(format!("«{head}»: у части «{name}» нет текста"));
+        }
+    }
+    if notes == 0 {
+        problems.push(
+            "нет заметки «Структура»: строка `Структура:` и под ней `- **Зацепка** — …`, \
+             `- **Польза** — …`, `- **Проблема** — …`, `- **Сведения** — …` (Правило 15)"
+                .to_owned(),
+        );
+    }
+    problems
+}
+
+/// Под каждым постом — заметка «Структура» с четырьмя частями (Правило 15,
+/// `.claude/rules/process/posts.md`, «Как проверять»). Исключения — `EXEMPT`,
+/// и черновик, уже переписанный по правилу, из него уходит.
+#[test]
+fn every_post_has_its_structure_note() {
+    let text = posts_text();
+    let sections = sections(&text);
+    let mut wrong = Vec::new();
+    for (number, why, what) in EXEMPT {
+        if number > LAST_BEFORE_RULE {
+            wrong.push(format!(
+                "раздел {number} («{what}») в исключениях: разделы после {LAST_BEFORE_RULE}-го написаны после Правила 15 \
+                 и проверяются всегда"
+            ));
+        }
+        let Some(section) = sections.iter().find(|section| section.number == number) else {
+            wrong.push(format!("раздел {number} («{what}») в исключениях, а в файле его нет — номера сдвинулись?"));
+            continue;
+        };
+        if matches!(why, Exempt::Draft) && structure_problems(&section.lines).is_empty() {
+            wrong.push(format!("раздел {number} переписан по Правилу 15 — убрать его из `EXEMPT`, и тест начнёт его проверять"));
+        }
+    }
+    for section in &sections {
+        if EXEMPT.iter().any(|(number, ..)| *number == section.number) {
+            continue;
+        }
+        for problem in structure_problems(&section.lines) {
+            wrong.push(format!("раздел {}: {problem}", section.number));
+        }
+    }
+    assert!(wrong.is_empty(), "docs/channels/posts.md: {wrong:#?}");
+}
+
+/// Разбор заметки — на образцах: сломанный разбор пропустил бы любой пост.
+#[test]
+fn structure_note_is_read_strictly() {
+    let good = [
+        "Структура:",
+        "",
+        "- **Зацепка** — первая строка: срок 20 января",
+        "- **Польза** — числа полями формы",
+        "- **Проблема** — курс ЦБ и сроки,",
+        "  страх ошибиться",
+        "- **Сведения** — ссылка, почта, оговорка",
+    ];
+    let plain = ["Структура, по-армянски:", "- Зацепка — а", "- Польза — б", "- Проблема — в", "- Сведения — г"];
+    let continued = ["Структура:", "- **Зацепка** —", "  а", "- **Польза** — б", "- **Проблема** — в", "- **Сведения** — г"];
+    let mut wrong = Vec::new();
+    for (what, lines) in [("полная", &good[..]), ("без жирного", &plain[..]), ("текст строкой ниже", &continued[..])] {
+        let problems = structure_problems(lines);
+        if !problems.is_empty() {
+            wrong.push(format!("{what}: зря {problems:?}"));
+        }
+    }
+    let second: Vec<&str> = good.iter().copied().chain(["Структура, по-русски:", "- **Зацепка** — а"]).collect();
+    let bad: [(&str, &[&str]); 7] = [
+        ("нет заметки", &["Текст поста без заметки"]),
+        ("нет части", &["Структура:", "- **Зацепка** — а", "- **Проблема** — в", "- **Сведения** — г"]),
+        ("другое имя", &["Структура:", "- **Зацепка** — а", "- **Польза** — б", "- **Боль** — в", "- **Сведения** — г"]),
+        ("не тот порядок", &["Структура:", "- **Польза** — б", "- **Зацепка** — а", "- **Проблема** — в", "- **Сведения** — г"]),
+        ("пустая часть", &["Структура:", "- **Зацепка** —", "- **Польза** — б", "- **Проблема** — в", "- **Сведения** — г"]),
+        ("лишняя часть", &["Структура:", "- **Зацепка** — а", "- **Польза** — б", "- **Проблема** — в", "- **Сведения** — г", "- **Цена** — д"]),
+        ("вторая заметка неполная", &second[..]),
+    ];
+    for (what, lines) in bad {
+        if structure_problems(lines).is_empty() {
+            wrong.push(format!("{what}: не замечено"));
+        }
+    }
+    // Заметка в блоке ``` — текст поста, а не заметка; `## ` без номера
+    // раздела не начинает и не продолжает.
+    let text = "# Шапка\n\nСтруктура:\n\n## 1. Пост\n\n```text\nСтруктура:\n- **Зацепка** — а\n- **Польза** — б\n\
+                - **Проблема** — в\n- **Сведения** — г\n## 2. Не заголовок\n```\n\n## Без номера\n\nСтруктура:\n\n\
+                ## 10. Новый\n\nСтрока\n";
+    let found = sections(text);
+    let numbers: Vec<u32> = found.iter().map(|section| section.number).collect();
+    if numbers != [1, 10] {
+        wrong.push(format!("разделы {numbers:?}, а нужны [1, 10]"));
+    }
+    if found.first().is_some_and(|section| structure_problems(&section.lines).is_empty()) {
+        wrong.push("заметка в блоке ``` засчитана".to_owned());
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
