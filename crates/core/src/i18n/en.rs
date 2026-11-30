@@ -17,8 +17,8 @@ macro_rules! en {
     (WelcomeLang) => { "Choose a language" };
     (WelcomeContinue) => { "Continue" };
     (WelcomeHaveBackup) => { "I have a backup" };
-    (WelcomeTrial) => { "A trial key for {} is free: send the seller your IE's TIN (ՀՎՀՀ)." };
-    (WelcomeWithoutKey) => { "Issuing new invoices and acts and the numbers for the return need a license key; your data, ledger, tax, PDFs of issued documents, exports and backups work without one." };
+    (WelcomeTrial) => { "The first {} of each IE need no key, and a trial key for {} is free: send the seller your IE's TIN (ՀՎՀՀ)." };
+    (WelcomeWithoutKey) => { "Further invoices and acts and the numbers for the return need a license key; your data, ledger, tax, PDFs of issued documents, exports and backups work without one." };
     (WelcomeInstallLater) => { "Continue without installing" };
     (StepsTitle) => { "First steps" };
     (StepsAbout) => { "About ten minutes to your first invoice. Everything is saved on this device, so you can stop and come back." };
@@ -927,11 +927,14 @@ macro_rules! en {
     (LicenseChipTrialEnded) => { "Trial ended" };
     (LicenseChipKeyEnded) => { "License expired" };
     (LicenseChipNone) => { "Free trial key" };
+    (LicenseChipFree) => { "Without a key: {} of {} documents left" };
     (LicenseSoonTitle) => { "Your license is about to expire" };
     (LicenseSoonText) => { "Your key is valid for another {}\u{A0}— until {} inclusive. After that, issuing invoices and acts and the numbers for the return need a new key; everything else keeps working: your data, drafts, income and expenses, tax and backups." };
     (LicenseSoonRenew) => { "Renew" };
     (LicenseSoonOk) => { "Got it" };
     (LicenseLockedShort) => { "Issuing invoices and acts and the numbers for the return need a license key." };
+    (LicenseFreeLeft) => { "Without a key this IE can issue {} more of {} documents; further invoices and acts and the numbers for the return need a license key." };
+    (LicenseFreeUsed) => { "This IE has already issued its documents without a key: {} of {}." };
     (LicenseQuartersOpen) => { "The numbers for the return stay open for quarters that ended by {} inclusive." };
     (LicenseUnreadable) => { "Key records that can't be read: {}. Restore them from a backup or enter the key again." };
     (LicenseKey) => { "License key" };
@@ -971,9 +974,10 @@ macro_rules! en {
     (TrialMailSubject) => { "Kvartik: trial key" };
     (TrialMailBody) => { "A Kvartik trial key, please.\n\nTIN (ՀՎՀՀ) of the IE: {}\nName: {}\nWhere to send the key:\n\n{}" };
     (LicenseGives) => { "What a key gives you" };
+    (LicenseFreeDocuments) => { "The first {} of each IE, invoices or acts, can be issued without a key." };
     (LicenseWithTerm) => { "With a key, a trial one included" };
     (LicenseClosedNow) => { "closed now" };
-    (LicenseWithTermIssue) => { "Issuing new invoices and acts, including an act from an invoice" };
+    (LicenseWithTermIssue) => { "Issuing further invoices and acts, including an act from an invoice" };
     (LicenseWithTermReport) => { "The numbers for the return for quarters that end while the term runs" };
     (LicenseAlways) => { "Always, even without a key" };
     (LicenseAlwaysData) => { "All your data: the profile, clients, documents, the income and expense ledger with its files" };
@@ -1345,7 +1349,7 @@ macro_rules! en {
     (BuyRefund) => { "Refunds: license terms, section\u{A0}6" };
     (BuyHow) => { "How to buy" };
     (BuyStepWrite) => { "Write to {} with the plan, the TIN (ՀՎՀՀ) of your IE or organization, its name, where to send the key, and the words accepting the license terms:" };
-    (BuyAccept) => { "I accept the Kvartik license terms in the edition of November 28, 2026" };
+    (BuyAccept) => { "I accept the Kvartik license terms in the edition of December 1, 2026" };
     (BuyWrite) => { "Write an email" };
     (BuyMailSubject) => { "Kvartik key" };
     (BuyMailBody) => { "Plan (“{}” or “{}”):\nTIN (ՀՎՀՀ) of the IE or organization:\nName:\nWhere to send the key:\n\n{}" };

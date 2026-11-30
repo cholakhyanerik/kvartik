@@ -10,7 +10,8 @@
 //! пробного периода без ключа нет (`license::LAST_TRIAL_START`), а пробуют
 //! ключом продавца на `license::TRIAL_KEY_DAYS` дней (задача 113). Оба
 //! расхождения прожили в файле неделю после редакции от 21.11.2026 (найдено
-//! 2026-11-27).
+//! 2026-11-27). С 0.0.219 первые `license::FREE_DOCUMENTS` документа у каждого
+//! ИП выпускаются и без ключа (задача 135) — та же строка лендинга.
 //!
 //! И с Правила 15 (решение человека 2026-11-29) под каждым постом —
 //! заметка «Структура»: какая строка или кадр — зацепка, польза, проблема
@@ -26,7 +27,7 @@ use std::fs;
 use std::path::Path;
 
 use kvartik_core::i18n::{Key, Lang, fill, plural, t};
-use kvartik_core::license::{TRIAL_DAYS, TRIAL_KEY_DAYS};
+use kvartik_core::license::{FREE_DOCUMENTS, TRIAL_DAYS, TRIAL_KEY_DAYS};
 use kvartik_core::model::date::Date;
 use kvartik_core::release::Legal;
 
@@ -121,8 +122,9 @@ fn posts_ask_for_the_current_terms_edition() {
 /// Пробуют программу ключом продавца, а не днями без ключа: срока прежнего
 /// пробного периода (`license::TRIAL_DAYS`) в постах нет ни на одном языке,
 /// а текст запуска (раздел 2, только по-русски) говорит о пробном ключе
-/// словами лендинга и страницы «Купить» (`Key::WelcomeTrial` со сроком
-/// `license::TRIAL_KEY_DAYS`).
+/// словами лендинга и страницы «Купить» (`Key::WelcomeTrial` с первыми
+/// документами без ключа, `license::FREE_DOCUMENTS`, и сроком
+/// `license::TRIAL_KEY_DAYS`; задача 135).
 #[test]
 fn posts_offer_the_trial_key_and_no_days_without_one() {
     let posts = posts();
@@ -133,7 +135,12 @@ fn posts_offer_the_trial_key_and_no_days_without_one() {
             wrong.push(format!("{lang:?}: «{old}» — пробного периода без ключа нет с 0.0.162"));
         }
     }
-    let trial = flat(&fill(t(Lang::Ru, Key::WelcomeTrial), &[&days(Lang::Ru, TRIAL_KEY_DAYS)]));
+    let count = FREE_DOCUMENTS as u64;
+    let documents = fill(
+        plural(Lang::Ru, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+        &[&count.to_string()],
+    );
+    let trial = flat(&fill(t(Lang::Ru, Key::WelcomeTrial), &[&documents, &days(Lang::Ru, TRIAL_KEY_DAYS)]));
     if !posts.contains(&trial) {
         wrong.push(format!("Ru: нет слов о пробном ключе «{trial}»"));
     }

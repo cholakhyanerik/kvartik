@@ -8,10 +8,11 @@
 //! установленная программа не видит данных браузера — на iPhone, iPad и Mac
 //! (Правило 6), — вторым шагом того же экрана идёт установка: до данных.
 //!
-//! Дальше ведёт карточка на главном экране: реквизиты, пробный ключ (задача
-//! 113: без ключа счёт не выпустить, а приходит он в течение рабочего дня —
-//! просить его лучше сразу), вид деятельности, первый клиент, первый счёт
-//! и его PDF. Своих форм у неё нет: шаг открывает
+//! Дальше ведёт карточка на главном экране: реквизиты, вид деятельности,
+//! первый клиент, первый счёт, его PDF и пробный ключ — после PDF, а не до
+//! него (задача 135, выбор агента 2026-11-30: первые документы выпускаются
+//! без ключа, и ждать ответа продавца до первой пользы незачем; с задачи 113
+//! ключ просили сразу после реквизитов). Своих форм у неё нет: шаг открывает
 //! форму, которая и так есть, а какой шаг следующий, говорят сами данные, а не
 //! своя запись. Поэтому прерваться можно где угодно, а после восстановления
 //! копии с документами карточки нет вовсе. Скрыть её можно на любом шаге:
@@ -23,7 +24,7 @@
 //! не грузится и не делит канал со шрифтами, а первый шаг ведёт в ту же часть.
 
 use kvartik_core::i18n::{Key, Lang, fill, plural, t};
-use kvartik_core::license::TRIAL_KEY_DAYS;
+use kvartik_core::license::{FREE_DOCUMENTS, TRIAL_KEY_DAYS};
 use kvartik_core::model::record::RecordId;
 use leptos::prelude::*;
 
@@ -89,7 +90,14 @@ pub fn Welcome(
         let lang = lang.get();
         let days = u64::from(TRIAL_KEY_DAYS.unsigned_abs());
         let days = fill(plural(lang, days, Key::DaysOne, Key::DaysFew, Key::DaysMany), &[&days.to_string()]);
-        format!("{} {}", fill(t(lang, Key::WelcomeTrial), &[&days]), t(lang, Key::WelcomeWithoutKey))
+        // Первые документы — без ключа (задача 135): число из ядра.
+        let count = FREE_DOCUMENTS as u64;
+        let documents = fill(
+            plural(lang, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+            &[&count.to_string()],
+        );
+        let trial = fill(t(lang, Key::WelcomeTrial), &[&documents, &days]);
+        format!("{trial} {}", t(lang, Key::WelcomeWithoutKey))
     };
     view! {
         <section class="welcome">
@@ -182,71 +190,84 @@ impl Steps {
     fn key_asked(self) -> bool {
         Device::new().trial_key_asked(&self.office.open_name())
     }
+
+    /// Собирало ли устройство PDF выпущенного документа открытого ИП
+    /// (`Device::pdf_made`, задача 135).
+    fn pdf_made(self) -> bool {
+        Device::new().pdf_made(&self.office.open_name())
+    }
 }
 
 /// Подписи шагов по порядку.
 const STEPS: [Key; 6] = [
     Key::StepRequisites,
-    Key::StepKey,
     Key::StepActivity,
     Key::StepClient,
     Key::StepInvoice,
     Key::StepPdf,
+    Key::StepKey,
 ];
 
 /// Какой шаг следующий.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Next {
     Requisites,
-    /// Пробный ключ (задача 113): срока нет, и письмо продавцу ещё не
-    /// отправлено.
-    Key,
     Activity,
     Client,
     Invoice,
     /// Документ выпущен: осталось открыть его и взять PDF.
     Pdf(RecordId),
+    /// Пробный ключ (задачи 113 и 135): PDF собран, срока нет, и письмо
+    /// продавцу ещё не отправлено.
+    Key,
+    /// Все шаги пройдены.
+    Done,
 }
 
 impl Next {
-    /// Шаг по данным: есть ли имя ИП, срок или письмо о пробном ключе
-    /// (`keyed`), коды деятельности, живой клиент и выпущенный документ.
-    /// Выпущенный документ решает всё: значит, шаги до него пройдены, что бы
-    /// с данными ни стало потом. Ключ не ждут: он приходит в течение рабочего
-    /// дня, и отправленного письма хватает, чтобы идти дальше.
-    fn of(named: bool, keyed: bool, coded: bool, client: bool, issued: Option<RecordId>) -> Self {
+    /// Шаг по данным: есть ли имя ИП, коды деятельности, живой клиент,
+    /// выпущенный документ, собирало ли устройство его PDF (`pdf`) и есть ли
+    /// срок или письмо о пробном ключе (`keyed`). Выпущенный документ решает
+    /// всё, что до него: значит, те шаги пройдены, что бы с данными ни стало
+    /// потом. Ключ — после PDF (задача 135): первые документы выпускаются без
+    /// него, а приходит он в течение рабочего дня, и отправленного письма
+    /// хватает, чтобы шаг был пройден.
+    fn of(named: bool, coded: bool, client: bool, issued: Option<RecordId>, pdf: bool, keyed: bool) -> Self {
         match issued {
-            Some(id) => Self::Pdf(id),
             None if !named => Self::Requisites,
-            None if !keyed => Self::Key,
             None if !coded => Self::Activity,
             None if !client => Self::Client,
             None => Self::Invoice,
+            Some(id) if !pdf => Self::Pdf(id),
+            Some(_) if !keyed => Self::Key,
+            Some(_) => Self::Done,
         }
     }
 
-    /// Номер шага в [`STEPS`].
+    /// Номер шага в [`STEPS`]; у [`Next::Done`] — за последним.
     const fn index(self) -> usize {
         match self {
             Self::Requisites => 0,
-            Self::Key => 1,
-            Self::Activity => 2,
-            Self::Client => 3,
-            Self::Invoice => 4,
-            Self::Pdf(_) => 5,
+            Self::Activity => 1,
+            Self::Client => 2,
+            Self::Invoice => 3,
+            Self::Pdf(_) => 4,
+            Self::Key => 5,
+            Self::Done => 6,
         }
     }
 
-    /// Подпись кнопки шага.
-    const fn action(self) -> Key {
-        match self {
+    /// Подпись кнопки шага; `None` — шагов не осталось.
+    const fn action(self) -> Option<Key> {
+        Some(match self {
             Self::Requisites => Key::StepsFillRequisites,
-            Self::Key => Key::LicenseGetTrial,
             Self::Activity => Key::StepsFillActivity,
             Self::Client => Key::ClientAdd,
             Self::Invoice => Key::DocNewInvoice,
             Self::Pdf(_) => Key::StepsOpenInvoice,
-        }
+            Self::Key => Key::LicenseGetTrial,
+            Self::Done => return None,
+        })
     }
 }
 
@@ -313,8 +334,9 @@ pub fn StepsCard(card: Card) -> impl IntoView {
         licenses,
     } = card;
     let next = Memo::new(move |_| {
-        // Письмо о пробном ключе пишут на экране лицензии, а записи устройства
-        // не отслеживаются: шаг перечитывает её, когда человек вернулся.
+        // Письмо о пробном ключе пишут на экране лицензии, а PDF собирают на
+        // карточке документа, и записи устройства не отслеживаются: шаг
+        // перечитывает их, когда человек вернулся.
         router.screen();
         let keyed = licenses.open_now() || steps.key_asked();
         let (_, first) = documents.issued();
@@ -324,14 +346,14 @@ pub fn StepsCard(card: Card) -> impl IntoView {
                 (named, !data.activities.is_empty())
             })
         });
-        Next::of(named, keyed, coded, !clients.alive().is_empty(), first)
+        let pdf = first.is_some() && steps.pdf_made();
+        Next::of(named, coded, !clients.alive().is_empty(), first, pdf, keyed)
     });
     let act = move |now: Next| match now {
         Next::Requisites => {
             profiles.open_brief(false);
             router.guide(Screen::Profile);
         }
-        Next::Key => router.go(Screen::License),
         Next::Activity => {
             profiles.open_brief(true);
             router.guide(Screen::Profile);
@@ -345,10 +367,14 @@ pub fn StepsCard(card: Card) -> impl IntoView {
             router.guide(Screen::Documents);
         }
         Next::Pdf(id) => router.go(Screen::Document(id)),
+        Next::Key => router.go(Screen::License),
+        Next::Done => {}
     };
     move || {
         let now = next.get();
-        let finishing = matches!(now, Next::Pdf(_));
+        // Счёт и его PDF позади — «Готово»: пробный ключ советуют, а не
+        // требуют, первые документы выпускаются и без него (задача 135).
+        let finishing = matches!(now, Next::Key | Next::Done);
         let rows = STEPS
             .into_iter()
             .enumerate()
@@ -374,10 +400,13 @@ pub fn StepsCard(card: Card) -> impl IntoView {
                 <h2>{tr(lang, Key::StepsTitle)}</h2>
                 <p>{tr(lang, Key::StepsAbout)}</p>
                 <ol>{rows}</ol>
-                <button type="button" on:click=move |_| act(now)>
-                    <span class="label">{tr(lang, now.action())}</span>
-                </button>
-                <button type="button" class="link" on:click=move |_| steps.hide()>
+                {now.action().map(|action| view! {
+                    <button type="button" on:click=move |_| act(now)>
+                        <span class="label">{tr(lang, action)}</span>
+                    </button>
+                })}
+                // Шагов не осталось — «Готово» главной кнопкой.
+                <button type="button" class:link=now.action().is_some() on:click=move |_| steps.hide()>
                     <span class="label">{tr(lang, if finishing { Key::StepsFinish } else { Key::StepsHide })}</span>
                 </button>
             </section>
@@ -389,31 +418,37 @@ pub fn StepsCard(card: Card) -> impl IntoView {
 mod tests {
     use super::*;
 
-    /// Шаг — первый непройденный, а выпущенный документ решает всё: после
-    /// него клиента могли удалить, а коды убрать, и назад к ним не ведём.
-    /// Пробный ключ (задача 113) — после реквизитов: письмо продавцу с ИНН.
+    /// Шаг — первый непройденный, а выпущенный документ решает всё, что до
+    /// него: после него клиента могли удалить, а коды убрать, и назад к ним
+    /// не ведём. Пробный ключ (задача 135) — после PDF: первые документы
+    /// выпускаются без ключа, и до первого счёта его не ждут.
     #[test]
     fn the_next_step_follows_the_data() {
         let id = RecordId::random();
         let mut wrong = Vec::new();
-        for (named, keyed, coded, client, issued, expected) in [
-            (false, false, false, false, None, Next::Requisites),
-            (false, true, true, true, None, Next::Requisites),
-            (true, false, true, true, None, Next::Key),
-            (true, true, false, true, None, Next::Activity),
-            (true, true, true, false, None, Next::Client),
-            (true, true, true, true, None, Next::Invoice),
-            (true, true, true, true, Some(id), Next::Pdf(id)),
-            (false, false, false, false, Some(id), Next::Pdf(id)),
+        for (named, coded, client, issued, pdf, keyed, expected) in [
+            (false, false, false, None, false, false, Next::Requisites),
+            (false, true, true, None, false, true, Next::Requisites),
+            (true, false, true, None, false, false, Next::Activity),
+            (true, true, false, None, false, false, Next::Client),
+            (true, true, true, None, false, false, Next::Invoice),
+            (true, true, true, None, false, true, Next::Invoice),
+            (true, true, true, Some(id), false, false, Next::Pdf(id)),
+            (false, false, false, Some(id), false, true, Next::Pdf(id)),
+            (true, true, true, Some(id), true, false, Next::Key),
+            (false, false, false, Some(id), true, false, Next::Key),
+            (true, true, true, Some(id), true, true, Next::Done),
         ] {
-            let got = Next::of(named, keyed, coded, client, issued);
+            let got = Next::of(named, coded, client, issued, pdf, keyed);
             if got != expected {
-                wrong.push(format!("{named}, {keyed}, {coded}, {client}, {issued:?}: {got:?}"));
+                wrong.push(format!("{named}, {coded}, {client}, {issued:?}, {pdf}, {keyed}: {got:?}"));
             }
         }
         assert!(wrong.is_empty(), "следующий шаг: {wrong:#?}");
-        let order = [Next::Requisites, Next::Key, Next::Activity, Next::Client, Next::Invoice, Next::Pdf(id)];
+        let order = [Next::Requisites, Next::Activity, Next::Client, Next::Invoice, Next::Pdf(id), Next::Key];
         assert!(order.iter().enumerate().all(|(at, step)| step.index() == at));
         assert_eq!(order.len(), STEPS.len());
+        assert_eq!(Next::Done.index(), STEPS.len());
+        assert_eq!(Next::Done.action(), None);
     }
 }

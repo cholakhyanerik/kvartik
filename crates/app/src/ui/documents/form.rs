@@ -293,10 +293,14 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
     });
     let required = Memo::new(move |_| needed.get() && form.income_kind.get().is_none());
     // Выпуск — по сроку лицензии (задача 25): кончился — вместо
-    // «Выпустить» слова и ключ, а черновик сохраняется.
+    // «Выпустить» слова и ключ, а черновик сохраняется. Без срока первые
+    // документы базы выпускаются и так (задача 135): сколько выпущено —
+    // по прочитанным документам, а пока они читаются, выпуск не запирается.
     ctx.licenses.watch(ctx.base, ctx.profiles);
     let access = Memo::new(move |_| ctx.licenses.access(ctx.profiles));
-    let locked = Memo::new(move |_| license::issue_locked(ctx.licenses, access.get(), ctx.today));
+    let issued = Memo::new(move |_| documents.ready().then(|| documents.issued().0));
+    let locked = Memo::new(move |_| license::issue_locked(ctx.licenses, access.get(), issued.get(), ctx.today));
+    let free = Memo::new(move |_| license::issue_free(ctx.licenses, access.get(), issued.get(), ctx.today));
     // На этом устройстве выпуск этого ИП выключен (задачи 41 и 116): номера
     // выдаёт другое, а черновик туда перенесёт копия. Тогда о сроке — ни
     // слова: выпускать будут там. Пока база не открыта, выпускать нечем.
@@ -370,9 +374,14 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
             failure.set(Some(Problem::Store(StoreError::Failed)));
             return;
         };
+        // Срок не идёт — выпуск только первых документов базы (задача 135):
+        // их число `save` сверит в транзакции выпуска. Пока ключи читаются
+        // или часы без даты, выпуск не запирается — как и замок формы.
+        let keyless = ctx.licenses.ready()
+            && ctx.today.is_some_and(|today| !access.get_untracked().runs(today));
         form.busy.set(true);
         leptos::task::spawn_local(async move {
-            let outcome = save(&store, id, data, issue).await;
+            let outcome = save(&store, id, data, issue, keyless).await;
             form.busy.set(false);
             match outcome {
                 Ok(document) => {
@@ -390,6 +399,14 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                         mode.set(Mode::List);
                         ctx.router.form_closed();
                     }
+                }
+                // Соседняя вкладка выпустила последние документы без ключа:
+                // список этой отстал — перечитать (без черновиков повторов:
+                // их создаёт открытие программы), и форма встанет со словами
+                // о ключе (ревью задачи 135).
+                Err(Problem::KeyNeeded) => {
+                    documents.load(&store, None).await;
+                    failure.set(Some(Problem::KeyNeeded));
                 }
                 Err(problem) => failure.set(Some(problem)),
             }
@@ -905,7 +922,10 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                 }}</p>
             })}
             // Отказ, который уже сказан под итогом, второй раз не повторяется.
-            {move || failure.get().filter(|problem| over_key() != Some(problem.key())).map(|problem| view! {
+            // А о ключе, когда замок уже встал, говорит он сам.
+            {move || failure.get().filter(|problem| {
+                over_key() != Some(problem.key()) && !(*problem == Problem::KeyNeeded && locked.get().is_some())
+            }).map(|problem| view! {
                 <p role="alert">{tr(lang, problem.key())}</p>
             })}
             {move || match step.get() {
@@ -918,7 +938,14 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                     {move || match locked.get() {
                         _ if elsewhere.get() => view! { <IssueElsewhere lang /> }.into_any(),
                         Some(today) => view! { <IssueLocked lang access=access.get() today /> }.into_any(),
-                        None => view! { <p class="hint">{tr(lang, Key::DocIssueHint)}</p> }.into_any(),
+                        None => view! {
+                            // Без срока — сколько документов база ещё выпустит
+                            // без ключа (задача 135); «выпускает другое
+                            // устройство» выше важнее.
+                            {move || free.get().map(|left| view! { <IssueFree lang left /> })}
+                            <p class="hint">{tr(lang, Key::DocIssueHint)}</p>
+                        }
+                        .into_any(),
                     }}
                     <div class="actions">
                         {move || (!blocked.get()).then(|| view! {
@@ -1027,11 +1054,18 @@ pub(in crate::ui) fn DateField(lang: ReadSignal<Lang>, label: Key, value: RwSign
 /// и клиента (копия реквизитов), логотип профиля и запись его картинки для
 /// выпуска (задача 63). Видна тестам окна: путь логотипа выпуска они
 /// проверяют им самим.
+///
+/// `keyless` — срок не идёт: выпустить можно, только пока база выпустила
+/// меньше `license::FREE_DOCUMENTS` документов (задача 135). Их число —
+/// по документам той же транзакции, а не по списку окна: соседняя вкладка
+/// могла выпустить последние, и окно с отставшим списком выпустило бы
+/// сверх (ревью задачи 135).
 pub(in crate::ui) async fn save(
     store: &Store,
     id: Option<RecordId>,
     data: DocumentData,
     issue: bool,
+    keyless: bool,
 ) -> Result<Document, Problem> {
     let tx = store.write()?;
     let now = clock::now();
@@ -1047,6 +1081,10 @@ pub(in crate::ui) async fn save(
     let mut writes = Writes::default();
     let document = if issue {
         let listed = tx.list::<Document>().await?;
+        if keyless && kvartik_core::license::free_left(kvartik_core::license::issued(&listed.records)) == 0 {
+            // Транзакция без записи кончается сама.
+            return Err(Problem::KeyNeeded);
+        }
         let profile = Profile::current(tx.all::<Profile>().await?);
         let client = tx
             .get::<Client>(draft.data().client)

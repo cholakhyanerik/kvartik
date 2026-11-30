@@ -33,6 +33,7 @@ use super::{Base, tr};
 use crate::platform::file::{Download, Picture};
 use crate::platform::share::{self, ShareError};
 use crate::platform::site;
+use crate::store::device::Device;
 use crate::store::{Store, StoreError};
 
 /// Какой документ показать.
@@ -257,11 +258,19 @@ pub fn PaperPanel(
 ) -> impl IntoView {
     let state = RwSignal::new_local(State::Making);
     let draft = matches!(request, Request::Draft { .. });
+    // Под каким именем устройство помнит, что PDF собран (задача 135): шаг
+    // «PDF счёта» первых шагов пройден. Имя — до `await`: базу могут сменить.
+    let made_in = (!draft).then(|| base.get().map(|store| store.name().to_owned())).flatten();
     leptos::task::spawn_local(async move {
         let outcome = match paper_task(base, request).await {
             Ok(task) => task.await,
             Err(_) => Err(PaperProblem::Part),
         };
+        if outcome.is_ok()
+            && let Some(name) = &made_in
+        {
+            Device::new().set_pdf_made(name);
+        }
         state.set(match outcome {
             Ok(paper) => State::Ready(paper),
             Err(problem) => State::Failed(problem),

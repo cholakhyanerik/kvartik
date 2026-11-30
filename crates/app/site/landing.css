@@ -602,6 +602,12 @@ main > .plans {
   padding-top: var(--space-4);
 }
 
+/* Под карточками — первые документы без ключа и пробный ключ (задача 135):
+   во всю ширину, и рядом с 48rem — под обеими. */
+.plans > .trial {
+  grid-column: 1 / -1;
+}
+
 @media (min-width: 48rem) {
   main > .plans {
     grid-template-columns: repeat(2, minmax(0, 1fr));

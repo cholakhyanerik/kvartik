@@ -1,11 +1,13 @@
 # Kvartik License Terms
 
-> **Редакция от 28.11.2026** (задача 33): перевод нового п. 4.5 и даты
-> русского текста той же редакции; утвердил человек вместе с русским
-> текстом 2026-11-28.
+> **Редакция от 01.12.2026** (задача 135): перевод нового абзаца п. 3,
+> п. 4.4 и даты русского текста той же редакции; утвердил человек вместе
+> с русским текстом 2026-12-01, с той же правкой.
 >
-> Прежние редакции — от 21.11.2026
-> ([terms.2026-11-21.en.md](terms.2026-11-21.en.md), на сайте —
+> Прежние редакции — от 28.11.2026
+> ([terms.2026-11-28.en.md](terms.2026-11-28.en.md), на сайте —
+> /en/terms/2026-11-28/), от 21.11.2026
+> ([terms.2026-11-21.en.md](terms.2026-11-21.en.md),
 > /en/terms/2026-11-21/), от 20.11.2026
 > ([terms.2026-11-20.en.md](terms.2026-11-20.en.md),
 > /en/terms/2026-11-20/), от 18.11.2026
@@ -24,7 +26,7 @@
 > «Для проверки» — только в русском тексте. Квадратные скобки заполнены
 > 2026-11-09 вместе с русским текстом.
 
-**Edition of November 28, 2026. Public offer.**
+**Edition of December 1, 2026. Public offer.**
 
 ## 1. Parties and subject
 
@@ -40,7 +42,7 @@ individual entrepreneurs and organizations and only for their business.
    cholakhyanerik@gmail.com: the plan, the TIN (ՀՎՀՀ) of their IE or
    organization, its name, a contact to send the key to, and the words
    “I accept the Kvartik license terms in the edition of
-   November 28, 2026”.
+   December 1, 2026”.
 2. The user pays for the key. The contract is made upon payment.
 3. The seller sends the key to that contact within one business day after
    payment, together with the settlement document.
@@ -58,8 +60,12 @@ feature of the plan works and these terms apply, except price and payment.
 A key paid for before the trial key ends counts from the day after its last
 day (section 4.1).
 
-Without a key the app opens, keeps the data and calculates the tax, but new
-invoices and acts cannot be issued and the return figures cannot be opened
+Without a key the app opens, keeps the data and calculates the tax, and the
+first three documents of an IE base, invoices or acts, counting those
+issued with a key and cancelled ones, may be issued; an IE base is the data
+of one individual entrepreneur in the app. This is not a trial period, and
+they have no term. New invoices and acts beyond those three cannot be
+issued and the return figures cannot be opened without a key
 (section 4.4).
 
 A trial period without a key that began no later than November 21, 2026
@@ -86,9 +92,11 @@ periods without a key.
    exports and backups, for their own business.
 3. The key may not be given, sold or rented to anyone else, and the app
    may not be passed off as one's own.
-4. With a valid key every feature of the plan works. Without one, new
-   invoices and acts cannot be issued and the return figures cannot be
-   opened, except for quarters that ended while a key or a trial period was
+4. With a valid key every feature of the plan works. Without one, the
+   first three documents of an IE base, counting those issued with a key
+   and cancelled ones, may be issued (section 3), but new invoices and acts
+   beyond them cannot be issued and the return figures cannot be opened,
+   except for quarters that ended while a key or a trial period was
    running. Everything else
    works always: the data, drafts, income and expenses, the tax on screen,
    PDFs of issued documents, export and backup. The user's data remains

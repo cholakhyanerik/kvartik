@@ -77,7 +77,7 @@ use std::fs;
 use std::path::Path;
 
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
-use kvartik_core::license::TRIAL_KEY_DAYS;
+use kvartik_core::license::{FREE_DOCUMENTS, TRIAL_KEY_DAYS};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::money::{Currency, Money};
@@ -920,12 +920,23 @@ fn legal_page(
     )
 }
 
-/// Пробный ключ словами — «Пробный ключ на 30 дней — бесплатно…» (задача
-/// 113), — срок из ядра (`license::TRIAL_KEY_DAYS`), экранирован.
+/// Пробный ключ словами — «Первые 3 документа у каждого ИП — без ключа,
+/// а пробный ключ на 30 дней — бесплатно…» (задачи 113 и 135), — числа из
+/// ядра (`license::FREE_DOCUMENTS`, `TRIAL_KEY_DAYS`), экранирован.
 fn trial(lang: Lang) -> String {
     let days = u64::from(TRIAL_KEY_DAYS.unsigned_abs());
     let days = fill(plural(lang, days, Key::DaysOne, Key::DaysFew, Key::DaysMany), &[&days.to_string()]);
-    escape(&fill(t(lang, Key::WelcomeTrial), &[&days]))
+    escape(&fill(t(lang, Key::WelcomeTrial), &[&free_documents(lang), &days]))
+}
+
+/// «3 документа» — первые документы без ключа (задача 135), число из ядра
+/// (`license::FREE_DOCUMENTS`); не экранировано.
+fn free_documents(lang: Lang) -> String {
+    let count = FREE_DOCUMENTS as u64;
+    fill(
+        plural(lang, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+        &[&count.to_string()],
+    )
 }
 
 /// Описание программы для поисковиков (задача 118) — JSON-LD по словарю
@@ -1226,10 +1237,13 @@ fn plans(lang: Lang) -> String {
             ),
         )
     };
+    // Под карточками — что до покупки (задача 135): первые документы без
+    // ключа и пробный ключ, той же строкой, что первый экран и «Купить».
     format!(
-        "      <div class=\"plans\">\n{}{}      </div>\n",
+        "      <div class=\"plans\">\n{}{}        <p class=\"trial\">{}</p>\n      </div>\n",
         card(Tariff::Standard, "price", buy_path(lang)),
         card(Tariff::Pro, "price-pro", &format!("{}#{}", buy_path(lang), Tariff::Pro.buy_id())),
+        trial(lang),
     )
 }
 
@@ -2343,7 +2357,8 @@ fn faq(lang: Lang) -> String {
         (
             Key::BuyFaqWithout,
             format!(
-                "            <p class=\"list-title\">{}</p>\n{}            <p class=\"list-title\">{}</p>\n{}",
+                "            <p>{}</p>\n            <p class=\"list-title\">{}</p>\n{}            <p class=\"list-title\">{}</p>\n{}",
+                escape(&fill(t(lang, Key::LicenseFreeDocuments), &[&free_documents(lang)])),
                 text(Key::LicenseWithTerm),
                 list(&i18n::LICENSE_WITH_TERM),
                 text(Key::LicenseAlways),
@@ -2589,12 +2604,15 @@ mod tests {
     const LANDING_CSS: &str = include_str!("../../app/site/landing.css");
     const LANDING_JS: &str = include_str!("../../app/site/landing.js");
     /// Утверждённые юридические тексты (задача 32) и прежние редакции условий
-    /// (задачи 93, 99, 103, 106, 102, 113 и 33) и политики (задачи 106, 102,
-    /// 113 и 115) — те, что берёт сборка.
-    const LEGAL: [(&str, &str); 39] = [
+    /// (задачи 93, 99, 103, 106, 102, 113, 33 и 135) и политики (задачи 106,
+    /// 102, 113 и 115) — те, что берёт сборка.
+    const LEGAL: [(&str, &str); 42] = [
         ("terms.hy.md", include_str!("../../../docs/legal/terms.hy.md")),
         ("terms.ru.md", include_str!("../../../docs/legal/terms.ru.md")),
         ("terms.en.md", include_str!("../../../docs/legal/terms.en.md")),
+        ("terms.2026-11-28.hy.md", include_str!("../../../docs/legal/terms.2026-11-28.hy.md")),
+        ("terms.2026-11-28.ru.md", include_str!("../../../docs/legal/terms.2026-11-28.ru.md")),
+        ("terms.2026-11-28.en.md", include_str!("../../../docs/legal/terms.2026-11-28.en.md")),
         ("terms.2026-11-21.hy.md", include_str!("../../../docs/legal/terms.2026-11-21.hy.md")),
         ("terms.2026-11-21.ru.md", include_str!("../../../docs/legal/terms.2026-11-21.ru.md")),
         ("terms.2026-11-21.en.md", include_str!("../../../docs/legal/terms.2026-11-21.en.md")),
@@ -2754,6 +2772,18 @@ mod tests {
                 )),
                 format!("{} {}", text(Key::OfficeKeyEach), office_pro(lang)),
                 format!("{} {}", text(Key::BuyFaqRenewWhen), text(Key::LicenseRenewKeeps)),
+                // Первые документы без ключа (задача 135) — словами экрана
+                // лицензии, с числом из ядра.
+                format!(
+                    "<p>{}</p>",
+                    escape(&fill(
+                        t(lang, Key::LicenseFreeDocuments),
+                        &[&fill(
+                            plural(lang, FREE_DOCUMENTS as u64, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+                            &[&FREE_DOCUMENTS.to_string()],
+                        )],
+                    ))
+                ),
             ];
             for question in [Key::BuyFaqDevices, Key::BuyFaqMove, Key::BuyFaqWithout, Key::BuyFaqOffice, Key::BuyFaqRenew] {
                 need.push(format!("<summary>{}</summary>", text(question)));
@@ -4080,7 +4110,8 @@ mod tests {
     #[test]
     fn numbers_come_from_the_core() {
         let html = sample(Lang::Ru);
-        assert!(html.contains(&format!("Пробный ключ на {TRIAL_KEY_DAYS}\u{A0}дней")), "нет срока пробного ключа");
+        assert!(html.contains(&format!("пробный ключ на {TRIAL_KEY_DAYS}\u{A0}дней")), "нет срока пробного ключа");
+        assert!(html.contains(&format!("Первые {FREE_DOCUMENTS}\u{A0}документа")), "нет документов без ключа");
         let day = checked().expect("правила сверены");
         assert!(html.contains(&escape(&i18n::date(Lang::Ru, day))), "нет дня сверки правил");
         assert!(!page(Lang::Ru, "a.css", "b.js", "/app/", &CALC, &MEDIA_SAMPLE, None).contains("сверены с законом"));
@@ -4911,8 +4942,8 @@ mod tests {
         sources(&edition);
         fs::create_dir_all(edition.0.join("stage")).expect("папка сборки");
         let (_, terms) = LEGAL.iter().find(|(name, _)| *name == "terms.en.md").expect("текст есть");
-        assert!(terms.contains("November 28, 2026"), "в условиях — та редакция, что ждёт тест");
-        edition.put("legal/terms.en.md", &terms.replace("November 28, 2026", "December 1, 2026"));
+        assert!(terms.contains("December 1, 2026"), "в условиях — та редакция, что ждёт тест");
+        edition.put("legal/terms.en.md", &terms.replace("December 1, 2026", "December 2, 2026"));
         let error = build(&edition).expect_err("слов согласия нет в условиях");
         assert!(error.contains("terms.en.md") && error.contains("Key::BuyAccept"), "{error}");
         assert!(names(&edition.0.join("stage")).is_empty(), "в сайт что-то легло");

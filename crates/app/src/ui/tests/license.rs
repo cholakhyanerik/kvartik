@@ -259,6 +259,37 @@ async fn base_with_draft() -> Document {
     draft
 }
 
+/// Выпустить в базе все документы без ключа (задача 135, `FREE_DOCUMENTS`):
+/// тестам замка выпуска по сроку нужен срок, а не первые документы. Клиент —
+/// первый в базе, моменты — на два дня вперёд, как у [`base_with_draft`].
+async fn use_up_free_documents() {
+    let store = Store::open(|_| {}).await.expect("база открыта");
+    let client = store
+        .read()
+        .expect("транзакция чтения")
+        .list::<Client>()
+        .await
+        .expect("клиенты читаются")
+        .records
+        .into_iter()
+        .next()
+        .expect("клиент в базе есть");
+    let now = Timestamp::from_unix_millis(clock::now().unix_millis() + 2 * 86_400_000);
+    let mut issued: Vec<Document> = Vec::new();
+    for _ in 0..license::FREE_DOCUMENTS {
+        let document = Document::create(invoice_data(&client), now)
+            .expect("черновик")
+            .issue(&issued, 0, Some(&profile()), Some(None), &client, now)
+            .expect("выпущен");
+        issued.push(document);
+    }
+    let mut writes = Writes::default();
+    for document in &issued {
+        writes.insert(document);
+    }
+    commit(writes).await;
+}
+
 /// Открыть черновик из списка документов — форма на шаге проверки.
 async fn open_draft(host: &HtmlElement) -> bool {
     set_hash("#/documents");
@@ -280,11 +311,14 @@ async fn open_draft(host: &HtmlElement) -> bool {
 /// экран лицензии говорит, что заперто — «сейчас закрыто» у списка того, что
 /// открывает срок, — а что работает, и с каким днём открыты числа кварталов
 /// (задача 93), и спрашивает купившего, где его ключ. Пробного ключа тому,
-/// у кого ключ был, экран не предлагает.
+/// у кого ключ был, экран не предлагает. Документы без ключа база уже
+/// выпустила (задача 135): иначе первые три выпускались бы и после конца
+/// ключа.
 #[wasm_bindgen_test]
 async fn an_ended_key_locks_issuing_and_numbers() {
     let _real = RealTerms::new();
     base_with_draft().await;
+    use_up_free_documents().await;
     forget_trial();
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
@@ -368,14 +402,15 @@ async fn an_ended_key_locks_issuing_and_numbers() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Без ключа вовсе (задача 113; условия, п. 3, редакция от 21.11.2026) —
+/// Без ключа вовсе (задача 113; условия, п. 3, редакция от 01.12.2026) —
 /// срока нет, но и «кончился» нет: запуск остаётся на главном, карточки
-/// о конце срока нет, а метка тихо зовёт за пробным ключом и над другими
-/// экранами не стоит. В форме черновика вместо «Выпустить» — слова о ключе
-/// и «Получить пробный ключ», числа заперты без слов об открытых кварталах,
-/// а экран лицензии говорит, что ключа нет, и даёт письмо продавцу: в нём
-/// тема, ИНН профиля и слова согласия с условиями. Нажатое письмо помнит
-/// устройство — первые шаги идут дальше.
+/// о конце срока нет, а метка тихо говорит, сколько документов база ещё
+/// выпустит без ключа (задача 135), — «3 из 3», — и над другими экранами
+/// не стоит. В форме черновика та же метка над «Выпустить», и «Выпустить»
+/// есть; числа заперты без слов об открытых кварталах, а экран лицензии
+/// говорит, что ключа нет и сколько документов ещё без него, и даёт письмо
+/// продавцу: в нём тема, ИНН профиля и слова согласия с условиями. Нажатое
+/// письмо помнит устройство — первые шаги идут дальше.
 #[wasm_bindgen_test]
 async fn without_a_key_a_trial_key_is_offered() {
     let _real = RealTerms::new();
@@ -386,7 +421,8 @@ async fn without_a_key_a_trial_key_is_offered() {
     let mut wrong = Vec::new();
 
     let (host, mounted) = launch_at("#/");
-    let free = t(lang, Key::LicenseChipNone);
+    let all = license::FREE_DOCUMENTS.to_string();
+    let free = &fill(t(lang, Key::LicenseChipFree), &[&all, &all]);
     match wait_chip(&host, "nav", free).await {
         Ok(chip) if chip.class_list().contains("due") => wrong.push("без ключа метка цвета напоминания".to_owned()),
         Ok(_) => {}
@@ -411,20 +447,14 @@ async fn without_a_key_a_trial_key_is_offered() {
     if !open_draft(&host).await {
         wrong.push("в списке нет черновика".to_owned());
     }
-    if !wait_for(&host, t(lang, Key::DocIssueLocked)).await {
-        wrong.push("в форме нет слов о запертом выпуске".to_owned());
+    if free_in_form(&host).await.as_deref() != Some(free.as_str()) {
+        wrong.push(format!("над «Выпустить» не «{free}»: {:?}", free_in_form(&host).await));
     }
-    if button(&host, &[t(lang, Key::DocIssue)]).is_some() {
-        wrong.push("«Выпустить» без ключа".to_owned());
+    if button(&host, &[t(lang, Key::DocIssue)]).is_none() {
+        wrong.push("первый документ без ключа — а «Выпустить» нет".to_owned());
     }
-    let link = host
-        .query_selector(&format!("#documents .notice a.button[href=\"{}\"]", Screen::License.href()))
-        .ok()
-        .flatten()
-        .and_then(|link| link.text_content())
-        .unwrap_or_default();
-    if link.trim() != t(lang, Key::LicenseGetTrial) {
-        wrong.push(format!("у слов о запертом выпуске кнопка «{}»", link.trim()));
+    if host.text_content().unwrap_or_default().contains(t(lang, Key::DocIssueLocked)) {
+        wrong.push("первый документ без ключа — а слова о запертом выпуске".to_owned());
     }
 
     set_hash("#/report");
@@ -442,14 +472,18 @@ async fn without_a_key_a_trial_key_is_offered() {
         wrong.push(format!("на экране лицензии нет слов о пробном ключе: «{}»", license_text(&host)));
     }
     let screen = license_text(&host);
+    let left = fill(t(lang, Key::LicenseFreeLeft), &[&all, &all]);
     for (said, what) in [
         (t(lang, Key::LicenseNone), "что ключа нет"),
-        (t(lang, Key::LicenseLockedShort), "что заперто"),
+        (left.as_str(), "сколько документов ещё без ключа"),
         (t(lang, Key::LicenseTrialKeyTelegram), "о Telegram для вопросов"),
     ] {
         if !screen.contains(said) {
             wrong.push(format!("экран лицензии не сказал {what}"));
         }
+    }
+    if screen.contains(t(lang, Key::LicenseLockedShort)) {
+        wrong.push("документы без ключа ещё есть — а экран говорит, что выпуск заперт".to_owned());
     }
     if screen.contains(t(lang, Key::LicenseTrialKeyNoTin)) {
         wrong.push("ИНН в профиле есть, а экран говорит, что нет".to_owned());
@@ -485,6 +519,227 @@ async fn without_a_key_a_trial_key_is_offered() {
         wrong.push("устройство не запомнило письмо о пробном ключе".to_owned());
     }
 
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_trial();
+    drop(_real);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Метка над «Выпустить» в форме документа (задача 135) — её слова; `None` —
+/// метки нет. Ждёт её до двух секунд: форма встаёт после списка.
+async fn free_in_form(host: &HtmlElement) -> Option<String> {
+    for _ in 0..40 {
+        if let Some(chip) = host.query_selector("#documents .issue-free .chip").ok().flatten() {
+            return chip.text_content().map(|text| text.trim().to_owned());
+        }
+        sleep(50).await;
+    }
+    None
+}
+
+/// Сколько документов базы выпущено — по самой базе.
+async fn issued_in_base() -> usize {
+    let store = Store::open(|_| {}).await.expect("база открыта");
+    let tx = store.read().expect("транзакция чтения");
+    let documents = tx.list::<Document>().await.expect("документы читаются").records;
+    license::issued(&documents)
+}
+
+/// Первые документы без ключа (задача 135; условия, п. 3 и 4.4, редакция
+/// от 01.12.2026): в базе выпущено два — метка в меню и над «Выпустить»
+/// говорит «1 из 3», и третий выпускается; дальше метка — прежняя, о пробном
+/// ключе, а в форме следующего черновика вместо «Выпустить» — что документы
+/// без ключа выпущены и что выпуск — с ключом, и «Получить пробный ключ»;
+/// экран лицензии говорит то же. Перезагрузка счёта не возвращает: он —
+/// по выпущенным документам базы, а не запись.
+#[wasm_bindgen_test]
+async fn the_fourth_document_needs_a_key() {
+    let _real = RealTerms::new();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    forget_trial();
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    // Моменты — на два дня вперёд, как у `base_with_draft`: день данных
+    // их не берёт, и пробного периода без ключа нет в любой день запуска.
+    let now = Timestamp::from_unix_millis(clock::now().unix_millis() + 2 * 86_400_000);
+    let mut data = profile();
+    data.tin = Some(Tin::parse(TIN).expect("годный ՀՎՀՀ"));
+    let saved = Profile::save(None, data.clone(), now).expect("годный профиль").expect("новый");
+    let client = Client::create(acme(), now).expect("годный клиент");
+    let first = Document::create(invoice_data(&client), now)
+        .expect("черновик")
+        .issue(&[], 0, Some(&data), Some(None), &client, now)
+        .expect("выпущен");
+    let second = Document::create(invoice_data(&client), now)
+        .expect("черновик")
+        .issue(std::slice::from_ref(&first), 0, Some(&data), Some(None), &client, now)
+        .expect("выпущен");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&client);
+    writes.insert(&first);
+    writes.insert(&second);
+    for _ in 0..2 {
+        writes.insert(&Document::create(invoice_data(&client), now).expect("черновик"));
+    }
+    commit(writes).await;
+
+    let all = license::FREE_DOCUMENTS.to_string();
+    let one = fill(t(lang, Key::LicenseChipFree), &["1", &all]);
+    let (host, mounted) = launch_at("#/");
+    let mut wrong = Vec::new();
+    if let Err(seen) = wait_chip(&host, "nav", &one).await {
+        wrong.push(format!("два выпущено — метка «{seen}», а не «{one}»"));
+    }
+    if !open_draft(&host).await {
+        wrong.push("в списке нет черновика".to_owned());
+    }
+    if free_in_form(&host).await.as_deref() != Some(one.as_str()) {
+        wrong.push(format!("над «Выпустить» не «{one}»: {:?}", free_in_form(&host).await));
+    }
+    match button(&host, &[t(lang, Key::DocIssue)]) {
+        Some(issue) => issue.click(),
+        None => wrong.push("третий документ без ключа — а «Выпустить» нет".to_owned()),
+    }
+    let mut third = 0;
+    for _ in 0..60 {
+        third = issued_in_base().await;
+        if third == 3 {
+            break;
+        }
+        sleep(50).await;
+    }
+    if third != 3 {
+        wrong.push(format!("третий не выпустился: выпущено {third}"));
+    }
+    let none = t(lang, Key::LicenseChipNone);
+    if let Err(seen) = wait_chip(&host, "nav", none).await {
+        wrong.push(format!("три выпущено — метка «{seen}», а не «{none}»"));
+    }
+
+    if !open_draft(&host).await {
+        wrong.push("в списке нет второго черновика".to_owned());
+    }
+    let used = fill(t(lang, Key::LicenseFreeUsed), &[&all, &all]);
+    if !wait_for(&host, t(lang, Key::DocIssueLocked)).await {
+        wrong.push("четвёртый — а слов о запертом выпуске нет".to_owned());
+    }
+    if !super::section_text(&host, "documents").contains(&used) {
+        wrong.push(format!("форма не сказала «{used}»"));
+    }
+    if button(&host, &[t(lang, Key::DocIssue)]).is_some() {
+        wrong.push("«Выпустить» у четвёртого без ключа".to_owned());
+    }
+    if host.query_selector("#documents .issue-free").ok().flatten().is_some() {
+        wrong.push("метка документов без ключа после третьего".to_owned());
+    }
+    let link = host
+        .query_selector(&format!("#documents .notice a.button[href=\"{}\"]", Screen::License.href()))
+        .ok()
+        .flatten()
+        .and_then(|link| link.text_content())
+        .unwrap_or_default();
+    if link.trim() != t(lang, Key::LicenseGetTrial) {
+        wrong.push(format!("у слов о запертом выпуске кнопка «{}»", link.trim()));
+    }
+    if button(&host, &[t(lang, Key::DocSaveDraft)]).is_none() {
+        wrong.push("«Сохранить черновик» пропало".to_owned());
+    }
+
+    set_hash("#/license");
+    // Те же слова есть и в форме, спрятанной на экране документов, — ждать
+    // их на экране лицензии.
+    let locked = t(lang, Key::LicenseLockedShort);
+    if !wait_until(|| license_text(&host).contains(&used) && license_text(&host).contains(locked)).await {
+        wrong.push(format!("экран лицензии не сказал «{used}» и что заперто: «{}»", license_text(&host)));
+    }
+    drop(mounted);
+    host.remove();
+
+    // Открыли снова — документов без ключа не прибавилось.
+    let (host, mounted) = launch_at("#/");
+    if let Err(seen) = wait_chip(&host, "nav", none).await {
+        wrong.push(format!("после нового открытия метка «{seen}», а не «{none}»"));
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_trial();
+    drop(_real);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Соседняя вкладка выпустила последний документ без ключа (ревью задачи
+/// 135): список этого окна отстал и говорит «1 из 3», но выпуск сверяет
+/// число выпущенных в своей транзакции — четвёртого нет, окно перечитывает
+/// документы и встаёт со словами о ключе.
+#[wasm_bindgen_test]
+async fn a_stale_tab_does_not_issue_past_the_free_documents() {
+    let _real = RealTerms::new();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    forget_trial();
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let now = Timestamp::from_unix_millis(clock::now().unix_millis() + 2 * 86_400_000);
+    let mut data = profile();
+    data.tin = Some(Tin::parse(TIN).expect("годный ՀՎՀՀ"));
+    let saved = Profile::save(None, data.clone(), now).expect("годный профиль").expect("новый");
+    let client = Client::create(acme(), now).expect("годный клиент");
+    let mut issued: Vec<Document> = Vec::new();
+    for _ in 0..2 {
+        let document = Document::create(invoice_data(&client), now)
+            .expect("черновик")
+            .issue(&issued, 0, Some(&data), Some(None), &client, now)
+            .expect("выпущен");
+        issued.push(document);
+    }
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&client);
+    for document in &issued {
+        writes.insert(document);
+    }
+    writes.insert(&Document::create(invoice_data(&client), now).expect("черновик"));
+    commit(writes).await;
+
+    let all = license::FREE_DOCUMENTS.to_string();
+    let one = fill(t(lang, Key::LicenseChipFree), &["1", &all]);
+    let (host, mounted) = launch_at("#/");
+    let mut wrong = Vec::new();
+    if let Err(seen) = wait_chip(&host, "nav", &one).await {
+        wrong.push(format!("два выпущено — метка «{seen}», а не «{one}»"));
+    }
+    if !open_draft(&host).await || free_in_form(&host).await.as_deref() != Some(one.as_str()) {
+        wrong.push("форма черновика не открылась с «1 из 3»".to_owned());
+    }
+    // Третий выпустила другая вкладка — прямо в базу, мимо этого окна.
+    let third = Document::create(invoice_data(&client), now)
+        .expect("черновик")
+        .issue(&issued, 0, Some(&data), Some(None), &client, now)
+        .expect("выпущен");
+    let mut writes = Writes::default();
+    writes.insert(&third);
+    commit(writes).await;
+    match button(&host, &[t(lang, Key::DocIssue)]) {
+        Some(issue) => issue.click(),
+        None => wrong.push("у отставшего окна нет «Выпустить»".to_owned()),
+    }
+    let used = fill(t(lang, Key::LicenseFreeUsed), &[&all, &all]);
+    if !wait_until(|| super::section_text(&host, "documents").contains(&used)).await {
+        wrong.push(format!("отказ — а форма не встала со словами «{used}»"));
+    }
+    if issued_in_base().await != 3 {
+        wrong.push(format!("выпущено {} — четвёртый без ключа", issued_in_base().await));
+    }
+    if button(&host, &[t(lang, Key::DocIssue)]).is_some() {
+        wrong.push("после отказа «Выпустить» осталось".to_owned());
+    }
+    let none = t(lang, Key::LicenseChipNone);
+    if let Err(seen) = wait_chip(&host, "nav", none).await {
+        wrong.push(format!("после отказа метка «{seen}», а не «{none}»"));
+    }
     drop(mounted);
     host.remove();
     set_hash("");

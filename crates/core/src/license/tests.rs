@@ -288,13 +288,13 @@ fn the_trial_lasts_fourteen_days() {
     assert_eq!(access.days_left(start), Some(14));
     assert_eq!(access.days_left(day(2026, 11, 9)), Some(1));
     assert_eq!(access.days_left(day(2026, 11, 10)), None);
-    assert!(access.issue(day(2026, 11, 9)));
-    assert!(!access.issue(day(2026, 11, 10)));
+    assert!(access.runs(day(2026, 11, 9)));
+    assert!(!access.runs(day(2026, 11, 10)));
     // Часы, переведённые назад, — срок идёт: принято как есть.
-    assert!(access.issue(day(2026, 10, 1)));
+    assert!(access.runs(day(2026, 10, 1)));
     let nothing = Access::new(&public(), [], None, None);
     assert_eq!(nothing.term(), None);
-    assert!(!nothing.issue(start));
+    assert!(!nothing.runs(start));
     assert!(!nothing.report(Quarter::new(2026, 3).expect("квартал"), start));
 }
 
@@ -386,8 +386,8 @@ fn the_trial_starts_with_the_earlier_day() {
     assert_eq!(trial_start(None, Some(data)), Some(data));
     assert_eq!(trial_start(None, None), None);
     let today = day(2026, 11, 15);
-    assert!(Access::new(&public(), [], None, Some(device)).issue(today));
-    assert!(!Access::new(&public(), [], None, trial_start(Some(device), Some(data))).issue(today));
+    assert!(Access::new(&public(), [], None, Some(device)).runs(today));
+    assert!(!Access::new(&public(), [], None, trial_start(Some(device), Some(data))).runs(today));
 }
 
 /// Пробный период без ключа (задача 113) — только начатый не позже дня
@@ -411,7 +411,7 @@ fn no_trial_starts_after_the_edition() {
             wrong.push(format!("начат {start:?}: последний день {:?}, а ждали {last:?}", trial_last(start)));
         }
         let access = Access::new(&public(), [], None, Some(start));
-        let open = access.issue(start);
+        let open = access.runs(start);
         if open != last.is_some() {
             wrong.push(format!("начат {start:?}: выпуск в первый день — {open}"));
         }
@@ -419,13 +419,13 @@ fn no_trial_starts_after_the_edition() {
     // Новый человек после редакции: устройство дня не помнит, данные — свежие.
     let later = edge.add_days(5).expect("дата");
     let fresh = Access::new(&public(), [], None, trial_start(None, Some(later)));
-    if fresh.term().is_some() || fresh.issue(later) || fresh.report(Quarter::new(2026, 3).expect("квартал"), later) {
+    if fresh.term().is_some() || fresh.runs(later) || fresh.report(Quarter::new(2026, 3).expect("квартал"), later) {
         wrong.push(format!("свежие данные дали срок: {:?}", fresh.term()));
     }
     // Копия данных с 10 ноября в браузере, открытом после редакции, — тот же
     // период, и 30 ноября он уже кончился.
     let restored = Access::new(&public(), [], None, trial_start(Some(later), Some(day(2026, 11, 10))));
-    if restored.term() != Some(Term::Trial { last: day(2026, 11, 23) }) || restored.issue(day(2026, 11, 30)) {
+    if restored.term() != Some(Term::Trial { last: day(2026, 11, 23) }) || restored.runs(day(2026, 11, 30)) {
         wrong.push(format!("копия старых данных: {:?}", restored.term()));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -442,7 +442,7 @@ fn the_server_day_of_the_tin_counts_too() {
     let server = day(2026, 10, 20);
     let start = trial_start(trial_start(Some(device), None), Some(server));
     assert_eq!(start, Some(server));
-    assert!(!Access::new(&public(), [], None, start).issue(day(2026, 11, 15)));
+    assert!(!Access::new(&public(), [], None, start).runs(day(2026, 11, 15)));
     let later = trial_start(trial_start(Some(device), Some(day(2026, 11, 1))), Some(day(2026, 11, 16)));
     assert_eq!(later, Some(day(2026, 11, 1)));
 }
@@ -457,14 +457,14 @@ fn quarters_ended_within_the_term_stay_open() {
     assert!(trial.report(quarter(2026, 3), after));
     assert!(!trial.report(quarter(2026, 4), after));
     assert!(trial.report(quarter(2026, 4), day(2026, 11, 9)));
-    assert!(!trial.issue(after));
+    assert!(!trial.runs(after));
 
     let key = standard();
     let licensed = Access::new(&public(), [&key], Some(&tin("00054321")), Some(day(2026, 10, 27)));
     assert_eq!(licensed.term(), Some(Term::Key { plan: Plan::Standard, last: day(2027, 10, 31) }));
     let expired = day(2027, 11, 1);
-    assert!(licensed.issue(day(2027, 10, 31)));
-    assert!(!licensed.issue(expired));
+    assert!(licensed.runs(day(2027, 10, 31)));
+    assert!(!licensed.runs(expired));
     assert!(licensed.report(quarter(2027, 3), expired));
     assert!(licensed.report(quarter(2025, 1), expired));
     assert!(!licensed.report(quarter(2027, 4), expired));
@@ -480,12 +480,12 @@ fn only_a_signed_key_for_the_profile_tin_counts() {
     let mut wrong = Vec::new();
     for (case, tin) in [("другой ՀՎՀՀ", Some(tin("07654321"))), ("ՀՎՀՀ нет", None)] {
         let access = Access::new(&public(), [&key], tin.as_ref(), None);
-        if access.issue(today) {
+        if access.runs(today) {
             wrong.push(case);
         }
     }
     let other = SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes();
-    if Access::new(&other, [&key], Some(&tin("00054321")), None).issue(today) {
+    if Access::new(&other, [&key], Some(&tin("00054321")), None).runs(today) {
         wrong.push("чужая подпись");
     }
     assert!(wrong.is_empty(), "открыли: {wrong:?}");
@@ -521,8 +521,8 @@ fn a_known_term_matches_the_checked_one() {
         let checked = Access::new(&public(), keys, Some(&on), Some(start));
         let known = Access::known(trial_last(start), checked.key());
         for today in [start, day(2026, 11, 9), day(2026, 11, 10), day(2027, 10, 31), day(2027, 11, 1)] {
-            if (known.term(), known.days_left(today), known.issue(today))
-                != (checked.term(), checked.days_left(today), checked.issue(today))
+            if (known.term(), known.days_left(today), known.runs(today))
+                != (checked.term(), checked.days_left(today), checked.runs(today))
             {
                 wrong.push(format!("{case}, {today:?}: {known:?} против {checked:?}"));
             }
@@ -742,4 +742,116 @@ fn an_office_license_takes_only_pro_once() {
     let keys: Vec<&Key> = OfficeLicense::keys(&entered).collect();
     assert_eq!(keys, [&new, &old]);
     assert_eq!(OfficeLicense::KIND, "office_license");
+}
+
+/// Первые документы без ключа (задача 135): без срока выпуск открыт, пока
+/// в базе выпущено меньше трёх, — и у кончившегося ключа, и после пробного
+/// периода, начатого до `LAST_TRIAL_START`; со сроком — всегда. Числа для
+/// расчёта они не открывают. Провалы — списком.
+#[test]
+fn the_first_documents_need_no_key() {
+    let on = tin("00054321");
+    let today = day(2027, 1, 15);
+    let ended = key("00054321", Plan::Standard, day(2025, 10, 1), day(2026, 9, 30));
+    let year = standard();
+    let none = Access::new(&public(), [], Some(&on), None);
+    let expired = Access::new(&public(), [&ended], Some(&on), None);
+    let trial_over = Access::new(&public(), [], Some(&on), Some(day(2026, 11, 8)));
+    let trial_runs = Access::new(&public(), [], Some(&on), Some(LAST_TRIAL_START));
+    let keyed = Access::new(&public(), [&year], Some(&on), None);
+    let mut wrong = Vec::new();
+    for (case, access, when, running) in [
+        ("без ключа", none, today, false),
+        ("ключ кончился", expired, today, false),
+        ("пробный период кончился", trial_over, today, false),
+        ("пробный период идёт", trial_runs, LAST_TRIAL_START, true),
+        ("ключ идёт", keyed, today, true),
+    ] {
+        for (issued, open) in [(0, true), (2, true), (3, running), (4, running)] {
+            if access.issue(when, issued) != open {
+                wrong.push(format!("{case}, выпущено {issued}: выпуск {}", !open));
+            }
+        }
+        if !running && access.report(Quarter::new(2026, 4).expect("квартал"), when) {
+            wrong.push(format!("{case}: первые документы открыли числа для расчёта"));
+        }
+    }
+    let left: Vec<usize> = (0..=4).map(free_left).collect();
+    if left != [3, 2, 1, 0, 0] {
+        wrong.push(format!("осталось без ключа: {left:?}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(FREE_DOCUMENTS, 3, "три документа — условия, п. 3 и 4.4");
+}
+
+/// Выпущенные считаются по данным базы (задача 135): с номером —
+/// и аннулированные, — а черновики, и удалённые тоже, — нет.
+#[test]
+fn issued_documents_are_counted_by_their_numbers() {
+    use crate::i18n::Lang;
+    use crate::model::client::{Client, ClientData};
+    use crate::model::country::Country;
+    use crate::model::document::{DocKind, DocumentData, Item};
+    use crate::model::money::Currency;
+    use crate::model::profile::ProfileData;
+    use crate::model::text::{Line, Lines};
+
+    let at = Timestamp::from_unix_millis;
+    let line = |text: &str| Line::new(text).expect("годный текст");
+    let client = Client::create(
+        ClientData {
+            name: line("Acme GmbH"),
+            country: Some(Country::ARMENIA),
+            address: Lines::default(),
+            tin: None,
+            tax_id: Line::default(),
+            currency: Some(Currency::Usd),
+            lang: Some(Lang::En),
+            payment_days: None,
+        },
+        at(500),
+    )
+    .expect("годный клиент");
+    let mut profile = ProfileData::default();
+    profile.name.en = line("IE Aram Petrosyan");
+    let draft = || {
+        Document::create(
+            DocumentData {
+                kind: DocKind::Invoice,
+                client: client.id(),
+                lang: Lang::En,
+                currency: Currency::Usd,
+                date: day(2026, 11, 2),
+                service_date: day(2026, 11, 2),
+                due: None,
+                items: vec![Item {
+                    text: line("Consulting"),
+                    quantity_e3: 1_000,
+                    price: 100_000,
+                }],
+                basis: None,
+                recurring: None,
+                rate: None,
+                activity: None,
+                income_kind: None,
+            },
+            at(1_000),
+        )
+        .expect("черновик")
+    };
+    let first = draft()
+        .issue(&[], 0, Some(&profile), Some(None), &client, at(2_000))
+        .expect("выпущен");
+    let second = draft()
+        .issue(std::slice::from_ref(&first), 0, Some(&profile), Some(None), &client, at(3_000))
+        .expect("выпущен");
+    let annulled = second
+        .annul(day(2026, 11, 3), at(4_000))
+        .expect("аннулирован")
+        .expect("был действующим");
+    let deleted = draft().delete(at(5_000)).expect("удалён").expect("был черновиком");
+    assert_eq!(issued(&[]), 0);
+    assert_eq!(issued(&[draft(), deleted.clone()]), 0);
+    assert_eq!(issued(&[first.clone(), draft()]), 1);
+    assert_eq!(issued(&[first, annulled, draft(), deleted]), 2);
 }

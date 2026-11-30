@@ -31,7 +31,22 @@ use crate::ui::route::Router;
 fn forget_steps() {
     if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
         let _ = storage.remove_item("kvartik.steps_hidden");
+        // Собранный PDF (задача 135) — шаг «PDF счёта» пройден.
+        let _ = storage.remove_item("kvartik.pdf_made");
     }
+}
+
+/// Сколько шагов карточки отмечены пройденными.
+fn done_steps(host: &HtmlElement) -> u32 {
+    host.query_selector_all("#home .first-steps li.done").map_or(0, |rows| rows.length())
+}
+
+/// Шаги перечитывают записи устройства, когда человек вернулся на главный:
+/// уйти с него и вернуться.
+async fn come_back_home(host: &HtmlElement) {
+    crate::platform::set_hash("#/clients");
+    let _ = wait_until(|| host.query_selector("#clients:not([hidden])").ok().flatten().is_some()).await;
+    crate::platform::set_hash("#/");
 }
 
 /// `localStorage` страницы тестов.
@@ -100,29 +115,52 @@ async fn wait_step(host: &HtmlElement, lang: Lang, key: Key) -> bool {
     false
 }
 
-/// Шаг пробного ключа (задача 113): после реквизитов, когда ключа нет, —
-/// «Пробный ключ», и его кнопка ведёт на экран лицензии; письмо продавцу,
-/// открытое там, пускает шаги дальше — к виду деятельности, не дожидаясь
-/// ключа. Срок настоящий (`RealTerms`), а момент профиля — на два дня вперёд:
-/// день данных его не берёт, и пробного периода без ключа нет в любой день
-/// запуска.
+/// Шаг пробного ключа (задачи 113 и 135): после PDF первого счёта, а не
+/// до него — первые документы выпускаются без ключа. Пока PDF не собран,
+/// шаг — «PDF счёта»; собран — «Пробный ключ», и его кнопка ведёт на экран
+/// лицензии; письмо продавцу, открытое там, проходит и его: отмечены все
+/// шаги, а «Готово» — главной кнопкой. Срок настоящий (`RealTerms`): ключа
+/// нет, а день данных — после `license::LAST_TRIAL_START`, и пробного периода
+/// без ключа нет в любой день запуска.
 #[wasm_bindgen_test]
-async fn the_trial_key_step_follows_the_letter() {
+async fn the_trial_key_step_follows_the_first_pdf() {
     let _real = RealTerms::new();
     crate::store::delete_database(crate::store::DB_NAME).await;
     super::license::forget_trial();
     forget_steps();
-    let later = kvartik_core::model::record::Timestamp::from_unix_millis(clock::now().unix_millis() + 2 * 86_400_000);
-    let saved = Profile::save(None, profile(), later).expect("годный профиль").expect("новый");
+    let now = clock::now();
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("62.01.0").expect("код")];
+    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let client = Client::create(acme(), now).expect("годный клиент");
+    let issued = Document::create(invoice_data(&client), now)
+        .expect("черновик")
+        .issue(&[], 0, Some(&profile()), Some(None), &client, now)
+        .expect("выпущен");
     let mut writes = Writes::default();
     writes.insert(&saved);
+    writes.insert(&client);
+    writes.insert(&issued);
     commit(writes).await;
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/");
     let mut wrong = Vec::new();
+    if !wait_step(&host, lang, Key::StepPdf).await {
+        wrong.push(format!("счёт выпущен без ключа, а шаг — {:?}", current_step(&host)));
+    }
+    if done_steps(&host) != 4 {
+        wrong.push(format!("до PDF пройдено шагов: {}, а не 4", done_steps(&host)));
+    }
+    // PDF собран — его сборку помнит устройство (`Device::pdf_made`; что её
+    // пишет сама сборка, проверяет тест PDF в `ui/tests/documents.rs`).
+    Device::new().set_pdf_made(crate::store::DB_NAME);
+    come_back_home(&host).await;
     if !wait_step(&host, lang, Key::StepKey).await {
-        wrong.push(format!("после реквизитов — не пробный ключ: {:?}", current_step(&host)));
+        wrong.push(format!("после PDF — не пробный ключ: {:?}", current_step(&host)));
+    }
+    if done_steps(&host) != 5 {
+        wrong.push(format!("до ключа пройдено шагов: {}, а не 5", done_steps(&host)));
     }
     press(&host, "home", lang, Key::LicenseGetTrial, &mut wrong);
     if !wait_until(|| hash() == crate::ui::route::Screen::License.href()).await {
@@ -130,8 +168,17 @@ async fn the_trial_key_step_follows_the_letter() {
     }
     Device::new().set_trial_key_asked(crate::store::DB_NAME);
     crate::platform::set_hash("#/");
-    if !wait_step(&host, lang, Key::StepActivity).await {
-        wrong.push(format!("письмо отправлено, а шаг — {:?}", current_step(&host)));
+    if !wait_until(|| done_steps(&host) == 6).await {
+        wrong.push(format!("письмо отправлено, а пройдено шагов: {}", done_steps(&host)));
+    }
+    let finish = host
+        .query_selector("#home .first-steps button:not(.link)")
+        .ok()
+        .flatten()
+        .and_then(|button| button.text_content())
+        .unwrap_or_default();
+    if finish.trim() != t(lang, Key::StepsFinish) {
+        wrong.push(format!("все шаги пройдены, а главная кнопка — «{}»", finish.trim()));
     }
     drop(mounted);
     host.remove();
@@ -261,8 +308,9 @@ async fn first_steps_lead_from_an_empty_base_to_the_invoice() {
     assert!(wrong.is_empty(), "первые шаги: {wrong:#?}");
 }
 
-/// Счёт выпущен — последний шаг ведёт к нему, а «Готово» убирает карточку
-/// насовсем: и после нового открытия её нет.
+/// Счёт выпущен — шаг PDF ведёт к нему, PDF собран, а ключ есть — шаги
+/// пройдены все, и «Готово» убирает карточку насовсем: и после нового
+/// открытия её нет.
 #[wasm_bindgen_test]
 async fn the_last_step_opens_the_invoice_and_finishes() {
     let client = fresh_base_with_client().await;
@@ -283,19 +331,22 @@ async fn the_last_step_opens_the_invoice_and_finishes() {
     if !wait_step(&host, lang, Key::StepPdf).await {
         wrong.push(format!("нет шага PDF: {:?}", current_step(&host)));
     }
-    let done = host.query_selector_all("#home .first-steps li.done").map_or(0, |rows| rows.length());
-    // Шагов до PDF — пять: реквизиты, пробный ключ (задача 113), вид
-    // деятельности, клиент и счёт.
-    if done != 5 {
-        wrong.push(format!("пройдено шагов: {done}, а не 5"));
+    // Шагов до PDF — четыре: реквизиты, вид деятельности, клиент и счёт;
+    // пробный ключ — после PDF (задача 135).
+    if done_steps(&host) != 4 {
+        wrong.push(format!("пройдено шагов: {}, а не 4", done_steps(&host)));
     }
     press(&host, "home", lang, Key::StepsOpenInvoice, &mut wrong);
     sleep(100).await;
     if hash() != format!("#/documents/{}", issued.id()) {
         wrong.push(format!("шаг ведёт не к счёту: {}", hash()));
     }
+    // PDF собран; ключ тестам открыт (`OPEN_FOR_TESTS`) — шаг ключа пройден.
+    Device::new().set_pdf_made(crate::store::DB_NAME);
     crate::platform::set_hash("#/");
-    sleep(100).await;
+    if !wait_until(|| done_steps(&host) == 6).await {
+        wrong.push(format!("PDF собран, а пройдено шагов: {}", done_steps(&host)));
+    }
     press(&host, "home", lang, Key::StepsFinish, &mut wrong);
     sleep(100).await;
     if host.query_selector("#home .first-steps").ok().flatten().is_some() {

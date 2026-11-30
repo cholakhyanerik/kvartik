@@ -122,6 +122,8 @@ pub(super) fn forget_device() {
         // День данных пробного периода (задача 99): копия со старыми
         // записями сократила бы пробный период следующим тестам.
         let _ = storage.remove_item("kvartik.trial_data");
+        // Собранный PDF (задача 135): шаг «PDF счёта» первых шагов пройден.
+        let _ = storage.remove_item("kvartik.pdf_made");
     }
 }
 
@@ -1353,9 +1355,12 @@ pub(super) fn invoice_data(client: &Client) -> DocumentData {
 /// «Скрыть» убирает их; у черновика на шаге проверки «Как будет выглядеть»
 /// показывает страницы без файла и говорит, что номер — при выпуске. Весь
 /// путь — ядро документа под wasm32, шрифты у сайта, файл и картинка.
+/// Собранный PDF выпущенного устройство помнит — шаг «PDF счёта» первых шагов
+/// пройден (задача 135), — а превью черновика — нет.
 #[wasm_bindgen_test]
 async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
     let client = fresh_base_with_client().await;
+    forget_device();
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
     let now = clock::now();
@@ -1416,6 +1421,12 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
     if host.query_selector(".paper [role=alert]").ok().flatten().is_some() {
         wrong.push("у PDF жалоба".to_owned());
     }
+    if !Device::new().pdf_made(DB_NAME) {
+        wrong.push("устройство не запомнило собранный PDF выпущенного".to_owned());
+    }
+    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        let _ = storage.remove_item("kvartik.pdf_made");
+    }
     match button(&host, &[t(lang, Key::PdfHide)]) {
         Some(hide) => hide.click(),
         None => wrong.push("нет «Скрыть»".to_owned()),
@@ -1445,6 +1456,9 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
     }
     if !host.text_content().unwrap_or_default().contains(t(lang, Key::PdfDraftNote)) {
         wrong.push("у черновика нет слов о номере".to_owned());
+    }
+    if Device::new().pdf_made(DB_NAME) {
+        wrong.push("превью черновика засчитано шагу «PDF счёта»".to_owned());
     }
     drop(mounted);
     drop(fonts);
@@ -1510,20 +1524,20 @@ async fn issue_remembers_the_logo_of_its_day() {
 
     put_logo(&store, &owner, Some(image(&old))).await;
     spoil(&store, IssuedLogo::KIND, print).await;
-    let first = save(&store, None, invoice_data(&client), true).await;
+    let first = save(&store, None, invoice_data(&client), true, false).await;
     let once = kept_at(&store, print).await;
-    let second = save(&store, None, invoice_data(&client), true).await;
+    let second = save(&store, None, invoice_data(&client), true, false).await;
     if once.is_none() || kept_at(&store, print).await != once {
         wrong.push(format!("картинка выпуска не починена или переписана вторым выпуском: {once:?}"));
     }
     put_logo(&store, &owner, None).await;
-    let bare = save(&store, None, invoice_data(&client), true).await;
+    let bare = save(&store, None, invoice_data(&client), true, false).await;
     // Пустой холст в 2100 точек — лёгкий файл, а PDF его не возьмёт.
     let huge = png(2_100, 2_100).await;
     put_logo(&store, &owner, Some(image(&huge))).await;
-    let oversized = save(&store, None, invoice_data(&client), true).await;
+    let oversized = save(&store, None, invoice_data(&client), true, false).await;
     spoil(&store, Logo::KIND, owner.id()).await;
-    let unread = save(&store, None, invoice_data(&client), true).await;
+    let unread = save(&store, None, invoice_data(&client), true, false).await;
 
     let mark = |issued: &Result<Document, _>| issued.as_ref().ok().and_then(Document::issued).map(Issued::logo);
     for (what, issued, expected) in [

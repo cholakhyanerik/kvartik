@@ -65,7 +65,7 @@ use super::clients::Clients;
 use super::form::{CURRENCIES, Forms, TextField, WizardHead, currency_code, currency_key};
 use super::icon::{Icon, icon};
 use super::ledger::{IncomeActivity, IncomeKindChoice, equivalent, rate_problem};
-use super::license::{self, IssueLocked, Licenses};
+use super::license::{self, IssueFree, IssueLocked, Licenses};
 use super::paper::{PaperPanel, Request};
 use super::profile::Profiles;
 use super::route::{Router, Screen};
@@ -158,14 +158,16 @@ impl Documents {
         self.state.with(|state| matches!(state, State::Ready { .. }))
     }
 
-    /// Сколько документов выпущено и первый из них — отслеживаемое.
+    /// Сколько документов выпущено — с номером, как их считают первые
+    /// документы без ключа (`kvartik_core::license::issued`, задача 135), —
+    /// и первый живой из них. Отслеживаемое.
     pub fn issued(&self) -> (usize, Option<RecordId>) {
         self.with(|documents, _, _| {
-            let mut issued = documents
+            let first = documents
                 .iter()
-                .filter(|document| !document.meta().is_deleted() && document.issued().is_some());
-            let first = issued.next().map(Document::id);
-            (first.map_or(0, |_| 1 + issued.count()), first)
+                .find(|document| !document.meta().is_deleted() && document.issued().is_some())
+                .map(Document::id);
+            (kvartik_core::license::issued(documents), first)
         })
     }
 
@@ -380,11 +382,15 @@ enum Notice {
     Receipted,
 }
 
-/// Что не вышло: хранилище или команда ядра.
+/// Что не вышло: хранилище, команда ядра или ключ.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Problem {
     Store(StoreError),
     Doc(DocError),
+    /// Срока нет, а документы без ключа база уже выпустила (задача 135) —
+    /// по самой базе, в транзакции выпуска: список окна мог отстать от
+    /// соседней вкладки ([`save`]).
+    KeyNeeded,
 }
 
 impl From<StoreError> for Problem {
@@ -405,6 +411,7 @@ impl Problem {
     const fn key(self) -> Key {
         match self {
             Self::Store(error) => error_key(error),
+            Self::KeyNeeded => Key::DocIssueLocked,
             Self::Doc(DocError::NoSellerName) => Key::IssueNoSellerName,
             Self::Doc(DocError::ClientDeleted) => Key::IssueClientDeleted,
             Self::Doc(DocError::NumbersUnknown) => Key::IssueNumbersUnknown,

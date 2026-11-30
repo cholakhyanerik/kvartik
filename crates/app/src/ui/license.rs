@@ -24,6 +24,15 @@
 //! уже вписаны ([`TrialKey`]). Ключ — запись базы: он выдан на ИП, а не на
 //! устройство, и переезжает с копией.
 //!
+//! Первые `license::FREE_DOCUMENTS` документа базы выпускаются и без срока
+//! (задача 135; условия, п. 3 и 4.4, редакция от 01.12.2026): выпуск запирает
+//! `Access::issue` по сроку и числу выпущенных документов базы
+//! (`Documents::issued`, `license::issued`) — счётчика нет, считают сами
+//! данные. Сколько осталось, говорит метка — в меню, на главном
+//! ([`LicenseChip`]) и над «Выпустить» ([`IssueFree`]), — а после последнего
+//! форма говорит, что они выпущены, и зовёт за пробным ключом
+//! ([`IssueLocked`]). Числа для расчёта без срока заперты по-прежнему.
+//!
 //! Пробный период без ключа, начатый не позже `license::LAST_TRIAL_START`,
 //! идёт до конца, а новых нет (`license::trial_last`): день его начала —
 //! первый запуск, который помнит устройство (новая программа его не
@@ -35,8 +44,9 @@
 //! Сколько дней осталось — всегда на виду (задача 92, решение человека
 //! 2026-11-11): меткой ([`LicenseChip`]) в меню на компьютере и на главном
 //! экране телефона, а в последние [`license::SOON_DAYS`] дней и после конца срока — и
-//! над остальными экранами телефона; срока не было вовсе — метка тихо зовёт
-//! за пробным ключом. Кончился срок — программа открывается экраном
+//! над остальными экранами телефона; срока не было вовсе — метка тихо
+//! говорит, сколько документов база ещё выпустит без ключа, а выпустила —
+//! зовёт за пробным ключом. Кончился срок — программа открывается экраном
 //! лицензии (`Licenses::show`), а за неделю до конца ключа встаёт окно
 //! ([`RenewDialog`]). Метке нужен срок с первого кадра, а подпись
 //! проверяет часть, поэтому главный wasm берёт срок без проверки
@@ -320,7 +330,7 @@ impl Licenses {
             // Кончился — не «срока не было»: без ключа вовсе (задача 113) каждый
             // запуск на экране лицензии мешал бы смотреть программу, а о
             // пробном ключе зовёт метка.
-            let ended = self.today.is_some_and(|today| access.term().is_some() && !access.issue(today));
+            let ended = self.today.is_some_and(|today| access.term().is_some() && !access.runs(today));
             let calm = self.around.get_value();
             // Адресом, а не `Router::go`: окно идёт за адресом само, и «Назад»
             // вернёт прежний экран.
@@ -340,7 +350,7 @@ impl Licenses {
     /// без проверки подписи: шагу пробного ключа первых шагов (задача 113),
     /// а запирает выпуск по-прежнему [`Licenses::access`]. Отслеживаемое.
     pub(super) fn open_now(&self) -> bool {
-        open_for_tests() || self.today.zip(self.shown()).is_some_and(|(today, access)| access.issue(today))
+        open_for_tests() || self.today.zip(self.shown()).is_some_and(|(today, access)| access.runs(today))
     }
 
     /// Читать ключи, когда база открылась и когда её заменило
@@ -652,6 +662,18 @@ impl Licenses {
         }
     }
 
+    /// Сколько документов открытая база ещё выпустит без ключа (задача 135,
+    /// `license::free_left`) — для метки, без срока: `Some(None)` — документы
+    /// без ключа выпущены, `None` — документы ещё читаются. Отслеживаемое;
+    /// зовёт и главный wasm — счёт по уже прочитанным документам
+    /// (`Documents::issued`, им же считают первые шаги).
+    fn free_left(&self) -> Option<Option<usize>> {
+        let documents = self.around.get_value().documents;
+        documents
+            .ready()
+            .then(|| Some(license::free_left(documents.issued().0)).filter(|&left| left > 0))
+    }
+
     /// Введён ли ключ, выданный на `tin`, — по записи, без проверки
     /// подписи: форма профиля предупреждает, что ключ на прежний ИНН
     /// с новым не подойдёт. Отслеживаемое.
@@ -918,7 +940,9 @@ pub enum Place {
 
 /// Метка срока (задача 92, решение человека 2026-11-11): сколько дней
 /// осталось — пробного периода или ключа, — а кончился — что кончился;
-/// срока не было вовсе — «Пробный ключ — бесплатно» (задача 113).
+/// срока не было вовсе — сколько документов база ещё выпустит без ключа,
+/// «Без ключа: осталось 2 из 3 документов» (задача 135), а выпустила —
+/// «Пробный ключ — бесплатно» (задача 113).
 /// Ведёт на экран лицензии; где стоит и когда видна — [`Place`], а на
 /// компьютере ли она или на телефоне, решают стили (`.nav .chip`,
 /// `.chip.nudge`), как у метки копии. Громче — и заливкой, и словами, не
@@ -942,9 +966,20 @@ pub fn LicenseChip(lang: ReadSignal<Lang>, licenses: Licenses, place: Place) -> 
         {
             return None;
         }
+        // Срока не было вовсе, а база ещё выпустит документ без ключа (задача
+        // 135) — сколько осталось. Пока документы читаются, метки нет: иначе
+        // мелькнули бы прежние слова или «3 из 3» у того, кто уже выпускал.
+        let free = match term {
+            None => licenses.free_left()?,
+            Some(_) => None,
+        };
         // Язык читается здесь же: сменился — метка рисуется заново, и своё
         // замыкание у слов было бы лишним кодом в главном wasm.
-        let words = chip_words(lang.get(), term, left);
+        let lang = lang.get();
+        let words = match free {
+            Some(free) => free_words(lang, free),
+            None => chip_words(lang, term, left),
+        };
         Some(chip(Screen::License.href(), Icon::Key, words, loud, !matches!(place, Place::Menu)))
     }
 }
@@ -1178,7 +1213,7 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
         // этого заперт выпуск. Со своим действующим ключом ИП места не нужно,
         // и о нём ни слова (задача 103).
         if licenses.pro_seat_missing(access, today) {
-            lines.push((t(lang, Key::LicenseProNoSeat).to_owned(), !access.issue(today)));
+            lines.push((t(lang, Key::LicenseProNoSeat).to_owned(), !access.runs(today)));
         }
         match access.days_left(today) {
             Some(left) if matches!(access.term(), Some(Term::Key { .. })) && left <= licenses.renew_days(access) => {
@@ -1187,8 +1222,23 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
             }
             Some(_) => {}
             // Что заперто и что нет — списками ниже (`Gives`), а здесь —
-            // одной строкой, как у карточки на главном.
-            None => lines.push((t(lang, Key::LicenseLockedShort).to_owned(), true)),
+            // одной строкой, как у карточки на главном. Без срока база ещё
+            // выпустит документы без ключа (задача 135) — сколько; выпустила,
+            // а срока не было вовсе, — что они уже выпущены. Пока документы
+            // читаются — как прежде.
+            None => match licenses.free_left() {
+                Some(Some(free)) => {
+                    let all = i18n::integer(lang, license::FREE_DOCUMENTS as i64);
+                    let words = fill(t(lang, Key::LicenseFreeLeft), &[&i18n::integer(lang, free as i64), &all]);
+                    lines.push((words, false));
+                }
+                free => {
+                    if free.is_some() && access.term().is_none() {
+                        lines.push((free_used(lang), false));
+                    }
+                    lines.push((t(lang, Key::LicenseLockedShort).to_owned(), true));
+                }
+            },
         }
         Some(
             lines
@@ -1203,7 +1253,7 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
         known.get()
             && today.is_some_and(|today| {
                 let access = access.get();
-                !(matches!(access.term(), Some(Term::Key { .. })) && access.issue(today))
+                !(matches!(access.term(), Some(Term::Key { .. })) && access.runs(today))
             })
     };
 
@@ -1261,10 +1311,11 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
 /// (`i18n::LICENSE_WITH_TERM`, `i18n::LICENSE_ALWAYS`).
 #[component]
 fn Gives(lang: ReadSignal<Lang>, access: Memo<Access>, known: Memo<bool>, today: Option<Date>) -> impl IntoView {
-    let closed = move || known.get() && today.is_some_and(|today| !access.get().issue(today));
+    let closed = move || known.get() && today.is_some_and(|today| !access.get().runs(today));
     let last = move || known.get().then(|| access.get().term().map(Term::last)).flatten();
     view! {
         <h2>{tr(lang, Key::LicenseGives)}</h2>
+        <p>{move || free_documents(lang.get())}</p>
         <h3 class="gives-title">
             {tr(lang, Key::LicenseWithTerm)}
             {move || closed().then(|| view! { <span class="gives-closed">{tr(lang, Key::LicenseClosedNow)}</span> })}
@@ -1290,6 +1341,18 @@ fn Gives(lang: ReadSignal<Lang>, access: Memo<Access>, known: Memo<bool>, today:
                 .collect_view()}
         </ul>
     }
+}
+
+/// «Первые 3 документа — счета или акты — у каждого ИП можно выпустить и без
+/// ключа» (задача 135) — над списками «Что даёт ключ», здесь и на странице
+/// «Купить»: число — из ядра (`license::FREE_DOCUMENTS`).
+fn free_documents(lang: Lang) -> String {
+    let count = license::FREE_DOCUMENTS as u64;
+    let documents = fill(
+        plural(lang, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+        &[&i18n::integer(lang, count as i64)],
+    );
+    fill(t(lang, Key::LicenseFreeDocuments), &[&documents])
 }
 
 /// «На других устройствах» (задача 93): ключ выдан на ИНН, а не на
@@ -1531,18 +1594,57 @@ enum KeyEntry {
 }
 
 /// Слова о запертом выпуске — в форме документа вместо «Выпустить»: срок,
-/// что выпуск с ключом, а черновик сохраняется и без него.
+/// что выпуск с ключом, а черновик сохраняется и без него. Срока не было
+/// вовсе — ещё и что документы без ключа уже выпущены (задача 135): иначе
+/// замок после трёх выпущенных выглядел бы поломкой.
 #[component]
 pub(super) fn IssueLocked(lang: ReadSignal<Lang>, access: Access, today: Date) -> impl IntoView {
+    let fresh = access.term().is_none();
     view! {
         <div class="notice due" role="status">
             {icon(Icon::Document)}
             <p class="reminder">{move || {
                 let lang = lang.get();
-                format!("{} {}", term_words(lang, access, today), t(lang, Key::DocIssueLocked))
+                let mut words = term_words(lang, access, today);
+                if fresh {
+                    words.push(' ');
+                    words.push_str(&free_used(lang));
+                }
+                words.push(' ');
+                words.push_str(t(lang, Key::DocIssueLocked));
+                words
             }}</p>
-            <LicenseLink lang fresh=access.term().is_none() />
+            <LicenseLink lang fresh />
         </div>
+    }
+}
+
+/// «Документы без ключа у этого ИП уже выпущены: 3 из 3» (задача 135).
+fn free_used(lang: Lang) -> String {
+    let all = i18n::integer(lang, license::FREE_DOCUMENTS as i64);
+    fill(t(lang, Key::LicenseFreeUsed), &[&all, &all])
+}
+
+/// Метка «Без ключа: осталось 2 из 3 документов» (задача 135) — словами
+/// `LicenseChipFree`, сколько база ещё выпустит без срока.
+fn free_words(lang: Lang, left: usize) -> String {
+    fill(
+        t(lang, Key::LicenseChipFree),
+        &[&i18n::integer(lang, left as i64), &i18n::integer(lang, license::FREE_DOCUMENTS as i64)],
+    )
+}
+
+/// Метка над «Выпустить» (задача 135): срок не идёт, а база ещё выпустит
+/// `left` документов без ключа — та же разметка, что у метки срока в меню
+/// и на главном ([`LicenseChip`]), и ведёт она туда же, на экран лицензии.
+/// Видна и на компьютере (`.issue-free` в `base.css`): в меню она одна из
+/// многих, а здесь — у самого выпуска.
+#[component]
+pub(super) fn IssueFree(lang: ReadSignal<Lang>, left: usize) -> impl IntoView {
+    view! {
+        <p class="issue-free">
+            {move || chip(Screen::License.href(), Icon::Key, free_words(lang.get(), left), false, false)}
+        </p>
     }
 }
 
@@ -1567,12 +1669,36 @@ pub(super) fn ReportLocked(lang: ReadSignal<Lang>, access: Access, today: Date) 
     }
 }
 
-/// Заперт ли выпуск сегодня — срок кончился; тогда — сегодня, для слов.
-/// `None` — выпуск открыт, ключи ещё читаются или часы без даты: без
+/// Заперт ли выпуск сегодня — срока нет или он кончился, а документы без
+/// ключа база уже выпустила (задача 135, `Access::issue`); тогда — сегодня,
+/// для слов. `issued` — сколько документов база выпустила
+/// (`Documents::issued`); `None` — документы ещё читаются. `None` в ответе —
+/// выпуск открыт, ключи или документы ещё читаются или часы без даты: без
 /// сегодня срок не сравнить, и выпуск не запирается. Отслеживаемое.
-pub(super) fn issue_locked(licenses: Licenses, access: Access, today: Option<Date>) -> Option<Date> {
+pub(super) fn issue_locked(
+    licenses: Licenses,
+    access: Access,
+    issued: Option<usize>,
+    today: Option<Date>,
+) -> Option<Date> {
     let today = today?;
-    (licenses.ready() && !access.issue(today)).then_some(today)
+    let issued = issued?;
+    (licenses.ready() && !access.issue(today, issued)).then_some(today)
+}
+
+/// Сколько документов база ещё выпустит без ключа (задача 135), когда срок
+/// не идёт: тогда над «Выпустить» — метка ([`IssueFree`]). `None` — срок
+/// идёт, документы без ключа выпущены, ключи или документы ещё читаются или
+/// часы без даты. Отслеживаемое.
+pub(super) fn issue_free(
+    licenses: Licenses,
+    access: Access,
+    issued: Option<usize>,
+    today: Option<Date>,
+) -> Option<usize> {
+    let today = today?;
+    let left = license::free_left(issued?);
+    (licenses.ready() && !access.runs(today) && left > 0).then_some(left)
 }
 
 /// Заперты ли числа квартала `quarter` — так же, как выпуск
