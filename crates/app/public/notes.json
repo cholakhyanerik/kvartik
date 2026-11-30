@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.218",
+      "date": "2026-11-30",
+      "hy": [
+        "Թարմացվել է այն գրադարանը, որով ծրագիրը ստուգում է լիցենզիայի բանալու ստորագրությունը. նրա նախորդ տարբերակում սխալ էր հայտնաբերվել։ Kvartik-ի վրա այն չէր ազդում, և ձեզ համար նկատելի ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "Обновлена библиотека, которой программа проверяет подпись ключа лицензии: в прежней её версии нашли ошибку. Kvartik она не задевала, и заметного для вас ничего не изменилось."
+      ],
+      "en": [
+        "The library the app uses to check the license key signature has been updated: an error was found in its previous version. It did not affect Kvartik, and nothing you can notice has changed."
+      ]
+    },
+    {
       "version": "0.0.217",
       "date": "2026-11-29",
       "hy": [
@@ -257,19 +270,6 @@
       ],
       "en": [
         "The “Share” menu on Android now hands Kvartik every file, not just the first one: parts of a backup shared at once (up to 1 GB) are restored one after another, and the password is entered once."
-      ]
-    },
-    {
-      "version": "0.0.198",
-      "date": "2026-11-25",
-      "hy": [
-        "«Այլ սարք» էկրանի QR կոդերն այլևս չեն սպասում հաջորդ շրջանին. բաց թողնված կոդին սպասել պետք չէ, քանի որ առաջին շրջանից հետո գալիս են նոր կոդեր, և ցանկացածները միասին կազմում են կոդը։ 32 ԿԲ կոդը սկանավորվում է մոտ երկու անգամ ավելի արագ։ Նախկին տարբերակները նոր QR կոդերը չեն կարդա։"
-      ],
-      "ru": [
-        "QR-коды на «Другом устройстве» больше не ждут следующего круга: после первого круга идут новые коды, и любые из них складываются в код, — пропущенный ждать не нужно. Код в 32 КиБ снимается примерно вдвое быстрее. Прежние версии программы новые QR-коды не снимут."
-      ],
-      "en": [
-        "QR codes on “Another device” no longer wait for the next round: after the first round new codes keep coming, and any of them add up to the code, so there is no need to wait for a missed one. A 32 KiB code is scanned about twice as fast. Earlier versions of the app can’t scan the new QR codes."
       ]
     }
   ]

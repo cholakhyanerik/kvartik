@@ -21,8 +21,9 @@ publish.workspace = true
 # (Архитектура, «Время — параметр»). На машине случайность — от системы,
 # через getrandom 0.4. `serde` — идентификатор в данных и в файле копии
 # строкой `xxxxxxxx-xxxx-…`: так он и записывается, и читается (по
-# исходникам uuid 1.29.0, `src/external/serde_support.rs`; 2026-10-23).
-uuid = { version = "1.29.2", default-features = false, features = ["v4", "serde"] }
+# исходникам uuid 1.29.0, `src/external/serde_support.rs`; 2026-10-23;
+# в 1.29.3 разбор переписан общим посетителем, а строка та же — 2026-11-30).
+uuid = { version = "1.29.3", default-features = false, features = ["v4", "serde"] }
 # Версионный формат данных и файла копии (`format/`): руками он не пишется
 # («Общее» в CLAUDE.md). Оба крейта уже были в дереве через Leptos, так что
 # новых авторов и лицензий не прибавилось. `derive` выводит запись и чтение
@@ -55,7 +56,11 @@ miniz_oxide = "0.9.1"
 # за 90 дней (crates.io, 2026-10-27). Лицензия BSD-3-Clause — разрешена
 # человеком 2026-10-27 (`deny.toml`). `build.rs` есть только
 # у `curve25519-dalek`: выбор бэкенда по переменным цели, без сети (по
-# исходникам curve25519-dalek 5.0.0, 2026-10-27).
+# исходникам curve25519-dalek 5.0.0, 2026-10-27). Его бэкенд AVX-512 до 5.0.0
+# включительно ошибался в умножении на чужую точку (RUSTSEC-2026-0620,
+# 2026-11-30; исправлено в 5.1.0): Kvartik он не задевал — на wasm32 его нет,
+# а на машине он включается только флагами `curve25519_dalek_backend`
+# или `target_feature=+avx512ifma,+avx512vl`, которых в сборке нет.
 ed25519-dalek = { version = "3.0.0", default-features = false }
 # Отпечаток картинки логотипа выпущенного документа (`model/logo.rs`,
 # задача 63) — SHA-256 её байтов (решение человека 2026-11-09). Крейт уже
@@ -65,7 +70,7 @@ ed25519-dalek = { version = "3.0.0", default-features = false }
 # (по исходникам sha2 0.11.1 и digest 0.11.3: `Digest::digest` — без них).
 # Считает его только выпуск документа — код SHA-256 ложится в его часть
 # wasm, а не в главный.
-sha2 = { version = "0.11.1", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }
 
 [features]
 # Источник случайности на wasm32 — WebCrypto (`crypto.getRandomValues`):

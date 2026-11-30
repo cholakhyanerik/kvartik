@@ -101,10 +101,10 @@ Dropbox. Без сети
 
 ```
 rustup target add wasm32-unknown-unknown
-cargo install trunk --locked --version 0.22.1
+cargo install trunk --locked --version 0.22.2
 ```
 
-Trunk нужен 0.22.1 или новее из 0.22: со старым сборка откажется работать.
+Trunk нужен 0.22.2 или новее из 0.22: со старым сборка откажется работать.
 
 Ещё нужны две программы в PATH: `wasm-bindgen` **0.2.130** (та же версия,
 что крейт `wasm-bindgen` в `Cargo.lock`) и `wasm-opt` из binaryen
