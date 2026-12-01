@@ -66,7 +66,9 @@ impl Known {
     fn key_for(&self, sealed: &Sealed) -> Option<Rc<crypto::Key>> {
         let part = sealed.header().part()?;
         let lock = sealed.lock();
-        let same = part.copy() == self.copy && lock.iterations() == self.iterations && lock.salt() == self.salt;
+        let same = part.copy() == self.copy
+            && lock.iterations() == self.iterations
+            && lock.salt() == self.salt;
         same.then(|| Rc::clone(&self.key))
     }
 
@@ -87,14 +89,25 @@ impl Known {
 fn parts_words(lang: Lang, laid: &Laid) -> String {
     let of = laid.of();
     let integer = |number: u16| i18n::integer(lang, i64::from(number));
-    let mark = |number: u16| fill(t(lang, Key::BackupPartMark), &[&backup::part_mark(number, of)]);
+    let mark = |number: u16| {
+        fill(
+            t(lang, Key::BackupPartMark),
+            &[&backup::part_mark(number, of)],
+        )
+    };
     match laid.missing().as_slice() {
         [] => fill(t(lang, Key::BackupPartsAll), &[&integer(of), &integer(of)]),
-        &[number] => fill(t(lang, Key::BackupPartsLeftOne), &[&integer(number), &mark(number)]),
+        &[number] => fill(
+            t(lang, Key::BackupPartsLeftOne),
+            &[&integer(number), &mark(number)],
+        ),
         missing => {
             let marks: Vec<String> = missing.iter().map(|&number| mark(number)).collect();
             let count = u16::try_from(missing.len()).unwrap_or(of);
-            fill(t(lang, Key::BackupPartsLeft), &[&integer(count), &integer(of), &marks.join(", ")])
+            fill(
+                t(lang, Key::BackupPartsLeft),
+                &[&integer(count), &integer(of), &marks.join(", ")],
+            )
         }
     }
 }
@@ -208,7 +221,10 @@ pub(super) fn RestoreBackup(
     let failed_part = StoredValue::new(false);
     // Что помнилось о частях копий: запись устройства и память экрана.
     let remembered = move || -> Vec<Laid> {
-        [Device::new().parts_laid(), laid_here.get_value()].into_iter().flatten().collect()
+        [Device::new().parts_laid(), laid_here.get_value()]
+            .into_iter()
+            .flatten()
+            .collect()
     };
     let remember = move |laid: &Laid| {
         Device::new().set_parts_laid(laid);
@@ -226,7 +242,10 @@ pub(super) fn RestoreBackup(
                 if fresh_partly.get_untracked() {
                     fresh_partly.set(false);
                 }
-                let mut after = After { fresh: empty, ..after };
+                let mut after = After {
+                    fresh: empty,
+                    ..after
+                };
                 let laid = after.part.map(|part| {
                     let before = remembered();
                     let laid = Laid::after(before.iter().cloned(), part, empty);
@@ -257,7 +276,10 @@ pub(super) fn RestoreBackup(
     };
     Effect::new(move |_| {
         picked.set(restoring.with(|state| {
-            matches!(state, Restoring::Busy | Restoring::Password(..) | Restoring::Other(..))
+            matches!(
+                state,
+                Restoring::Busy | Restoring::Password(..) | Restoring::Other(..)
+            )
         }));
     });
     let password = RwSignal::new(String::new());
@@ -308,7 +330,9 @@ pub(super) fn RestoreBackup(
                 restoring.set(Restoring::Busy);
                 advance.set(true);
             } else {
-                let (total, after, laid) = chain.with_value(|chain| chain.landed.clone()).unwrap_or((restored, after, laid));
+                let (total, after, laid) = chain
+                    .with_value(|chain| chain.landed.clone())
+                    .unwrap_or((restored, after, laid));
                 restoring.set(Restoring::Done(total, after, laid));
             }
         }
@@ -342,9 +366,12 @@ pub(super) fn RestoreBackup(
             }
             settle(match outcome {
                 Ok(Recovered::Other(asked)) => Restoring::Other(asked),
-                Ok(outcome) => landed(outcome, &sealed).unwrap_or(Restoring::Failed(Problem::Say(Key::BackupFailed))),
+                Ok(outcome) => landed(outcome, &sealed)
+                    .unwrap_or(Restoring::Failed(Problem::Say(Key::BackupFailed))),
                 // Пароль цепочки, пробованный сам, не подошёл — спросить.
-                Err(Problem::Say(Key::BackupWrongFilePassword)) if guess => Restoring::Password(sealed, None),
+                Err(Problem::Say(Key::BackupWrongFilePassword)) if guess => {
+                    Restoring::Password(sealed, None)
+                }
                 // Пароль не подошёл — спросить снова, а не выбирать файл
                 // заново.
                 Err(problem @ Problem::Say(Key::BackupWrongFilePassword)) => {
@@ -387,10 +414,14 @@ pub(super) fn RestoreBackup(
                     let sealed = Rc::new(sealed);
                     // Следующая часть той же копии — ключом прошлой; другая
                     // копия — сначала паролем, уже введённым в цепочке.
-                    match known.with_value(|known| known.as_ref().and_then(|known| known.key_for(&sealed))) {
+                    match known
+                        .with_value(|known| known.as_ref().and_then(|known| known.key_for(&sealed)))
+                    {
                         Some(key) => run(RestoreJob::Known(Rc::clone(&sealed), key), sealed, false),
                         None => match chain.with_value(|chain| chain.typed.clone()) {
-                            Some(typed) => run(RestoreJob::Open(Rc::clone(&sealed), typed), sealed, true),
+                            Some(typed) => {
+                                run(RestoreJob::Open(Rc::clone(&sealed), typed), sealed, true)
+                            }
                             None => restoring.set(Restoring::Password(sealed, None)),
                         },
                     }
@@ -451,7 +482,9 @@ pub(super) fn RestoreBackup(
             let folder = match picking.await {
                 Ok(folder) => folder,
                 Err(folders::PickError::Cancelled) => return,
-                Err(folders::PickError::Failed) => return restoring.set(Restoring::Failed(Problem::Say(Key::AutoPickFailed))),
+                Err(folders::PickError::Failed) => {
+                    return restoring.set(Restoring::Failed(Problem::Say(Key::AutoPickFailed)));
+                }
             };
             restoring.set(Restoring::Busy);
             let found = newest_in(&folder).await;
@@ -460,7 +493,9 @@ pub(super) fn RestoreBackup(
                 chain.set_value(Chain::default());
             }
             match found {
-                Ok(copies) if copies.is_empty() => restoring.set(Restoring::Failed(Problem::Say(Key::BackupFolderEmpty))),
+                Ok(copies) if copies.is_empty() => {
+                    restoring.set(Restoring::Failed(Problem::Say(Key::BackupFolderEmpty)))
+                }
                 Ok(copies) => {
                     let mut files = Vec::new();
                     let mut found = Vec::new();
@@ -503,7 +538,12 @@ pub(super) fn RestoreBackup(
             return;
         };
         event.prevent_default();
-        let free = restoring.with_untracked(|state| !matches!(state, Restoring::Busy | Restoring::Password(..) | Restoring::Other(..)));
+        let free = restoring.with_untracked(|state| {
+            !matches!(
+                state,
+                Restoring::Busy | Restoring::Password(..) | Restoring::Other(..)
+            )
+        });
         if free {
             take((0..files.length()).filter_map(|at| files.get(at)).collect());
         }
@@ -540,7 +580,8 @@ pub(super) fn RestoreBackup(
             };
             settle(match outcome {
                 // С ответом хранилище второй раз не спрашивает.
-                Ok(outcome) => landed(outcome, &sealed).unwrap_or(Restoring::Failed(Problem::Say(Key::BackupFailed))),
+                Ok(outcome) => landed(outcome, &sealed)
+                    .unwrap_or(Restoring::Failed(Problem::Say(Key::BackupFailed))),
                 Err(problem) => Restoring::Failed(problem),
             });
         });
@@ -551,22 +592,35 @@ pub(super) fn RestoreBackup(
     let landed_words = move |restored: Restored, after: After, laid: Option<Laid>| -> AnyView {
         // Легла часть, а не вся копия (задача 123): «Готово» над ней человек
         // принимал за всю копию.
-        let part = after.part.filter(|_| laid.as_ref().is_some_and(|laid| !laid.whole()));
+        let part = after
+            .part
+            .filter(|_| laid.as_ref().is_some_and(|laid| !laid.whole()));
         // Где выпускать — когда программа была пуста до копии, а у копии
         // частями — до первой её части, и эта часть сделала копию целой:
         // документы и номера могли быть в ещё не легшей (задача 123). Выпуск
         // уже выключен — спрашивать не о чем.
-        let ask = (after.fresh && (laid.is_some() || restored.added > 0) || chain.with_value(|chain| chain.asks))
+        let ask = (after.fresh && (laid.is_some() || restored.added > 0)
+            || chain.with_value(|chain| chain.asks))
             && !issued_elsewhere(backups);
         let whole = laid.as_ref().is_none_or(Laid::whole);
         // Копии каких устройств легли из папки (задача 124, п. 20) и какие из
         // них в папке не целые.
         let copies = chain.with_value(|chain| {
-            let landed: Vec<FolderCopy> = chain.copies.iter().filter(|copy| copy.landed > 0).cloned().collect();
+            let landed: Vec<FolderCopy> = chain
+                .copies
+                .iter()
+                .filter(|copy| copy.landed > 0)
+                .cloned()
+                .collect();
             (!landed.is_empty()).then_some(landed)
         });
         let partial: Vec<FolderCopy> = chain.with_value(|chain| {
-            chain.copies.iter().filter(|copy| copy.landed > 0 && !copy.missing.is_empty()).cloned().collect()
+            chain
+                .copies
+                .iter()
+                .filter(|copy| copy.landed > 0 && !copy.missing.is_empty())
+                .cloned()
+                .collect()
         });
         view! {
             // Что легло — по видам (задача 124, п. 21).
@@ -827,10 +881,18 @@ fn copies_words(lang: Lang, copies: &[FolderCopy]) -> String {
 /// каких нет и что до них здесь не выпускать — копия другого устройства
 /// бывает частями, а облако скачивает их по одной.
 fn partial_words(lang: Lang, copy: &FolderCopy) -> String {
-    let numbers: Vec<String> = copy.missing.iter().map(|&number| i18n::integer(lang, i64::from(number))).collect();
+    let numbers: Vec<String> = copy
+        .missing
+        .iter()
+        .map(|&number| i18n::integer(lang, i64::from(number)))
+        .collect();
     fill(
         t(lang, Key::BackupFolderMissing),
-        &[copy.tag.as_str(), &numbers.join(", "), &i18n::integer(lang, i64::from(copy.of))],
+        &[
+            copy.tag.as_str(),
+            &numbers.join(", "),
+            &i18n::integer(lang, i64::from(copy.of)),
+        ],
     )
 }
 
@@ -850,7 +912,10 @@ async fn newest_in(
         found = folders::files(&own, PREFIX).await?;
     }
     // Момент изменения — миллисекунды, целым числом.
-    let named: Vec<(String, i64)> = found.iter().map(|file| (file.name(), folders::modified(file))).collect();
+    let named: Vec<(String, i64)> = found
+        .iter()
+        .map(|file| (file.name(), folders::modified(file)))
+        .collect();
     Ok(newest(&named, clock::now().unix_millis())
         .into_iter()
         .map(|copy| {
@@ -879,7 +944,15 @@ pub(super) async fn restore(backups: Backups, job: RestoreJob) -> Result<Recover
         RestoreJob::Open(sealed, typed) => {
             let password = crypto::normalize(&typed);
             let (entries, key) = stored::unlock(FILE_KINDS, &sealed, &password).await?;
-            opened(backups, &store, sealed, entries, Rc::new(key), Some(password.as_str())).await
+            opened(
+                backups,
+                &store,
+                sealed,
+                entries,
+                Rc::new(key),
+                Some(password.as_str()),
+            )
+            .await
         }
         RestoreJob::Known(sealed, key) => {
             let entries = stored::unlock_with(FILE_KINDS, &sealed, &key).await?;
@@ -933,7 +1006,10 @@ async fn opened(
     let several = Device::new().office();
     if several && let Some(office) = backups.office() {
         let office_store = office.store().await.map_err(Failure::from)?;
-        let listed = office_list(&office_store).await.map_err(Failure::from)?.records;
+        let listed = office_list(&office_store)
+            .await
+            .map_err(Failure::from)?
+            .records;
         if let Some(ip) = office_route::listed(&entries, &listed).map_err(stored::newer)?
             && ip.base() != office.open_name()
         {
@@ -946,24 +1022,33 @@ async fn opened(
     // Пустая ли программа — до записи: после неё не узнать. Пустая
     // при нескольких ИП — ещё не значит новое устройство.
     let fresh = !several && empty(store).await?;
-    Ok(match stored::restore(store, KINDS, &entries, OtherIe::Ask).await? {
-        Merged::Done(restored) => Recovered::Done(
-            restored_from(backups, (&sealed, &key), restored, Landed::single(&restored, &entries, own), typed).await,
-            After {
-                fresh,
-                ahead,
-                part: sealed.header().part(),
-            },
-            Some(key),
-        ),
-        Merged::Other { ours, theirs } => Recovered::Other(Rc::new(Asked {
-            sealed,
-            entries,
-            key,
-            ours,
-            theirs,
-        })),
-    })
+    Ok(
+        match stored::restore(store, KINDS, &entries, OtherIe::Ask).await? {
+            Merged::Done(restored) => Recovered::Done(
+                restored_from(
+                    backups,
+                    (&sealed, &key),
+                    restored,
+                    Landed::single(&restored, &entries, own),
+                    typed,
+                )
+                .await,
+                After {
+                    fresh,
+                    ahead,
+                    part: sealed.header().part(),
+                },
+                Some(key),
+            ),
+            Merged::Other { ours, theirs } => Recovered::Other(Rc::new(Asked {
+                sealed,
+                entries,
+                key,
+                ours,
+                theirs,
+            })),
+        },
+    )
 }
 
 /// Нет ли в базе ни одной записи.

@@ -229,8 +229,13 @@ pub fn chosen_kind(profile: Option<&ProfileData>, kind: IncomeKind, on: Date) ->
 /// торговлю, производство, аренду он называет видом дохода, а не кодом
 /// (ответ бухгалтера 2026-10-19, вопросы 1.3 и 1.6).
 pub fn default_kind(code: &ActivityCode, on: Date) -> IncomeKind {
-    let listed = rules::on(rules::armenia().high_tech(), on).is_some_and(|list| list.contains(code));
-    if listed { IncomeKind::HighTech } else { IncomeKind::Other }
+    let listed =
+        rules::on(rules::armenia().high_tech(), on).is_some_and(|list| list.contains(code));
+    if listed {
+        IncomeKind::HighTech
+    } else {
+        IncomeKind::Other
+    }
 }
 
 /// Слова строки налога: в окне, в числах отчёта (`tax::report`) и в их
@@ -588,7 +593,8 @@ impl QuarterTax {
     pub fn declaration_unknown(&self) -> bool {
         let earned = || self.lines.iter().filter(|line| line.income > 0);
         earned().any(|line| line.kind == IncomeKind::Catering)
-            && earned().any(|line| !matches!(line.kind, IncomeKind::Catering | IncomeKind::CateringOther))
+            && earned()
+                .any(|line| !matches!(line.kind, IncomeKind::Catering | IncomeKind::CateringOther))
     }
 
     /// Перенос на следующий квартал — по строкам с вычетом. Ушедший
@@ -627,7 +633,11 @@ impl QuarterTax {
         self.regime != Regime::Turnover
             || data.tax != self.tax
             || data.lines.len() != self.lines.len()
-            || !data.lines.iter().zip(&self.lines).all(|(filed, now)| same_in_form(filed, now))
+            || !data
+                .lines
+                .iter()
+                .zip(&self.lines)
+                .all(|(filed, now)| same_in_form(filed, now))
     }
 
     /// Разошёлся ли с поданным расчёт, который можно с ним сравнить: полный
@@ -692,7 +702,11 @@ pub fn activity_needed(profile: Option<&ProfileData>, on: Date) -> bool {
 /// среди них есть закрывающий налог с оборота в день `on`.
 fn code_unknown(profile: Option<&ProfileData>, on: Date) -> bool {
     profile.is_some_and(|data| {
-        data.activities.len() > 1 && data.activities.iter().any(|code| excluded(code, on).is_some())
+        data.activities.len() > 1
+            && data
+                .activities
+                .iter()
+                .any(|code| excluded(code, on).is_some())
     })
 }
 
@@ -726,11 +740,16 @@ pub fn expense_rows(
         return Vec::new();
     }
     let quarter = on.quarter();
-    let earned: BTreeSet<IncomeKind> = ledger::between(documents, operations, quarter.first_day(), quarter.last_day())
-        .iter()
-        .filter(|row| row.flow == Flow::Income)
-        .filter_map(|row| row.income_kind)
-        .collect();
+    let earned: BTreeSet<IncomeKind> = ledger::between(
+        documents,
+        operations,
+        quarter.first_day(),
+        quarter.last_day(),
+    )
+    .iter()
+    .filter(|row| row.flow == Flow::Income)
+    .filter_map(|row| row.income_kind)
+    .collect();
     earned.into_iter().collect()
 }
 
@@ -746,7 +765,11 @@ pub fn expense_rows(
 /// просьбы, форма предлагает только строки квартала ([`expense_rows`]): у ИП,
 /// который квартиру не сдаёт, лишнего поля нет.
 pub fn expense_rows_on_request(profile: Option<&ProfileData>, on: Date) -> &'static [IncomeKind] {
-    if deducting(profile, on) { &IncomeKind::OF_INCOME } else { &[] }
+    if deducting(profile, on) {
+        &IncomeKind::OF_INCOME
+    } else {
+        &[]
+    }
 }
 
 /// Есть ли вычет у какой-нибудь строки кодов профиля на день `on`.
@@ -762,10 +785,16 @@ fn deducting(profile: Option<&ProfileData>, on: Date) -> bool {
 /// а среди строк кодов профиля есть строка с вычетом — или кодов нет, и строку
 /// не узнать (Правило 6). Иначе полей x.4.1 и x.4.2 у расхода нет: в них
 /// только вычитаемые расходы, и только у строк с вычетом.
-pub fn cost_needed(profile: Option<&ProfileData>, proof: Option<Proof>, nature: Nature, on: Date) -> bool {
+pub fn cost_needed(
+    profile: Option<&ProfileData>,
+    proof: Option<Proof>,
+    nature: Nature,
+    on: Date,
+) -> bool {
     let counted = match proof {
         Some(proof) => deductible(proof, nature, on).is_ok(),
-        None => rules::on(rules::armenia().turnover_expenses(), on).is_some_and(|rule| !rule.excluded.contains(&nature)),
+        None => rules::on(rules::armenia().turnover_expenses(), on)
+            .is_some_and(|rule| !rule.excluded.contains(&nature)),
     };
     let kinds = profile_kinds(profile, on);
     counted
@@ -847,12 +876,19 @@ pub fn closed_in<'a>(
         return Vec::new();
     };
     let earliest = earliest(books);
-    let span = Span::new(books, chain_from(chain_start(books, earliest, first).0), last.last_day());
+    let span = Span::new(
+        books,
+        chain_from(chain_start(books, earliest, first).0),
+        last.last_day(),
+    );
     closed
         .into_iter()
         .filter_map(|quarter| {
             let closing = Closing::current(books.closings, quarter)?;
-            Some((chain(books, &span, chain_start(books, earliest, quarter), quarter), closing))
+            Some((
+                chain(books, &span, chain_start(books, earliest, quarter), quarter),
+                closing,
+            ))
         })
         .collect()
 }
@@ -883,7 +919,13 @@ fn chain_start(books: Books<'_>, earliest: Option<Quarter>, quarter: Quarter) ->
     // Следующий за закрытым есть: закрытый раньше `quarter`.
     let after = closed.map(|closing| (closing.quarter().next().unwrap_or(quarter), closing));
     let filed = books.closings.iter().any(|closing| {
-        !closing.is_deleted() && closing.quarter() < quarter && closing.data().lines.iter().any(|line| line.deduction.is_some())
+        !closing.is_deleted()
+            && closing.quarter() < quarter
+            && closing
+                .data()
+                .lines
+                .iter()
+                .any(|line| line.deduction.is_some())
     });
     match (opening, after, earliest) {
         (Some(opening), after, _) if after.is_none_or(|(start, _)| opening.quarter() >= start) => {
@@ -954,7 +996,11 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
     }
     // Неизвестный перенос тянется по всей цепочке, а не только в её первом
     // квартале: важен он только строкам, у которых мог быть.
-    if tax.lines.iter().any(|line| line.deduction.is_some() && unknown.contains(&line.kind)) {
+    if tax
+        .lines
+        .iter()
+        .any(|line| line.deduction.is_some() && unknown.contains(&line.kind))
+    {
         tax.carry_unknown = Some(start);
     }
     tax
@@ -966,7 +1012,11 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
 /// с кодом, закрывающим налог с оборота. `span` — строки книги с начала
 /// прошлого года по конец этого. Ошибка — только переполнение от
 /// испорченных данных.
-pub(crate) fn year_regime(span: &Span<'_>, profile: Option<&ProfileData>, year: u16) -> Result<Regime, MoneyError> {
+pub(crate) fn year_regime(
+    span: &Span<'_>,
+    profile: Option<&ProfileData>,
+    year: u16,
+) -> Result<Regime, MoneyError> {
     match Quarter::new(year, 4) {
         Some(quarter) => Ok(self::year(span, profile, quarter)?.regime),
         None => Ok(Regime::Turnover),
@@ -1000,7 +1050,10 @@ impl<'a> Span<'a> {
     /// Строки с дня `from` по день `until` включительно.
     pub(crate) fn between(&self, from: Date, until: Date) -> &[Row<'a>] {
         let start = self.rows.partition_point(|row| row.date < from);
-        let end = self.rows.partition_point(|row| row.date <= until).max(start);
+        let end = self
+            .rows
+            .partition_point(|row| row.date <= until)
+            .max(start);
         &self.rows[start..end]
     }
 }
@@ -1021,7 +1074,12 @@ fn earliest(books: Books<'_>) -> Option<Quarter> {
 /// Строки налога, по которым облагаются коды профиля в день `on`.
 fn profile_kinds(profile: Option<&ProfileData>, on: Date) -> BTreeSet<IncomeKind> {
     profile
-        .map(|data| data.activities.iter().map(|code| kind_of(Some(data), code, on)).collect())
+        .map(|data| {
+            data.activities
+                .iter()
+                .map(|code| kind_of(Some(data), code, on))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -1050,10 +1108,11 @@ pub(crate) fn income_kind(profile: Option<&ProfileData>, row: &Row<'_>) -> Optio
 /// числа отчёта делят доход по кодам деятельности (`tax::report`): у дохода со
 /// своей строкой другого кода программа не знает, а таблица на налог не влияет.
 pub(crate) fn income_code(profile: Option<&ProfileData>, row: &Row<'_>) -> Option<ActivityCode> {
-    row.activity.or_else(|| match profile.map(|data| data.activities.as_slice()) {
-        Some([only]) => Some(*only),
-        Some(_) | None => None,
-    })
+    row.activity
+        .or_else(|| match profile.map(|data| data.activities.as_slice()) {
+            Some([only]) => Some(*only),
+            Some(_) | None => None,
+        })
 }
 
 /// Код, который решает режим: у дохода со своей строкой — только указанный
@@ -1061,7 +1120,11 @@ pub(crate) fn income_code(profile: Option<&ProfileData>, row: &Row<'_>) -> Optio
 /// коду профиля (шапка модуля). Им же файл для системы ՊԵԿ узнаёт, не ушёл ли
 /// документ с режима (`format::accdoc`).
 pub(crate) fn regime_code(profile: Option<&ProfileData>, row: &Row<'_>) -> Option<ActivityCode> {
-    if row.income_kind.is_some() { row.activity } else { income_code(profile, row) }
+    if row.income_kind.is_some() {
+        row.activity
+    } else {
+        income_code(profile, row)
+    }
 }
 
 /// Что известно о годе квартала: режим и сколько дохода каждой строки вошло
@@ -1090,7 +1153,11 @@ struct Year {
 /// и доход по коду, который закрывает налог с оборота (шапка модуля). В году
 /// микропредпринимательства — то же по его порогу и его кодам, а в налог не
 /// идёт ничего («Микропредпринимательство» в шапке модуля).
-fn year(span: &Span<'_>, profile: Option<&ProfileData>, quarter: Quarter) -> Result<Year, MoneyError> {
+fn year(
+    span: &Span<'_>,
+    profile: Option<&ProfileData>,
+    quarter: Quarter,
+) -> Result<Year, MoneyError> {
     let Some(start) = Date::new(quarter.year(), 1, 1) else {
         return Ok(Year {
             regime: Regime::Turnover,
@@ -1103,30 +1170,58 @@ fn year(span: &Span<'_>, profile: Option<&ProfileData>, quarter: Quarter) -> Res
     };
     let micro = profile.is_some_and(|profile| profile.micro_in(quarter.year()));
     let all = rules::armenia();
-    let limits = if micro { all.micro_threshold() } else { all.turnover_threshold() };
+    let limits = if micro {
+        all.micro_threshold()
+    } else {
+        all.turnover_threshold()
+    };
     let threshold = rules::on(limits, start).map(|rule| rule.amount);
     let threshold_lumas = threshold.and_then(Lumas::from_drams).map(Lumas::get);
     // Режим, в котором ИП остаётся, и почему уходит: у микропредприятия —
     // свои порог и коды, а в налог с оборота не идёт ничего.
     let (stay, previous_why, threshold_why) = if micro {
-        (Regime::Micro, Leaving::MicroPreviousYear, Leaving::MicroThreshold)
+        (
+            Regime::Micro,
+            Leaving::MicroPreviousYear,
+            Leaving::MicroThreshold,
+        )
     } else {
         (Regime::Turnover, Leaving::PreviousYear, Leaving::Threshold)
     };
     let closes = |code: &ActivityCode, on: Date| {
-        if micro { micro_excluded(code, on).is_some() } else { excluded(code, on).is_some() }
+        if micro {
+            micro_excluded(code, on).is_some()
+        } else {
+            excluded(code, on).is_some()
+        }
     };
     let income = |rows: &[Row<'_>]| -> Vec<(Date, RecordId, Option<ActivityCode>, Option<Lumas>)> {
         rows.iter()
             .filter(|row| row.flow == Flow::Income)
-            .map(|row| (row.date, row.id(), regime_code(profile, row), row.lumas().ok()))
+            .map(|row| {
+                (
+                    row.date,
+                    row.id(),
+                    regime_code(profile, row),
+                    row.lumas().ok(),
+                )
+            })
             .collect()
     };
-    let previous = match (quarter.year().checked_sub(1).and_then(|year| Date::new(year, 1, 1)), start.add_days(-1)) {
+    let previous = match (
+        quarter
+            .year()
+            .checked_sub(1)
+            .and_then(|year| Date::new(year, 1, 1)),
+        start.add_days(-1),
+    ) {
         (Some(from), Some(until)) => income(span.between(from, until)),
         _ => Vec::new(),
     };
-    let previous_unrated = previous.iter().filter(|(_, _, _, lumas)| lumas.is_none()).count();
+    let previous_unrated = previous
+        .iter()
+        .filter(|(_, _, _, lumas)| lumas.is_none())
+        .count();
     let previous = Lumas::total(previous.iter().filter_map(|(_, _, _, lumas)| *lumas))?;
     // Уже по порядку дня и идентификатора (`Span`).
     let rows = income(span.between(start, quarter.last_day()));
@@ -1145,9 +1240,10 @@ fn year(span: &Span<'_>, profile: Option<&ProfileData>, quarter: Quarter) -> Res
         // День дохода по закрывающему коду — весь вне режима («со дня»,
         // ст. 255, ч. 1, п. 3; ст. 268, ч. 1, п. 3): порядок строк одного дня
         // программе не известен.
-        let code_day = rows
-            .iter()
-            .find_map(|(date, _, code, _)| code.filter(|code| closes(code, *date)).map(|code| (*date, code)));
+        let code_day = rows.iter().find_map(|(date, _, code, _)| {
+            code.filter(|code| closes(code, *date))
+                .map(|code| (*date, code))
+        });
         let first_day = quarter.first_day();
         let mut so_far: i64 = 0;
         for (date, id, _, lumas) in rows {
@@ -1156,7 +1252,11 @@ fn year(span: &Span<'_>, profile: Option<&ProfileData>, quarter: Quarter) -> Res
             {
                 regime = Regime::Left {
                     from: day,
-                    why: if micro { Leaving::MicroCode(code) } else { Leaving::Code(code) },
+                    why: if micro {
+                        Leaving::MicroCode(code)
+                    } else {
+                        Leaving::Code(code)
+                    },
                 };
                 break;
             }
@@ -1309,7 +1409,9 @@ fn compute(
     let mut chosen_income = false;
     // В квартале — доход со своей строкой: прямой без вида рядом с ним может
     // быть и его расходом (шапка модуля).
-    let beside = rows.iter().any(|row| row.flow == Flow::Income && row.income_kind.is_some());
+    let beside = rows
+        .iter()
+        .any(|row| row.flow == Flow::Income && row.income_kind.is_some());
     let first_month = quarter.first_day().month();
     for row in rows {
         match row.flow {
@@ -1342,7 +1444,10 @@ fn compute(
                             (Some(only), None) => Some(only),
                             _ => None,
                         };
-                        (kind, kind.is_none() || code_unknown(books.profile, row.date))
+                        (
+                            kind,
+                            kind.is_none() || code_unknown(books.profile, row.date),
+                        )
                     }
                 };
                 if unknown {
@@ -1450,12 +1555,16 @@ fn compute(
     // Общие расходы — по весу дохода строки в обороте всех видов (ст. 260,
     // ч. 3). Оборота нет — делить не по чему: у ИП с одной строкой
     // с вычетом всё идёт в неё и переносится, а с несколькими — к бухгалтеру.
-    let turnover: i64 = income.values().fold(unassigned_lumas, |sum, lumas| sum.saturating_add(*lumas));
+    let turnover: i64 = income
+        .values()
+        .fold(unassigned_lumas, |sum, lumas| sum.saturating_add(*lumas));
     let mut shared_by_kind: BTreeMap<IncomeKind, i64> = BTreeMap::new();
     if shared > 0 {
         let deductible: Vec<IncomeKind> = profile_kinds(books.profile, quarter.first_day())
             .into_iter()
-            .filter(|kind| quarter_rate(*kind, quarter).is_some_and(|rate| rate.deduction.is_some()))
+            .filter(|kind| {
+                quarter_rate(*kind, quarter).is_some_and(|rate| rate.deduction.is_some())
+            })
             .collect();
         // Кодов нет — строку расхода не узнать, даже если доход со своей
         // строкой код и не спрашивает.
@@ -1474,9 +1583,9 @@ fn compute(
             // строками без вычета сказать нечего: расходы ему и не вычитаются.
             if !deductible.is_empty()
                 && !income.is_empty()
-                && income
-                    .keys()
-                    .all(|kind| quarter_rate(*kind, quarter).is_none_or(|rate| rate.deduction.is_none()))
+                && income.keys().all(|kind| {
+                    quarter_rate(*kind, quarter).is_none_or(|rate| rate.deduction.is_none())
+                })
             {
                 refused.no_base = shared_rows;
             } else if !deductible.is_empty() && chosen_income {
@@ -1528,10 +1637,14 @@ fn compute(
                 // её сумма в x.4: x.4.1 не больше x.4. `min` — на случай
                 // испорченных сумм: снимок с x.4.1 больше x.4 не прочитался
                 // бы (`tax::closing`).
-                let direct = (!uncosted.contains(&kind) && !(shared_unsplit && share_lumas > 0)).then(|| {
-                    let with_code = Lumas::new(attributed_direct.get(&kind).copied().unwrap_or(0)).drams();
-                    with_code.saturating_add(Lumas::new(whole_lumas).drams()).min(expenses)
-                });
+                let direct = (!uncosted.contains(&kind) && !(shared_unsplit && share_lumas > 0))
+                    .then(|| {
+                        let with_code =
+                            Lumas::new(attributed_direct.get(&kind).copied().unwrap_or(0)).drams();
+                        with_code
+                            .saturating_add(Lumas::new(whole_lumas).drams())
+                            .min(expenses)
+                    });
                 let current = percent.of(expenses);
                 let total = current.saturating_add(carry);
                 let floor = floor_percent.of(income_drams);
@@ -1573,7 +1686,9 @@ fn compute(
             tax,
         });
     }
-    let tax = lines.iter().fold(0_i64, |sum, line| sum.saturating_add(line.tax));
+    let tax = lines
+        .iter()
+        .fold(0_i64, |sum, line| sum.saturating_add(line.tax));
     QuarterTax {
         quarter,
         rules: rules_version,
@@ -1614,7 +1729,9 @@ fn micro_quarter(
         micro_rent: year.micro_rent,
         ..Gaps::default()
     };
-    let codes = books.profile.map_or(&[][..], |data| data.activities.as_slice());
+    let codes = books
+        .profile
+        .map_or(&[][..], |data| data.activities.as_slice());
     for row in rows {
         if row.flow != Flow::Income || left_from.is_some_and(|from| row.date >= from) {
             continue;
@@ -1628,7 +1745,11 @@ fn micro_quarter(
         if row.activity.is_none() && row.income_kind.is_none() {
             if codes.is_empty() {
                 gaps.no_codes = true;
-            } else if codes.len() > 1 && codes.iter().any(|code| micro_excluded(code, row.date).is_some()) {
+            } else if codes.len() > 1
+                && codes
+                    .iter()
+                    .any(|code| micro_excluded(code, row.date).is_some())
+            {
                 gaps.unassigned += 1;
             }
         }

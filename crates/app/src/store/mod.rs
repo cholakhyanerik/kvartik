@@ -235,7 +235,10 @@ impl Store {
     /// до открытия:
     /// `indexedDB.open` молча создаёт пустую базу, и мусор в имени стал бы
     /// пустой программой (Правило 6).
-    pub async fn open_base(name: &str, on_event: impl Fn(Event) + 'static) -> Result<Self, StoreError> {
+    pub async fn open_base(
+        name: &str,
+        on_event: impl Fn(Event) + 'static,
+    ) -> Result<Self, StoreError> {
         if !kvartik_core::model::office::is_base_name(name) {
             log("open", &format!("не имя базы ИП: {name}").into());
             return Err(StoreError::Failed);
@@ -534,7 +537,10 @@ impl<M> Tx<M> {
             .records
             .get_all_keys()
             .map_err(|error| failure("getAllKeys", Some(error)))?;
-        let keys: Array = wait(request).await?.dyn_into().map_err(|_| StoreError::Damaged)?;
+        let keys: Array = wait(request)
+            .await?
+            .dyn_into()
+            .map_err(|_| StoreError::Damaged)?;
         let part = |key: &JsValue, at| Reflect::get_u32(key, at).ok().and_then(|v| v.as_string());
         let kept = |at| keep(&part(&keys.get(at), 0).unwrap_or_default());
         let total = keys.length();
@@ -555,7 +561,10 @@ impl<M> Tx<M> {
                 .records
                 .get_all_with_key(&range)
                 .map_err(|error| failure("getAll", Some(error)))?;
-            let values: Array = wait(request).await?.dyn_into().map_err(|_| StoreError::Damaged)?;
+            let values: Array = wait(request)
+                .await?
+                .dyn_into()
+                .map_err(|_| StoreError::Damaged)?;
             if values.length() != at - start {
                 return Err(StoreError::Damaged);
             }

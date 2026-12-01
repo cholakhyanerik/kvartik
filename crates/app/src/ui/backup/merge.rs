@@ -78,7 +78,11 @@ pub(in crate::ui) fn who(lang: Lang, owner: &Owner) -> String {
 /// копия того же ИП слилась с его базой, а пустая база открытого ИП
 /// свободна: её займёт первый ИП копии (`format::office::route`). Список
 /// уже есть — ни того ни другого.
-pub(in crate::ui) async fn unlisted(office_store: &Store, open: &Store, open_name: &str) -> Result<(Option<Ip>, Option<String>), Failure> {
+pub(in crate::ui) async fn unlisted(
+    office_store: &Store,
+    open: &Store,
+    open_name: &str,
+) -> Result<(Option<Ip>, Option<String>), Failure> {
     if !office_list(office_store).await?.records.is_empty() {
         return Ok((None, None));
     }
@@ -112,7 +116,15 @@ pub(super) async fn restore_full(
     let office_store = office.store().await.map_err(Failure::from)?;
     let open_name = office.open_name();
     let (first, spare) = unlisted(&office_store, store, &open_name).await?;
-    let done = stored::restore_all(store, &open_name, &office_store, entries, first, spare.as_deref()).await?;
+    let done = stored::restore_all(
+        store,
+        &open_name,
+        &office_store,
+        entries,
+        first,
+        spare.as_deref(),
+    )
+    .await?;
     for (base, oldest) in &done.landed {
         arrived(base, Some(*oldest));
     }
@@ -123,7 +135,11 @@ pub(super) async fn restore_full(
     let landed = Landed {
         touched: done.open_touched,
         data: done.open_touched,
-        same: if done.covers_all { SameIe::Yes } else { SameIe::No },
+        same: if done.covers_all {
+            SameIe::Yes
+        } else {
+            SameIe::No
+        },
         adopt: !had_office,
     };
     let restored = restored_from(backups, (sealed, key), done.restored, landed, typed).await;
@@ -155,12 +171,17 @@ pub(super) async fn restore_full(
 
 /// Копия другого ИП — новым ИП (задача 38): своя база и запись в списке.
 /// Открытая база не меняется, и копией её данных этот файл не считается.
-pub(super) async fn restore_as_new(backups: Backups, store: &Store, asked: &Asked) -> Result<Recovered, Problem> {
+pub(super) async fn restore_as_new(
+    backups: Backups,
+    store: &Store,
+    asked: &Asked,
+) -> Result<Recovered, Problem> {
     let office = backups.office().ok_or(Problem::Say(Key::BackupFailed))?;
     let office_store = office.store().await.map_err(Failure::from)?;
     let (first, _) = unlisted(&office_store, store, &office.open_name()).await?;
     let today = clock::today().ok_or(Problem::Say(Key::BackupFailed))?;
-    let (new, restored) = stored::restore_new(&office_store, &asked.entries, first, today, clock::now()).await?;
+    let (new, restored) =
+        stored::restore_new(&office_store, &asked.entries, first, today, clock::now()).await?;
     arrived(new.base(), restored.oldest);
     office.several_now();
     office.refresh(&office_store).await;
@@ -190,14 +211,19 @@ pub(super) async fn restored_from(
 ) -> Restored {
     if landed.touched {
         backups.base.replaced();
-        let base = backups
-            .office()
-            .map_or_else(|| crate::store::DB_NAME.to_owned(), |office| office.open_name());
+        let base = backups.office().map_or_else(
+            || crate::store::DB_NAME.to_owned(),
+            |office| office.open_name(),
+        );
         arrived(&base, restored.oldest);
     }
     let device = Device::new();
     let lock = sealed.lock();
-    let opened_with = DeviceKey::new(lock.iterations(), lock.salt().to_vec(), key.check().to_vec());
+    let opened_with = DeviceKey::new(
+        lock.iterations(),
+        lock.salt().to_vec(),
+        key.check().to_vec(),
+    );
     // Своего пароля у устройства нет — берётся пароль этой копии, если она
     // своя: человек только что показал, что знает его, и следующая копия
     // будет под ним же. Но со своей солью, а не солью файла (ревью задачи
@@ -244,7 +270,9 @@ pub(super) async fn restored_from(
 /// и полным числом итераций; `None` — шифр отказал.
 async fn own_key(typed: &str) -> Option<DeviceKey> {
     let salt = crypto::random(backup::SALT_BYTES).ok()?;
-    let key = crypto::derive(typed, &salt, backup::KDF_ITERATIONS).await.ok()?;
+    let key = crypto::derive(typed, &salt, backup::KDF_ITERATIONS)
+        .await
+        .ok()?;
     DeviceKey::new(backup::KDF_ITERATIONS, salt, key.check().to_vec())
 }
 

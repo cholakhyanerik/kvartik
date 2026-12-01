@@ -77,20 +77,26 @@ pub fn parse(name: &str, text: &str) -> Result<Doc, String> {
         let first = lines[0];
         if first.starts_with('>') {
             if let Some(at) = lines.iter().position(|line| !line.starts_with('>')) {
-                return fail(start + at, "цитатный блок, в котором не каждая строка начинается с «>»");
+                return fail(
+                    start + at,
+                    "цитатный блок, в котором не каждая строка начинается с «>»",
+                );
             }
             continue;
         }
-        if let Some((at, c)) = lines
-            .iter()
-            .enumerate()
-            .find_map(|(at, line)| line.chars().find(|c| UNKNOWN_MARKUP.contains(c)).map(|c| (at, c)))
-        {
+        if let Some((at, c)) = lines.iter().enumerate().find_map(|(at, line)| {
+            line.chars()
+                .find(|c| UNKNOWN_MARKUP.contains(c))
+                .map(|c| (at, c))
+        }) {
             // Строка редакции — единственная со звёздочками, и только по краям.
             let edition = lines.len() == 1 && first.starts_with("**") && first.ends_with("**");
             let inner = first.trim_start_matches("**").trim_end_matches("**");
             if !edition || inner.chars().any(|c| UNKNOWN_MARKUP.contains(&c)) {
-                return fail(start + at, &format!("знак разметки «{c}», которой разбор не знает"));
+                return fail(
+                    start + at,
+                    &format!("знак разметки «{c}», которой разбор не знает"),
+                );
             }
             blocks.push(Block::Edition(typeset(inner)));
             continue;
@@ -161,16 +167,28 @@ fn list(name: &str, start: usize, lines: &[&str]) -> Result<Vec<String>, String>
     for (at, line) in lines.iter().enumerate() {
         if let Some((number, rest)) = item_number(line) {
             if number != items.len() + 1 {
-                return Err(format!("{name}, строка {}: пункт {number} вместо {}", start + at, items.len() + 1));
+                return Err(format!(
+                    "{name}, строка {}: пункт {number} вместо {}",
+                    start + at,
+                    items.len() + 1
+                ));
             }
             items.push(vec![rest]);
         } else if line.starts_with(' ') {
             match items.last_mut() {
                 Some(item) => item.push(line.trim_start()),
-                None => return Err(format!("{name}, строка {}: продолжение без пункта", start + at)),
+                None => {
+                    return Err(format!(
+                        "{name}, строка {}: продолжение без пункта",
+                        start + at
+                    ));
+                }
             }
         } else {
-            return Err(format!("{name}, строка {}: в списке строка без номера и отступа", start + at));
+            return Err(format!(
+                "{name}, строка {}: в списке строка без номера и отступа",
+                start + at
+            ));
         }
     }
     Ok(items.iter().map(|item| join(item)).collect())
@@ -212,7 +230,9 @@ pub fn same_shape(name: &str, docs: &[(Lang, &Doc)]) -> Result<(), String> {
 pub fn contains(doc: &Doc, words: &str) -> bool {
     doc.title.contains(words)
         || doc.blocks.iter().any(|block| match block {
-            Block::Edition(text) | Block::Section(text) | Block::Paragraph(text) => text.contains(words),
+            Block::Edition(text) | Block::Section(text) | Block::Paragraph(text) => {
+                text.contains(words)
+            }
             Block::List(items) => items.iter().any(|item| item.contains(words)),
         })
 }
@@ -228,7 +248,9 @@ pub fn section_number(title: &str) -> Option<u8> {
 /// Есть ли в тексте раздел с номером `number` — его якорь `#p<номер>`
 /// (`html`): на него ведёт ссылка «Возврат» страницы «Купить» (задача 90).
 pub fn has_section(doc: &Doc, number: u8) -> bool {
-    doc.blocks.iter().any(|block| matches!(block, Block::Section(text) if section_number(text) == Some(number)))
+    doc.blocks
+        .iter()
+        .any(|block| matches!(block, Block::Section(text) if section_number(text) == Some(number)))
 }
 
 /// Текст страницей: название, редакция, разделы — разметкой, текст
@@ -239,9 +261,15 @@ pub fn html(doc: &Doc, escape: impl Fn(&str) -> String) -> String {
     let mut out = format!("        <h1>{}</h1>\n", escape(&doc.title));
     for block in &doc.blocks {
         match block {
-            Block::Edition(text) => out.push_str(&format!("        <p class=\"edition\">{}</p>\n", escape(text))),
+            Block::Edition(text) => out.push_str(&format!(
+                "        <p class=\"edition\">{}</p>\n",
+                escape(text)
+            )),
             Block::Section(text) => match section_number(text) {
-                Some(number) => out.push_str(&format!("        <h2 id=\"p{number}\">{}</h2>\n", escape(text))),
+                Some(number) => out.push_str(&format!(
+                    "        <h2 id=\"p{number}\">{}</h2>\n",
+                    escape(text)
+                )),
                 None => out.push_str(&format!("        <h2>{}</h2>\n", escape(text))),
             },
             Block::Paragraph(text) => out.push_str(&format!("        <p>{}</p>\n", escape(text))),
@@ -268,8 +296,11 @@ mod tests {
     /// которой сборка их не разобрала бы. `day` — прежняя редакция этого дня.
     fn real(doc: Legal, lang: Lang, day: Option<Date>) -> (String, String) {
         let name = file_name(doc, lang, day);
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/legal").join(&name);
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/legal")
+            .join(&name);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         (name, text)
     }
 
@@ -299,7 +330,12 @@ mod tests {
     fn edition_day(lang: Lang, day: Date) -> String {
         match lang {
             Lang::Am | Lang::Ru => format!("{:02}.{:02}.{}", day.day(), day.month(), day.year()),
-            Lang::En => format!("{} {}, {}", EN_MONTHS[usize::from(day.month() - 1)], day.day(), day.year()),
+            Lang::En => format!(
+                "{} {}, {}",
+                EN_MONTHS[usize::from(day.month() - 1)],
+                day.day(),
+                day.year()
+            ),
         }
     }
 
@@ -322,7 +358,8 @@ mod tests {
                         Err(error) => wrong.push(error),
                     }
                 }
-                let pairs: Vec<(Lang, &Doc)> = parsed.iter().map(|(lang, doc)| (*lang, doc)).collect();
+                let pairs: Vec<(Lang, &Doc)> =
+                    parsed.iter().map(|(lang, doc)| (*lang, doc)).collect();
                 if let Err(error) = same_shape(&file_name(doc, Lang::Ru, day), &pairs) {
                     wrong.push(error);
                 }
@@ -343,7 +380,10 @@ mod tests {
                     if doc == Legal::Terms && !contains(parsed_doc, SELLER_TIN) {
                         wrong.push(format!("{name}: нет ՀՎՀՀ продавца {SELLER_TIN}"));
                     }
-                    if doc == Legal::Terms && day.is_none() && !contains(parsed_doc, t(*lang, Key::BuyAccept)) {
+                    if doc == Legal::Terms
+                        && day.is_none()
+                        && !contains(parsed_doc, t(*lang, Key::BuyAccept))
+                    {
                         wrong.push(format!("{name}: нет слов согласия страницы «Купить»"));
                     }
                     let edition = match parsed_doc.blocks.first() {
@@ -355,13 +395,19 @@ mod tests {
                     };
                     match day {
                         Some(day) if !edition.contains(&edition_day(*lang, day)) => {
-                            wrong.push(format!("{name}: строка редакции «{edition}» не о {}", day.iso()));
+                            wrong.push(format!(
+                                "{name}: строка редакции «{edition}» не о {}",
+                                day.iso()
+                            ));
                         }
                         Some(_) => {}
                         None => {
                             for &earlier in doc.earlier() {
                                 if edition.contains(&edition_day(*lang, earlier)) {
-                                    wrong.push(format!("{name}: действующая — от дня прежней {}", earlier.iso()));
+                                    wrong.push(format!(
+                                        "{name}: действующая — от дня прежней {}",
+                                        earlier.iso()
+                                    ));
                                 }
                             }
                         }
@@ -380,8 +426,14 @@ mod tests {
     fn earlier_editions_have_their_own_files() {
         let day = Date::new(2026, 11, 9).expect("день");
         assert_eq!(file_name(Legal::Terms, Lang::Am, None), "terms.hy.md");
-        assert_eq!(file_name(Legal::Terms, Lang::Ru, Some(day)), "terms.2026-11-09.ru.md");
-        assert_eq!(file_name(Legal::Privacy, Lang::En, Some(day)), "privacy.2026-11-09.en.md");
+        assert_eq!(
+            file_name(Legal::Terms, Lang::Ru, Some(day)),
+            "terms.2026-11-09.ru.md"
+        );
+        assert_eq!(
+            file_name(Legal::Privacy, Lang::En, Some(day)),
+            "privacy.2026-11-09.en.md"
+        );
     }
 
     /// Блоки, список и редакция; цитатный блок в страницу не идёт, а строки
@@ -398,15 +450,27 @@ mod tests {
                 Block::Edition("Редакция от 09.11.2026.".to_owned()),
                 Block::Section("1. Раздел".to_owned()),
                 Block::Paragraph("Первая строка вторая\u{A0}— с тире.".to_owned()),
-                Block::List(vec!["пункт с продолжением;".to_owned(), "второй.".to_owned()]),
+                Block::List(vec![
+                    "пункт с продолжением;".to_owned(),
+                    "второй.".to_owned()
+                ]),
             ]
         );
         let page = html(&doc, |text| text.replace('<', "&lt;"));
-        assert!(page.contains("<h2 id=\"p1\">1. Раздел</h2>") && page.contains("<li>второй.</li>") && !page.contains("заметка"));
+        assert!(
+            page.contains("<h2 id=\"p1\">1. Раздел</h2>")
+                && page.contains("<li>второй.</li>")
+                && !page.contains("заметка")
+        );
         // Якорь — у раздела с номером (задача 90), а заголовок без номера
         // его не получает.
         assert!(has_section(&doc, 1) && !has_section(&doc, 6));
-        for (title, number) in [("6. Возврат денег", Some(6)), ("12. Продавец", Some(12)), ("Раздел", None), ("6.", None)] {
+        for (title, number) in [
+            ("6. Возврат денег", Some(6)),
+            ("12. Продавец", Some(12)),
+            ("Раздел", None),
+            ("6.", None),
+        ] {
             assert_eq!(section_number(title), number, "{title:?}");
         }
         // Слова ищутся так, как они на странице: через перенос строки
@@ -438,7 +502,10 @@ mod tests {
             ("# Т\n\n**Редакция *с* звёздочкой**\n", "знак разметки"),
         ] {
             let error = parse("t.md", text).expect_err(text);
-            assert!(error.contains(what) && error.starts_with("t.md"), "{text:?}: {error}");
+            assert!(
+                error.contains(what) && error.starts_with("t.md"),
+                "{text:?}: {error}"
+            );
         }
     }
 

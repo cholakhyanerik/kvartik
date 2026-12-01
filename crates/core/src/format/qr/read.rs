@@ -29,7 +29,10 @@ fn nearest<T: Copy>(read: u32, words: impl IntoIterator<Item = (u32, T)>) -> Opt
 }
 
 /// Прочитать квадрат стороны `side`: `dark(x, y)` — тёмный ли модуль.
-pub(super) fn read(dark: &dyn Fn(usize, usize) -> bool, side_len: usize) -> Result<Vec<u8>, Unread> {
+pub(super) fn read(
+    dark: &dyn Fn(usize, usize) -> bool,
+    side_len: usize,
+) -> Result<Vec<u8>, Unread> {
     if side_len < 21 || !(side_len - 17).is_multiple_of(4) {
         return Err(Unread::No);
     }

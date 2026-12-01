@@ -85,8 +85,8 @@ use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::profile::Residency;
 use kvartik_core::release::{
-    ACCOUNT, BANK, EMAIL, HOLDER, LICENSES, Legal, PHONE, PHONE_LINK, PRICE, PRO_PRICE, PRO_SEATS, SELLER_TIN,
-    TELEGRAM, buy_path, feedback_path, mailto,
+    ACCOUNT, BANK, EMAIL, HOLDER, LICENSES, Legal, PHONE, PHONE_LINK, PRICE, PRO_PRICE, PRO_SEATS,
+    SELLER_TIN, TELEGRAM, buy_path, feedback_path, mailto,
 };
 use kvartik_core::tax::deadlines::Kind;
 use kvartik_core::tax::{calendar, deadlines, example, rules, turnover};
@@ -187,14 +187,19 @@ fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
     if bytes.get(0..4)? != b"RIFF" || bytes.get(8..12)? != b"WEBP" {
         return None;
     }
-    let u16le = |at: usize| Some(u32::from(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?)));
+    let u16le = |at: usize| {
+        Some(u32::from(u16::from_le_bytes(
+            bytes.get(at..at + 2)?.try_into().ok()?,
+        )))
+    };
     let u24le = |at: usize| {
         let b = bytes.get(at..at + 3)?;
         Some(u32::from(b[0]) | u32::from(b[1]) << 8 | u32::from(b[2]) << 16)
     };
     match bytes.get(12..16)? {
         // С потерями: после трёх байтов кадра — подпись 9d 01 2a и 14 бит размеров.
-        b"VP8 " => (bytes.get(23..26)? == [0x9d, 0x01, 0x2a]).then_some(())
+        b"VP8 " => (bytes.get(23..26)? == [0x9d, 0x01, 0x2a])
+            .then_some(())
             .and_then(|()| Some((u16le(26)? & 0x3fff, u16le(28)? & 0x3fff))),
         // Без потерь: подпись 2f и по 14 бит на ширину и высоту минус один.
         b"VP8L" => {
@@ -231,17 +236,29 @@ fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
         let code = lang.code();
         let mut picture = |name: String| -> Result<Picture, String> {
             let (url, bytes) = put(&name)?;
-            let (width, height) = webp_size(&bytes).ok_or_else(|| format!("{MEDIA}/{name}: не WebP"))?;
+            let (width, height) =
+                webp_size(&bytes).ok_or_else(|| format!("{MEDIA}/{name}: не WebP"))?;
             Ok(Picture { url, width, height })
         };
         let poster = picture(format!("demo-{code}.webp"))?;
         let mut shots = Vec::new();
         for (name, _, _) in SHOTS {
-            shots.push((picture(format!("{name}-{code}-360.webp"))?, picture(format!("{name}-{code}-1280.webp"))?));
+            shots.push((
+                picture(format!("{name}-{code}-360.webp"))?,
+                picture(format!("{name}-{code}-1280.webp"))?,
+            ));
         }
         let webm = put(&format!("demo-{code}.webm"))?.0;
         let mp4 = put(&format!("demo-{code}.mp4"))?.0;
-        pages.push((lang, Media { webm, mp4, poster, shots }));
+        pages.push((
+            lang,
+            Media {
+                webm,
+                mp4,
+                poster,
+                shots,
+            },
+        ));
     }
     Ok((files, pages))
 }
@@ -259,8 +276,22 @@ fn mark_size(bytes: &[u8]) -> Option<(u32, u32)> {
     }
     // Пробел перед корнем: атрибут ищется с пробелом впереди, и первый
     // после `<svg` тоже.
-    let root = format!(" {}", std::str::from_utf8(bytes).ok()?.strip_prefix("<svg ")?.split('>').next()?);
-    let attr = |name: &str| root.split(&format!(" {name}=\"")).nth(1)?.split('"').next()?.parse().ok();
+    let root = format!(
+        " {}",
+        std::str::from_utf8(bytes)
+            .ok()?
+            .strip_prefix("<svg ")?
+            .split('>')
+            .next()?
+    );
+    let attr = |name: &str| {
+        root.split(&format!(" {name}=\""))
+            .nth(1)?
+            .split('"')
+            .next()?
+            .parse()
+            .ok()
+    };
     Some((attr("width")?, attr("height")?))
 }
 
@@ -268,7 +299,10 @@ fn mark_size(bytes: &[u8]) -> Option<(u32, u32)> {
 /// обработчик события (`onload=`…). Логотипу нужно только рисовать.
 fn svg_acts(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
-    if ["<script", "href", "javascript:", "<foreignobject"].iter().any(|bad| lower.contains(bad)) {
+    if ["<script", "href", "javascript:", "<foreignobject"]
+        .iter()
+        .any(|bad| lower.contains(bad))
+    {
         return true;
     }
     lower.match_indices(" on").any(|(at, _)| {
@@ -289,9 +323,13 @@ fn marks(dir: &Path) -> Result<(Blobs, Vec<Picture>), String> {
         let path = dir.join(name);
         let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         if name.ends_with(".svg") && svg_acts(&String::from_utf8_lossy(&bytes)) {
-            return Err(format!("{}: в логотипе скрипт, ссылка или обработчик события", path.display()));
+            return Err(format!(
+                "{}: в логотипе скрипт, ссылка или обработчик события",
+                path.display()
+            ));
         }
-        let (width, height) = mark_size(&bytes).ok_or_else(|| format!("{}: не PNG и не SVG с width и height", path.display()))?;
+        let (width, height) = mark_size(&bytes)
+            .ok_or_else(|| format!("{}: не PNG и не SVG с width и height", path.display()))?;
         let ext = name.rsplit('.').next().unwrap_or_default();
         let url = format!("kvartik-site-{}.{ext}", digest([(name, bytes.as_slice())]));
         files.push((url.clone(), bytes));
@@ -405,9 +443,15 @@ fn data(lang: Lang) -> String {
     let text = |key: Key| escape(t(lang, key));
     let mut steps = String::new();
     for (title, about) in [
-        (Key::LandingDataDevice, t(lang, Key::LandingDataDeviceText).to_owned()),
+        (
+            Key::LandingDataDevice,
+            t(lang, Key::LandingDataDeviceText).to_owned(),
+        ),
         (Key::LandingDataBackup, backup_text(lang)),
-        (Key::LandingDataCloud, t(lang, Key::LandingDataCloudText).to_owned()),
+        (
+            Key::LandingDataCloud,
+            t(lang, Key::LandingDataCloudText).to_owned(),
+        ),
     ] {
         steps.push_str(&format!(
             "          <li>\n            <h3>{}</h3>\n            <p>{}</p>\n          </li>\n",
@@ -428,7 +472,10 @@ fn data(lang: Lang) -> String {
         leaves = text(Key::LandingDataLeaves),
         source = linked(
             t(lang, Key::LandingDataSource),
-            &format!("<a href=\"{SOURCE}\">{}</a>", text(Key::LandingDataSourceLink))
+            &format!(
+                "<a href=\"{SOURCE}\">{}</a>",
+                text(Key::LandingDataSourceLink)
+            )
         ),
     )
 }
@@ -504,7 +551,11 @@ pub fn guide_path(lang: Lang, guide: Guide) -> String {
 /// те же байты. Предложение человека; лучшего правила не нашлось — «год,
 /// у которого впереди больше сроков» дал бы то же самое, только сложнее.
 fn guide_year(checked: Date) -> Option<u16> {
-    if checked.month() >= 11 { checked.year().checked_add(1) } else { Some(checked.year()) }
+    if checked.month() >= 11 {
+        checked.year().checked_add(1)
+    } else {
+        Some(checked.year())
+    }
 }
 
 /// Запись медстраховки, о которой руководство «Медстраховка»: та, что
@@ -531,15 +582,28 @@ fn monthly_health(all: &rules::Rules, year: u16) -> Option<(&rules::HealthInsura
 /// ширину, а в таблице сроков узкий столбец дня вытянули бы в столб текста:
 /// там — одна строка со ссылкой на ответ той страницы (решение агента
 /// 2026-11-26, Правило 14).
-fn row_note(lang: Lang, deadline: &deadlines::Deadline, answer: &str, full: bool) -> Option<String> {
+fn row_note(
+    lang: Lang,
+    deadline: &deadlines::Deadline,
+    answer: &str,
+    full: bool,
+) -> Option<String> {
     let Some(safe) = deadlines::safe(deadline.kind) else {
         return deadlines::moved(lang, deadline.kind, deadline.by_law).map(|words| escape(&words));
     };
-    let mut lines = vec![fill(&escape(t(lang, Key::GuideHealthFirstSafe)), &[&escape(&i18n::date(lang, safe)), answer])];
+    let mut lines = vec![fill(
+        &escape(t(lang, Key::GuideHealthFirstSafe)),
+        &[&escape(&i18n::date(lang, safe)), answer],
+    )];
     if full {
         // Дня у страницы нет — строки ядра все (`deadlines::notes` с `None`),
         // а первая — своя, со ссылкой на ответ.
-        lines.extend(deadlines::notes(lang, deadline.kind, deadline.by_law, None).iter().skip(1).map(|line| escape(line)));
+        lines.extend(
+            deadlines::notes(lang, deadline.kind, deadline.by_law, None)
+                .iter()
+                .skip(1)
+                .map(|line| escape(line)),
+        );
     }
     Some(lines.join("<br />"))
 }
@@ -561,7 +625,10 @@ fn guide_name(lang: Lang, guide: Guide, checked: Option<Date>) -> Option<GuideNa
         Guide::Deadlines => Some(GuideName {
             title: fill(t(lang, Key::GuideDeadlinesTitle), &[&year.to_string()]),
             link: fill(t(lang, Key::GuideDeadlinesLink), &[&year.to_string()]),
-            description: fill(t(lang, Key::GuideDeadlinesDescription), &[&year.to_string()]),
+            description: fill(
+                t(lang, Key::GuideDeadlinesDescription),
+                &[&year.to_string()],
+            ),
         }),
         Guide::Health => {
             let (rule, due_day) = monthly_health(rules::armenia(), year)?;
@@ -571,7 +638,11 @@ fn guide_name(lang: Lang, guide: Guide, checked: Option<Date>) -> Option<GuideNa
                 link: fill(t(lang, Key::GuideHealthLink), &[&start]),
                 description: fill(
                     t(lang, Key::GuideHealthDescription),
-                    &[&start, &i18n::money(lang, Money::new(rule.monthly, Currency::Amd)), &i18n::month_day(lang, due_day)],
+                    &[
+                        &start,
+                        &i18n::money(lang, Money::new(rule.monthly, Currency::Amd)),
+                        &i18n::month_day(lang, due_day),
+                    ],
                 ),
             })
         }
@@ -589,8 +660,17 @@ fn page_file(path: &str) -> String {
 /// утверждённые тексты — из `legal`, адрес программы — `app` (`/app/`),
 /// `calc` — модуль калькулятора в корне (`wasm::calculator`). Файл на месте
 /// любого из них — ошибка, а не молча затёртый файл.
-pub fn write(staging: &Path, site: &Path, style: &Path, legal: &Path, app: &str, calc: &Calc) -> Result<String, String> {
-    let read = |path: &Path| fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()));
+pub fn write(
+    staging: &Path,
+    site: &Path,
+    style: &Path,
+    legal: &Path,
+    app: &str,
+    calc: &Calc,
+) -> Result<String, String> {
+    let read = |path: &Path| {
+        fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+    };
     let css = stylesheet(
         &read(&style.join(TOKENS))?,
         &read(&style.join(FONTS))?,
@@ -607,7 +687,10 @@ pub fn write(staging: &Path, site: &Path, style: &Path, legal: &Path, app: &str,
     media_files.extend(mark_files);
     let mut files = Vec::new();
     for (lang, media) in &media {
-        files.push((page_file(url(*lang)), page(*lang, &css_name, &js_name, app, calc, media, checked)));
+        files.push((
+            page_file(url(*lang)),
+            page(*lang, &css_name, &js_name, app, calc, media, checked),
+        ));
     }
     let mut editions = 0;
     let mut guides = 0;
@@ -616,7 +699,9 @@ pub fn write(staging: &Path, site: &Path, style: &Path, legal: &Path, app: &str,
         // каждая на трёх языках, и переводы одной редакции держатся друг
         // друга.
         let earlier = doc.earlier();
-        for edition in std::iter::once(Edition::Current(earlier)).chain(earlier.iter().map(|&day| Edition::Earlier(day))) {
+        for edition in std::iter::once(Edition::Current(earlier))
+            .chain(earlier.iter().map(|&day| Edition::Earlier(day)))
+        {
             let day = match edition {
                 Edition::Current(_) => None,
                 Edition::Earlier(day) => Some(day),
@@ -626,7 +711,8 @@ pub fn write(staging: &Path, site: &Path, style: &Path, legal: &Path, app: &str,
                 let name = legal::file_name(doc, lang, day);
                 texts.push((lang, legal::parse(&name, &read(&legal.join(&name))?)?));
             }
-            let pairs: Vec<(Lang, &legal::Doc)> = texts.iter().map(|(lang, text)| (*lang, text)).collect();
+            let pairs: Vec<(Lang, &legal::Doc)> =
+                texts.iter().map(|(lang, text)| (*lang, text)).collect();
             legal::same_shape(&legal::file_name(doc, Lang::Ru, day), &pairs)?;
             if doc == Legal::Terms && day.is_none() {
                 agreed(&texts)?;
@@ -644,9 +730,18 @@ pub fn write(staging: &Path, site: &Path, style: &Path, legal: &Path, app: &str,
         }
     }
     for lang in Lang::ALL {
-        files.push((page_file(buy_path(lang)), buy_page(lang, &css_name, &js_name, app, checked, &marks)));
-        files.push((page_file(feedback_path(lang)), feedback_page(lang, &css_name, &js_name, app, checked)));
-        files.push((page_file(tax_path(lang)), tax_page(lang, &css_name, &js_name, app, checked)));
+        files.push((
+            page_file(buy_path(lang)),
+            buy_page(lang, &css_name, &js_name, app, checked, &marks),
+        ));
+        files.push((
+            page_file(feedback_path(lang)),
+            feedback_page(lang, &css_name, &js_name, app, checked),
+        ));
+        files.push((
+            page_file(tax_path(lang)),
+            tax_page(lang, &css_name, &js_name, app, checked),
+        ));
         for guide in Guide::ALL {
             if let Some(html) = guide_page(lang, guide, &css_name, &js_name, app, checked) {
                 files.push((page_file(&guide_path(lang, guide)), html));
@@ -659,12 +754,22 @@ pub fn write(staging: &Path, site: &Path, style: &Path, legal: &Path, app: &str,
     files.push((format!("{INDEXNOW_KEY}.txt"), INDEXNOW_KEY.to_owned()));
     files.push((css_name, css));
     files.push((js_name, js));
-    let names = files.iter().map(|(name, _)| name).chain(media_files.iter().map(|(name, _)| name));
+    let names = files
+        .iter()
+        .map(|(name, _)| name)
+        .chain(media_files.iter().map(|(name, _)| name));
     if let Some(name) = names.into_iter().find(|name| staging.join(name).exists()) {
-        return Err(format!("{}: файл корня лёг бы на файл лендинга", staging.join(name).display()));
+        return Err(format!(
+            "{}: файл корня лёг бы на файл лендинга",
+            staging.join(name).display()
+        ));
     }
     let bytes = files.iter().map(|(name, text)| (name, text.as_bytes()));
-    for (name, bytes) in bytes.chain(media_files.iter().map(|(name, bytes)| (name, bytes.as_slice()))) {
+    for (name, bytes) in bytes.chain(
+        media_files
+            .iter()
+            .map(|(name, bytes)| (name, bytes.as_slice())),
+    ) {
         let target = staging.join(name);
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
@@ -789,7 +894,11 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
     // Поле: подпись, само поле и место для ошибки под ним, связанное с полем
     // для экранного диктора. `optional` — поле спрятано, пока не нужно.
     let field = |name: &str, label: Key, control: String, optional: bool| {
-        let hidden = if optional { format!(" data-field=\"{name}\" hidden") } else { String::new() };
+        let hidden = if optional {
+            format!(" data-field=\"{name}\" hidden")
+        } else {
+            String::new()
+        };
         format!(
             "          <label class=\"field\"{hidden}>\n            <span>{}</span>\n            {control}\n            \
              <span class=\"error\" id=\"calc-{name}-error\" data-error=\"{name}\" hidden></span>\n          </label>\n",
@@ -806,13 +915,48 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
         format!("<select name=\"{name}\" aria-describedby=\"calc-{name}-error\">{options}</select>")
     };
     let mut fields = String::new();
-    fields.push_str(&field("kind", Key::StepActivity, select("kind", &kinds), false));
-    fields.push_str(&field("turnover", Key::CalcTurnover, input("turnover", "decimal", ""), false));
-    fields.push_str(&field("expenses", Key::CalcExpenses, input("expenses", "decimal", ""), true));
-    fields.push_str(&field("birth", Key::BirthYear, input("birth", "numeric", " maxlength=\"4\""), false));
-    fields.push_str(&field("residency", Key::ProfileResidency, select("residency", &residencies), false));
-    fields.push_str(&field("pension", Key::PensionJoined, select("pension", &yes_no), true));
-    fields.push_str(&field("resident", Key::ResidentQuestion, select("resident", &yes_no), true));
+    fields.push_str(&field(
+        "kind",
+        Key::StepActivity,
+        select("kind", &kinds),
+        false,
+    ));
+    fields.push_str(&field(
+        "turnover",
+        Key::CalcTurnover,
+        input("turnover", "decimal", ""),
+        false,
+    ));
+    fields.push_str(&field(
+        "expenses",
+        Key::CalcExpenses,
+        input("expenses", "decimal", ""),
+        true,
+    ));
+    fields.push_str(&field(
+        "birth",
+        Key::BirthYear,
+        input("birth", "numeric", " maxlength=\"4\""),
+        false,
+    ));
+    fields.push_str(&field(
+        "residency",
+        Key::ProfileResidency,
+        select("residency", &residencies),
+        false,
+    ));
+    fields.push_str(&field(
+        "pension",
+        Key::PensionJoined,
+        select("pension", &yes_no),
+        true,
+    ));
+    fields.push_str(&field(
+        "resident",
+        Key::ResidentQuestion,
+        select("resident", &yes_no),
+        true,
+    ));
     format!(
         r#"      <section class="card calc" aria-labelledby="calc" data-module="/{module}" data-wasm="/{wasm}">
         <h2 id="calc">{title}</h2>
@@ -863,7 +1007,15 @@ fn app_link(app: &str, lang: Lang) -> String {
 /// данные», ключи с ценами и «Вопросы»; вопросы — ещё и в описании для
 /// поисковиков (`described`), теми же словами.
 #[allow(clippy::too_many_arguments)]
-fn page(lang: Lang, css: &str, js: &str, app: &str, calc: &Calc, media: &Media, checked: Option<Date>) -> String {
+fn page(
+    lang: Lang,
+    css: &str,
+    js: &str,
+    app: &str,
+    calc: &Calc,
+    media: &Media,
+    checked: Option<Date>,
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let trial = trial(lang);
     let own = url(lang);
@@ -968,7 +1120,13 @@ fn legal_page(
         Edition::Current(earlier) => {
             let links: Vec<String> = earlier
                 .iter()
-                .map(|&day| format!("<a href=\"{}\">{}</a>", doc.earlier_path(lang, day), escape(&i18n::date(lang, day))))
+                .map(|&day| {
+                    format!(
+                        "<a href=\"{}\">{}</a>",
+                        doc.earlier_path(lang, day),
+                        escape(&i18n::date(lang, day))
+                    )
+                })
                 .collect();
             let after = format!(
                 "        <p class=\"editions\">{} {}</p>\n",
@@ -1006,13 +1164,19 @@ fn trial(lang: Lang) -> String {
 
 /// То же, что `trial`, не экранировано: для ответа «Вопросов» (задача 134).
 fn trial_text(lang: Lang) -> String {
-    fill(t(lang, Key::WelcomeTrial), &[&free_documents(lang), &days(lang, TRIAL_KEY_DAYS)])
+    fill(
+        t(lang, Key::WelcomeTrial),
+        &[&free_documents(lang), &days(lang, TRIAL_KEY_DAYS)],
+    )
 }
 
 /// «30 дней» — число дней словами языка; не экранировано.
 fn days(lang: Lang, count: i32) -> String {
     let count = u64::from(count.unsigned_abs());
-    fill(plural(lang, count, Key::DaysOne, Key::DaysFew, Key::DaysMany), &[&count.to_string()])
+    fill(
+        plural(lang, count, Key::DaysOne, Key::DaysFew, Key::DaysMany),
+        &[&count.to_string()],
+    )
 }
 
 /// Карточка копии «Где ваши данные» (задача 134): пароль — раз в столько
@@ -1021,7 +1185,10 @@ fn days(lang: Lang, count: i32) -> String {
 fn backup_text(lang: Lang) -> String {
     fill(
         t(lang, Key::LandingDataBackupText),
-        &[&days(lang, CHECK_AFTER_DAYS), &days(lang, REMIND_AFTER_DAYS)],
+        &[
+            &days(lang, CHECK_AFTER_DAYS),
+            &days(lang, REMIND_AFTER_DAYS),
+        ],
     )
 }
 
@@ -1030,7 +1197,13 @@ fn backup_text(lang: Lang) -> String {
 fn free_documents(lang: Lang) -> String {
     let count = FREE_DOCUMENTS as u64;
     fill(
-        plural(lang, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+        plural(
+            lang,
+            count,
+            Key::DocumentsOne,
+            Key::DocumentsFew,
+            Key::DocumentsMany,
+        ),
         &[&count.to_string()],
     )
 }
@@ -1257,7 +1430,11 @@ fn preview(lang: Lang, title: &str, description: &str, path: &str, app: &str) ->
 /// — escape-последовательностями JSON (`\u003c`…), и ни `</script>`, ни
 /// `<!--` внутри не встанут, а разбор JSON вернёт те же строки.
 fn data_block(data: &serde_json::Value) -> String {
-    let json = data.to_string().replace('<', "\\u003c").replace('>', "\\u003e").replace('&', "\\u0026");
+    let json = data
+        .to_string()
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026");
     format!("    <script type=\"application/ld+json\">{json}</script>\n")
 }
 
@@ -1361,7 +1538,11 @@ fn plans(lang: Lang) -> String {
     format!(
         "      <div class=\"plans\">\n{}{}        <p class=\"trial\">{} {}</p>\n      </div>\n",
         card(Tariff::Standard, "price", buy_path(lang)),
-        card(Tariff::Pro, "price-pro", &format!("{}#{}", buy_path(lang), Tariff::Pro.buy_id())),
+        card(
+            Tariff::Pro,
+            "price-pro",
+            &format!("{}#{}", buy_path(lang), Tariff::Pro.buy_id())
+        ),
         trial(lang),
         escape(t(lang, Key::WelcomeWithoutKey)),
     )
@@ -1383,11 +1564,23 @@ fn plans(lang: Lang) -> String {
 /// IDBank, 2026-11-26): до того кнопка выключена, а слова под ней говорят
 /// почему и что пока купить можно переводом. Логотипы — без `alt`: системы
 /// названы словами рядом, и диктор не прочтёт их дважды.
-fn buy_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>, marks: &[Picture]) -> String {
+fn buy_page(
+    lang: Lang,
+    css: &str,
+    js: &str,
+    app: &str,
+    checked: Option<Date>,
+    marks: &[Picture],
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let logos: String = marks
         .iter()
-        .map(|mark| format!("<img src=\"/{}\" width=\"{}\" height=\"{}\" alt=\"\" />", mark.url, mark.width, mark.height))
+        .map(|mark| {
+            format!(
+                "<img src=\"/{}\" width=\"{}\" height=\"{}\" alt=\"\" />",
+                mark.url, mark.width, mark.height
+            )
+        })
         .collect::<Vec<_>>()
         .join(" ");
     let (standard, pro) = (Tariff::Standard, Tariff::Pro);
@@ -1406,14 +1599,26 @@ fn buy_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>, m
     );
     let mail = mailto(
         t(lang, Key::BuyMailSubject),
-        &fill(t(lang, Key::BuyMailBody), &[standard.name(lang), pro.name(lang), t(lang, Key::BuyAccept)]),
+        &fill(
+            t(lang, Key::BuyMailBody),
+            &[standard.name(lang), pro.name(lang), t(lang, Key::BuyAccept)],
+        ),
     );
-    let write = linked(t(lang, Key::BuyStepWrite), &format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>"));
+    let write = linked(
+        t(lang, Key::BuyStepWrite),
+        &format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>"),
+    );
     let pay = text(Key::BuyStepPay);
     let amount = |tariff: Tariff| {
-        escape(&fill(t(lang, Key::BuyAmountPlan), &[tariff.name(lang), &i18n::money(lang, tariff.price())]))
+        escape(&fill(
+            t(lang, Key::BuyAmountPlan),
+            &[tariff.name(lang), &i18n::money(lang, tariff.price())],
+        ))
     };
-    let key = escape(&fill(t(lang, Key::BuyStepKey), &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle)]));
+    let key = escape(&fill(
+        t(lang, Key::BuyStepKey),
+        &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle)],
+    ));
     let holder_note = escape(&fill(t(lang, Key::BuyHolderNote), &[SELLER_TIN]));
     format!(
         r#"{head}  <body>
@@ -1505,8 +1710,14 @@ fn buy_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>, m
 fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -> String {
     let text = |key: Key| escape(t(lang, key));
     let where_version = [t(lang, Key::NavProfile), t(lang, Key::AboutTitle)];
-    let meta = format!("    <meta name=\"description\" content=\"{}\" />\n", text(Key::FeedbackAbout));
-    let mail = mailto(t(lang, Key::FeedbackMailSubject), &fill(t(lang, Key::FeedbackMailBody), &where_version));
+    let meta = format!(
+        "    <meta name=\"description\" content=\"{}\" />\n",
+        text(Key::FeedbackAbout)
+    );
+    let mail = mailto(
+        t(lang, Key::FeedbackMailSubject),
+        &fill(t(lang, Key::FeedbackMailBody), &where_version),
+    );
     let items: String = [
         escape(&fill(t(lang, Key::FeedbackVersion), &where_version)),
         text(Key::FeedbackDevice),
@@ -1535,7 +1746,15 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
 {footer}  </body>
 </html>
 "#,
-        head = head(lang, &text(Key::FeedbackTitle), feedback_path, &meta, css, js, app),
+        head = head(
+            lang,
+            &text(Key::FeedbackTitle),
+            feedback_path,
+            &meta,
+            css,
+            js,
+            app
+        ),
         top = top(lang, app, feedback_path),
         footer = footer(lang, app, checked),
         title = text(Key::FeedbackTitle),
@@ -1543,8 +1762,14 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
         mail = escape(&mail),
         write = text(Key::BuyWrite),
         telegram = text(Key::FeedbackTelegram),
-        mail_hint = linked(t(lang, Key::FeedbackMailHint), &format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>")),
-        phone = linked(t(lang, Key::FeedbackPhone), &format!("<a class=\"phone\" href=\"{PHONE_LINK}\">{PHONE}</a>")),
+        mail_hint = linked(
+            t(lang, Key::FeedbackMailHint),
+            &format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>")
+        ),
+        phone = linked(
+            t(lang, Key::FeedbackPhone),
+            &format!("<a class=\"phone\" href=\"{PHONE_LINK}\">{PHONE}</a>")
+        ),
         what = text(Key::FeedbackWhat),
         not = text(Key::FeedbackNot),
         not_text = text(Key::FeedbackNotText),
@@ -1557,7 +1782,8 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
 /// вопросов о пенсии и резидентстве, и годовые платежи посчитаны целиком.
 /// Считает его калькулятор (`example::answer`) в день сверки правил
 /// (`example::today`): страница — из тех же байтов при каждой сборке.
-const TAX_EXAMPLE: (IncomeKind, i64, Residency, u16) = (IncomeKind::HighTech, 3_000_000, Residency::Citizen, 1990);
+const TAX_EXAMPLE: (IncomeKind, i64, Residency, u16) =
+    (IncomeKind::HighTech, 3_000_000, Residency::Citizen, 1990);
 
 /// Страница о налоге с оборота на языке `lang` (задача 118) — рядом со
 /// страницей языка, с её шапкой, оформлением и подвалом. Всё — по правилам
@@ -1591,9 +1817,16 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
             ("rates", Key::TaxPageRates, tax_rates(lang, all, day)),
             ("deadlines", Key::TaxPageDeadlines, tax_deadlines(lang, day)),
             ("example", Key::TaxPageExample, tax_example(lang, day)),
-            ("currency", Key::TaxPageCurrency, tax_currency(lang, all, day)),
+            (
+                "currency",
+                Key::TaxPageCurrency,
+                tax_currency(lang, all, day),
+            ),
         ];
-        let present: Vec<_> = sections.iter().filter(|(_, _, html)| !html.is_empty()).collect();
+        let present: Vec<_> = sections
+            .iter()
+            .filter(|(_, _, html)| !html.is_empty())
+            .collect();
         body.push_str(&tax_answer(lang, all, day));
         if !present.is_empty() {
             body.push_str(&format!(
@@ -1601,7 +1834,10 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
                 text(Key::TaxPageContents)
             ));
             for (id, heading, _) in &present {
-                body.push_str(&format!("            <li><a href=\"#{id}\">{}</a></li>\n", text(*heading)));
+                body.push_str(&format!(
+                    "            <li><a href=\"#{id}\">{}</a></li>\n",
+                    text(*heading)
+                ));
             }
             body.push_str("          </ul>\n        </nav>\n");
         }
@@ -1610,7 +1846,10 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
             escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)]))
         ));
         for (id, heading, html) in present {
-            body.push_str(&format!("        <h2 id=\"{id}\">{}</h2>\n{html}", text(*heading)));
+            body.push_str(&format!(
+                "        <h2 id=\"{id}\">{}</h2>\n{html}",
+                text(*heading)
+            ));
         }
     }
     format!(
@@ -1638,13 +1877,17 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
 /// Строки налога, действующие в день `day`, — в порядке таблицы ст. 258,
 /// ч. 1, как в файле правил.
 fn rates_on(all: &rules::Rules, day: Date) -> impl Iterator<Item = &rules::Rate> {
-    all.turnover_rates().iter().filter(move |rate| rate.from <= day && rate.until.is_none_or(|until| day <= until))
+    all.turnover_rates()
+        .iter()
+        .filter(move |rate| rate.from <= day && rate.until.is_none_or(|until| day <= until))
 }
 
 /// Конец списка сроков страницы, начатого днём `day`, — 31 декабря
 /// следующего года, как у общего календаря. `None` — календарь кончился.
 fn deadlines_until(day: Date) -> Option<Date> {
-    day.year().checked_add(1).and_then(|year| Date::new(year, 12, 31))
+    day.year()
+        .checked_add(1)
+        .and_then(|year| Date::new(year, 12, 31))
 }
 
 /// Ответ сверху (задача 126): что налог с оборота выбирают заявлением при
@@ -1714,10 +1957,20 @@ fn and_list(lang: Lang, items: &[&str]) -> String {
 /// src.am (других `rules` не примет).
 fn source_links(source: &rules::Source) -> String {
     let link = |url: &str, law: &str, article: &str| {
-        format!("<a href=\"{}\" lang=\"hy\">{}, {}</a>", escape(url), escape(law), escape(article))
+        format!(
+            "<a href=\"{}\" lang=\"hy\">{}, {}</a>",
+            escape(url),
+            escape(law),
+            escape(article)
+        )
     };
     std::iter::once(link(&source.url, &source.law, &source.article))
-        .chain(source.also.iter().map(|also| link(&also.url, &also.law, &also.article)))
+        .chain(
+            source
+                .also
+                .iter()
+                .map(|also| link(&also.url, &also.law, &also.article)),
+        )
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -1729,7 +1982,10 @@ fn tax_source(lang: Lang, source: &rules::Source) -> String {
         "          <span class=\"note source\">{} {}; {}</span>\n",
         escape(t(lang, Key::TaxPageSource)),
         source_links(source),
-        escape(&fill(t(lang, Key::TaxPageChecked), &[&i18n::date(lang, source.checked)]))
+        escape(&fill(
+            t(lang, Key::TaxPageChecked),
+            &[&i18n::date(lang, source.checked)]
+        ))
     )
 }
 
@@ -1760,12 +2016,16 @@ fn tax_rates(lang: Lang, all: &rules::Rules, day: Date) -> String {
         let mut flat = fill(t(lang, Key::TaxRateFlat), &[&percent(rate.rate)]);
         if let Some(until) = rate.until {
             flat.push_str("; ");
-            flat.push_str(&fill(t(lang, Key::TaxRateUntil), &[&i18n::date(lang, until)]));
+            flat.push_str(&fill(
+                t(lang, Key::TaxRateUntil),
+                &[&i18n::date(lang, until)],
+            ));
         }
         let deduction = match (rate.deduction, rate.floor) {
-            (Some(deduction), Some(floor)) => {
-                fill(t(lang, Key::TaxRateDeduction), &[&percent(deduction), &percent(floor)])
-            }
+            (Some(deduction), Some(floor)) => fill(
+                t(lang, Key::TaxRateDeduction),
+                &[&percent(deduction), &percent(floor)],
+            ),
             _ => t(lang, Key::TaxRateNoDeduction).to_owned(),
         };
         out.push_str(&format!(
@@ -1802,13 +2062,21 @@ fn tax_deadlines(lang: Lang, day: Date) -> String {
     };
     let mut out = format!(
         "        <p>{}</p>\n        <ul class=\"deadlines\">\n",
-        escape(&fill(t(lang, Key::TaxPageDeadlinesAbout), &[&i18n::date(lang, day), &i18n::date(lang, until)]))
+        escape(&fill(
+            t(lang, Key::TaxPageDeadlinesAbout),
+            &[&i18n::date(lang, day), &i18n::date(lang, until)]
+        ))
     );
     let terms = deadlines::general(day, until);
     let health = guide_name(lang, Guide::Health, Some(day)).is_some();
     for deadline in &terms {
         let moved = deadlines::moved(lang, deadline.kind, deadline.by_law)
-            .map(|words| format!("<br />\n          <span class=\"note\">{}</span>", escape(&words)))
+            .map(|words| {
+                format!(
+                    "<br />\n          <span class=\"note\">{}</span>",
+                    escape(&words)
+                )
+            })
             .unwrap_or_default();
         let source: String = deadlines::sources(deadline.kind)
             .into_iter()
@@ -1867,7 +2135,10 @@ fn tax_example(lang: Lang, day: Date) -> String {
             &born.to_string(),
         ],
     );
-    let mut out = format!("        <p>{}</p>\n        <div class=\"result\">\n", escape(&about));
+    let mut out = format!(
+        "        <p>{}</p>\n        <div class=\"result\">\n",
+        escape(&about)
+    );
     for block in answer.blocks {
         let (tag, class) = match block.kind {
             example::BlockKind::Head => ("h3", "head"),
@@ -1875,7 +2146,10 @@ fn tax_example(lang: Lang, day: Date) -> String {
             example::BlockKind::Line => ("p", "line"),
             example::BlockKind::Note => ("p", "note"),
         };
-        out.push_str(&format!("          <{tag} class=\"{class}\">{}</{tag}>\n", escape(&block.text)));
+        out.push_str(&format!(
+            "          <{tag} class=\"{class}\">{}</{tag}>\n",
+            escape(&block.text)
+        ));
     }
     out.push_str("        </div>\n");
     out
@@ -1911,7 +2185,10 @@ fn turnover_days(lang: Lang, all: &rules::Rules, day: Date) -> Option<String> {
             .map(|next| next.first_day().month())
             .collect();
         months.sort_unstable();
-        let days: Vec<String> = months.into_iter().map(|month| i18n::deadline_day(lang, month, rule.day)).collect();
+        let days: Vec<String> = months
+            .into_iter()
+            .map(|month| i18n::deadline_day(lang, month, rule.day))
+            .collect();
         and_list(lang, &days.iter().map(String::as_str).collect::<Vec<_>>())
     })
 }
@@ -1951,8 +2228,12 @@ fn deadline_who(lang: Lang, all: &rules::Rules, kind: Kind) -> String {
     match kind {
         Kind::Turnover(_) => text(Key::GuideWhoTurnover),
         Kind::Application(year) => {
-            let mut out = escape(&fill(t(lang, Key::GuideWhoApplication), &[&year.to_string()]));
-            let rule = Date::new(year, 1, 1).and_then(|start| rules::on(all.turnover_application(), start));
+            let mut out = escape(&fill(
+                t(lang, Key::GuideWhoApplication),
+                &[&year.to_string()],
+            ));
+            let rule = Date::new(year, 1, 1)
+                .and_then(|start| rules::on(all.turnover_application(), start));
             if let Some(rule) = rule {
                 let days = u64::from(rule.after_days);
                 let count = fill(
@@ -1967,14 +2248,18 @@ fn deadline_who(lang: Lang, all: &rules::Rules, kind: Kind) -> String {
             out
         }
         Kind::Annual(year) => match rules::for_year(all.funded_pension(), year) {
-            Some(pension) => {
-                escape(&fill(t(lang, Key::GuideWhoAnnual), &[&pension.mandatory_born_from.year().to_string()]))
-            }
+            Some(pension) => escape(&fill(
+                t(lang, Key::GuideWhoAnnual),
+                &[&pension.mandatory_born_from.year().to_string()],
+            )),
             None => String::new(),
         },
         Kind::HealthYear(year) | Kind::HealthMonth { year, .. } => {
             match rules::for_year(all.health_insurance(), year) {
-                Some(rule) => escape(&fill(t(lang, Key::GuideWhoHealth), &[&rule.state_pays_from_age.to_string()])),
+                Some(rule) => escape(&fill(
+                    t(lang, Key::GuideWhoHealth),
+                    &[&rule.state_pays_from_age.to_string()],
+                )),
                 None => String::new(),
             }
         }
@@ -1990,7 +2275,10 @@ fn deadline_who(lang: Lang, all: &rules::Rules, kind: Kind) -> String {
 /// (`i18n::month_heading`).
 fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
-    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 /// Источники срока `kind` — у каждой его записи правил ссылки на тексты
@@ -2002,7 +2290,10 @@ fn deadline_sources(lang: Lang, kind: Kind) -> String {
             format!(
                 "{}; {}",
                 source_links(source),
-                escape(&fill(t(lang, Key::TaxPageChecked), &[&i18n::date(lang, source.checked)]))
+                escape(&fill(
+                    t(lang, Key::TaxPageChecked),
+                    &[&i18n::date(lang, source.checked)]
+                ))
             )
         })
         .collect::<Vec<_>>()
@@ -2017,7 +2308,10 @@ fn shift_note(lang: Lang, terms: &[deadlines::Deadline]) -> String {
     let mut shifts: Vec<&rules::Source> = Vec::new();
     // У первого взноса медстраховки переноса нет (`deadlines::safe`), хоть
     // его день по закону и нерабочий.
-    for deadline in terms.iter().filter(|deadline| deadlines::safe(deadline.kind).is_none()) {
+    for deadline in terms
+        .iter()
+        .filter(|deadline| deadlines::safe(deadline.kind).is_none())
+    {
         for shift in deadlines::moved_sources(deadline.by_law) {
             if !shifts.iter().any(|known| std::ptr::eq(*known, shift)) {
                 shifts.push(shift);
@@ -2026,7 +2320,10 @@ fn shift_note(lang: Lang, terms: &[deadlines::Deadline]) -> String {
     }
     let mut out = String::new();
     if !shifts.is_empty() {
-        let sources: Vec<String> = shifts.iter().map(|source| tax_source(lang, source)).collect();
+        let sources: Vec<String> = shifts
+            .iter()
+            .map(|source| tax_source(lang, source))
+            .collect();
         out.push_str(&format!(
             "        <p>{}<br />\n{}        </p>\n",
             escape(t(lang, Key::TaxPageShift)),
@@ -2035,7 +2332,10 @@ fn shift_note(lang: Lang, terms: &[deadlines::Deadline]) -> String {
     }
     // А у первого взноса медстраховки день указан без переноса — строкой под
     // словами о переносе, как под списком программы (`deadlines::no_shift`).
-    if let Some(line) = terms.iter().find_map(|deadline| deadlines::no_shift(lang, deadline.kind)) {
+    if let Some(line) = terms
+        .iter()
+        .find_map(|deadline| deadlines::no_shift(lang, deadline.kind))
+    {
         out.push_str(&format!("        <p>{}</p>\n", escape(&line)));
     }
     out
@@ -2062,7 +2362,14 @@ fn subscription(lang: Lang) -> String {
 /// (`guide_body`), «Открыть Kvartik» и пробный ключ. Всё — по правилам дня
 /// последней сверки `checked`. Нет дня или записи, о которой руководство,
 /// — нет и страницы (`guide_name`).
-fn guide_page(lang: Lang, guide: Guide, css: &str, js: &str, app: &str, checked: Option<Date>) -> Option<String> {
+fn guide_page(
+    lang: Lang,
+    guide: Guide,
+    css: &str,
+    js: &str,
+    app: &str,
+    checked: Option<Date>,
+) -> Option<String> {
     let name = guide_name(lang, guide, checked)?;
     let day = checked?;
     let own = guide_path(lang, guide);
@@ -2070,7 +2377,15 @@ fn guide_page(lang: Lang, guide: Guide, css: &str, js: &str, app: &str, checked:
     let meta = format!(
         "    <meta name=\"description\" content=\"{description}\" />\n{}{}",
         preview(lang, &title, &description, &own, app),
-        described_page(lang, app, checked, &own, &name.title, &name.description, &name.link),
+        described_page(
+            lang,
+            app,
+            checked,
+            &own,
+            &name.title,
+            &name.description,
+            &name.link
+        ),
     );
     let path = |other: Lang| guide_path(other, guide);
     Some(format!(
@@ -2129,7 +2444,10 @@ fn deadlines_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> 
     let mut out = deadlines_answer(lang, all, year, terms.len());
     out.push_str(&format!(
         "        <p>{}</p>\n",
-        escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, checked)]))
+        escape(&fill(
+            t(lang, Key::TaxPageLead),
+            &[&i18n::date(lang, checked)]
+        ))
     ));
     let (date, what, who, source) = (
         text(Key::GuideColumnDate),
@@ -2145,12 +2463,19 @@ fn deadlines_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> 
     // `deadlines::safe`: январский взнос 20.02 — раньше заявления,
     // перенесённого на 22.02), со ссылкой на ответ её руководства (`row_note`).
     let answer = if health {
-        format!("<a href=\"{}\">{}</a>", guide_path(lang, Guide::Health), text(Key::GuideHealthAnswerThere))
+        format!(
+            "<a href=\"{}\">{}</a>",
+            guide_path(lang, Guide::Health),
+            text(Key::GuideHealthAnswerThere)
+        )
     } else {
         text(Key::GuideHealthAnswerThere)
     };
     for month in 1..=12 {
-        let rows: Vec<&deadlines::Deadline> = terms.iter().filter(|deadline| deadline.day.month() == month).collect();
+        let rows: Vec<&deadlines::Deadline> = terms
+            .iter()
+            .filter(|deadline| deadline.day.month() == month)
+            .collect();
         if rows.is_empty() {
             continue;
         }
@@ -2175,24 +2500,40 @@ fn deadlines_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> 
     out.push_str("        </table>\n");
     // Взнос за декабрь платят уже в январе следующего года: в таблице года
     // его нет, а без этой строки декабрь выглядел бы месяцем без взноса.
-    let december = year.checked_add(1).and_then(|next| Some((Date::new(next, 1, 1)?, Date::new(next, 1, 31)?)));
+    let december = year
+        .checked_add(1)
+        .and_then(|next| Some((Date::new(next, 1, 1)?, Date::new(next, 1, 31)?)));
     if let Some((first, last)) = december
         && let Some(due) = deadlines::general(first, last)
             .into_iter()
             .find(|deadline| deadline.kind == Kind::HealthMonth { year, month: 12 })
     {
         let moved = deadlines::moved(lang, due.kind, due.by_law)
-            .map(|words| format!("<br />\n          <span class=\"note\">{}</span>", escape(&words)))
+            .map(|words| {
+                format!(
+                    "<br />\n          <span class=\"note\">{}</span>",
+                    escape(&words)
+                )
+            })
             .unwrap_or_default();
         out.push_str(&format!(
             "        <p>{}{moved}</p>\n",
-            escape(&fill(t(lang, Key::GuideDeadlinesDecember), &[&year.to_string(), &i18n::date(lang, due.day)]))
+            escape(&fill(
+                t(lang, Key::GuideDeadlinesDecember),
+                &[&year.to_string(), &i18n::date(lang, due.day)]
+            ))
         ));
     }
     if let Some((_, due_day)) = monthly_health(all, year) {
         out.push_str(&format!(
             "        <p>{}</p>\n",
-            escape(&fill(t(lang, Key::GuideHealthReading), &[&i18n::month_day(lang, due_day), &i18n::month_day(lang, due_day)]))
+            escape(&fill(
+                t(lang, Key::GuideHealthReading),
+                &[
+                    &i18n::month_day(lang, due_day),
+                    &i18n::month_day(lang, due_day)
+                ]
+            ))
         ));
     }
     out.push_str(&shift_note(lang, &terms));
@@ -2215,7 +2556,9 @@ fn deadlines_answer(lang: Lang, all: &rules::Rules, year: u16, count: usize) -> 
     };
     let quarters = turnover_days(lang, all, start);
     let application = rules::on(all.turnover_application(), start).map(|rule| rule.due);
-    let annual = year.checked_sub(1).and_then(|before| rules::for_year(all.profit_tax(), before));
+    let annual = year
+        .checked_sub(1)
+        .and_then(|before| rules::for_year(all.profit_tax(), before));
     let (Some(quarters), Some(application), Some(annual), Some((health, due_day))) =
         (quarters, application, annual, monthly_health(all, year))
     else {
@@ -2223,8 +2566,17 @@ fn deadlines_answer(lang: Lang, all: &rules::Rules, year: u16, count: usize) -> 
     };
     let count = u64::try_from(count).unwrap_or(u64::MAX);
     let terms = fill(
-        plural(lang, count, Key::GuideTermsOne, Key::GuideTermsFew, Key::GuideTermsMany),
-        &[&i18n::integer(lang, i64::try_from(count).unwrap_or(i64::MAX))],
+        plural(
+            lang,
+            count,
+            Key::GuideTermsOne,
+            Key::GuideTermsFew,
+            Key::GuideTermsMany,
+        ),
+        &[&i18n::integer(
+            lang,
+            i64::try_from(count).unwrap_or(i64::MAX),
+        )],
     );
     format!(
         "        <p class=\"answer\">{}</p>\n",
@@ -2260,13 +2612,17 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
     let Some((rule, due_day)) = monthly_health(all, year) else {
         return String::new();
     };
-    let (Some(from), Some(until)) = (Date::new(year, 1, 1), year.checked_add(1).and_then(|next| Date::new(next, 12, 31)))
-    else {
+    let (Some(from), Some(until)) = (
+        Date::new(year, 1, 1),
+        year.checked_add(1).and_then(|next| Date::new(next, 12, 31)),
+    ) else {
         return String::new();
     };
     let months: Vec<deadlines::Deadline> = deadlines::general(from, until)
         .into_iter()
-        .filter(|deadline| matches!(deadline.kind, Kind::HealthMonth { year: of, .. } if of == year))
+        .filter(
+            |deadline| matches!(deadline.kind, Kind::HealthMonth { year: of, .. } if of == year),
+        )
         .collect();
     let Some(first) = months.first() else {
         return String::new();
@@ -2293,7 +2649,13 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
     // плательщиком, а не «за месяц — до числа следующего»: сроки страницы —
     // прочтение программы, и это сказано сразу под ответом (сверка закона
     // задачи 128, 2026-11-26).
-    let reading = escape(&fill(t(lang, Key::GuideHealthReading), &[&i18n::month_day(lang, due_day), &i18n::month_day(lang, due_day)]));
+    let reading = escape(&fill(
+        t(lang, Key::GuideHealthReading),
+        &[
+            &i18n::month_day(lang, due_day),
+            &i18n::month_day(lang, due_day),
+        ],
+    ));
     let mut out = format!(
         "        <p class=\"answer\">{}</p>\n        <p class=\"note\">{reading}</p>\n",
         escape(&fill(
@@ -2336,13 +2698,25 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
         (
             "amount",
             text(Key::GuideHealthAmount),
-            health_months(lang, &months, &monthly, &yearly, due_day, year, Some(checked), &source),
+            health_months(
+                lang,
+                &months,
+                &monthly,
+                &yearly,
+                due_day,
+                year,
+                Some(checked),
+                &source,
+            ),
         ),
     ];
     if let Some((before, earlier, income_over, due)) = before {
         sections.push((
             "before",
-            escape(&fill(t(lang, Key::GuideHealthBefore), &[&rule.starts.year().to_string(), &before.to_string()])),
+            escape(&fill(
+                t(lang, Key::GuideHealthBefore),
+                &[&rule.starts.year().to_string(), &before.to_string()],
+            )),
             format!(
                 "        <p>{}<br />\n{}        </p>\n        <p>{}</p>\n        <p>{}</p>\n",
                 escape(&fill(
@@ -2363,7 +2737,11 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
                 )),
                 escape(&fill(
                     t(lang, Key::GuideHealthNewIe),
-                    &[&before.to_string(), &(before - 1).to_string(), &before.to_string()]
+                    &[
+                        &before.to_string(),
+                        &(before - 1).to_string(),
+                        &before.to_string()
+                    ]
                 )),
             ),
         ));
@@ -2383,18 +2761,27 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
             ))
         ),
     ));
-    sections.push(("bill", text(Key::GuideHealthBill), format!("        <p>{}</p>\n", text(Key::GuideHealthBillText))));
+    sections.push((
+        "bill",
+        text(Key::GuideHealthBill),
+        format!("        <p>{}</p>\n", text(Key::GuideHealthBillText)),
+    ));
     out.push_str(&format!(
         "        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
         text(Key::TaxPageContents)
     ));
     for (id, heading, _) in &sections {
-        out.push_str(&format!("            <li><a href=\"#{id}\">{heading}</a></li>\n"));
+        out.push_str(&format!(
+            "            <li><a href=\"#{id}\">{heading}</a></li>\n"
+        ));
     }
     out.push_str("          </ul>\n        </nav>\n");
     out.push_str(&format!(
         "        <p>{}</p>\n",
-        escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, checked)]))
+        escape(&fill(
+            t(lang, Key::TaxPageLead),
+            &[&i18n::date(lang, checked)]
+        ))
     ));
     for (id, heading, html) in sections {
         out.push_str(&format!("        <h2 id=\"{id}\">{heading}</h2>\n{html}"));
@@ -2421,7 +2808,15 @@ fn health_months(
 ) -> String {
     let mut out = format!(
         "        <p>{}</p>\n        <ul class=\"deadlines\">\n",
-        escape(&fill(t(lang, Key::GuideHealthAmountText), &[monthly, yearly, &i18n::month_day(lang, due_day), &year.to_string()]))
+        escape(&fill(
+            t(lang, Key::GuideHealthAmountText),
+            &[
+                monthly,
+                yearly,
+                &i18n::month_day(lang, due_day),
+                &year.to_string()
+            ]
+        ))
     );
     // Январский взнос — в согласии с ответом сверху (`row_note`).
     let answer = escape(t(lang, Key::GuideHealthAnswerHere));
@@ -2462,7 +2857,11 @@ enum Part {
     /// Абзац.
     Text(String),
     /// Абзац-шаблон с ссылкой на месте `{}`: адрес от корня сайта и её слова.
-    Link { template: &'static str, href: String, label: &'static str },
+    Link {
+        template: &'static str,
+        href: String,
+        label: &'static str,
+    },
     /// Список с подписью над ним — «что даёт ключ» (`i18n::LICENSE_WITH_TERM`,
     /// `LICENSE_ALWAYS`).
     List { title: Key, items: &'static [Key] },
@@ -2477,7 +2876,9 @@ impl Faq {
             .iter()
             .map(|part| match part {
                 Part::Text(text) => text.clone(),
-                Part::Link { template, label, .. } => fill(template, &[*label]),
+                Part::Link {
+                    template, label, ..
+                } => fill(template, &[*label]),
                 Part::List { title, items } => {
                     let mut lines = vec![t(lang, *title)];
                     lines.extend(items.iter().map(|&item| t(lang, item)));
@@ -2506,9 +2907,16 @@ fn faq_html(lang: Lang, items: &[Faq]) -> String {
         for part in &item.answer {
             match part {
                 Part::Text(text) => out.push_str(&format!("            <p>{}</p>\n", escape(text))),
-                Part::Link { template, href, label } => out.push_str(&format!(
+                Part::Link {
+                    template,
+                    href,
+                    label,
+                } => out.push_str(&format!(
                     "            <p>{}</p>\n",
-                    linked(template, &format!("<a href=\"{href}\">{}</a>", escape(label)))
+                    linked(
+                        template,
+                        &format!("<a href=\"{href}\">{}</a>", escape(label))
+                    )
                 )),
                 Part::List { title, items } => {
                     out.push_str(&format!(
@@ -2516,7 +2924,10 @@ fn faq_html(lang: Lang, items: &[Faq]) -> String {
                         escape(t(lang, *title))
                     ));
                     for &item in *items {
-                        out.push_str(&format!("              <li>{}</li>\n", escape(t(lang, item))));
+                        out.push_str(&format!(
+                            "              <li>{}</li>\n",
+                            escape(t(lang, item))
+                        ));
                     }
                     out.push_str("            </ul>\n");
                 }
@@ -2531,8 +2942,14 @@ fn faq_html(lang: Lang, items: &[Faq]) -> String {
 /// Списки «что даёт ключ» — те же, что на экране лицензии (задача 93).
 fn key_lists() -> [Part; 2] {
     [
-        Part::List { title: Key::LicenseWithTerm, items: &i18n::LICENSE_WITH_TERM },
-        Part::List { title: Key::LicenseAlways, items: &i18n::LICENSE_ALWAYS },
+        Part::List {
+            title: Key::LicenseWithTerm,
+            items: &i18n::LICENSE_WITH_TERM,
+        },
+        Part::List {
+            title: Key::LicenseAlways,
+            items: &i18n::LICENSE_ALWAYS,
+        },
     ]
 }
 
@@ -2545,31 +2962,60 @@ fn buy_faq(lang: Lang) -> Vec<Faq> {
     let text = |key: Key| t(lang, key).to_owned();
     let move_backup = fill(
         t(lang, Key::LicenseMoveBackup),
-        &[t(lang, Key::BackupMake), t(lang, Key::WelcomeHaveBackup), t(lang, Key::BackupRestore)],
+        &[
+            t(lang, Key::BackupMake),
+            t(lang, Key::WelcomeHaveBackup),
+            t(lang, Key::BackupRestore),
+        ],
     );
     let move_key = fill(
         t(lang, Key::LicenseMoveKey),
-        &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle), t(lang, Key::LicenseCopy)],
+        &[
+            t(lang, Key::NavProfile),
+            t(lang, Key::LicenseTitle),
+            t(lang, Key::LicenseCopy),
+        ],
     );
-    let mut without = vec![Part::Text(fill(t(lang, Key::LicenseFreeDocuments), &[&free_documents(lang)]))];
+    let mut without = vec![Part::Text(fill(
+        t(lang, Key::LicenseFreeDocuments),
+        &[&free_documents(lang)],
+    ))];
     without.extend(key_lists());
     vec![
         Faq {
             question: Key::BuyFaqDevices,
-            answer: vec![Part::Text(text(Key::LicenseDevicesKey)), Part::Text(text(Key::LicenseDevicesData))],
+            answer: vec![
+                Part::Text(text(Key::LicenseDevicesKey)),
+                Part::Text(text(Key::LicenseDevicesData)),
+            ],
         },
         Faq {
             question: Key::BuyFaqMove,
-            answer: vec![Part::Text(move_backup), Part::Text(move_key), Part::Text(text(Key::LicenseDevicesApple))],
+            answer: vec![
+                Part::Text(move_backup),
+                Part::Text(move_key),
+                Part::Text(text(Key::LicenseDevicesApple)),
+            ],
         },
-        Faq { question: Key::BuyFaqWithout, answer: without },
+        Faq {
+            question: Key::BuyFaqWithout,
+            answer: without,
+        },
         Faq {
             question: Key::BuyFaqOffice,
-            answer: vec![Part::Text(format!("{} {}", t(lang, Key::OfficeKeyEach), office_pro(lang)))],
+            answer: vec![Part::Text(format!(
+                "{} {}",
+                t(lang, Key::OfficeKeyEach),
+                office_pro(lang)
+            ))],
         },
         Faq {
             question: Key::BuyFaqRenew,
-            answer: vec![Part::Text(format!("{} {}", t(lang, Key::BuyFaqRenewWhen), t(lang, Key::LicenseRenewKeeps)))],
+            answer: vec![Part::Text(format!(
+                "{} {}",
+                t(lang, Key::BuyFaqRenewWhen),
+                t(lang, Key::LicenseRenewKeeps)
+            ))],
         },
     ]
 }
@@ -2589,7 +3035,10 @@ fn landing_faq(lang: Lang, checked: Option<Date>) -> Vec<Faq> {
         &[t(lang, Key::TaxTitle), t(lang, Key::TaxHow)],
     ))];
     if let Some(day) = checked {
-        right.push(Part::Text(fill(t(lang, Key::LandingRulesChecked), &[&i18n::date(lang, day)])));
+        right.push(Part::Text(fill(
+            t(lang, Key::LandingRulesChecked),
+            &[&i18n::date(lang, day)],
+        )));
     }
     right.push(Part::Link {
         template: t(lang, Key::LandingFaqTaxPage),
@@ -2615,17 +3064,35 @@ fn landing_faq(lang: Lang, checked: Option<Date>) -> Vec<Faq> {
             answer: vec![
                 Part::Text(backup_text(lang)),
                 Part::Text(text(Key::LandingDataCloudText)),
-                Part::Text(fill(t(lang, Key::LandingFaqLostText), &[t(lang, Key::WelcomeHaveBackup)])),
+                Part::Text(fill(
+                    t(lang, Key::LandingFaqLostText),
+                    &[t(lang, Key::WelcomeHaveBackup)],
+                )),
             ],
         },
-        Faq { question: Key::LandingFaqOffline, answer: vec![Part::Text(text(Key::LandingFaqOfflineText))] },
+        Faq {
+            question: Key::LandingFaqOffline,
+            answer: vec![Part::Text(text(Key::LandingFaqOfflineText))],
+        },
         Faq {
             question: Key::LandingFaqTry,
-            answer: vec![Part::Text(trial_text(lang)), Part::Text(text(Key::WelcomeWithoutKey))],
+            answer: vec![
+                Part::Text(trial_text(lang)),
+                Part::Text(text(Key::WelcomeWithoutKey)),
+            ],
         },
-        Faq { question: Key::LandingFaqKeyEnds, answer: key_ends },
-        Faq { question: Key::LandingFaqRight, answer: right },
-        Faq { question: Key::LandingFaqAccountant, answer: vec![Part::Text(text(Key::LandingFaqAccountantText))] },
+        Faq {
+            question: Key::LandingFaqKeyEnds,
+            answer: key_ends,
+        },
+        Faq {
+            question: Key::LandingFaqRight,
+            answer: right,
+        },
+        Faq {
+            question: Key::LandingFaqAccountant,
+            answer: vec![Part::Text(text(Key::LandingFaqAccountantText))],
+        },
     ]
 }
 
@@ -2634,7 +3101,11 @@ fn landing_faq(lang: Lang, checked: Option<Date>) -> Vec<Faq> {
 fn office_pro(lang: Lang) -> String {
     fill(
         t(lang, Key::OfficeKeyPro),
-        &[t(lang, Key::PlanPro), &PRO_SEATS.to_string(), t(lang, Key::OfficeTitle)],
+        &[
+            t(lang, Key::PlanPro),
+            &PRO_SEATS.to_string(),
+            t(lang, Key::OfficeTitle),
+        ],
     )
 }
 
@@ -2716,14 +3187,23 @@ fn top<P: std::fmt::Display>(lang: Lang, app: &str, path: impl Fn(Lang) -> P) ->
     let home = url(lang);
     let menu: String = MENU
         .iter()
-        .map(|&(id, key)| format!("<li><a href=\"{home}#{id}\">{}</a></li>", escape(t(lang, key))))
+        .map(|&(id, key)| {
+            format!(
+                "<li><a href=\"{home}#{id}\">{}</a></li>",
+                escape(t(lang, key))
+            )
+        })
         .collect();
     // Язык — ссылкой на свою страницу, именем на нём самом (как
     // переключатель окна, `Lang::native_name`). Текущий — `aria-current`:
     // им же его выделяет оформление, не одним цветом (Правило 4).
     let mut langs = String::new();
     for other in Lang::ALL {
-        let current = if other == lang { " aria-current=\"page\"" } else { "" };
+        let current = if other == lang {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
         langs.push_str(&format!(
             "<a href=\"{}\" hreflang=\"{c}\" lang=\"{c}\"{current}>{}</a>",
             path(other),
@@ -2763,7 +3243,11 @@ fn footer(lang: Lang, app: &str, checked: Option<Date>) -> String {
         .into_iter()
         .filter_map(|guide| {
             let name = guide_name(lang, guide, checked)?;
-            Some(format!(" <a href=\"{}\">{}</a>", guide_path(lang, guide), escape(&name.link)))
+            Some(format!(
+                " <a href=\"{}\">{}</a>",
+                guide_path(lang, guide),
+                escape(&name.link)
+            ))
         })
         .collect();
     let rules = checked
@@ -2780,7 +3264,10 @@ fn footer(lang: Lang, app: &str, checked: Option<Date>) -> String {
       <p>{seller}</p>
     </footer>
 "#,
-        seller = escape(&fill(t(lang, Key::Seller), &[SELLER_TIN, t(lang, Key::SellerAddress)])),
+        seller = escape(&fill(
+            t(lang, Key::Seller),
+            &[SELLER_TIN, t(lang, Key::SellerAddress)]
+        )),
         tax = tax_path(lang),
         tax_label = text(Key::TaxPageLink),
         buy = buy_path(lang),
@@ -2820,9 +3307,13 @@ fn sitemap(checked: Option<Date>) -> String {
     );
     let terms = |lang: Lang| Legal::Terms.path(lang);
     let privacy = |lang: Lang| Legal::Privacy.path(lang);
-    let ruled = checked.map(|day| format!("    <lastmod>{}</lastmod>\n", iso(day))).unwrap_or_default();
+    let ruled = checked
+        .map(|day| format!("    <lastmod>{}</lastmod>\n", iso(day)))
+        .unwrap_or_default();
     type Path = Box<dyn Fn(Lang) -> String>;
-    let fixed = |path: fn(Lang) -> &'static str| -> Path { Box::new(move |lang: Lang| path(lang).to_owned()) };
+    let fixed = |path: fn(Lang) -> &'static str| -> Path {
+        Box::new(move |lang: Lang| path(lang).to_owned())
+    };
     let mut pages: Vec<(Path, &str)> = vec![(fixed(url), ""), (fixed(tax_path), &ruled)];
     // Руководства (задача 128) — с тем же днём сверки: их числа тоже из
     // правил. Нет страницы — нет и строки карты (`guide_name`).
@@ -2831,10 +3322,18 @@ fn sitemap(checked: Option<Date>) -> String {
             pages.push((Box::new(move |lang: Lang| guide_path(lang, guide)), &ruled));
         }
     }
-    pages.extend([(fixed(buy_path), ""), (fixed(feedback_path), ""), (fixed(terms), ""), (fixed(privacy), "")]);
+    pages.extend([
+        (fixed(buy_path), ""),
+        (fixed(feedback_path), ""),
+        (fixed(terms), ""),
+        (fixed(privacy), ""),
+    ]);
     for (path, lastmod) in pages {
         for lang in Lang::ALL {
-            out.push_str(&format!("  <url>\n    <loc>{SITE}{}</loc>\n{lastmod}", path(lang)));
+            out.push_str(&format!(
+                "  <url>\n    <loc>{SITE}{}</loc>\n{lastmod}",
+                path(lang)
+            ));
             for other in Lang::ALL {
                 out.push_str(&format!(
                     "    <xhtml:link rel=\"alternate\" hreflang=\"{}\" href=\"{SITE}{}\" />\n",
@@ -2886,58 +3385,196 @@ mod tests {
     /// (задачи 93, 99, 103, 106, 102, 113, 33 и 135) и политики (задачи 106,
     /// 102, 113 и 115) — те, что берёт сборка.
     const LEGAL: [(&str, &str); 42] = [
-        ("terms.hy.md", include_str!("../../../docs/legal/terms.hy.md")),
-        ("terms.ru.md", include_str!("../../../docs/legal/terms.ru.md")),
-        ("terms.en.md", include_str!("../../../docs/legal/terms.en.md")),
-        ("terms.2026-11-28.hy.md", include_str!("../../../docs/legal/terms.2026-11-28.hy.md")),
-        ("terms.2026-11-28.ru.md", include_str!("../../../docs/legal/terms.2026-11-28.ru.md")),
-        ("terms.2026-11-28.en.md", include_str!("../../../docs/legal/terms.2026-11-28.en.md")),
-        ("terms.2026-11-21.hy.md", include_str!("../../../docs/legal/terms.2026-11-21.hy.md")),
-        ("terms.2026-11-21.ru.md", include_str!("../../../docs/legal/terms.2026-11-21.ru.md")),
-        ("terms.2026-11-21.en.md", include_str!("../../../docs/legal/terms.2026-11-21.en.md")),
-        ("terms.2026-11-20.hy.md", include_str!("../../../docs/legal/terms.2026-11-20.hy.md")),
-        ("terms.2026-11-20.ru.md", include_str!("../../../docs/legal/terms.2026-11-20.ru.md")),
-        ("terms.2026-11-20.en.md", include_str!("../../../docs/legal/terms.2026-11-20.en.md")),
-        ("terms.2026-11-18.hy.md", include_str!("../../../docs/legal/terms.2026-11-18.hy.md")),
-        ("terms.2026-11-18.ru.md", include_str!("../../../docs/legal/terms.2026-11-18.ru.md")),
-        ("terms.2026-11-18.en.md", include_str!("../../../docs/legal/terms.2026-11-18.en.md")),
-        ("terms.2026-11-17.hy.md", include_str!("../../../docs/legal/terms.2026-11-17.hy.md")),
-        ("terms.2026-11-17.ru.md", include_str!("../../../docs/legal/terms.2026-11-17.ru.md")),
-        ("terms.2026-11-17.en.md", include_str!("../../../docs/legal/terms.2026-11-17.en.md")),
-        ("terms.2026-11-15.hy.md", include_str!("../../../docs/legal/terms.2026-11-15.hy.md")),
-        ("terms.2026-11-15.ru.md", include_str!("../../../docs/legal/terms.2026-11-15.ru.md")),
-        ("terms.2026-11-15.en.md", include_str!("../../../docs/legal/terms.2026-11-15.en.md")),
-        ("terms.2026-11-13.hy.md", include_str!("../../../docs/legal/terms.2026-11-13.hy.md")),
-        ("terms.2026-11-13.ru.md", include_str!("../../../docs/legal/terms.2026-11-13.ru.md")),
-        ("terms.2026-11-13.en.md", include_str!("../../../docs/legal/terms.2026-11-13.en.md")),
-        ("terms.2026-11-09.hy.md", include_str!("../../../docs/legal/terms.2026-11-09.hy.md")),
-        ("terms.2026-11-09.ru.md", include_str!("../../../docs/legal/terms.2026-11-09.ru.md")),
-        ("terms.2026-11-09.en.md", include_str!("../../../docs/legal/terms.2026-11-09.en.md")),
-        ("privacy.hy.md", include_str!("../../../docs/legal/privacy.hy.md")),
-        ("privacy.ru.md", include_str!("../../../docs/legal/privacy.ru.md")),
-        ("privacy.en.md", include_str!("../../../docs/legal/privacy.en.md")),
-        ("privacy.2026-11-21.hy.md", include_str!("../../../docs/legal/privacy.2026-11-21.hy.md")),
-        ("privacy.2026-11-21.ru.md", include_str!("../../../docs/legal/privacy.2026-11-21.ru.md")),
-        ("privacy.2026-11-21.en.md", include_str!("../../../docs/legal/privacy.2026-11-21.en.md")),
-        ("privacy.2026-11-20.hy.md", include_str!("../../../docs/legal/privacy.2026-11-20.hy.md")),
-        ("privacy.2026-11-20.ru.md", include_str!("../../../docs/legal/privacy.2026-11-20.ru.md")),
-        ("privacy.2026-11-20.en.md", include_str!("../../../docs/legal/privacy.2026-11-20.en.md")),
-        ("privacy.2026-11-18.hy.md", include_str!("../../../docs/legal/privacy.2026-11-18.hy.md")),
-        ("privacy.2026-11-18.ru.md", include_str!("../../../docs/legal/privacy.2026-11-18.ru.md")),
-        ("privacy.2026-11-18.en.md", include_str!("../../../docs/legal/privacy.2026-11-18.en.md")),
-        ("privacy.2026-11-09.hy.md", include_str!("../../../docs/legal/privacy.2026-11-09.hy.md")),
-        ("privacy.2026-11-09.ru.md", include_str!("../../../docs/legal/privacy.2026-11-09.ru.md")),
-        ("privacy.2026-11-09.en.md", include_str!("../../../docs/legal/privacy.2026-11-09.en.md")),
+        (
+            "terms.hy.md",
+            include_str!("../../../docs/legal/terms.hy.md"),
+        ),
+        (
+            "terms.ru.md",
+            include_str!("../../../docs/legal/terms.ru.md"),
+        ),
+        (
+            "terms.en.md",
+            include_str!("../../../docs/legal/terms.en.md"),
+        ),
+        (
+            "terms.2026-11-28.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-28.hy.md"),
+        ),
+        (
+            "terms.2026-11-28.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-28.ru.md"),
+        ),
+        (
+            "terms.2026-11-28.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-28.en.md"),
+        ),
+        (
+            "terms.2026-11-21.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-21.hy.md"),
+        ),
+        (
+            "terms.2026-11-21.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-21.ru.md"),
+        ),
+        (
+            "terms.2026-11-21.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-21.en.md"),
+        ),
+        (
+            "terms.2026-11-20.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-20.hy.md"),
+        ),
+        (
+            "terms.2026-11-20.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-20.ru.md"),
+        ),
+        (
+            "terms.2026-11-20.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-20.en.md"),
+        ),
+        (
+            "terms.2026-11-18.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-18.hy.md"),
+        ),
+        (
+            "terms.2026-11-18.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-18.ru.md"),
+        ),
+        (
+            "terms.2026-11-18.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-18.en.md"),
+        ),
+        (
+            "terms.2026-11-17.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-17.hy.md"),
+        ),
+        (
+            "terms.2026-11-17.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-17.ru.md"),
+        ),
+        (
+            "terms.2026-11-17.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-17.en.md"),
+        ),
+        (
+            "terms.2026-11-15.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-15.hy.md"),
+        ),
+        (
+            "terms.2026-11-15.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-15.ru.md"),
+        ),
+        (
+            "terms.2026-11-15.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-15.en.md"),
+        ),
+        (
+            "terms.2026-11-13.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-13.hy.md"),
+        ),
+        (
+            "terms.2026-11-13.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-13.ru.md"),
+        ),
+        (
+            "terms.2026-11-13.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-13.en.md"),
+        ),
+        (
+            "terms.2026-11-09.hy.md",
+            include_str!("../../../docs/legal/terms.2026-11-09.hy.md"),
+        ),
+        (
+            "terms.2026-11-09.ru.md",
+            include_str!("../../../docs/legal/terms.2026-11-09.ru.md"),
+        ),
+        (
+            "terms.2026-11-09.en.md",
+            include_str!("../../../docs/legal/terms.2026-11-09.en.md"),
+        ),
+        (
+            "privacy.hy.md",
+            include_str!("../../../docs/legal/privacy.hy.md"),
+        ),
+        (
+            "privacy.ru.md",
+            include_str!("../../../docs/legal/privacy.ru.md"),
+        ),
+        (
+            "privacy.en.md",
+            include_str!("../../../docs/legal/privacy.en.md"),
+        ),
+        (
+            "privacy.2026-11-21.hy.md",
+            include_str!("../../../docs/legal/privacy.2026-11-21.hy.md"),
+        ),
+        (
+            "privacy.2026-11-21.ru.md",
+            include_str!("../../../docs/legal/privacy.2026-11-21.ru.md"),
+        ),
+        (
+            "privacy.2026-11-21.en.md",
+            include_str!("../../../docs/legal/privacy.2026-11-21.en.md"),
+        ),
+        (
+            "privacy.2026-11-20.hy.md",
+            include_str!("../../../docs/legal/privacy.2026-11-20.hy.md"),
+        ),
+        (
+            "privacy.2026-11-20.ru.md",
+            include_str!("../../../docs/legal/privacy.2026-11-20.ru.md"),
+        ),
+        (
+            "privacy.2026-11-20.en.md",
+            include_str!("../../../docs/legal/privacy.2026-11-20.en.md"),
+        ),
+        (
+            "privacy.2026-11-18.hy.md",
+            include_str!("../../../docs/legal/privacy.2026-11-18.hy.md"),
+        ),
+        (
+            "privacy.2026-11-18.ru.md",
+            include_str!("../../../docs/legal/privacy.2026-11-18.ru.md"),
+        ),
+        (
+            "privacy.2026-11-18.en.md",
+            include_str!("../../../docs/legal/privacy.2026-11-18.en.md"),
+        ),
+        (
+            "privacy.2026-11-09.hy.md",
+            include_str!("../../../docs/legal/privacy.2026-11-09.hy.md"),
+        ),
+        (
+            "privacy.2026-11-09.ru.md",
+            include_str!("../../../docs/legal/privacy.2026-11-09.ru.md"),
+        ),
+        (
+            "privacy.2026-11-09.en.md",
+            include_str!("../../../docs/legal/privacy.2026-11-09.en.md"),
+        ),
     ];
 
     /// Страница юридического текста из утверждённого файла: действующей
     /// редакции или прежней дня `day`.
     fn legal_sample(doc: Legal, lang: Lang, day: Option<Date>) -> String {
         let name = legal::file_name(doc, lang, day);
-        let (_, source) = LEGAL.iter().find(|(file, _)| *file == name).expect("текст есть");
+        let (_, source) = LEGAL
+            .iter()
+            .find(|(file, _)| *file == name)
+            .expect("текст есть");
         let text = legal::parse(&name, source).expect("текст разбирается");
         let edition = day.map_or(Edition::Current(doc.earlier()), Edition::Earlier);
-        legal_page(lang, doc, &text, edition, "kvartik-site-a.css", "kvartik-site-b.js", "/app/", checked())
+        legal_page(
+            lang,
+            doc,
+            &text,
+            edition,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
+        )
     }
 
     /// Все страницы сайта: три страницы языков, три «Купить», три страницы
@@ -2948,15 +3585,27 @@ mod tests {
         for lang in Lang::ALL {
             out.push((format!("{lang:?} {}", url(lang)), sample(lang)));
             out.push((format!("{lang:?} {}", buy_path(lang)), buy_sample(lang)));
-            out.push((format!("{lang:?} {}", feedback_path(lang)), feedback_sample(lang)));
+            out.push((
+                format!("{lang:?} {}", feedback_path(lang)),
+                feedback_sample(lang),
+            ));
             out.push((format!("{lang:?} {}", tax_path(lang)), tax_sample(lang)));
             for guide in Guide::ALL {
-                out.push((format!("{lang:?} {}", guide_path(lang, guide)), guide_sample(lang, guide)));
+                out.push((
+                    format!("{lang:?} {}", guide_path(lang, guide)),
+                    guide_sample(lang, guide),
+                ));
             }
             for doc in Legal::ALL {
-                out.push((format!("{lang:?} {}", doc.path(lang)), legal_sample(doc, lang, None)));
+                out.push((
+                    format!("{lang:?} {}", doc.path(lang)),
+                    legal_sample(doc, lang, None),
+                ));
                 for &day in doc.earlier() {
-                    out.push((format!("{lang:?} {}", doc.earlier_path(lang, day)), legal_sample(doc, lang, Some(day))));
+                    out.push((
+                        format!("{lang:?} {}", doc.earlier_path(lang, day)),
+                        legal_sample(doc, lang, Some(day)),
+                    ));
                 }
             }
         }
@@ -2980,10 +3629,14 @@ mod tests {
                 for &day in days {
                     let at = doc.earlier_path(lang, day);
                     let link = format!("<a href=\"{at}\">{}</a>", escape(&i18n::date(lang, day)));
-                    if !current.contains(&format!("<p class=\"editions\">{} ", escape(t(lang, Key::LegalEditions))))
-                        || !current.contains(&link)
+                    if !current.contains(&format!(
+                        "<p class=\"editions\">{} ",
+                        escape(t(lang, Key::LegalEditions))
+                    )) || !current.contains(&link)
                     {
-                        wrong.push(format!("{doc:?} {lang:?}: действующая не ведёт на прежнюю {link}"));
+                        wrong.push(format!(
+                            "{doc:?} {lang:?}: действующая не ведёт на прежнюю {link}"
+                        ));
                     }
                     let old = legal_sample(doc, lang, Some(day));
                     let mut need = vec![
@@ -3006,8 +3659,13 @@ mod tests {
                             wrong.push(format!("{lang:?} {at}: нет {piece}"));
                         }
                     }
-                    if old.contains("class=\"editions\"") || current.contains("noindex") || current.contains("edition-note") {
-                        wrong.push(format!("{doc:?} {lang:?}: прежняя и действующая перепутали свои слова"));
+                    if old.contains("class=\"editions\"")
+                        || current.contains("noindex")
+                        || current.contains("edition-note")
+                    {
+                        wrong.push(format!(
+                            "{doc:?} {lang:?}: прежняя и действующая перепутали свои слова"
+                        ));
                     }
                     if sitemap(checked()).contains(&at) {
                         wrong.push(format!("{at}: прежняя редакция в карте сайта"));
@@ -3043,14 +3701,26 @@ mod tests {
                 format!("<h2 id=\"faq\">{}</h2>", text(Key::BuyFaq)),
                 escape(&fill(
                     t(lang, Key::LicenseMoveBackup),
-                    &[t(lang, Key::BackupMake), t(lang, Key::WelcomeHaveBackup), t(lang, Key::BackupRestore)],
+                    &[
+                        t(lang, Key::BackupMake),
+                        t(lang, Key::WelcomeHaveBackup),
+                        t(lang, Key::BackupRestore),
+                    ],
                 )),
                 escape(&fill(
                     t(lang, Key::LicenseMoveKey),
-                    &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle), t(lang, Key::LicenseCopy)],
+                    &[
+                        t(lang, Key::NavProfile),
+                        t(lang, Key::LicenseTitle),
+                        t(lang, Key::LicenseCopy),
+                    ],
                 )),
                 format!("{} {}", text(Key::OfficeKeyEach), escape(&office_pro(lang))),
-                format!("{} {}", text(Key::BuyFaqRenewWhen), text(Key::LicenseRenewKeeps)),
+                format!(
+                    "{} {}",
+                    text(Key::BuyFaqRenewWhen),
+                    text(Key::LicenseRenewKeeps)
+                ),
                 // Первые документы без ключа (задача 135) — словами экрана
                 // лицензии, с числом из ядра.
                 format!(
@@ -3058,19 +3728,40 @@ mod tests {
                     escape(&fill(
                         t(lang, Key::LicenseFreeDocuments),
                         &[&fill(
-                            plural(lang, FREE_DOCUMENTS as u64, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+                            plural(
+                                lang,
+                                FREE_DOCUMENTS as u64,
+                                Key::DocumentsOne,
+                                Key::DocumentsFew,
+                                Key::DocumentsMany
+                            ),
                             &[&FREE_DOCUMENTS.to_string()],
                         )],
                     ))
                 ),
             ];
-            for question in [Key::BuyFaqDevices, Key::BuyFaqMove, Key::BuyFaqWithout, Key::BuyFaqOffice, Key::BuyFaqRenew] {
+            for question in [
+                Key::BuyFaqDevices,
+                Key::BuyFaqMove,
+                Key::BuyFaqWithout,
+                Key::BuyFaqOffice,
+                Key::BuyFaqRenew,
+            ] {
                 need.push(format!("<summary>{}</summary>", text(question)));
             }
-            for key in [Key::LicenseDevicesKey, Key::LicenseDevicesData, Key::LicenseDevicesApple, Key::LicenseWithTerm, Key::LicenseAlways] {
+            for key in [
+                Key::LicenseDevicesKey,
+                Key::LicenseDevicesData,
+                Key::LicenseDevicesApple,
+                Key::LicenseWithTerm,
+                Key::LicenseAlways,
+            ] {
                 need.push(text(key));
             }
-            for key in i18n::LICENSE_WITH_TERM.into_iter().chain(i18n::LICENSE_ALWAYS) {
+            for key in i18n::LICENSE_WITH_TERM
+                .into_iter()
+                .chain(i18n::LICENSE_ALWAYS)
+            {
                 need.push(format!("<li>{}</li>", text(key)));
             }
             for piece in need {
@@ -3078,9 +3769,13 @@ mod tests {
                     wrong.push(format!("{lang:?}: в вопросах нет {piece}"));
                 }
             }
-            let plan = &html[html.find("<section class=\"card plan\"").expect("карточка тарифа")..at];
+            let plan = &html[html
+                .find("<section class=\"card plan\"")
+                .expect("карточка тарифа")..at];
             if !plan.contains(&format!("{} {}", trial(lang), text(Key::WelcomeWithoutKey))) {
-                wrong.push(format!("{lang:?}: под тарифом не сказано о пробном ключе и что без ключа"));
+                wrong.push(format!(
+                    "{lang:?}: под тарифом не сказано о пробном ключе и что без ключа"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -3089,17 +3784,36 @@ mod tests {
     /// Логотипы платёжных систем (задача 90), как их вписывает сборка, —
     /// из настоящих файлов `site/pay/`.
     fn marks_sample() -> Vec<Picture> {
-        marks(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/site").join(PAY)).expect("логотипы читаются").1
+        marks(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../app/site")
+                .join(PAY),
+        )
+        .expect("логотипы читаются")
+        .1
     }
 
     /// Страница «Купить».
     fn buy_sample(lang: Lang) -> String {
-        buy_page(lang, "kvartik-site-a.css", "kvartik-site-b.js", "/app/", checked(), &marks_sample())
+        buy_page(
+            lang,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
+            &marks_sample(),
+        )
     }
 
     /// Страница «Отзывы и предложения» (задача 114).
     fn feedback_sample(lang: Lang) -> String {
-        feedback_page(lang, "kvartik-site-a.css", "kvartik-site-b.js", "/app/", checked())
+        feedback_page(
+            lang,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
+        )
     }
 
     /// Страница «Отзывы и предложения» (задача 114) — на своём языке, рядом
@@ -3147,7 +3861,11 @@ mod tests {
                     other.code(),
                     feedback_path(other)
                 ));
-                need.push(format!("<a href=\"{}\" hreflang=\"{}\"", feedback_path(other), other.code()));
+                need.push(format!(
+                    "<a href=\"{}\" hreflang=\"{}\"",
+                    feedback_path(other),
+                    other.code()
+                ));
             }
             for piece in need {
                 if !html.contains(&piece) {
@@ -3170,11 +3888,18 @@ mod tests {
                 wrong.push(format!("{lang:?}: нет письма {mail}"));
             }
             let body = fill(t(lang, Key::FeedbackMailBody), &where_version);
-            if !body.contains(t(lang, Key::NavProfile)) || !body.contains(t(lang, Key::AboutTitle)) || body.lines().count() != 3 {
-                wrong.push(format!("{lang:?}: в письме не три строки или не сказано, где версия: {body}"));
+            if !body.contains(t(lang, Key::NavProfile))
+                || !body.contains(t(lang, Key::AboutTitle))
+                || body.lines().count() != 3
+            {
+                wrong.push(format!(
+                    "{lang:?}: в письме не три строки или не сказано, где версия: {body}"
+                ));
             }
             if html.contains("og:") || html.contains("{}") || html.contains("<form") {
-                wrong.push(format!("{lang:?}: разметка лендинга, незаполненный шаблон или форма"));
+                wrong.push(format!(
+                    "{lang:?}: разметка лендинга, незаполненный шаблон или форма"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -3188,12 +3913,18 @@ mod tests {
 
     /// Медиа страницы для проверок разметки — имена, как у сборки.
     static MEDIA_SAMPLE: std::sync::LazyLock<Media> = std::sync::LazyLock::new(|| {
-        let picture = |n: u8, width, height| Picture { url: format!("kvartik-site-{n:016x}.webp"), width, height };
+        let picture = |n: u8, width, height| Picture {
+            url: format!("kvartik-site-{n:016x}.webp"),
+            width,
+            height,
+        };
         Media {
             webm: "kvartik-site-00000000000000aa.webm".to_owned(),
             mp4: "kvartik-site-00000000000000bb.mp4".to_owned(),
             poster: picture(0, 720, 1560),
-            shots: (1..=4).map(|n| (picture(n, 720, 1560), picture(n + 10, 1280, 800))).collect(),
+            shots: (1..=4)
+                .map(|n| (picture(n, 720, 1560), picture(n + 10, 1280, 800)))
+                .collect(),
         }
     });
 
@@ -3211,7 +3942,10 @@ mod tests {
         for lang in Lang::ALL {
             let html = sample(lang);
             let mut need = vec![
-                format!("data-module=\"/{}\" data-wasm=\"/{}\"", CALC.module, CALC.wasm),
+                format!(
+                    "data-module=\"/{}\" data-wasm=\"/{}\"",
+                    CALC.module, CALC.wasm
+                ),
                 escape(t(lang, Key::CalcTitle)),
                 escape(t(lang, Key::CalcPrompt)),
             ];
@@ -3223,9 +3957,20 @@ mod tests {
                 ));
             }
             for residency in example::RESIDENCIES {
-                need.push(format!("<option value=\"{}\">", example::residency_id(residency)));
+                need.push(format!(
+                    "<option value=\"{}\">",
+                    example::residency_id(residency)
+                ));
             }
-            for name in ["kind", "turnover", "expenses", "birth", "residency", "pension", "resident"] {
+            for name in [
+                "kind",
+                "turnover",
+                "expenses",
+                "birth",
+                "residency",
+                "pension",
+                "resident",
+            ] {
                 need.push(format!("name=\"{name}\""));
                 need.push(format!("data-error=\"{name}\""));
             }
@@ -3237,7 +3982,8 @@ mod tests {
                     wrong.push(format!("{lang:?}: нет {piece}"));
                 }
             }
-            if html.matches("<input name=\"").count() + html.matches("<select name=\"").count() != 7 {
+            if html.matches("<input name=\"").count() + html.matches("<select name=\"").count() != 7
+            {
                 wrong.push(format!("{lang:?}: полей не семь"));
             }
             // Введённое берёт с собой любая ссылка в программу, а под
@@ -3252,7 +3998,9 @@ mod tests {
             let link = format!("href=\"/app/?lang={}\"", lang.code());
             let links = html.matches(&link).count();
             if links != 4 || html.matches(&format!("{link} data-handoff>")).count() != links {
-                wrong.push(format!("{lang:?}: не у всех четырёх ссылок в программу есть data-handoff и язык"));
+                wrong.push(format!(
+                    "{lang:?}: не у всех четырёх ссылок в программу есть data-handoff и язык"
+                ));
             }
             if html.contains("href=\"/app/\"") {
                 wrong.push(format!("{lang:?}: ссылка в программу без языка страницы"));
@@ -3262,7 +4010,15 @@ mod tests {
     }
 
     fn sample(lang: Lang) -> String {
-        page(lang, "kvartik-site-a.css", "kvartik-site-b.js", "/app/", &CALC, &MEDIA_SAMPLE, checked())
+        page(
+            lang,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            &CALC,
+            &MEDIA_SAMPLE,
+            checked(),
+        )
     }
 
     /// Каждая страница — на своём языке, называет себя канонической, все
@@ -3276,16 +4032,26 @@ mod tests {
             let html = sample(lang);
             let mut need = vec![
                 format!("<html lang=\"{}\">", lang.code()),
-                format!("<link rel=\"canonical\" href=\"https://kvartik.com{}\" />", url(lang)),
-                "<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://kvartik.com/\" />".to_owned(),
+                format!(
+                    "<link rel=\"canonical\" href=\"https://kvartik.com{}\" />",
+                    url(lang)
+                ),
+                "<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://kvartik.com/\" />"
+                    .to_owned(),
                 "<link rel=\"stylesheet\" href=\"/kvartik-site-a.css\" />".to_owned(),
                 "<script src=\"/kvartik-site-b.js\" defer></script>".to_owned(),
-                format!("<a class=\"button\" href=\"/app/?lang={}\" data-handoff>", lang.code()),
+                format!(
+                    "<a class=\"button\" href=\"/app/?lang={}\" data-handoff>",
+                    lang.code()
+                ),
                 format!("href=\"webcal://kvartik.com/calendar/{}.ics\"", lang.code()),
                 format!("<a href=\"/app/{LICENSES}\">"),
                 escape(t(lang, Key::WelcomeHeadline)),
                 escape(t(lang, Key::LandingDisclaimer)),
-                format!("hreflang=\"{0}\" lang=\"{0}\" aria-current=\"page\"", lang.code()),
+                format!(
+                    "hreflang=\"{0}\" lang=\"{0}\" aria-current=\"page\"",
+                    lang.code()
+                ),
             ];
             for other in Lang::ALL {
                 need.push(format!(
@@ -3317,12 +4083,22 @@ mod tests {
             for lang in Lang::ALL {
                 let html = legal_sample(doc, lang, None);
                 let name = format!("{}.{}.md", doc.name(), lang.code());
-                let (_, source) = LEGAL.iter().find(|(file, _)| *file == name).expect("текст есть");
-                let title = source.lines().next().and_then(|line| line.strip_prefix("# ")).expect("название");
+                let (_, source) = LEGAL
+                    .iter()
+                    .find(|(file, _)| *file == name)
+                    .expect("текст есть");
+                let title = source
+                    .lines()
+                    .next()
+                    .and_then(|line| line.strip_prefix("# "))
+                    .expect("название");
                 let mut need = vec![
                     format!("<html lang=\"{}\">", lang.code()),
                     format!("<title>{}</title>", escape(title)),
-                    format!("<link rel=\"canonical\" href=\"https://kvartik.com{}\" />", doc.path(lang)),
+                    format!(
+                        "<link rel=\"canonical\" href=\"https://kvartik.com{}\" />",
+                        doc.path(lang)
+                    ),
                     format!(
                         "<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://kvartik.com{}\" />",
                         doc.path(Lang::Am)
@@ -3338,7 +4114,11 @@ mod tests {
                         other.code(),
                         doc.path(other)
                     ));
-                    need.push(format!("<a href=\"{}\" hreflang=\"{}\"", doc.path(other), other.code()));
+                    need.push(format!(
+                        "<a href=\"{}\" hreflang=\"{}\"",
+                        doc.path(other),
+                        other.code()
+                    ));
                 }
                 for piece in need {
                     if !html.contains(&piece) {
@@ -3349,7 +4129,9 @@ mod tests {
                     wrong.push(format!("{name}: текущий язык не один"));
                 }
                 if html.contains("Для проверки") || html.contains("og:") {
-                    wrong.push(format!("{name}: заметка для человека или разметка лендинга"));
+                    wrong.push(format!(
+                        "{name}: заметка для человека или разметка лендинга"
+                    ));
                 }
             }
         }
@@ -3372,18 +4154,47 @@ mod tests {
                 .expect("язык страницы");
             let footer = &html[html.find("<footer>").expect("подвал")..];
             for piece in [
-                format!("<a href=\"{}\">{}</a>", buy_path(lang), escape(t(lang, Key::BuyLink))),
-                format!("<a href=\"{}\">{}</a>", Legal::Terms.path(lang), escape(t(lang, Key::LegalTerms))),
-                format!("<a href=\"{}\">{}</a>", Legal::Privacy.path(lang), escape(t(lang, Key::LegalPrivacy))),
+                format!(
+                    "<a href=\"{}\">{}</a>",
+                    buy_path(lang),
+                    escape(t(lang, Key::BuyLink))
+                ),
+                format!(
+                    "<a href=\"{}\">{}</a>",
+                    Legal::Terms.path(lang),
+                    escape(t(lang, Key::LegalTerms))
+                ),
+                format!(
+                    "<a href=\"{}\">{}</a>",
+                    Legal::Privacy.path(lang),
+                    escape(t(lang, Key::LegalPrivacy))
+                ),
                 format!("<a href=\"/app/{LICENSES}\">"),
                 format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>"),
-                format!("<a href=\"{TELEGRAM}\">{}</a>", escape(t(lang, Key::ContactTelegram))),
-                format!("<a href=\"{}\">{}</a>", feedback_path(lang), escape(t(lang, Key::FeedbackTitle))),
+                format!(
+                    "<a href=\"{TELEGRAM}\">{}</a>",
+                    escape(t(lang, Key::ContactTelegram))
+                ),
+                format!(
+                    "<a href=\"{}\">{}</a>",
+                    feedback_path(lang),
+                    escape(t(lang, Key::FeedbackTitle))
+                ),
                 // Телефон и адрес продавца (задача 90): банк требует их на
                 // сайте магазина, принимающего карты.
                 format!("<a class=\"phone\" href=\"{PHONE_LINK}\">{PHONE}</a>"),
-                format!("<p>{}</p>", escape(&fill(t(lang, Key::Seller), &[SELLER_TIN, t(lang, Key::SellerAddress)]))),
-                format!("<a href=\"{}\">{}</a>", tax_path(lang), escape(t(lang, Key::TaxPageLink))),
+                format!(
+                    "<p>{}</p>",
+                    escape(&fill(
+                        t(lang, Key::Seller),
+                        &[SELLER_TIN, t(lang, Key::SellerAddress)]
+                    ))
+                ),
+                format!(
+                    "<a href=\"{}\">{}</a>",
+                    tax_path(lang),
+                    escape(t(lang, Key::TaxPageLink))
+                ),
                 format!(
                     "<a href=\"{}\">{}</a>",
                     guide_path(lang, Guide::Deadlines),
@@ -3406,7 +4217,13 @@ mod tests {
 
     /// Страница о налоге на языке `lang`, как её пишет сборка.
     fn tax_sample(lang: Lang) -> String {
-        tax_page(lang, "kvartik-site-a.css", "kvartik-site-b.js", "/app/", checked())
+        tax_page(
+            lang,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
+        )
     }
 
     /// Кусок `html` от первого `start` до ближайшего после него `end`
@@ -3421,7 +4238,12 @@ mod tests {
     /// Ссылка страницы на текст акта записи правил — как её пишет
     /// `source_links`, без него.
     fn law_link(url: &str, law: &str, article: &str) -> String {
-        format!("<a href=\"{}\" lang=\"hy\">{}, {}</a>", escape(url), escape(law), escape(article))
+        format!(
+            "<a href=\"{}\" lang=\"hy\">{}, {}</a>",
+            escape(url),
+            escape(law),
+            escape(article)
+        )
     }
 
     /// Страница о налоге (задачи 118 и 126) — на своём языке, по адресу
@@ -3446,7 +4268,8 @@ mod tests {
         let mut wrong = Vec::new();
         for lang in Lang::ALL {
             let html = tax_sample(lang);
-            let percent = |value: rules::Percent| i18n::percent(lang, i64::from(value.hundredths()));
+            let percent =
+                |value: rules::Percent| i18n::percent(lang, i64::from(value.hundredths()));
             let text = |key: Key| escape(t(lang, key));
             let mut need = vec![
                 format!("<html lang=\"{}\">", lang.code()),
@@ -3457,10 +4280,16 @@ mod tests {
                 format!("<meta property=\"og:description\" content=\"{}\" />", text(Key::TaxPageDescription)),
                 "<meta property=\"og:image\" content=\"https://kvartik.com/app/icons/icon-512.png\" />".to_owned(),
             ];
-            let mut rates: Vec<_> =
-                all.turnover_rates().iter().filter(|r| r.from <= day && r.until.is_none_or(|u| day <= u)).collect();
+            let mut rates: Vec<_> = all
+                .turnover_rates()
+                .iter()
+                .filter(|r| r.from <= day && r.until.is_none_or(|u| day <= u))
+                .collect();
             if rates.len() < 10 {
-                wrong.push(format!("{lang:?}: ставок дня сверки {} — меньше строк таблицы", rates.len()));
+                wrong.push(format!(
+                    "{lang:?}: ставок дня сверки {} — меньше строк таблицы",
+                    rates.len()
+                ));
             }
             // Ответ сверху — первым абзацем под заголовком, а под ним
             // оглавление: «от» — самая низкая ставка строк, «до» — самая
@@ -3470,9 +4299,16 @@ mod tests {
             by_rate.sort_by_key(|rate| rate.rate);
             let threshold = rules::on(all.turnover_threshold(), day).expect("порог");
             let amount = i18n::money(lang, Money::new(threshold.amount, Currency::Amd));
-            let due_day = rules::on(all.turnover_due(), day).expect("срок квартала").day;
-            let days: Vec<String> = [1, 4, 7, 10].map(|month| i18n::deadline_day(lang, month, due_day)).to_vec();
-            let excluded = all.turnover_exclusions().last().expect("коды, закрывающие налог с оборота");
+            let due_day = rules::on(all.turnover_due(), day)
+                .expect("срок квартала")
+                .day;
+            let days: Vec<String> = [1, 4, 7, 10]
+                .map(|month| i18n::deadline_day(lang, month, due_day))
+                .to_vec();
+            let excluded = all
+                .turnover_exclusions()
+                .last()
+                .expect("коды, закрывающие налог с оборота");
             let codes: Vec<&str> = excluded.codes.iter().map(String::as_str).collect();
             let answer = escape(&fill(
                 t(lang, Key::TaxPageAnswer),
@@ -3509,7 +4345,10 @@ mod tests {
             // Строка таблицы — у каждой ставки дня, в порядке файла правил.
             let mut after = 0;
             for rate in rates.drain(..) {
-                let head = format!("<th scope=\"row\">{}</th>", escape(t(lang, turnover::kind_key(rate.kind))));
+                let head = format!(
+                    "<th scope=\"row\">{}</th>",
+                    escape(t(lang, turnover::kind_key(rate.kind)))
+                );
                 let Some(row) = piece(&html[after..], &head, "</tr>") else {
                     wrong.push(format!("{lang:?}: нет строки {head} после прежней"));
                     continue;
@@ -3517,25 +4356,48 @@ mod tests {
                 after += html[after..].find(&head).unwrap_or_default();
                 let mut flat = fill(t(lang, Key::TaxRateFlat), &[&percent(rate.rate)]);
                 if let Some(until) = rate.until {
-                    flat = format!("{flat}; {}", fill(t(lang, Key::TaxRateUntil), &[&i18n::date(lang, until)]));
+                    flat = format!(
+                        "{flat}; {}",
+                        fill(t(lang, Key::TaxRateUntil), &[&i18n::date(lang, until)])
+                    );
                 }
                 let deduction = match (rate.deduction, rate.floor) {
-                    (Some(deduction), Some(floor)) => {
-                        fill(t(lang, Key::TaxRateDeduction), &[&percent(deduction), &percent(floor)])
-                    }
+                    (Some(deduction), Some(floor)) => fill(
+                        t(lang, Key::TaxRateDeduction),
+                        &[&percent(deduction), &percent(floor)],
+                    ),
                     _ => t(lang, Key::TaxRateNoDeduction).to_owned(),
                 };
                 let cells = [
-                    format!("<td data-label=\"{}\">{}</td>", text(Key::TaxLineRate), escape(&flat)),
-                    format!("<td data-label=\"{}\">{}</td>", text(Key::TaxPageRateDeduction), escape(&deduction)),
+                    format!(
+                        "<td data-label=\"{}\">{}</td>",
+                        text(Key::TaxLineRate),
+                        escape(&flat)
+                    ),
+                    format!(
+                        "<td data-label=\"{}\">{}</td>",
+                        text(Key::TaxPageRateDeduction),
+                        escape(&deduction)
+                    ),
                     format!(
                         "<td data-label=\"{}\" class=\"source\">{}; {}</td>",
                         text(Key::TaxPageSourceColumn),
-                        std::iter::once(law_link(&rate.source.url, &rate.source.law, &rate.source.article))
-                            .chain(rate.source.also.iter().map(|also| law_link(&also.url, &also.law, &also.article)))
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                        escape(&fill(t(lang, Key::TaxPageChecked), &[&i18n::date(lang, rate.source.checked)]))
+                        std::iter::once(law_link(
+                            &rate.source.url,
+                            &rate.source.law,
+                            &rate.source.article
+                        ))
+                        .chain(rate.source.also.iter().map(|also| law_link(
+                            &also.url,
+                            &also.law,
+                            &also.article
+                        )))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                        escape(&fill(
+                            t(lang, Key::TaxPageChecked),
+                            &[&i18n::date(lang, rate.source.checked)]
+                        ))
                     ),
                 ];
                 for cell in cells {
@@ -3548,7 +4410,10 @@ mod tests {
             // Сроки — у каждого ссылка на источник его записи, а перенос —
             // строкой под списком с источниками каждого переноса.
             if terms.len() < 4 {
-                wrong.push(format!("{lang:?}: сроков {} — меньше четырёх кварталов", terms.len()));
+                wrong.push(format!(
+                    "{lang:?}: сроков {} — меньше четырёх кварталов",
+                    terms.len()
+                ));
             }
             let mut shifts = Vec::new();
             for deadline in &terms {
@@ -3558,9 +4423,16 @@ mod tests {
                     deadline_what(lang, deadline.kind, true)
                 );
                 // У взноса медстраховки — ссылка на её руководство (задача 128).
-                let health = matches!(deadline.kind, deadlines::Kind::HealthMonth { .. } | deadlines::Kind::HealthYear(_));
-                if health != head.contains(&format!("<a href=\"{}\">", guide_path(lang, Guide::Health))) {
-                    wrong.push(format!("{lang:?}: у срока {head} ссылка на руководство медстраховки не та"));
+                let health = matches!(
+                    deadline.kind,
+                    deadlines::Kind::HealthMonth { .. } | deadlines::Kind::HealthYear(_)
+                );
+                if health
+                    != head.contains(&format!("<a href=\"{}\">", guide_path(lang, Guide::Health)))
+                {
+                    wrong.push(format!(
+                        "{lang:?}: у срока {head} ссылка на руководство медстраховки не та"
+                    ));
                 }
                 let Some(item) = piece(&html, &head, "</li>") else {
                     wrong.push(format!("{lang:?}: нет срока {head}"));
@@ -3568,10 +4440,16 @@ mod tests {
                 };
                 let sources = deadlines::sources(deadline.kind);
                 if sources.is_empty() {
-                    wrong.push(format!("{lang:?}: у срока {:?} нет записи правил", deadline.kind));
+                    wrong.push(format!(
+                        "{lang:?}: у срока {:?} нет записи правил",
+                        deadline.kind
+                    ));
                 }
                 if item.matches("<span class=\"note source\">").count() != sources.len() {
-                    wrong.push(format!("{lang:?}: у срока {head} источников не {}", sources.len()));
+                    wrong.push(format!(
+                        "{lang:?}: у срока {head} источников не {}",
+                        sources.len()
+                    ));
                 }
                 for source in sources {
                     let link = law_link(&source.url, &source.law, &source.article);
@@ -3582,7 +4460,9 @@ mod tests {
                 shifts.extend(deadlines::moved_sources(deadline.by_law));
             }
             if shifts.is_empty() {
-                wrong.push(format!("{lang:?}: ни один срок не перенесён — проверка переноса ничего не проверила"));
+                wrong.push(format!(
+                    "{lang:?}: ни один срок не перенесён — проверка переноса ничего не проверила"
+                ));
             }
             need.push(format!("<p>{}<br />", text(Key::TaxPageShift)));
             // Под списком — все сроки года по месяцам (задача 128).
@@ -3607,20 +4487,31 @@ mod tests {
             };
             let answer = example::answer(lang, &raw, example::today(None).expect("день"));
             if !answer.errors.is_empty() || answer.blocks.len() < 4 {
-                wrong.push(format!("{lang:?}: пример не посчитан — {:?}", answer.errors));
+                wrong.push(format!(
+                    "{lang:?}: пример не посчитан — {:?}",
+                    answer.errors
+                ));
             }
             for block in answer.blocks {
                 need.push(format!(">{}</", escape(&block.text)));
             }
             // Курс ЦБ — кодекс и закон о поправке, каждый своей ссылкой.
             let rate_day = rules::on(all.rate_day(), day).expect("курс ЦБ");
-            need.push(escape(&fill(t(lang, Key::TaxPageCurrencyAbout), &[&i18n::date(lang, rate_day.from)])));
+            need.push(escape(&fill(
+                t(lang, Key::TaxPageCurrencyAbout),
+                &[&i18n::date(lang, rate_day.from)],
+            )));
             let source = &rate_day.source;
             if source.also.is_empty() {
                 wrong.push("у курса ЦБ нет закона о поправке отдельной ссылкой".to_owned());
             }
             let mut links = vec![law_link(&source.url, &source.law, &source.article)];
-            links.extend(source.also.iter().map(|also| law_link(&also.url, &also.law, &also.article)));
+            links.extend(
+                source
+                    .also
+                    .iter()
+                    .map(|also| law_link(&also.url, &also.law, &also.article)),
+            );
             need.push(links.join(", "));
             for piece in need {
                 if !html.contains(&piece) {
@@ -3631,12 +4522,21 @@ mod tests {
             if html.contains(", https://") || html.contains("(https://") {
                 wrong.push(format!("{lang:?}: адрес в тексте ссылки на закон"));
             }
-            if !sample(lang).contains(&format!("<a class=\"button secondary\" href=\"{}\">", tax_path(lang))) {
+            if !sample(lang).contains(&format!(
+                "<a class=\"button secondary\" href=\"{}\">",
+                tax_path(lang)
+            )) {
                 wrong.push(format!("{lang:?}: лендинг не ведёт на страницу о налоге"));
             }
         }
         let bare = tax_page(Lang::Ru, "a.css", "b.js", "/app/", None);
-        for absent in ["id=\"rates\"", "id=\"example\"", "class=\"answer\"", "class=\"contents\"", "dateModified"] {
+        for absent in [
+            "id=\"rates\"",
+            "id=\"example\"",
+            "class=\"answer\"",
+            "class=\"contents\"",
+            "dateModified",
+        ] {
             if bare.contains(absent) {
                 wrong.push(format!("без сверки на странице {absent}"));
             }
@@ -3657,7 +4557,9 @@ mod tests {
     #[test]
     fn the_answer_names_four_days_by_law() {
         let all = rules::armenia();
-        let answer = |lang, year, month, day| tax_answer(lang, all, Date::new(year, month, day).expect("день"));
+        let answer = |lang, year, month, day| {
+            tax_answer(lang, all, Date::new(year, month, day).expect("день"))
+        };
         let russian = answer(Lang::Ru, 2026, 11, 25);
         for piece in [
             "<p class=\"answer\">Налог с оборота\u{a0}— режим, который ИП в Армении выбирает заявлением в КГД (ՊԵԿ), \
@@ -3669,17 +4571,33 @@ mod tests {
             assert!(russian.contains(piece), "нет «{piece}» в {russian}");
         }
         let english = answer(Lang::En, 2026, 11, 25);
-        for piece in ["codes 69, 70, 78.2 and 78.3", "no later than January 20, April 20, July 20 and October 20"] {
+        for piece in [
+            "codes 69, 70, 78.2 and 78.3",
+            "no later than January 20, April 20, July 20 and October 20",
+        ] {
             assert!(english.contains(piece), "нет «{piece}» в {english}");
         }
         let armenian = answer(Lang::Am, 2026, 11, 25);
-        for piece in ["69, 70, 78.2 և 78.3", "ոչ ուշ, քան հունվարի 20-ը, ապրիլի 20-ը, հուլիսի 20-ը և հոկտեմբերի 20-ը"] {
+        for piece in [
+            "69, 70, 78.2 և 78.3",
+            "ոչ ուշ, քան հունվարի 20-ը, ապրիլի 20-ը, հուլիսի 20-ը և հոկտեմբերի 20-ը",
+        ] {
             assert!(armenian.contains(piece), "нет «{piece}» в {armenian}");
         }
-        assert!(!armenian.contains(". "), "латинская точка в армянском ответе: {armenian}");
+        assert!(
+            !armenian.contains(". "),
+            "латинская точка в армянском ответе: {armenian}"
+        );
         // Ни квартала, ни года срока: абзац одинаков в любой день одних правил.
-        assert_eq!(russian, answer(Lang::Ru, 2027, 3, 1), "ответ зависит от дня");
-        assert!(!russian.contains("квартал 20"), "в ответе назван квартал: {russian}");
+        assert_eq!(
+            russian,
+            answer(Lang::Ru, 2027, 3, 1),
+            "ответ зависит от дня"
+        );
+        assert!(
+            !russian.contains("квартал 20"),
+            "в ответе назван квартал: {russian}"
+        );
         assert_eq!(answer(Lang::Ru, 2025, 6, 30), "", "до кодов 254(3)(3.1)");
         assert_eq!(answer(Lang::Ru, 2024, 6, 1), "", "до ставок 2025 года");
     }
@@ -3696,14 +4614,21 @@ mod tests {
             if !page.starts_with("Ru ") {
                 continue;
             }
-            let Some(at) = html.find("ՊԵԿ") else { continue };
+            let Some(at) = html.find("ՊԵԿ") else {
+                continue;
+            };
             seen += 1;
             if !html[..at].ends_with("КГД (") {
-                wrong.push(format!("{page}: первое ՊԵԿ — без «КГД»: …{}…", &html[at.saturating_sub(80)..at + 6]));
+                wrong.push(format!(
+                    "{page}: первое ՊԵԿ — без «КГД»: …{}…",
+                    &html[at.saturating_sub(80)..at + 6]
+                ));
             }
         }
         if seen < 3 {
-            wrong.push(format!("ՊԵԿ — только на {seen} русских страницах: проверка ничего не проверила"));
+            wrong.push(format!(
+                "ՊԵԿ — только на {seen} русских страницах: проверка ничего не проверила"
+            ));
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
@@ -3733,7 +4658,10 @@ mod tests {
              &lt;script&gt;</a>"
         );
         let line = tax_source(Lang::Ru, &source);
-        assert!(line.contains(&html) && !line.contains("<script>") && !line.contains("<b>"), "{line}");
+        assert!(
+            line.contains(&html) && !line.contains("<script>") && !line.contains("<b>"),
+            "{line}"
+        );
     }
 
     /// Описание страницы о налоге для поисковиков (задача 126) — один блок
@@ -3748,7 +4676,11 @@ mod tests {
         let mut wrong = Vec::new();
         for lang in Lang::ALL {
             let html = tax_sample(lang);
-            if html.matches("<script type=\"application/ld+json\">").count() != 1 {
+            if html
+                .matches("<script type=\"application/ld+json\">")
+                .count()
+                != 1
+            {
                 wrong.push(format!("{lang:?}: блоков JSON-LD не один"));
                 continue;
             }
@@ -3773,21 +4705,61 @@ mod tests {
             let date = format!("{:04}-{:02}-{:02}", day.year(), day.month(), day.day());
             let items = &crumbs["itemListElement"];
             let checks = [
-                (data["@context"] == "https://schema.org", "словарь schema.org"),
-                (page["@type"] == "WebPage" && page["url"] == site(tax_path(lang)), "страница со своим адресом"),
-                (page["name"] == t(lang, Key::TaxPageTitle), "заголовок — как у страницы"),
-                (page["description"] == t(lang, Key::TaxPageDescription), "описание — как у страницы"),
+                (
+                    data["@context"] == "https://schema.org",
+                    "словарь schema.org",
+                ),
+                (
+                    page["@type"] == "WebPage" && page["url"] == site(tax_path(lang)),
+                    "страница со своим адресом",
+                ),
+                (
+                    page["name"] == t(lang, Key::TaxPageTitle),
+                    "заголовок — как у страницы",
+                ),
+                (
+                    page["description"] == t(lang, Key::TaxPageDescription),
+                    "описание — как у страницы",
+                ),
                 (page["inLanguage"] == lang.code(), "язык страницы"),
-                (page["dateModified"] == date.as_str(), "день изменения — день сверки правил"),
-                (page["publisher"]["@id"] == seller["@id"], "издатель — продавец"),
-                (seller["@type"] == "Organization" && seller["email"] == EMAIL, "продавец с почтой"),
-                (seller["@id"] == "https://kvartik.com/#seller", "тот же продавец, что у страницы языка"),
-                (page["breadcrumb"]["@id"] == crumbs["@id"] && crumbs["@type"] == "BreadcrumbList", "хлебные крошки"),
+                (
+                    page["dateModified"] == date.as_str(),
+                    "день изменения — день сверки правил",
+                ),
+                (
+                    page["publisher"]["@id"] == seller["@id"],
+                    "издатель — продавец",
+                ),
+                (
+                    seller["@type"] == "Organization" && seller["email"] == EMAIL,
+                    "продавец с почтой",
+                ),
+                (
+                    seller["@id"] == "https://kvartik.com/#seller",
+                    "тот же продавец, что у страницы языка",
+                ),
+                (
+                    page["breadcrumb"]["@id"] == crumbs["@id"]
+                        && crumbs["@type"] == "BreadcrumbList",
+                    "хлебные крошки",
+                ),
                 (items.as_array().map(Vec::len) == Some(2), "две ступени"),
-                (items[0]["position"] == 1 && items[0]["item"] == site(url(lang)), "первая — страница своего языка"),
-                (items[0]["name"] == t(lang, Key::AppName), "имя страницы языка"),
-                (items[1]["position"] == 2 && items[1]["item"] == site(tax_path(lang)), "вторая — о налоге"),
-                (items[1]["name"] == t(lang, Key::TaxPageLink), "имя страницы о налоге"),
+                (
+                    items[0]["position"] == 1 && items[0]["item"] == site(url(lang)),
+                    "первая — страница своего языка",
+                ),
+                (
+                    items[0]["name"] == t(lang, Key::AppName),
+                    "имя страницы языка",
+                ),
+                (
+                    items[1]["position"] == 2 && items[1]["item"] == site(tax_path(lang)),
+                    "вторая — о налоге",
+                ),
+                (
+                    items[1]["name"] == t(lang, Key::TaxPageLink),
+                    "имя страницы о налоге",
+                ),
             ];
             for (ok, what) in checks {
                 if !ok {
@@ -3798,12 +4770,14 @@ mod tests {
         // Продавец страницы о налоге — тот же узел, что у страницы языка.
         let landing: serde_json::Value =
             serde_json::from_str(&json_ld(&sample(Lang::Ru)).expect("блок")).expect("JSON");
-        let tax: serde_json::Value = serde_json::from_str(&json_ld(&tax_sample(Lang::Ru)).expect("блок")).expect("JSON");
+        let tax: serde_json::Value =
+            serde_json::from_str(&json_ld(&tax_sample(Lang::Ru)).expect("блок")).expect("JSON");
         if landing["@graph"][1] != tax["@graph"][2] {
             wrong.push("продавец у страницы о налоге другой".to_owned());
         }
         let bare = tax_page(Lang::Ru, "a.css", "b.js", "/app/", None);
-        let data: serde_json::Value = serde_json::from_str(&json_ld(&bare).expect("блок")).expect("JSON");
+        let data: serde_json::Value =
+            serde_json::from_str(&json_ld(&bare).expect("блок")).expect("JSON");
         if !data["@graph"][0]["dateModified"].is_null() {
             wrong.push("без сверки — день изменения".to_owned());
         }
@@ -3812,7 +4786,15 @@ mod tests {
 
     /// Руководство `guide` на языке `lang` (задача 128), как его пишет сборка.
     fn guide_sample(lang: Lang, guide: Guide) -> String {
-        guide_page(lang, guide, "kvartik-site-a.css", "kvartik-site-b.js", "/app/", checked()).expect("руководство есть")
+        guide_page(
+            lang,
+            guide,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
+        )
+        .expect("руководство есть")
     }
 
     /// Год страницы сроков — по дню сверки: ноябрь и декабрь — следующий,
@@ -3825,7 +4807,11 @@ mod tests {
         assert_eq!(year(2026, 12, 31), Some(2027));
         assert_eq!(year(2026, 10, 31), Some(2026));
         assert_eq!(year(2027, 1, 1), Some(2027));
-        assert_eq!(guide_year(checked().expect("правила сверены")), Some(2027), "правила 2026.12 — сроки 2027 года");
+        assert_eq!(
+            guide_year(checked().expect("правила сверены")),
+            Some(2027),
+            "правила 2026.12 — сроки 2027 года"
+        );
     }
 
     /// Руководство сроков (задача 128) — на своём языке, по адресу без года,
@@ -3846,10 +4832,19 @@ mod tests {
             let html = guide_sample(lang, Guide::Deadlines);
             let text = |key: Key| escape(t(lang, key));
             let path = guide_path(lang, Guide::Deadlines);
-            let title = escape(&fill(t(lang, Key::GuideDeadlinesTitle), &[&year.to_string()]));
-            let terms = deadlines::general(Date::new(year, 1, 1).expect("день"), Date::new(year, 12, 31).expect("день"));
+            let title = escape(&fill(
+                t(lang, Key::GuideDeadlinesTitle),
+                &[&year.to_string()],
+            ));
+            let terms = deadlines::general(
+                Date::new(year, 1, 1).expect("день"),
+                Date::new(year, 12, 31).expect("день"),
+            );
             if terms.len() < 12 {
-                wrong.push(format!("{lang:?}: сроков года {} — меньше месяцев", terms.len()));
+                wrong.push(format!(
+                    "{lang:?}: сроков года {} — меньше месяцев",
+                    terms.len()
+                ));
             }
             let mut need = vec![
                 format!("<html lang=\"{}\">", lang.code()),
@@ -3874,12 +4869,25 @@ mod tests {
             // Ответ — из тех же записей, что сроки.
             let count = u64::try_from(terms.len()).expect("число");
             let count = fill(
-                plural(lang, count, Key::GuideTermsOne, Key::GuideTermsFew, Key::GuideTermsMany),
-                &[&i18n::integer(lang, i64::try_from(terms.len()).expect("число"))],
+                plural(
+                    lang,
+                    count,
+                    Key::GuideTermsOne,
+                    Key::GuideTermsFew,
+                    Key::GuideTermsMany,
+                ),
+                &[&i18n::integer(
+                    lang,
+                    i64::try_from(terms.len()).expect("число"),
+                )],
             );
             let start = Date::new(year, 1, 1).expect("день");
-            let application = rules::on(all.turnover_application(), start).expect("заявление").due;
-            let annual = rules::for_year(all.profit_tax(), year - 1).expect("налог на прибыль").due;
+            let application = rules::on(all.turnover_application(), start)
+                .expect("заявление")
+                .due;
+            let annual = rules::for_year(all.profit_tax(), year - 1)
+                .expect("налог на прибыль")
+                .due;
             let (health, due_day) = monthly_health(all, year).expect("медстраховка помесячно");
             need.push(escape(&fill(
                 t(lang, Key::GuideDeadlinesAnswer),
@@ -3898,15 +4906,26 @@ mod tests {
             // Строка таблицы — у каждого срока, по порядку дней ядра (у первого
             // взноса медстраховки — по прочтению, `deadlines::safe`), а
             // месяцы — заголовками групп.
-            let answer = format!("<a href=\"{}\">{}</a>", guide_path(lang, Guide::Health), text(Key::GuideHealthAnswerThere));
+            let answer = format!(
+                "<a href=\"{}\">{}</a>",
+                guide_path(lang, Guide::Health),
+                text(Key::GuideHealthAnswerThere)
+            );
             let mut after = 0;
             let mut months = Vec::new();
             for deadline in &terms {
                 if !months.contains(&deadline.day.month()) {
                     months.push(deadline.day.month());
                 }
-                let head = format!("<th scope=\"row\">{}", escape(&i18n::date(lang, deadline.day)));
-                let what = format!("<td data-label=\"{}\">{}</td>", text(Key::GuideColumnWhat), deadline_what(lang, deadline.kind, true));
+                let head = format!(
+                    "<th scope=\"row\">{}",
+                    escape(&i18n::date(lang, deadline.day))
+                );
+                let what = format!(
+                    "<td data-label=\"{}\">{}</td>",
+                    text(Key::GuideColumnWhat),
+                    deadline_what(lang, deadline.kind, true)
+                );
                 let Some(at) = html[after..].find(&what) else {
                     wrong.push(format!("{lang:?}: нет строки {what} после прежней"));
                     continue;
@@ -3916,27 +4935,54 @@ mod tests {
                 after += at + what.len();
                 // У взноса медстраховки «что» — ссылкой на её руководство, у
                 // остальных — без ссылки.
-                let health = matches!(deadline.kind, deadlines::Kind::HealthMonth { .. } | deadlines::Kind::HealthYear(_));
-                if health != row.contains(&format!("<a href=\"{}\">", guide_path(lang, Guide::Health))) {
-                    wrong.push(format!("{lang:?}: у срока {:?} ссылка на руководство медстраховки не та", deadline.kind));
+                let health = matches!(
+                    deadline.kind,
+                    deadlines::Kind::HealthMonth { .. } | deadlines::Kind::HealthYear(_)
+                );
+                if health
+                    != row.contains(&format!("<a href=\"{}\">", guide_path(lang, Guide::Health)))
+                {
+                    wrong.push(format!(
+                        "{lang:?}: у срока {:?} ссылка на руководство медстраховки не та",
+                        deadline.kind
+                    ));
                 }
-                let mut cells = vec![head, format!("<td data-label=\"{}\">{}</td>", text(Key::GuideColumnWho), deadline_who(lang, all, deadline.kind))];
+                let mut cells = vec![
+                    head,
+                    format!(
+                        "<td data-label=\"{}\">{}</td>",
+                        text(Key::GuideColumnWho),
+                        deadline_who(lang, all, deadline.kind)
+                    ),
+                ];
                 if let Some(note) = row_note(lang, deadline, &answer, false) {
                     cells.push(note);
                 }
                 let sources = deadlines::sources(deadline.kind);
                 if sources.is_empty() {
-                    wrong.push(format!("{lang:?}: у срока {:?} нет записи правил", deadline.kind));
+                    wrong.push(format!(
+                        "{lang:?}: у срока {:?} нет записи правил",
+                        deadline.kind
+                    ));
                 }
                 // Источник — ссылки на акты записи и через «; » день сверки.
                 for source in sources {
-                    let links = std::iter::once(law_link(&source.url, &source.law, &source.article))
-                        .chain(source.also.iter().map(|also| law_link(&also.url, &also.law, &also.article)))
-                        .collect::<Vec<_>>()
-                        .join(", ");
+                    let links =
+                        std::iter::once(law_link(&source.url, &source.law, &source.article))
+                            .chain(
+                                source
+                                    .also
+                                    .iter()
+                                    .map(|also| law_link(&also.url, &also.law, &also.article)),
+                            )
+                            .collect::<Vec<_>>()
+                            .join(", ");
                     cells.push(format!(
                         "{links}; {}",
-                        escape(&fill(t(lang, Key::TaxPageChecked), &[&i18n::date(lang, source.checked)]))
+                        escape(&fill(
+                            t(lang, Key::TaxPageChecked),
+                            &[&i18n::date(lang, source.checked)]
+                        ))
                     ));
                 }
                 for cell in cells {
@@ -3945,7 +4991,10 @@ mod tests {
                     }
                 }
                 if deadline_who(lang, all, deadline.kind).is_empty() {
-                    wrong.push(format!("{lang:?}: у срока {:?} не сказано, кого касается", deadline.kind));
+                    wrong.push(format!(
+                        "{lang:?}: у срока {:?} не сказано, кого касается",
+                        deadline.kind
+                    ));
                 }
             }
             if html.matches("<tr class=\"month\">").count() != months.len() {
@@ -3958,22 +5007,33 @@ mod tests {
                 ));
             }
             // Взнос за декабрь — в январе следующего года, из тех же правил.
-            let december = deadlines::general(Date::new(year + 1, 1, 1).expect("день"), Date::new(year + 1, 1, 31).expect("день"))
-                .into_iter()
-                .find(|deadline| deadline.kind == deadlines::Kind::HealthMonth { year, month: 12 })
-                .expect("взнос за декабрь");
+            let december = deadlines::general(
+                Date::new(year + 1, 1, 1).expect("день"),
+                Date::new(year + 1, 1, 31).expect("день"),
+            )
+            .into_iter()
+            .find(|deadline| deadline.kind == deadlines::Kind::HealthMonth { year, month: 12 })
+            .expect("взнос за декабрь");
             need.push(escape(&fill(
                 t(lang, Key::GuideDeadlinesDecember),
                 &[&year.to_string(), &i18n::date(lang, december.day)],
             )));
-            need.push(escape(&fill(t(lang, Key::GuideHealthReading), &[&i18n::month_day(lang, due_day), &i18n::month_day(lang, due_day)])));
+            need.push(escape(&fill(
+                t(lang, Key::GuideHealthReading),
+                &[
+                    &i18n::month_day(lang, due_day),
+                    &i18n::month_day(lang, due_day),
+                ],
+            )));
             let shifts: Vec<&rules::Source> = terms
                 .iter()
                 .filter(|deadline| deadlines::safe(deadline.kind).is_none())
                 .flat_map(|deadline| deadlines::moved_sources(deadline.by_law))
                 .collect();
             if shifts.is_empty() {
-                wrong.push(format!("{lang:?}: ни один срок года не перенесён — перенос ничего не проверил"));
+                wrong.push(format!(
+                    "{lang:?}: ни один срок года не перенесён — перенос ничего не проверил"
+                ));
             }
             for source in shifts {
                 need.push(law_link(&source.url, &source.law, &source.article));
@@ -3984,11 +5044,19 @@ mod tests {
                 }
             }
             if html.contains(", https://") || html.contains("{}") || html.contains("<form") {
-                wrong.push(format!("{lang:?}: адрес в тексте ссылки, незаполненный шаблон или форма"));
+                wrong.push(format!(
+                    "{lang:?}: адрес в тексте ссылки, незаполненный шаблон или форма"
+                ));
             }
         }
-        assert!(guide_page(Lang::Ru, Guide::Deadlines, "a.css", "b.js", "/app/", None).is_none(), "без сверки — страница");
-        assert!(!footer(Lang::Ru, "/app/", None).contains("/deadlines/"), "без сверки — ссылка в подвале");
+        assert!(
+            guide_page(Lang::Ru, Guide::Deadlines, "a.css", "b.js", "/app/", None).is_none(),
+            "без сверки — страница"
+        );
+        assert!(
+            !footer(Lang::Ru, "/app/", None).contains("/deadlines/"),
+            "без сверки — ссылка в подвале"
+        );
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
@@ -4019,16 +5087,30 @@ mod tests {
             // Взнос за декабрь 2027 года — 20.01.2028, четверг.
             "20.01.2028",
         ] {
-            assert!(russian.contains(piece), "нет «{piece}» в руководстве сроков");
+            assert!(
+                russian.contains(piece),
+                "нет «{piece}» в руководстве сроков"
+            );
         }
         let english = guide_sample(Lang::En, Guide::Deadlines);
-        for piece in ["18 deadlines", "January 20, April 20, July 20 and October 20", "February 20", "<html lang=\"en\">"] {
-            assert!(english.contains(piece), "нет «{piece}» в английском руководстве сроков");
+        for piece in [
+            "18 deadlines",
+            "January 20, April 20, July 20 and October 20",
+            "February 20",
+            "<html lang=\"en\">",
+        ] {
+            assert!(
+                english.contains(piece),
+                "нет «{piece}» в английском руководстве сроков"
+            );
         }
         let armenian = guide_sample(Lang::Am, Guide::Deadlines);
         let answer = piece(&armenian, "<p class=\"answer\">", "</p>").expect("ответ");
         assert!(answer.contains("18 ժամկետ"), "{answer}");
-        assert!(!answer.contains(". "), "латинская точка в армянском ответе: {answer}");
+        assert!(
+            !answer.contains(". "),
+            "латинская точка в армянском ответе: {answer}"
+        );
     }
 
     /// Руководство медстраховки (задача 128) — на своём языке, по адресу без
@@ -4046,7 +5128,8 @@ mod tests {
         let day = checked().expect("правила сверены");
         let year = guide_year(day).expect("год");
         let (rule, due_day) = monthly_health(all, year).expect("медстраховка помесячно");
-        let earlier = rules::for_year(all.health_insurance(), rule.starts.year() - 1).expect("год годовой ставки");
+        let earlier = rules::for_year(all.health_insurance(), rule.starts.year() - 1)
+            .expect("год годовой ставки");
         let rules::HealthBy::Year { income_over, due } = earlier.by else {
             panic!("до помесячного взноса — годовая ставка");
         };
@@ -4064,7 +5147,10 @@ mod tests {
                     .filter(|deadline| matches!(deadline.kind, deadlines::Kind::HealthMonth { year: of, .. } if of == year))
                     .collect();
             if months.len() != 12 {
-                wrong.push(format!("{lang:?}: взносов года {} — не двенадцать", months.len()));
+                wrong.push(format!(
+                    "{lang:?}: взносов года {} — не двенадцать",
+                    months.len()
+                ));
             }
             let first = months[0];
             let deadlines::Kind::HealthMonth { month, .. } = first.kind else {
@@ -4085,7 +5171,13 @@ mod tests {
             ));
             let reading = format!(
                 "        <p class=\"note\">{}</p>\n",
-                escape(&fill(t(lang, Key::GuideHealthReading), &[&i18n::month_day(lang, due_day), &i18n::month_day(lang, due_day)]))
+                escape(&fill(
+                    t(lang, Key::GuideHealthReading),
+                    &[
+                        &i18n::month_day(lang, due_day),
+                        &i18n::month_day(lang, due_day)
+                    ]
+                ))
             );
             let mut need = vec![
                 format!("<html lang=\"{}\">", lang.code()),
@@ -4142,7 +5234,10 @@ mod tests {
                 ("amount", text(Key::GuideHealthAmount)),
                 (
                     "before",
-                    escape(&fill(t(lang, Key::GuideHealthBefore), &[&start, &(rule.starts.year() - 1).to_string()])),
+                    escape(&fill(
+                        t(lang, Key::GuideHealthBefore),
+                        &[&start, &(rule.starts.year() - 1).to_string()],
+                    )),
                 ),
                 ("stopped", text(Key::GuideHealthStopped)),
                 ("bill", text(Key::GuideHealthBill)),
@@ -4156,7 +5251,10 @@ mod tests {
                     "<li><strong>{}</strong>\u{a0}— {}{}",
                     escape(&i18n::date(lang, deadline.day)),
                     escape(&deadlines::what(lang, deadline.kind)),
-                    note.map(|note| format!("<br />\n          <span class=\"note\">{note}</span>")).unwrap_or_default()
+                    note.map(|note| format!(
+                        "<br />\n          <span class=\"note\">{note}</span>"
+                    ))
+                    .unwrap_or_default()
                 ));
             }
             for other in Lang::ALL {
@@ -4181,7 +5279,10 @@ mod tests {
                 wrong.push(format!("{lang:?}: незаполненный шаблон или форма"));
             }
         }
-        assert!(guide_page(Lang::Ru, Guide::Health, "a.css", "b.js", "/app/", None).is_none(), "без сверки — страница");
+        assert!(
+            guide_page(Lang::Ru, Guide::Health, "a.css", "b.js", "/app/", None).is_none(),
+            "без сверки — страница"
+        );
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
@@ -4218,7 +5319,9 @@ mod tests {
             let html = guide_sample(lang, Guide::Health);
             let answer = piece(&html, "<p class=\"answer\">", "</p>").unwrap_or_default();
             if answer.contains("22.02.2027") || answer.contains("Feb 22") {
-                wrong.push(format!("{lang:?}: перенесённый день сроком в ответе: {answer}"));
+                wrong.push(format!(
+                    "{lang:?}: перенесённый день сроком в ответе: {answer}"
+                ));
             }
             if !answer.contains("20.01.2027") && !answer.contains("Jan 20, 2027") {
                 wrong.push(format!("{lang:?}: нет дня с безопасной стороны: {answer}"));
@@ -4237,21 +5340,47 @@ mod tests {
         // Под ответом — что «за месяц — до 20-го следующего» лишь прочтение
         // ст. 14, ч. 4 (сверка закона задачи 128), а законопроект — с номером
         // и днём первого чтения.
-        assert!(russian.contains("Կ-50-30.10.2026-ԱռՀ-011/0") && russian.contains("в первом чтении 18.11.2026"), "законопроект без номера и дня");
+        assert!(
+            russian.contains("Կ-50-30.10.2026-ԱռՀ-011/0")
+                && russian.contains("в первом чтении 18.11.2026"),
+            "законопроект без номера и дня"
+        );
         // Без вида на жительство не подлежат — кроме ищущих убежища и беженцев
         // (ст. 11, ч. 1, п. 2).
-        assert!(russian.contains("кроме ищущих убежища и беженцев"), "не сказано о беженцах");
-        assert!(russian.contains("Сроки здесь\u{a0}— прочтение Kvartik"), "не сказано, что срок за месяц — прочтение");
+        assert!(
+            russian.contains("кроме ищущих убежища и беженцев"),
+            "не сказано о беженцах"
+        );
+        assert!(
+            russian.contains("Сроки здесь\u{a0}— прочтение Kvartik"),
+            "не сказано, что срок за месяц — прочтение"
+        );
         // Иностранец с видом на жительство после 65 лет платит сам (ст. 11,
         // ч. 1, п. 2: группа 2(2) — только граждане).
-        assert!(russian.contains("и после 65 лет он платит сам"), "не сказано об иностранце 65+");
-        for want in ["2\u{a0}400\u{a0}000\u{a0}֏", "20.07.2026", "<title>Медстраховка ИП в Армении с 2027 года: сколько и когда платить</title>"] {
-            assert!(russian.contains(want), "нет «{want}» в руководстве медстраховки");
+        assert!(
+            russian.contains("и после 65 лет он платит сам"),
+            "не сказано об иностранце 65+"
+        );
+        for want in [
+            "2\u{a0}400\u{a0}000\u{a0}֏",
+            "20.07.2026",
+            "<title>Медстраховка ИП в Армении с 2027 года: сколько и когда платить</title>",
+        ] {
+            assert!(
+                russian.contains(want),
+                "нет «{want}» в руководстве медстраховки"
+            );
         }
         let armenian = guide_sample(Lang::Am, Guide::Health);
         let answer = piece(&armenian, "<p class=\"answer\">", "</p>").expect("ответ");
-        assert!(!answer.contains(". "), "латинская точка в армянском ответе: {answer}");
-        assert!(guide_sample(Lang::En, Guide::Health).contains("AMD\u{a0}10,800"), "сумма в английской записи");
+        assert!(
+            !answer.contains(". "),
+            "латинская точка в армянском ответе: {answer}"
+        );
+        assert!(
+            guide_sample(Lang::En, Guide::Health).contains("AMD\u{a0}10,800"),
+            "сумма в английской записи"
+        );
     }
 
     /// Январская строка взносов (правка человека 2026-11-26) — в согласии
@@ -4275,7 +5404,9 @@ mod tests {
         let no_shift = "<p>У взноса медстраховки за январь 2027 года день срока указан без переноса с нерабочего дня: заплатить раньше безопаснее.</p>";
         for want in [
             "<li><strong>20.02.2027</strong>\u{a0}— ",
-            &format!("<span class=\"note\">Надёжнее заплатить в январе, до 20.01.2027\u{a0}— см. ответ сверху{more}</li>"),
+            &format!(
+                "<span class=\"note\">Надёжнее заплатить в январе, до 20.01.2027\u{a0}— см. ответ сверху{more}</li>"
+            ),
             no_shift,
             "<li><strong>22.03.2027</strong>\u{a0}— ",
             "Перенесено с 20.03.2027\u{a0}— нерабочего дня; заплатить надёжнее до него",
@@ -4285,13 +5416,27 @@ mod tests {
             }
         }
         for (lang, shifted, note) in [
-            (Lang::Ru, "22.02.2027", "Надёжнее заплатить в январе, до 20.01.2027\u{a0}— см. ответ сверху"),
-            (Lang::En, "Feb 22, 2027", "Safer to pay in January, by Jan 20, 2027\u{a0}— see the answer at the top"),
-            (Lang::Am, "22.02.2027", "Ավելի ապահով է վճարել հունվարին՝ մինչև 20.01.2027, մանրամասները՝ վերևի պատասխանում"),
+            (
+                Lang::Ru,
+                "22.02.2027",
+                "Надёжнее заплатить в январе, до 20.01.2027\u{a0}— см. ответ сверху",
+            ),
+            (
+                Lang::En,
+                "Feb 22, 2027",
+                "Safer to pay in January, by Jan 20, 2027\u{a0}— see the answer at the top",
+            ),
+            (
+                Lang::Am,
+                "22.02.2027",
+                "Ավելի ապահով է վճարել հունվարին՝ մինչև 20.01.2027, մանրամասները՝ վերևի պատասխանում",
+            ),
         ] {
             let html = guide_sample(lang, Guide::Health);
             if html.contains(shifted) {
-                wrong.push(format!("{lang:?}: в руководстве медстраховки — перенесённый день январского взноса"));
+                wrong.push(format!(
+                    "{lang:?}: в руководстве медстраховки — перенесённый день январского взноса"
+                ));
             }
             if !html.contains(&escape(note)) {
                 wrong.push(format!("{lang:?}: нет «{note}»"));
@@ -4307,18 +5452,26 @@ mod tests {
         }
         let application = "<th scope=\"row\">22.02.2027<br />";
         if !table.contains(no_shift) {
-            wrong.push("под таблицей сроков нет строки о том, что у взноса за январь переноса нет".to_owned());
+            wrong.push(
+                "под таблицей сроков нет строки о том, что у взноса за январь переноса нет"
+                    .to_owned(),
+            );
         }
         match (table.find(first), table.find(application)) {
             (Some(first), Some(application)) if first < application => {}
-            other => wrong.push(format!("январский взнос и заявление в таблице сроков: {other:?}")),
+            other => wrong.push(format!(
+                "январский взнос и заявление в таблице сроков: {other:?}"
+            )),
         }
         // Перенос с 20.02.2027 — только у заявления.
         if table.matches("Перенесено с 20.02.2027").count() != 1 {
             wrong.push("перенос с 20.02.2027 в таблице сроков — не у одного заявления".to_owned());
         }
         for (lang, note) in [
-            (Lang::En, "Safer to pay in January, by Jan 20, 2027\u{a0}— see <a href=\"/en/health-insurance/\">the answer at the top of the health insurance page</a>"),
+            (
+                Lang::En,
+                "Safer to pay in January, by Jan 20, 2027\u{a0}— see <a href=\"/en/health-insurance/\">the answer at the top of the health insurance page</a>",
+            ),
             (
                 Lang::Am,
                 "Ավելի ապահով է վճարել հունվարին՝ մինչև 20.01.2027, մանրամասները՝ <a href=\"/health-insurance/\">առողջության ապահովագրավճարի էջի վերևի պատասխանում</a>",
@@ -4345,7 +5498,11 @@ mod tests {
             for lang in Lang::ALL {
                 let html = guide_sample(lang, guide);
                 let name = guide_name(lang, guide, Some(day)).expect("имя");
-                if html.matches("<script type=\"application/ld+json\">").count() != 1 {
+                if html
+                    .matches("<script type=\"application/ld+json\">")
+                    .count()
+                    != 1
+                {
                     wrong.push(format!("{guide:?} {lang:?}: блоков JSON-LD не один"));
                     continue;
                 }
@@ -4360,21 +5517,56 @@ mod tests {
                         continue;
                     }
                 };
-                let site = |path: &str| serde_json::Value::from(format!("https://kvartik.com{path}"));
-                let (page, crumbs, seller) = (&data["@graph"][0], &data["@graph"][1], &data["@graph"][2]);
+                let site =
+                    |path: &str| serde_json::Value::from(format!("https://kvartik.com{path}"));
+                let (page, crumbs, seller) =
+                    (&data["@graph"][0], &data["@graph"][1], &data["@graph"][2]);
                 let items = &crumbs["itemListElement"];
                 let path = guide_path(lang, guide);
                 for (ok, what) in [
-                    (page["@type"] == "WebPage" && page["url"] == site(&path), "страница со своим адресом"),
-                    (page["name"] == name.title.as_str(), "заголовок — как у страницы"),
-                    (page["description"] == name.description.as_str(), "описание — как у страницы"),
+                    (
+                        page["@type"] == "WebPage" && page["url"] == site(&path),
+                        "страница со своим адресом",
+                    ),
+                    (
+                        page["name"] == name.title.as_str(),
+                        "заголовок — как у страницы",
+                    ),
+                    (
+                        page["description"] == name.description.as_str(),
+                        "описание — как у страницы",
+                    ),
                     (page["inLanguage"] == lang.code(), "язык страницы"),
-                    (page["dateModified"] == date.as_str(), "день изменения — день сверки правил"),
-                    (seller["@id"] == "https://kvartik.com/#seller" && page["publisher"]["@id"] == seller["@id"], "издатель — продавец"),
-                    (crumbs["@type"] == "BreadcrumbList" && items.as_array().map(Vec::len) == Some(2), "хлебные крошки"),
-                    (items[0]["item"] == site(url(lang)) && items[0]["name"] == t(lang, Key::AppName), "первая — страница языка"),
-                    (items[1]["item"] == site(&path) && items[1]["name"] == name.link.as_str(), "вторая — руководство"),
-                    (html.contains(&format!("<meta name=\"description\" content=\"{}\" />", escape(&name.description))), "описание"),
+                    (
+                        page["dateModified"] == date.as_str(),
+                        "день изменения — день сверки правил",
+                    ),
+                    (
+                        seller["@id"] == "https://kvartik.com/#seller"
+                            && page["publisher"]["@id"] == seller["@id"],
+                        "издатель — продавец",
+                    ),
+                    (
+                        crumbs["@type"] == "BreadcrumbList"
+                            && items.as_array().map(Vec::len) == Some(2),
+                        "хлебные крошки",
+                    ),
+                    (
+                        items[0]["item"] == site(url(lang))
+                            && items[0]["name"] == t(lang, Key::AppName),
+                        "первая — страница языка",
+                    ),
+                    (
+                        items[1]["item"] == site(&path) && items[1]["name"] == name.link.as_str(),
+                        "вторая — руководство",
+                    ),
+                    (
+                        html.contains(&format!(
+                            "<meta name=\"description\" content=\"{}\" />",
+                            escape(&name.description)
+                        )),
+                        "описание",
+                    ),
                 ] {
                     if !ok {
                         wrong.push(format!("{guide:?} {lang:?}: {what}"));
@@ -4391,22 +5583,49 @@ mod tests {
     #[test]
     fn numbers_come_from_the_core() {
         let html = sample(Lang::Ru);
-        assert!(html.contains(&format!("пробный ключ на {TRIAL_KEY_DAYS}\u{A0}дней")), "нет срока пробного ключа");
-        assert!(html.contains(&format!("Первые {FREE_DOCUMENTS}\u{A0}документа")), "нет документов без ключа");
+        assert!(
+            html.contains(&format!("пробный ключ на {TRIAL_KEY_DAYS}\u{A0}дней")),
+            "нет срока пробного ключа"
+        );
+        assert!(
+            html.contains(&format!("Первые {FREE_DOCUMENTS}\u{A0}документа")),
+            "нет документов без ключа"
+        );
         let day = checked().expect("правила сверены");
-        assert!(html.contains(&escape(&i18n::date(Lang::Ru, day))), "нет дня сверки правил");
-        assert!(!page(Lang::Ru, "a.css", "b.js", "/app/", &CALC, &MEDIA_SAMPLE, None).contains("сверены с законом"));
+        assert!(
+            html.contains(&escape(&i18n::date(Lang::Ru, day))),
+            "нет дня сверки правил"
+        );
+        assert!(
+            !page(
+                Lang::Ru,
+                "a.css",
+                "b.js",
+                "/app/",
+                &CALC,
+                &MEDIA_SAMPLE,
+                None
+            )
+            .contains("сверены с законом")
+        );
         let mut wrong = Vec::new();
         for lang in Lang::ALL {
-            let price = format!("<p class=\"price\">{}</p>", escape(&i18n::money(lang, PRICE)));
+            let price = format!(
+                "<p class=\"price\">{}</p>",
+                escape(&i18n::money(lang, PRICE))
+            );
             if !sample(lang).contains(&price) || !buy_sample(lang).contains(&price) {
                 wrong.push(format!("{lang:?}: нет цены {price}"));
             }
-            if !sample(lang).contains(&format!("<a class=\"button\" href=\"{}\">", buy_path(lang))) {
+            if !sample(lang).contains(&format!("<a class=\"button\" href=\"{}\">", buy_path(lang)))
+            {
                 wrong.push(format!("{lang:?}: карточка цены не ведёт на «Купить»"));
             }
         }
-        assert!(sample(Lang::Ru).contains("24\u{A0}000\u{A0}֏"), "цена в рублёвой записи");
+        assert!(
+            sample(Lang::Ru).contains("24\u{A0}000\u{A0}֏"),
+            "цена в рублёвой записи"
+        );
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
@@ -4426,21 +5645,34 @@ mod tests {
                 wrong.push(format!("{lang:?}: нет обёртки карточек ключей"));
                 continue;
             };
-            if plans.matches("<section class=\"card plan\"").count() != 2 || html.matches("class=\"card plan\"").count() != 2 {
+            if plans.matches("<section class=\"card plan\"").count() != 2
+                || html.matches("class=\"card plan\"").count() != 2
+            {
                 wrong.push(format!("{lang:?}: карточек ключей не две"));
             }
             for (tariff, id, href) in [
                 (Tariff::Standard, "price", buy_path(lang).to_owned()),
-                (Tariff::Pro, "price-pro", format!("{}#{}", buy_path(lang), Tariff::Pro.buy_id())),
+                (
+                    Tariff::Pro,
+                    "price-pro",
+                    format!("{}#{}", buy_path(lang), Tariff::Pro.buy_id()),
+                ),
             ] {
-                let head = format!("<section class=\"card plan\" aria-labelledby=\"{id}\" data-tilt>");
+                let head =
+                    format!("<section class=\"card plan\" aria-labelledby=\"{id}\" data-tilt>");
                 let Some(card) = piece(plans, &head, "</section>") else {
                     wrong.push(format!("{lang:?}: нет карточки {id}"));
                     continue;
                 };
-                let price = format!("<p class=\"price\">{}</p>", escape(&i18n::money(lang, tariff.price())));
+                let price = format!(
+                    "<p class=\"price\">{}</p>",
+                    escape(&i18n::money(lang, tariff.price()))
+                );
                 let about = format!("<p>{}</p>", escape(&tariff.about(lang)));
-                let title = format!("<h2 id=\"{id}\">{}</h2>", escape(&fill(t(lang, Key::BuyPlan), &[tariff.name(lang)])));
+                let title = format!(
+                    "<h2 id=\"{id}\">{}</h2>",
+                    escape(&fill(t(lang, Key::BuyPlan), &[tariff.name(lang)]))
+                );
                 let button = format!(
                     "<a class=\"button\" href=\"{href}\"><span class=\"label\">{}</span></a>",
                     escape(t(lang, Key::BuyLink))
@@ -4452,7 +5684,9 @@ mod tests {
                 }
                 // Те же слова и цена — у карточки этого тарифа на «Купить».
                 if !buy.contains(&about) || !buy.contains(&price) {
-                    wrong.push(format!("{lang:?} {id}: слова или цена не те, что на «Купить»"));
+                    wrong.push(format!(
+                        "{lang:?} {id}: слова или цена не те, что на «Купить»"
+                    ));
                 }
             }
             if !buy.contains(&format!("<h2 id=\"{}\">", Tariff::Pro.buy_id())) {
@@ -4480,7 +5714,9 @@ mod tests {
                 })
                 .unwrap_or_default();
             if shown.len() != 2 || shown != offered {
-                wrong.push(format!("{lang:?}: на карточках {shown:?}, а в разметке {offered:?}"));
+                wrong.push(format!(
+                    "{lang:?}: на карточках {shown:?}, а в разметке {offered:?}"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -4556,7 +5792,11 @@ mod tests {
                     other.code(),
                     buy_path(other)
                 ));
-                need.push(format!("<a href=\"{}\" hreflang=\"{}\"", buy_path(other), other.code()));
+                need.push(format!(
+                    "<a href=\"{}\" hreflang=\"{}\"",
+                    buy_path(other),
+                    other.code()
+                ));
             }
             for piece in need {
                 if !html.contains(&piece) {
@@ -4573,14 +5813,20 @@ mod tests {
                 mailto_part(t(lang, Key::BuyMailSubject)),
                 mailto_part(&fill(
                     t(lang, Key::BuyMailBody),
-                    &[t(lang, Key::PlanStandard), t(lang, Key::PlanPro), t(lang, Key::BuyAccept)]
+                    &[
+                        t(lang, Key::PlanStandard),
+                        t(lang, Key::PlanPro),
+                        t(lang, Key::BuyAccept)
+                    ]
                 ))
             );
             if !html.contains(&mail) {
                 wrong.push(format!("{lang:?}: нет письма {mail}"));
             }
             if html.contains("og:") || html.contains("{}") {
-                wrong.push(format!("{lang:?}: разметка лендинга или незаполненный шаблон"));
+                wrong.push(format!(
+                    "{lang:?}: разметка лендинга или незаполненный шаблон"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -4595,7 +5841,11 @@ mod tests {
     #[test]
     fn the_buy_page_offers_the_card_with_the_marks_and_refunds() {
         let mut wrong = Vec::new();
-        let refund_words = [(Lang::Am, "վերադարձ"), (Lang::Ru, "Возврат"), (Lang::En, "Refund")];
+        let refund_words = [
+            (Lang::Am, "վերադարձ"),
+            (Lang::Ru, "Возврат"),
+            (Lang::En, "Refund"),
+        ];
         for lang in Lang::ALL {
             let html = buy_sample(lang);
             let text = |key: Key| escape(t(lang, key));
@@ -4603,34 +5853,60 @@ mod tests {
                 wrong.push(format!("{lang:?}: нет оплаты картой"));
                 continue;
             };
-            let pay = &html[start..start + html[start..].find("</section>").expect("конец раздела")];
+            let pay =
+                &html[start..start + html[start..].find("</section>").expect("конец раздела")];
             let mut need = vec![
                 format!("<h2 id=\"pay\">{}</h2>", text(Key::BuyCardTitle)),
                 format!(
                     "<button class=\"button\" type=\"button\" disabled aria-describedby=\"pay-soon\"><span class=\"label\">{}</span></button>",
                     text(Key::BuyCard)
                 ),
-                format!("<p class=\"hint\" id=\"pay-soon\">{}</p>", text(Key::BuyCardSoon)),
-                format!("<a href=\"{}#p{REFUND_SECTION}\">{}</a>", Legal::Terms.path(lang), text(Key::BuyRefund)),
+                format!(
+                    "<p class=\"hint\" id=\"pay-soon\">{}</p>",
+                    text(Key::BuyCardSoon)
+                ),
+                format!(
+                    "<a href=\"{}#p{REFUND_SECTION}\">{}</a>",
+                    Legal::Terms.path(lang),
+                    text(Key::BuyRefund)
+                ),
             ];
             for mark in marks_sample() {
-                need.push(format!("<img src=\"/{}\" width=\"{}\" height=\"{}\" alt=\"\" />", mark.url, mark.width, mark.height));
+                need.push(format!(
+                    "<img src=\"/{}\" width=\"{}\" height=\"{}\" alt=\"\" />",
+                    mark.url, mark.width, mark.height
+                ));
             }
             for piece in need {
                 if !pay.contains(&piece) {
                     wrong.push(format!("{lang:?}: в оплате картой нет {piece}"));
                 }
             }
-            if html.find(&format!("<h2>{}</h2>", text(Key::BuyHow))).is_none_or(|how| how < start) {
+            if html
+                .find(&format!("<h2>{}</h2>", text(Key::BuyHow)))
+                .is_none_or(|how| how < start)
+            {
                 wrong.push(format!("{lang:?}: оплата картой — не над шагами перевода"));
             }
             let terms = legal_sample(Legal::Terms, lang, None);
-            let words = refund_words.iter().find(|(l, _)| *l == lang).expect("слово языка").1;
+            let words = refund_words
+                .iter()
+                .find(|(l, _)| *l == lang)
+                .expect("слово языка")
+                .1;
             let anchored = format!("<h2 id=\"p{REFUND_SECTION}\">{REFUND_SECTION}. ");
             match terms.find(&anchored) {
-                Some(at) if terms[at..].split("</h2>").next().is_some_and(|title| title.contains(words)) => {}
-                Some(_) => wrong.push(format!("{lang:?}: раздел {REFUND_SECTION} условий не о возврате")),
-                None => wrong.push(format!("{lang:?}: у раздела {REFUND_SECTION} условий нет якоря")),
+                Some(at)
+                    if terms[at..]
+                        .split("</h2>")
+                        .next()
+                        .is_some_and(|title| title.contains(words)) => {}
+                Some(_) => wrong.push(format!(
+                    "{lang:?}: раздел {REFUND_SECTION} условий не о возврате"
+                )),
+                None => wrong.push(format!(
+                    "{lang:?}: у раздела {REFUND_SECTION} условий нет якоря"
+                )),
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -4646,7 +5922,10 @@ mod tests {
     /// ни поля `streetAddress`, ни текстом.
     #[test]
     fn the_seller_address_is_one_in_words_and_in_data() {
-        fn objects<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a serde_json::Map<String, serde_json::Value>>) {
+        fn objects<'a>(
+            value: &'a serde_json::Value,
+            out: &mut Vec<&'a serde_json::Map<String, serde_json::Value>>,
+        ) {
             match value {
                 serde_json::Value::Object(map) => {
                     out.push(map);
@@ -4666,11 +5945,18 @@ mod tests {
                 .expect("язык страницы");
             let full = t(lang, Key::SellerAddress);
             let line = escape(&fill(t(lang, Key::Seller), &[SELLER_TIN, full]));
-            if !html[html.find("<footer>").expect("подвал")..].contains(&format!("<p>{line}</p>")) {
+            if !html[html.find("<footer>").expect("подвал")..].contains(&format!("<p>{line}</p>"))
+            {
                 wrong.push(format!("{page}: в подвале нет строки о продавце"));
             }
-            let street: Vec<&str> = full.split(", ").filter(|part| part.contains(|c: char| c.is_ascii_digit())).collect();
-            assert!(!street.is_empty(), "{lang:?}: в «{full}» нет частей с цифрой — проверка улицы пуста");
+            let street: Vec<&str> = full
+                .split(", ")
+                .filter(|part| part.contains(|c: char| c.is_ascii_digit()))
+                .collect();
+            assert!(
+                !street.is_empty(),
+                "{lang:?}: в «{full}» нет частей с цифрой — проверка улицы пуста"
+            );
             for part in street {
                 if json.contains(part) {
                     wrong.push(format!("{page}: в JSON-LD часть адреса «{part}»"));
@@ -4684,31 +5970,49 @@ mod tests {
                 if object.contains_key("streetAddress") {
                     wrong.push(format!("{page}: в JSON-LD поле streetAddress"));
                 }
-                if object.get("@type").and_then(serde_json::Value::as_str) != Some("PostalAddress") {
+                if object.get("@type").and_then(serde_json::Value::as_str) != Some("PostalAddress")
+                {
                     continue;
                 }
                 addresses += 1;
                 let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
                 keys.sort_unstable();
                 if keys != ["@type", "addressCountry", "addressLocality"] {
-                    wrong.push(format!("{page}: в адресе JSON-LD поля {keys:?}, а ждали только город и страну"));
+                    wrong.push(format!(
+                        "{page}: в адресе JSON-LD поля {keys:?}, а ждали только город и страну"
+                    ));
                 }
-                let city = object.get("addressLocality").and_then(serde_json::Value::as_str).unwrap_or_default();
+                let city = object
+                    .get("addressLocality")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default();
                 if city.is_empty() || !line.contains(&escape(city)) {
-                    wrong.push(format!("{page}: город JSON-LD «{city}» — не город строки о продавце «{line}»"));
+                    wrong.push(format!(
+                        "{page}: город JSON-LD «{city}» — не город строки о продавце «{line}»"
+                    ));
                 }
-                if object.get("addressCountry").and_then(serde_json::Value::as_str) != Some("AM") {
+                if object
+                    .get("addressCountry")
+                    .and_then(serde_json::Value::as_str)
+                    != Some("AM")
+                {
                     wrong.push(format!("{page}: страна в адресе JSON-LD — не AM"));
                 }
             }
             if addresses != 1 {
-                wrong.push(format!("{page}: адресов в JSON-LD {addresses}, а ждали один — продавца"));
+                wrong.push(format!(
+                    "{page}: адресов в JSON-LD {addresses}, а ждали один — продавца"
+                ));
             }
             if !langs.contains(&lang) {
                 langs.push(lang);
             }
         }
-        assert_eq!(langs.len(), Lang::ALL.len(), "JSON-LD нашёлся не на всех языках: {langs:?}");
+        assert_eq!(
+            langs.len(),
+            Lang::ALL.len(),
+            "JSON-LD нашёлся не на всех языках: {langs:?}"
+        );
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
@@ -4717,7 +6021,10 @@ mod tests {
     /// события сборку останавливает (задача 90).
     #[test]
     fn marks_are_pictures_and_nothing_else() {
-        let sizes: Vec<(u32, u32)> = marks_sample().iter().map(|mark| (mark.width, mark.height)).collect();
+        let sizes: Vec<(u32, u32)> = marks_sample()
+            .iter()
+            .map(|mark| (mark.width, mark.height))
+            .collect();
         assert_eq!(sizes, [(160, 48), (1000, 325), (1000, 618)]);
         for bad in [
             "<svg width=\"1\" height=\"1\"><script>alert(1)</script></svg>",
@@ -4727,15 +6034,29 @@ mod tests {
         ] {
             assert!(svg_acts(bad), "{bad}");
         }
-        assert!(!svg_acts("<svg width=\"1\" height=\"1\"><!-- знак one --><path d=\"m0,0\"/></svg>"));
-        assert_eq!(mark_size(b"<svg width=\"30\" height=\"20\"></svg>"), Some((30, 20)));
+        assert!(!svg_acts(
+            "<svg width=\"1\" height=\"1\"><!-- знак one --><path d=\"m0,0\"/></svg>"
+        ));
+        assert_eq!(
+            mark_size(b"<svg width=\"30\" height=\"20\"></svg>"),
+            Some((30, 20))
+        );
         assert_eq!(mark_size(b"<svg viewBox=\"0 0 30 20\"></svg>"), None);
         assert_eq!(mark_size(b"GIF89a"), None);
         let temp = Temp::new("marks");
         temp.put_bytes(&format!("{PAY}/arca.png"), b"\x89PNG\r\n\x1a\n");
-        temp.put_bytes(&format!("{PAY}/visa.svg"), b"<svg width=\"1\" height=\"1\"><script/></svg>");
-        temp.put_bytes(&format!("{PAY}/mastercard.svg"), b"<svg width=\"1\" height=\"1\"></svg>");
-        assert!(marks(&temp.0.join(PAY)).is_err(), "PNG без заголовка — ошибка");
+        temp.put_bytes(
+            &format!("{PAY}/visa.svg"),
+            b"<svg width=\"1\" height=\"1\"><script/></svg>",
+        );
+        temp.put_bytes(
+            &format!("{PAY}/mastercard.svg"),
+            b"<svg width=\"1\" height=\"1\"></svg>",
+        );
+        assert!(
+            marks(&temp.0.join(PAY)).is_err(),
+            "PNG без заголовка — ошибка"
+        );
     }
 
     /// Адрес письма: незарезервированные знаки — как есть, остальное —
@@ -4757,7 +6078,9 @@ mod tests {
     fn nothing_inline_for_the_csp_to_block() {
         let mut wrong = Vec::new();
         for (page, html) in every_page() {
-            let data = html.matches("<script type=\"application/ld+json\">").count();
+            let data = html
+                .matches("<script type=\"application/ld+json\">")
+                .count();
             if html.matches("<script").count() != html.matches("<script src=").count() + data {
                 wrong.push(format!("{page}: встроенный скрипт"));
             }
@@ -4816,14 +6139,32 @@ mod tests {
             let seller = &data["@graph"][1];
             let site = |path: &str| serde_json::Value::from(format!("https://kvartik.com{path}"));
             let checks = [
-                (data["@context"] == "https://schema.org", "словарь schema.org"),
-                (app["@type"] == "SoftwareApplication" && app["name"] == "Kvartik", "программа"),
+                (
+                    data["@context"] == "https://schema.org",
+                    "словарь schema.org",
+                ),
+                (
+                    app["@type"] == "SoftwareApplication" && app["name"] == "Kvartik",
+                    "программа",
+                ),
                 (app["url"] == site(url(lang)), "страница своего языка"),
-                (app["description"] == t(lang, Key::LandingDescription), "описание — как у страницы"),
-                (app["inLanguage"] == serde_json::json!(["hy", "ru", "en"]), "три языка"),
-                (app["featureList"].as_array().map(Vec::len) == Some(FEATURES.len()), "что умеет"),
+                (
+                    app["description"] == t(lang, Key::LandingDescription),
+                    "описание — как у страницы",
+                ),
+                (
+                    app["inLanguage"] == serde_json::json!(["hy", "ru", "en"]),
+                    "три языка",
+                ),
+                (
+                    app["featureList"].as_array().map(Vec::len) == Some(FEATURES.len()),
+                    "что умеет",
+                ),
                 (app["publisher"]["@id"] == seller["@id"], "продаёт продавец"),
-                (seller["@type"] == "Organization" && seller["email"] == EMAIL, "продавец с почтой"),
+                (
+                    seller["@type"] == "Organization" && seller["email"] == EMAIL,
+                    "продавец с почтой",
+                ),
                 (
                     seller["telephone"] == PHONE
                         && seller["address"]["@type"] == "PostalAddress"
@@ -4840,7 +6181,10 @@ mod tests {
             }
             for (at, price) in [PRICE, PRO_PRICE].into_iter().enumerate() {
                 let offer = &app["offers"][at];
-                if offer["price"].as_str().and_then(|text| text.parse::<i64>().ok()) != Some(price.minor())
+                if offer["price"]
+                    .as_str()
+                    .and_then(|text| text.parse::<i64>().ok())
+                    != Some(price.minor())
                     || offer["priceCurrency"] != "AMD"
                     || offer["url"] != site(buy_path(lang))
                 {
@@ -4854,16 +6198,24 @@ mod tests {
         // программа — только у страниц языков. У остальных — ни блока, ни
         // превью.
         for (page, html) in every_page() {
-            let language_page = Lang::ALL.into_iter().any(|lang| page == format!("{lang:?} {}", url(lang)));
+            let language_page = Lang::ALL
+                .into_iter()
+                .any(|lang| page == format!("{lang:?} {}", url(lang)));
             let tax_page = Lang::ALL.into_iter().any(|lang| {
                 page == format!("{lang:?} {}", tax_path(lang))
-                    || Guide::ALL.into_iter().any(|guide| page == format!("{lang:?} {}", guide_path(lang, guide)))
+                    || Guide::ALL
+                        .into_iter()
+                        .any(|guide| page == format!("{lang:?} {}", guide_path(lang, guide)))
             });
             let found = block(&html);
             if !language_page && !tax_page && (found.is_some() || html.contains("og:")) {
-                wrong.push(format!("{page}: JSON-LD или превью не у страницы языка и не о налоге"));
+                wrong.push(format!(
+                    "{page}: JSON-LD или превью не у страницы языка и не о налоге"
+                ));
             }
-            if (language_page || tax_page) && (found.is_none() || !html.contains("<meta property=\"og:url\"")) {
+            if (language_page || tax_page)
+                && (found.is_none() || !html.contains("<meta property=\"og:url\""))
+            {
                 wrong.push(format!("{page}: нет JSON-LD или превью"));
             }
             if tax_page && found.is_some_and(|json| json.contains("SoftwareApplication")) {
@@ -4876,8 +6228,12 @@ mod tests {
         let text = "</script><!-- & <b>";
         let html = data_block(&serde_json::json!({ "name": text }));
         assert_eq!(html.matches("</script>").count(), 1, "{html}");
-        assert!(!html.contains("<!--") && !html.contains("<b>") && !html.contains(" & "), "{html}");
-        let back: serde_json::Value = serde_json::from_str(&block(&html).expect("блок на месте")).expect("JSON");
+        assert!(
+            !html.contains("<!--") && !html.contains("<b>") && !html.contains(" & "),
+            "{html}"
+        );
+        let back: serde_json::Value =
+            serde_json::from_str(&block(&html).expect("блок на месте")).expect("JSON");
         assert_eq!(back["name"], text);
     }
 
@@ -4886,7 +6242,12 @@ mod tests {
     #[test]
     fn the_indexnow_key_has_a_valid_shape() {
         assert!((8..=128).contains(&INDEXNOW_KEY.len()));
-        assert!(INDEXNOW_KEY.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{INDEXNOW_KEY}");
+        assert!(
+            INDEXNOW_KEY
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "{INDEXNOW_KEY}"
+        );
     }
 
     /// Текст — только текстом (Правило 13).
@@ -4903,12 +6264,32 @@ mod tests {
     /// системный шрифт.
     #[test]
     fn fonts_point_into_the_app() {
-        let css = stylesheet(TOKENS_CSS, FONTS_CSS, LANDING_CSS, "/app/").expect("адреса шрифтов узнаны");
+        let css =
+            stylesheet(TOKENS_CSS, FONTS_CSS, LANDING_CSS, "/app/").expect("адреса шрифтов узнаны");
         assert!(!css.contains(FONT_URL));
-        assert_eq!(css.matches("url(\"/app/fonts/").count(), FONTS_CSS.matches("url(").count());
+        assert_eq!(
+            css.matches("url(\"/app/fonts/").count(),
+            FONTS_CSS.matches("url(").count()
+        );
         assert!(css.starts_with(TOKENS_CSS) && css.ends_with(LANDING_CSS));
-        assert!(stylesheet(TOKENS_CSS, "src: url(\"other/a.ttf\");", LANDING_CSS, "/app/").is_err());
-        assert!(stylesheet(TOKENS_CSS, FONTS_CSS.replace(FONT_URL, "url(fonts/").as_str(), LANDING_CSS, "/app/").is_err());
+        assert!(
+            stylesheet(
+                TOKENS_CSS,
+                "src: url(\"other/a.ttf\");",
+                LANDING_CSS,
+                "/app/"
+            )
+            .is_err()
+        );
+        assert!(
+            stylesheet(
+                TOKENS_CSS,
+                FONTS_CSS.replace(FONT_URL, "url(fonts/").as_str(),
+                LANDING_CSS,
+                "/app/"
+            )
+            .is_err()
+        );
         assert!(stylesheet(TOKENS_CSS, "", LANDING_CSS, "/app/").is_err());
     }
 
@@ -4919,14 +6300,28 @@ mod tests {
     #[test]
     fn robots_and_sitemap_point_at_every_page() {
         let day = checked().expect("правила сверены");
-        let lastmod = format!("<lastmod>{:04}-{:02}-{:02}</lastmod>", day.year(), day.month(), day.day());
+        let lastmod = format!(
+            "<lastmod>{:04}-{:02}-{:02}</lastmod>",
+            day.year(),
+            day.month(),
+            day.day()
+        );
         let map = sitemap(checked());
         for lang in Lang::ALL {
-            let entry = format!("<loc>https://kvartik.com{}</loc>\n    {lastmod}\n", tax_path(lang));
+            let entry = format!(
+                "<loc>https://kvartik.com{}</loc>\n    {lastmod}\n",
+                tax_path(lang)
+            );
             assert!(map.contains(&entry), "lastmod о налоге {lang:?}:\n{map}");
             for guide in Guide::ALL {
-                let entry = format!("<loc>https://kvartik.com{}</loc>\n    {lastmod}\n", guide_path(lang, guide));
-                assert!(map.contains(&entry), "lastmod руководства {guide:?} {lang:?}:\n{map}");
+                let entry = format!(
+                    "<loc>https://kvartik.com{}</loc>\n    {lastmod}\n",
+                    guide_path(lang, guide)
+                );
+                assert!(
+                    map.contains(&entry),
+                    "lastmod руководства {guide:?} {lang:?}:\n{map}"
+                );
             }
         }
         assert_eq!(
@@ -4934,18 +6329,45 @@ mod tests {
             Lang::ALL.len() * (1 + Guide::ALL.len()),
             "lastmod — только у страниц о налоге и руководств"
         );
-        assert!(!sitemap(None).contains("<lastmod>"), "без сверки — без lastmod");
-        assert!(!sitemap(None).contains("/deadlines/"), "без сверки — без руководств");
+        assert!(
+            !sitemap(None).contains("<lastmod>"),
+            "без сверки — без lastmod"
+        );
+        assert!(
+            !sitemap(None).contains("/deadlines/"),
+            "без сверки — без руководств"
+        );
         for lang in Lang::ALL {
-            assert!(map.contains(&format!("<loc>https://kvartik.com{}</loc>", url(lang))), "{lang:?}");
-            assert!(map.contains(&format!("<loc>https://kvartik.com{}</loc>", buy_path(lang))), "«Купить» {lang:?}");
-            assert!(map.contains(&format!("<loc>https://kvartik.com{}</loc>", feedback_path(lang))), "отзывы {lang:?}");
-            assert!(map.contains(&format!("<loc>https://kvartik.com{}</loc>", tax_path(lang))), "о налоге {lang:?}");
+            assert!(
+                map.contains(&format!("<loc>https://kvartik.com{}</loc>", url(lang))),
+                "{lang:?}"
+            );
+            assert!(
+                map.contains(&format!("<loc>https://kvartik.com{}</loc>", buy_path(lang))),
+                "«Купить» {lang:?}"
+            );
+            assert!(
+                map.contains(&format!(
+                    "<loc>https://kvartik.com{}</loc>",
+                    feedback_path(lang)
+                )),
+                "отзывы {lang:?}"
+            );
+            assert!(
+                map.contains(&format!("<loc>https://kvartik.com{}</loc>", tax_path(lang))),
+                "о налоге {lang:?}"
+            );
             for doc in Legal::ALL {
-                assert!(map.contains(&format!("<loc>https://kvartik.com{}</loc>", doc.path(lang))), "{doc:?} {lang:?}");
+                assert!(
+                    map.contains(&format!("<loc>https://kvartik.com{}</loc>", doc.path(lang))),
+                    "{doc:?} {lang:?}"
+                );
             }
         }
-        assert_eq!(map.matches("<url>").count(), Lang::ALL.len() * (4 + Guide::ALL.len() + Legal::ALL.len()));
+        assert_eq!(
+            map.matches("<url>").count(),
+            Lang::ALL.len() * (4 + Guide::ALL.len() + Legal::ALL.len())
+        );
         assert!(robots().contains("Sitemap: https://kvartik.com/sitemap.xml\n"));
     }
 
@@ -4954,7 +6376,8 @@ mod tests {
 
     impl Temp {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("kvartik-landing-{}-{name}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("kvartik-landing-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).expect("временная папка создаётся");
             Self(dir)
@@ -4966,7 +6389,8 @@ mod tests {
 
         fn put_bytes(&self, path: &str, bytes: &[u8]) {
             let full = self.0.join(path);
-            fs::create_dir_all(full.parent().expect("у файла есть папка")).expect("папка создаётся");
+            fs::create_dir_all(full.parent().expect("у файла есть папка"))
+                .expect("папка создаётся");
             fs::write(full, bytes).expect("файл пишется");
         }
     }
@@ -5012,7 +6436,13 @@ mod tests {
         let wrong: Vec<String> = cases
             .iter()
             .filter(|(bytes, want)| webp_size(bytes) != *want)
-            .map(|(bytes, want)| format!("{:?}: {:?}, а ждали {want:?}", &bytes[..bytes.len().min(16)], webp_size(bytes)))
+            .map(|(bytes, want)| {
+                format!(
+                    "{:?}: {:?}, а ждали {want:?}",
+                    &bytes[..bytes.len().min(16)],
+                    webp_size(bytes)
+                )
+            })
             .collect();
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
@@ -5028,33 +6458,71 @@ mod tests {
             let html = sample(lang);
             let section = &html[html.find("<section class=\"look\"").unwrap_or(0)..];
             let section = &section[..section.find("</section>").unwrap_or(0)];
-            let video = section.find("<video").map(|at| &section[at..at + section[at..].find('>').unwrap_or(0)]).unwrap_or("");
+            let video = section
+                .find("<video")
+                .map(|at| &section[at..at + section[at..].find('>').unwrap_or(0)])
+                .unwrap_or("");
             for (what, ok) in [
                 ("ролик без кнопок", video.contains(" controls ")),
                 ("ролик качается сразу", video.contains("preload=\"none\"")),
                 ("ролик играет сам", !video.contains("autoplay")),
-                ("ролик без звука и по кругу", video.contains(" muted loop playsinline ")),
-                ("у ролика нет размера", video.contains("width=\"720\" height=\"1560\"")),
-                ("постер качается сразу", !video.contains(" poster=") && video.contains(" data-poster=\"/kvartik-site-")),
-                ("у ролика нет WebM и MP4", section.contains("type=\"video/webm\"") && section.contains("type=\"video/mp4\"")),
-                ("снимков не четыре", section.matches("loading=\"lazy\"").count() == SHOTS.len()),
-                ("снимок телефона без размера", section.matches("width=\"720\" height=\"1560\" alt=").count() == SHOTS.len()),
-                ("снимок компьютера не с 48rem", section.matches("media=\"(min-width: 48rem)\"").count() == SHOTS.len()),
-                ("не сказано, что данные — пример", section.contains(&escape(t(lang, Key::LandingLookText)))),
+                (
+                    "ролик без звука и по кругу",
+                    video.contains(" muted loop playsinline "),
+                ),
+                (
+                    "у ролика нет размера",
+                    video.contains("width=\"720\" height=\"1560\""),
+                ),
+                (
+                    "постер качается сразу",
+                    !video.contains(" poster=") && video.contains(" data-poster=\"/kvartik-site-"),
+                ),
+                (
+                    "у ролика нет WebM и MP4",
+                    section.contains("type=\"video/webm\"")
+                        && section.contains("type=\"video/mp4\""),
+                ),
+                (
+                    "снимков не четыре",
+                    section.matches("loading=\"lazy\"").count() == SHOTS.len(),
+                ),
+                (
+                    "снимок телефона без размера",
+                    section
+                        .matches("width=\"720\" height=\"1560\" alt=")
+                        .count()
+                        == SHOTS.len(),
+                ),
+                (
+                    "снимок компьютера не с 48rem",
+                    section.matches("media=\"(min-width: 48rem)\"").count() == SHOTS.len(),
+                ),
+                (
+                    "не сказано, что данные — пример",
+                    section.contains(&escape(t(lang, Key::LandingLookText))),
+                ),
             ] {
                 if !ok {
                     wrong.push(format!("{lang:?}: {what}"));
                 }
             }
             for (_, caption, alt) in SHOTS {
-                if !section.contains(&format!("alt=\"{}\"", escape(t(lang, alt)))) || !section.contains(&escape(t(lang, caption))) {
-                    wrong.push(format!("{lang:?}: нет описания или подписи «{}»", t(lang, caption)));
+                if !section.contains(&format!("alt=\"{}\"", escape(t(lang, alt))))
+                    || !section.contains(&escape(t(lang, caption)))
+                {
+                    wrong.push(format!(
+                        "{lang:?}: нет описания или подписи «{}»",
+                        t(lang, caption)
+                    ));
                 }
             }
             // После карточек «Что умеет Kvartik»: выше Chrome качал бы снимки
             // вместе со страницей.
             if !(html.find("id=\"features\"") < html.find("class=\"look\"")) {
-                wrong.push(format!("{lang:?}: раздел выше карточек «Что умеет Kvartik»"));
+                wrong.push(format!(
+                    "{lang:?}: раздел выше карточек «Что умеет Kvartik»"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -5071,22 +6539,46 @@ mod tests {
         for lang in Lang::ALL {
             let code = lang.code();
             temp.put_bytes(&format!("site/{MEDIA}/demo-{code}.webp"), &webp(720, 1560));
-            temp.put_bytes(&format!("site/{MEDIA}/demo-{code}.webm"), format!("webm {code}").as_bytes());
-            temp.put_bytes(&format!("site/{MEDIA}/demo-{code}.mp4"), format!("mp4 {code}").as_bytes());
+            temp.put_bytes(
+                &format!("site/{MEDIA}/demo-{code}.webm"),
+                format!("webm {code}").as_bytes(),
+            );
+            temp.put_bytes(
+                &format!("site/{MEDIA}/demo-{code}.mp4"),
+                format!("mp4 {code}").as_bytes(),
+            );
             for (name, _, _) in SHOTS {
-                temp.put_bytes(&format!("site/{MEDIA}/{name}-{code}-360.webp"), &webp(720, 1560));
-                temp.put_bytes(&format!("site/{MEDIA}/{name}-{code}-1280.webp"), &webp(1280, 800));
+                temp.put_bytes(
+                    &format!("site/{MEDIA}/{name}-{code}-360.webp"),
+                    &webp(720, 1560),
+                );
+                temp.put_bytes(
+                    &format!("site/{MEDIA}/{name}-{code}-1280.webp"),
+                    &webp(1280, 800),
+                );
             }
         }
-        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/site").join(PAY);
+        let real = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../app/site")
+            .join(PAY);
         for name in MARKS {
-            temp.put_bytes(&format!("site/{PAY}/{name}"), &fs::read(real.join(name)).expect("логотип читается"));
+            temp.put_bytes(
+                &format!("site/{PAY}/{name}"),
+                &fs::read(real.join(name)).expect("логотип читается"),
+            );
         }
     }
 
     fn build(temp: &Temp) -> Result<String, String> {
         let at = |name: &str| temp.0.join(name);
-        write(&at("stage"), &at("site"), &at("style"), &at("legal"), "/app/", &CALC)
+        write(
+            &at("stage"),
+            &at("site"),
+            &at("style"),
+            &at("legal"),
+            "/app/",
+            &CALC,
+        )
     }
 
     /// Файлы папки со всеми вложенными — путями от неё, по порядку.
@@ -5099,7 +6591,11 @@ mod tests {
                 if path.is_dir() {
                     folders.push(path);
                 } else {
-                    let name = path.strip_prefix(dir).expect("внутри папки").to_string_lossy().replace('\\', "/");
+                    let name = path
+                        .strip_prefix(dir)
+                        .expect("внутри папки")
+                        .to_string_lossy()
+                        .replace('\\', "/");
                     out.push(name);
                 }
             }
@@ -5122,31 +6618,68 @@ mod tests {
         fs::create_dir_all(&stage).expect("папка сборки");
         build(&temp).expect("лендинг пишется");
         let written = names(&stage);
-        let css: Vec<&String> = written.iter().filter(|n| n.starts_with("kvartik-site-") && n.ends_with(".css")).collect();
-        let js: Vec<&String> = written.iter().filter(|n| n.starts_with("kvartik-site-") && n.ends_with(".js")).collect();
+        let css: Vec<&String> = written
+            .iter()
+            .filter(|n| n.starts_with("kvartik-site-") && n.ends_with(".css"))
+            .collect();
+        let js: Vec<&String> = written
+            .iter()
+            .filter(|n| n.starts_with("kvartik-site-") && n.ends_with(".js"))
+            .collect();
         assert_eq!((css.len(), js.len()), (1, 1), "{written:?}");
-        let mut pages: Vec<String> = Lang::ALL.into_iter().map(|lang| page_file(url(lang))).collect();
+        let mut pages: Vec<String> = Lang::ALL
+            .into_iter()
+            .map(|lang| page_file(url(lang)))
+            .collect();
         pages.extend(Lang::ALL.into_iter().map(|lang| page_file(buy_path(lang))));
-        pages.extend(Lang::ALL.into_iter().map(|lang| page_file(feedback_path(lang))));
+        pages.extend(
+            Lang::ALL
+                .into_iter()
+                .map(|lang| page_file(feedback_path(lang))),
+        );
         pages.extend(Lang::ALL.into_iter().map(|lang| page_file(tax_path(lang))));
         for guide in Guide::ALL {
-            pages.extend(Lang::ALL.into_iter().map(|lang| page_file(&guide_path(lang, guide))));
+            pages.extend(
+                Lang::ALL
+                    .into_iter()
+                    .map(|lang| page_file(&guide_path(lang, guide))),
+            );
         }
         for doc in Legal::ALL {
             pages.extend(Lang::ALL.into_iter().map(|lang| page_file(doc.path(lang))));
             for &day in doc.earlier() {
-                pages.extend(Lang::ALL.into_iter().map(|lang| page_file(&doc.earlier_path(lang, day))));
+                pages.extend(
+                    Lang::ALL
+                        .into_iter()
+                        .map(|lang| page_file(&doc.earlier_path(lang, day))),
+                );
             }
         }
         let key = format!("{INDEXNOW_KEY}.txt");
-        for name in pages.iter().map(String::as_str).chain(["robots.txt", "sitemap.xml", key.as_str()]) {
+        for name in
+            pages
+                .iter()
+                .map(String::as_str)
+                .chain(["robots.txt", "sitemap.xml", key.as_str()])
+        {
             assert!(written.iter().any(|n| n == name), "нет {name}: {written:?}");
         }
-        assert_eq!(written.len(), pages.len() + 5 + MEDIA_PER_LANG * Lang::ALL.len() + MARKS.len(), "{written:?}");
-        assert_eq!(fs::read_to_string(stage.join(&key)).ok().as_deref(), Some(INDEXNOW_KEY), "файл ключа — сам ключ");
+        assert_eq!(
+            written.len(),
+            pages.len() + 5 + MEDIA_PER_LANG * Lang::ALL.len() + MARKS.len(),
+            "{written:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(stage.join(&key)).ok().as_deref(),
+            Some(INDEXNOW_KEY),
+            "файл ключа — сам ключ"
+        );
         for page in &pages {
             let html = fs::read_to_string(stage.join(page)).expect("страница читается");
-            assert!(html.contains(&format!("href=\"/{}\"", css[0])) && html.contains(&format!("src=\"/{}\"", js[0])));
+            assert!(
+                html.contains(&format!("href=\"/{}\"", css[0]))
+                    && html.contains(&format!("src=\"/{}\"", js[0]))
+            );
         }
 
         let again = Temp::new("again");
@@ -5156,7 +6689,11 @@ mod tests {
         let stage_again = again.0.join("stage");
         assert_eq!(names(&stage_again), written, "та же сборка — те же имена");
         for name in &written {
-            assert_eq!(fs::read(stage.join(name)).ok(), fs::read(stage_again.join(name)).ok(), "{name}");
+            assert_eq!(
+                fs::read(stage.join(name)).ok(),
+                fs::read(stage_again.join(name)).ok(),
+                "{name}"
+            );
         }
 
         let clash = Temp::new("clash");
@@ -5188,16 +6725,25 @@ mod tests {
         let broken = Temp::new("broken");
         sources(&broken);
         fs::create_dir_all(broken.0.join("stage")).expect("папка сборки");
-        broken.put("legal/terms.en.md", "# Terms\n\n**Edition.**\n\nText with *markup*.\n");
+        broken.put(
+            "legal/terms.en.md",
+            "# Terms\n\n**Edition.**\n\nText with *markup*.\n",
+        );
         let error = build(&broken).expect_err("разметка, которой разбор не знает");
         assert!(error.contains("terms.en.md"), "{error}");
 
         let short = Temp::new("short");
         sources(&short);
         fs::create_dir_all(short.0.join("stage")).expect("папка сборки");
-        short.put("legal/privacy.hy.md", "# Գաղտնիություն\n\n**Խմբագրություն։**\n\nՏեքստ։\n");
+        short.put(
+            "legal/privacy.hy.md",
+            "# Գաղտնիություն\n\n**Խմբագրություն։**\n\nՏեքստ։\n",
+        );
         let error = build(&short).expect_err("перевод без разделов");
-        assert!(error.contains("privacy") && error.contains("разошлись"), "{error}");
+        assert!(
+            error.contains("privacy") && error.contains("разошлись"),
+            "{error}"
+        );
 
         let missing = Temp::new("missing");
         sources(&missing);
@@ -5214,7 +6760,10 @@ mod tests {
         fs::remove_file(earlier.0.join("legal/terms.2026-11-09.hy.md")).expect("файл удаляется");
         let error = build(&earlier).expect_err("нет прежней редакции");
         assert!(error.contains("terms.2026-11-09.hy.md"), "{error}");
-        assert!(names(&earlier.0.join("stage")).is_empty(), "в сайт что-то легло");
+        assert!(
+            names(&earlier.0.join("stage")).is_empty(),
+            "в сайт что-то легло"
+        );
 
         // Новая редакция условий со своими словами согласия, а страница
         // «Купить» просит прежние (задача 35): сборка останавливается,
@@ -5222,12 +6771,27 @@ mod tests {
         let edition = Temp::new("edition");
         sources(&edition);
         fs::create_dir_all(edition.0.join("stage")).expect("папка сборки");
-        let (_, terms) = LEGAL.iter().find(|(name, _)| *name == "terms.en.md").expect("текст есть");
-        assert!(terms.contains("December 1, 2026"), "в условиях — та редакция, что ждёт тест");
-        edition.put("legal/terms.en.md", &terms.replace("December 1, 2026", "December 2, 2026"));
+        let (_, terms) = LEGAL
+            .iter()
+            .find(|(name, _)| *name == "terms.en.md")
+            .expect("текст есть");
+        assert!(
+            terms.contains("December 1, 2026"),
+            "в условиях — та редакция, что ждёт тест"
+        );
+        edition.put(
+            "legal/terms.en.md",
+            &terms.replace("December 1, 2026", "December 2, 2026"),
+        );
         let error = build(&edition).expect_err("слов согласия нет в условиях");
-        assert!(error.contains("terms.en.md") && error.contains("Key::BuyAccept"), "{error}");
-        assert!(names(&edition.0.join("stage")).is_empty(), "в сайт что-то легло");
+        assert!(
+            error.contains("terms.en.md") && error.contains("Key::BuyAccept"),
+            "{error}"
+        );
+        assert!(
+            names(&edition.0.join("stage")).is_empty(),
+            "в сайт что-то легло"
+        );
     }
 
     /// Вопросы лендинга по порядку (задача 134).
@@ -5296,8 +6860,14 @@ mod tests {
                 continue;
             };
             let text = |key: Key| escape(t(lang, key));
-            let questions: Vec<String> = visible_faq(faq).into_iter().map(|(question, _)| question).collect();
-            let expected: Vec<String> = LANDING_QUESTIONS.iter().map(|&key| t(lang, key).to_owned()).collect();
+            let questions: Vec<String> = visible_faq(faq)
+                .into_iter()
+                .map(|(question, _)| question)
+                .collect();
+            let expected: Vec<String> = LANDING_QUESTIONS
+                .iter()
+                .map(|&key| t(lang, key).to_owned())
+                .collect();
             if questions != expected {
                 wrong.push(format!("{lang:?}: вопросы {questions:?}"));
             }
@@ -5305,25 +6875,45 @@ mod tests {
                 format!("<h2 id=\"faq\">{}</h2>", text(Key::BuyFaq)),
                 format!("<p>{}</p>", text(Key::LandingDataDeviceText)),
                 format!("<p>{}</p>", text(Key::LandingDataLeaves)),
-                format!("<a href=\"{}\">{}</a>", Legal::Privacy.path(lang), text(Key::LandingFaqPrivacyLink)),
+                format!(
+                    "<a href=\"{}\">{}</a>",
+                    Legal::Privacy.path(lang),
+                    text(Key::LandingFaqPrivacyLink)
+                ),
                 format!("<p>{}</p>", escape(&backup_text(lang))),
                 format!("<p>{}</p>", text(Key::LandingDataCloudText)),
-                escape(&fill(t(lang, Key::LandingFaqLostText), &[t(lang, Key::WelcomeHaveBackup)])),
+                escape(&fill(
+                    t(lang, Key::LandingFaqLostText),
+                    &[t(lang, Key::WelcomeHaveBackup)],
+                )),
                 format!("<p>{}</p>", text(Key::LandingFaqOfflineText)),
                 format!("<p>{}</p>", trial(lang)),
                 format!("<p>{}</p>", text(Key::WelcomeWithoutKey)),
                 format!("<p>{}</p>", text(Key::LandingFaqKeyEndsText)),
                 text(Key::LicenseWithTerm),
                 text(Key::LicenseAlways),
-                escape(&fill(t(lang, Key::LandingFaqRightText), &[t(lang, Key::TaxTitle), t(lang, Key::TaxHow)])),
-                format!("<a href=\"{}\">{}</a>", tax_path(lang), text(Key::TaxPageLink)),
+                escape(&fill(
+                    t(lang, Key::LandingFaqRightText),
+                    &[t(lang, Key::TaxTitle), t(lang, Key::TaxHow)],
+                )),
+                format!(
+                    "<a href=\"{}\">{}</a>",
+                    tax_path(lang),
+                    text(Key::TaxPageLink)
+                ),
                 format!("<p>{}</p>", text(Key::LandingDisclaimer)),
                 format!("<p>{}</p>", text(Key::LandingFaqAccountantText)),
             ];
             if let Some(day) = checked() {
-                need.push(escape(&fill(t(lang, Key::LandingRulesChecked), &[&i18n::date(lang, day)])));
+                need.push(escape(&fill(
+                    t(lang, Key::LandingRulesChecked),
+                    &[&i18n::date(lang, day)],
+                )));
             }
-            for key in i18n::LICENSE_WITH_TERM.into_iter().chain(i18n::LICENSE_ALWAYS) {
+            for key in i18n::LICENSE_WITH_TERM
+                .into_iter()
+                .chain(i18n::LICENSE_ALWAYS)
+            {
                 need.push(format!("<li>{}</li>", text(key)));
             }
             for piece in need {
@@ -5351,7 +6941,9 @@ mod tests {
             let data: serde_json::Value =
                 serde_json::from_str(&json_ld(&html).expect("блок JSON-LD")).expect("JSON");
             let page = &data["@graph"][2];
-            if page["@type"] != "FAQPage" || page["@id"] != format!("https://kvartik.com{}#faq", url(lang)) {
+            if page["@type"] != "FAQPage"
+                || page["@id"] != format!("https://kvartik.com{}#faq", url(lang))
+            {
                 wrong.push(format!("{lang:?}: нет FAQPage — {page}"));
                 continue;
             }
@@ -5370,7 +6962,9 @@ mod tests {
                 })
                 .unwrap_or_default();
             if visible.len() != LANDING_QUESTIONS.len() || described != visible {
-                wrong.push(format!("{lang:?}: в данных не то, что на странице:\n{described:#?}\n{visible:#?}"));
+                wrong.push(format!(
+                    "{lang:?}: в данных не то, что на странице:\n{described:#?}\n{visible:#?}"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -5384,7 +6978,9 @@ mod tests {
     fn the_menu_leads_to_the_sections_of_the_language_page() {
         let mut wrong = Vec::new();
         for (name, html) in every_page() {
-            let Some(lang) = Lang::ALL.into_iter().find(|lang| html.contains(&format!("<html lang=\"{}\">", lang.code())))
+            let Some(lang) = Lang::ALL
+                .into_iter()
+                .find(|lang| html.contains(&format!("<html lang=\"{}\">", lang.code())))
             else {
                 wrong.push(format!("{name}: язык страницы"));
                 continue;
@@ -5394,7 +6990,11 @@ mod tests {
                 continue;
             };
             for (id, key) in MENU {
-                let link = format!("<a href=\"{}#{id}\">{}</a>", url(lang), escape(t(lang, key)));
+                let link = format!(
+                    "<a href=\"{}#{id}\">{}</a>",
+                    url(lang),
+                    escape(t(lang, key))
+                );
                 if !menu.contains(&link) {
                     wrong.push(format!("{name}: в меню нет {link}"));
                 }
@@ -5425,11 +7025,18 @@ mod tests {
     /// реквизитов продавца — они в подвале, одной строкой.
     #[test]
     fn the_author_block_follows_the_questions() {
-        assert!(AUTHOR.starts_with("https://www.linkedin.com/in/"), "{AUTHOR}");
+        assert!(
+            AUTHOR.starts_with("https://www.linkedin.com/in/"),
+            "{AUTHOR}"
+        );
         let mut wrong = Vec::new();
         for lang in Lang::ALL {
             let html = sample(lang);
-            let Some(block) = piece(&html, "<section class=\"card\" aria-labelledby=\"author\"", "</section>") else {
+            let Some(block) = piece(
+                &html,
+                "<section class=\"card\" aria-labelledby=\"author\"",
+                "</section>",
+            ) else {
                 wrong.push(format!("{lang:?}: нет блока"));
                 continue;
             };
@@ -5446,9 +7053,11 @@ mod tests {
             if block.contains(SELLER_TIN) {
                 wrong.push(format!("{lang:?}: реквизиты продавца в блоке"));
             }
-            let (Some(faq), Some(at), Some(end)) =
-                (html.find("<h2 id=\"faq\">"), html.find("<h2 id=\"author\">"), html.find("</main>"))
-            else {
+            let (Some(faq), Some(at), Some(end)) = (
+                html.find("<h2 id=\"faq\">"),
+                html.find("<h2 id=\"author\">"),
+                html.find("</main>"),
+            ) else {
                 wrong.push(format!("{lang:?}: нет вопросов или конца main"));
                 continue;
             };
@@ -5470,16 +7079,25 @@ mod tests {
         let mut wrong = Vec::new();
         for lang in Lang::ALL {
             let html = sample(lang);
-            let Some(data) = piece(&html, "<section class=\"data\" aria-labelledby=\"data\">", "</section>") else {
+            let Some(data) = piece(
+                &html,
+                "<section class=\"data\" aria-labelledby=\"data\">",
+                "</section>",
+            ) else {
                 wrong.push(format!("{lang:?}: нет блока"));
                 continue;
             };
             let text = |key: Key| escape(t(lang, key));
-            let steps: Vec<String> = [Key::LandingDataDevice, Key::LandingDataBackup, Key::LandingDataCloud]
-                .iter()
-                .map(|&key| format!("<li>\n            <h3>{}</h3>", text(key)))
-                .collect();
-            let at: Vec<Option<usize>> = steps.iter().map(|step| data.find(step.as_str())).collect();
+            let steps: Vec<String> = [
+                Key::LandingDataDevice,
+                Key::LandingDataBackup,
+                Key::LandingDataCloud,
+            ]
+            .iter()
+            .map(|&key| format!("<li>\n            <h3>{}</h3>", text(key)))
+            .collect();
+            let at: Vec<Option<usize>> =
+                steps.iter().map(|step| data.find(step.as_str())).collect();
             if at.iter().any(Option::is_none) || !at.windows(2).all(|pair| pair[0] < pair[1]) {
                 wrong.push(format!("{lang:?}: шаги не по порядку — {at:?}"));
             }
@@ -5494,14 +7112,18 @@ mod tests {
             for piece in [
                 format!("<h2 id=\"data\">{}</h2>", text(Key::LandingDataTitle)),
                 format!("<p>{}</p>", text(Key::LandingDataLeaves)),
-                format!("<a href=\"{SOURCE}\">{}</a>", text(Key::LandingDataSourceLink)),
+                format!(
+                    "<a href=\"{SOURCE}\">{}</a>",
+                    text(Key::LandingDataSourceLink)
+                ),
             ] {
                 if !data.contains(&piece) {
                     wrong.push(format!("{lang:?}: нет {piece}"));
                 }
             }
             let lower = data.to_lowercase();
-            for open in ["open source", "открытый код", "открытым кодом", "բաց կոդ"] {
+            for open in ["open source", "открытый код", "открытым кодом", "բաց կոդ"]
+            {
                 if lower.contains(open) {
                     wrong.push(format!("{lang:?}: «{open}»"));
                 }

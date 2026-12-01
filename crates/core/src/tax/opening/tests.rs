@@ -28,7 +28,10 @@ fn data_shape_is_pinned() {
     let opening: Opening = serde_json::from_str(OPENING).expect("запись читается");
     assert_eq!(opening.quarter(), quarter(2026, 3));
     assert_eq!(opening.carry(), &other(12_000));
-    assert_eq!(serde_json::to_string(&opening).ok().as_deref(), Some(OPENING));
+    assert_eq!(
+        serde_json::to_string(&opening).ok().as_deref(),
+        Some(OPENING)
+    );
 }
 
 /// Запись, которой команда не пишет, — порча: квартал не из календаря или
@@ -58,14 +61,20 @@ fn data_rejects_what_save_never_writes() {
 /// отличается от «неизвестно». Что не изменилось, не записывается.
 #[test]
 fn saving_drops_zeros_and_skips_the_same() {
-    let none = Opening::save(None, quarter(2026, 3), other(0), at(1)).expect("годно").expect("новая");
+    let none = Opening::save(None, quarter(2026, 3), other(0), at(1))
+        .expect("годно")
+        .expect("новая");
     assert!(none.carry().is_empty());
-    let saved = Opening::save(None, quarter(2026, 3), other(12_000), at(1)).expect("годно").expect("новая");
+    let saved = Opening::save(None, quarter(2026, 3), other(12_000), at(1))
+        .expect("годно")
+        .expect("новая");
     assert_eq!(saved.carry(), &other(12_000));
     let same = Opening::save(Some(saved.clone()), quarter(2026, 3), other(12_000), at(2));
     assert_eq!(same, Ok(None));
 
-    let changed = Opening::save(Some(saved.clone()), quarter(2026, 3), other(5_000), at(2)).expect("годно").expect("правка");
+    let changed = Opening::save(Some(saved.clone()), quarter(2026, 3), other(5_000), at(2))
+        .expect("годно")
+        .expect("правка");
     assert_eq!((changed.id(), changed.modified()), (saved.id(), at(2)));
     assert_eq!(changed.carry(), &other(5_000));
 }
@@ -75,12 +84,21 @@ fn saving_drops_zeros_and_skips_the_same() {
 #[test]
 fn saving_checks_the_rule_of_the_quarter() {
     let q = quarter(2026, 3);
-    assert_eq!(Opening::save(None, q, other(-1), at(1)), Err(OpeningError::Negative));
+    assert_eq!(
+        Opening::save(None, q, other(-1), at(1)),
+        Err(OpeningError::Negative)
+    );
     let high_tech = BTreeMap::from([(IncomeKind::HighTech, 1_000)]);
-    assert_eq!(Opening::save(None, q, high_tech, at(1)), Err(OpeningError::Kind(IncomeKind::HighTech)));
+    assert_eq!(
+        Opening::save(None, q, high_tech, at(1)),
+        Err(OpeningError::Kind(IncomeKind::HighTech))
+    );
 
     let first = quarter(2025, 1);
-    assert_eq!(Opening::save(None, first, other(1_000), at(1)), Err(OpeningError::Kind(IncomeKind::Other)));
+    assert_eq!(
+        Opening::save(None, first, other(1_000), at(1)),
+        Err(OpeningError::Kind(IncomeKind::Other))
+    );
     let trade = BTreeMap::from([(IncomeKind::Trade, 1_000)]);
     assert!(Opening::save(None, first, trade.clone(), at(1)).is_ok());
     assert!(Opening::save(None, quarter(2025, 2), other(1_000), at(1)).is_ok());
@@ -91,7 +109,12 @@ fn saving_checks_the_rule_of_the_quarter() {
 /// строки с вычетом (НК, ст. 258, ч. 7); до правил налога строк нет.
 #[test]
 fn the_rule_names_the_kinds() {
-    let all = [IncomeKind::Trade, IncomeKind::Production, IncomeKind::Catering, IncomeKind::Other];
+    let all = [
+        IncomeKind::Trade,
+        IncomeKind::Production,
+        IncomeKind::Catering,
+        IncomeKind::Other,
+    ];
     assert_eq!(kinds(quarter(2025, 1)), [IncomeKind::Trade]);
     assert_eq!(kinds(quarter(2025, 2)), all);
     assert_eq!(kinds(quarter(2026, 3)), all);
@@ -103,15 +126,27 @@ fn the_rule_names_the_kinds() {
 #[test]
 fn the_latest_live_record_of_the_quarter_wins() {
     let q = quarter(2026, 3);
-    let older = Opening::save(None, q, other(1_000), at(1)).expect("годно").expect("новая");
-    let newer = Opening::save(None, q, other(2_000), at(2)).expect("годно").expect("новая");
-    let elsewhere = Opening::save(None, quarter(2026, 2), other(3_000), at(3)).expect("годно").expect("новая");
+    let older = Opening::save(None, q, other(1_000), at(1))
+        .expect("годно")
+        .expect("новая");
+    let newer = Opening::save(None, q, other(2_000), at(2))
+        .expect("годно")
+        .expect("новая");
+    let elsewhere = Opening::save(None, quarter(2026, 2), other(3_000), at(3))
+        .expect("годно")
+        .expect("новая");
     let all = [older.clone(), newer.clone(), elsewhere.clone()];
     assert_eq!(Opening::current(&all, q).map(Opening::id), Some(newer.id()));
-    assert_eq!(Opening::current(&all, quarter(2026, 2)).map(Opening::id), Some(elsewhere.id()));
+    assert_eq!(
+        Opening::current(&all, quarter(2026, 2)).map(Opening::id),
+        Some(elsewhere.id())
+    );
     let mut gone = newer.clone();
     gone.meta.delete(at(3));
     let marked = [older.clone(), gone];
-    assert_eq!(Opening::current(&marked, q).map(Opening::id), Some(older.id()));
+    assert_eq!(
+        Opening::current(&marked, q).map(Opening::id),
+        Some(older.id())
+    );
     assert_eq!(Opening::current(&[], q), None);
 }

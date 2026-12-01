@@ -34,9 +34,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use kvartik_core::doc::image::Picture;
 use kvartik_core::format::Stored;
 use kvartik_core::format::accdoc::{self, AccDocError};
-use kvartik_core::doc::image::Picture;
 use kvartik_core::i18n::{self, Key, Lang, ParseError, fill, plural, t};
 use kvartik_core::model::activity::{ActivityCode, IncomeKind};
 use kvartik_core::model::bank::payable_abroad;
@@ -44,7 +44,8 @@ use kvartik_core::model::client::Client;
 use kvartik_core::model::country::Country;
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::document::{
-    DocError, DocKind, Document, DocumentData, Item, Payment, QUANTITY_DIGITS, Settlement, SettlementKind, Status,
+    DocError, DocKind, Document, DocumentData, Item, Payment, QUANTITY_DIGITS, Settlement,
+    SettlementKind, Status,
 };
 use kvartik_core::model::ledger;
 use kvartik_core::model::logo::{IssuedLogo, Logo};
@@ -86,8 +87,8 @@ use form::*;
 use list::*;
 use marks::*;
 
-pub use list::{Awaiting, SettlementReminder};
 pub(super) use form::{DateField, number_problem, shown_problem};
+pub use list::{Awaiting, SettlementReminder};
 // Выпуск без формы зовёт только браузерный тест документов.
 #[cfg(all(test, target_arch = "wasm32"))]
 pub(super) use form::save;
@@ -155,7 +156,8 @@ impl Documents {
     /// Прочитаны ли документы — отслеживаемое: окно читает их последними,
     /// и первые шаги (`ui/onboarding.rs`) знают всё, когда прочитаны они.
     pub fn ready(&self) -> bool {
-        self.state.with(|state| matches!(state, State::Ready { .. }))
+        self.state
+            .with(|state| matches!(state, State::Ready { .. }))
     }
 
     /// Сколько документов выпущено — с номером, как их считают первые
@@ -188,7 +190,8 @@ impl Documents {
     /// выпустили бы дважды. Запись устройства — напрямую, а не сигналом
     /// настроек: этот код в главном wasm (Правило 1).
     pub async fn load(&self, store: &Store, today: Option<Date>) {
-        let today = today.filter(|_| !crate::store::device::Device::new().issue_elsewhere(store.name()));
+        let today =
+            today.filter(|_| !crate::store::device::Device::new().issue_elsewhere(store.name()));
         let read = async {
             let tx = store.read()?;
             Ok::<_, StoreError>((tx.list::<Document>().await?, tx.list::<Recurring>().await?))
@@ -267,7 +270,10 @@ impl Documents {
     /// Что-то, посчитанное по прочитанным документам и повторам; пока их
     /// нет — значение по умолчанию. Отслеживаемое: книга (`ui/ledger.rs`)
     /// берёт из документов доход.
-    pub(super) fn with<T: Default>(&self, read: impl FnOnce(&[Document], &[Recurring], usize) -> T) -> T {
+    pub(super) fn with<T: Default>(
+        &self,
+        read: impl FnOnce(&[Document], &[Recurring], usize) -> T,
+    ) -> T {
         self.state.with(|state| match state {
             State::Ready {
                 documents,
@@ -548,8 +554,10 @@ pub fn DocumentsScreen(
     let listing = Memo::new(move |_| ctx.mode.get() == Mode::List && phase.get() == Phase::Ready);
     let detail = move || {
         let id = opened.get()?;
-        listing.get().then(|| view! {
-            <div class="docs-detail">{part(lang, opened_document(ctx, id), close)}</div>
+        listing.get().then(|| {
+            view! {
+                <div class="docs-detail">{part(lang, opened_document(ctx, id), close)}</div>
+            }
         })
     };
     view! {
@@ -596,7 +604,9 @@ fn DocBody(ctx: Ctx, phase: Memo<Phase>) -> impl IntoView {
                     .get(id)
                     .and_then(|invoice| invoice.act_data(ctx.today_or(invoice.data().date)).ok());
                 match start {
-                    Some(data) => view! { <DocForm ctx existing=None start=Start::Data(data) /> }.into_any(),
+                    Some(data) => {
+                        view! { <DocForm ctx existing=None start=Start::Data(data) /> }.into_any()
+                    }
                     None => view! { <DocList ctx /> }.into_any(),
                 }
             }
@@ -755,20 +765,23 @@ fn act(
 /// записать. `Ok(None)` — записывать нечего. Строка налога, указанная у акта,
 /// идёт и в счёт-основание — он вторым в ответе: это одна услуга (шапка
 /// `model::document`).
-async fn apply(store: &Store, id: RecordId, change: Change) -> Result<Option<(Document, Option<Document>)>, Problem> {
+async fn apply(
+    store: &Store,
+    id: RecordId,
+    change: Change,
+) -> Result<Option<(Document, Option<Document>)>, Problem> {
     let tx = store.write()?;
     let Some(document) = tx.get::<Document>(id).await? else {
         return Ok(None);
     };
     let now = clock::now();
     let invoice = match (&change, document.data().basis) {
-        (Change::SetIncomeKind(kind), Some(basis)) => tx
-            .get::<Document>(basis)
-            .await?
-            .and_then(|invoice| {
+        (Change::SetIncomeKind(kind), Some(basis)) => {
+            tx.get::<Document>(basis).await?.and_then(|invoice| {
                 let changed = invoice.set_income_kind(*kind, now).ok().flatten()?;
                 Some((invoice, changed))
-            }),
+            })
+        }
         _ => None,
     };
     let changed = match change {

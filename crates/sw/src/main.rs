@@ -100,15 +100,37 @@ fn run() -> Result<String, String> {
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--root" => root = Some(PathBuf::from(args.next().ok_or("после --root ожидалась папка")?)),
-            "--site" => site = Some(PathBuf::from(args.next().ok_or("после --site ожидалась папка")?)),
-            "--style" => style = Some(PathBuf::from(args.next().ok_or("после --style ожидалась папка")?)),
-            "--legal" => legal = Some(PathBuf::from(args.next().ok_or("после --legal ожидалась папка")?)),
+            "--root" => {
+                root = Some(PathBuf::from(
+                    args.next().ok_or("после --root ожидалась папка")?,
+                ))
+            }
+            "--site" => {
+                site = Some(PathBuf::from(
+                    args.next().ok_or("после --site ожидалась папка")?,
+                ))
+            }
+            "--style" => {
+                style = Some(PathBuf::from(
+                    args.next().ok_or("после --style ожидалась папка")?,
+                ))
+            }
+            "--legal" => {
+                legal = Some(PathBuf::from(
+                    args.next().ok_or("после --legal ожидалась папка")?,
+                ))
+            }
             "--calc" => calc = Some(args.next().ok_or("после --calc ожидалось имя пакета")?),
             "--ai" => {
                 let package = args.next().ok_or("после --ai ожидалось имя пакета")?;
-                let dir = PathBuf::from(args.next().ok_or("после пакета --ai ожидалась папка крейта")?);
-                let out = PathBuf::from(args.next().ok_or("после папки крейта --ai ожидалась папка вывода")?);
+                let dir = PathBuf::from(
+                    args.next()
+                        .ok_or("после пакета --ai ожидалась папка крейта")?,
+                );
+                let out = PathBuf::from(
+                    args.next()
+                        .ok_or("после папки крейта --ai ожидалась папка вывода")?,
+                );
                 ai = Some((package, dir, out));
             }
             "--wasm" => package = Some(args.next().ok_or("после --wasm ожидалось имя пакета")?),
@@ -124,9 +146,15 @@ fn run() -> Result<String, String> {
     // (задача 34) и юридических текстов (задача 32) его страница обещала бы
     // то, чего нет.
     let landing = match (&root, &site, &style, &legal, &calc) {
-        (Some(_), Some(site), Some(style), Some(legal), Some(calc)) => Some((site, style, legal, calc)),
+        (Some(_), Some(site), Some(style), Some(legal), Some(calc)) => {
+            Some((site, style, legal, calc))
+        }
         (_, None, None, None, None) => None,
-        _ => return Err("--site, --style, --legal и --calc идут вместе и только с --root".to_owned()),
+        _ => {
+            return Err(
+                "--site, --style, --legal и --calc идут вместе и только с --root".to_owned(),
+            );
+        }
     };
     if let Some(root) = &root {
         lay_out(&staging, app, root)?;
@@ -140,7 +168,10 @@ fn run() -> Result<String, String> {
                 module: &calculator.module,
                 wasm: &calculator.wasm,
             };
-            format!(", {}", landing::write(&staging, site, style, legal, &public_url, &calc)?)
+            format!(
+                ", {}",
+                landing::write(&staging, site, style, legal, &public_url, &calc)?
+            )
         }
         None => String::new(),
     };
@@ -149,7 +180,12 @@ fn run() -> Result<String, String> {
     let frame = match (&ai, &style) {
         (Some((package, dir, out)), Some(style)) => {
             let built = frame::write(out, package, dir, style, Path::new("public/fonts"))?;
-            format!(", рамка помощника {} в {}, крейтов в её {LICENSES}: {}", built.module, out.display(), built.crates)
+            format!(
+                ", рамка помощника {} в {}, крейтов в её {LICENSES}: {}",
+                built.module,
+                out.display(),
+                built.crates
+            )
         }
         (Some(_), None) => return Err("--ai идёт вместе с --style".to_owned()),
         (None, _) => String::new(),
@@ -164,7 +200,11 @@ fn run() -> Result<String, String> {
             let crates = licenses::write(&app_dir, &crates)?;
             // Заранее сжатый wasm (задача 109) — после всего, что пишет wasm:
             // копия должна быть того же файла, что ляжет на сайт.
-            let packed = if wasm::release()? { precompress::write(&app_dir)? } else { 0 };
+            let packed = if wasm::release()? {
+                precompress::write(&app_dir)?
+            } else {
+                0
+            };
             format!(
                 ", wasm {} с частями: {}, сжато заранее: {packed}, крейтов в {LICENSES}: {crates}",
                 built.hash, built.parts
@@ -210,10 +250,16 @@ fn app_folder(public_url: &str) -> Result<&str, String> {
 fn lay_out(staging: &Path, app: &str, root: &Path) -> Result<(), String> {
     let top = app.split('/').next().unwrap_or(app);
     if staging.join(top).exists() {
-        return Err(format!("в сборке Trunk уже есть «{top}» — имя папки программы"));
+        return Err(format!(
+            "в сборке Trunk уже есть «{top}» — имя папки программы"
+        ));
     }
     let built: Vec<_> = fs::read_dir(staging)
-        .and_then(|entries| entries.map(|entry| entry.map(|entry| entry.file_name())).collect())
+        .and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| entry.file_name()))
+                .collect()
+        })
         .map_err(|error| format!("{}: {error}", staging.display()))?;
     let app_dir = staging.join(app);
     fs::create_dir_all(&app_dir).map_err(|error| format!("{}: {error}", app_dir.display()))?;
@@ -235,12 +281,16 @@ fn write_calendars(staging: &Path) -> Result<(), String> {
     for lang in Lang::ALL {
         let target = staging.join(calendar::path(lang));
         if target.exists() {
-            return Err(format!("{}: файл корня лёг бы на календарь сроков", target.display()));
+            return Err(format!(
+                "{}: файл корня лёг бы на календарь сроков",
+                target.display()
+            ));
         }
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
         }
-        fs::write(&target, calendar::public(lang)).map_err(|error| format!("{}: {error}", target.display()))?;
+        fs::write(&target, calendar::public(lang))
+            .map_err(|error| format!("{}: {error}", target.display()))?;
     }
     Ok(())
 }
@@ -260,10 +310,14 @@ fn copy_new(from: &Path, to: &Path) -> Result<(), String> {
             .file_type()
             .map_err(|error| format!("{}: {error}", entry.path().display()))?;
         if kind.is_dir() {
-            fs::create_dir_all(&target).map_err(|error| format!("{}: {error}", target.display()))?;
+            fs::create_dir_all(&target)
+                .map_err(|error| format!("{}: {error}", target.display()))?;
             copy_new(&entry.path(), &target)?;
         } else if target.exists() {
-            return Err(format!("{}: файл корня лёг бы на файл программы", target.display()));
+            return Err(format!(
+                "{}: файл корня лёг бы на файл программы",
+                target.display()
+            ));
         } else {
             fs::copy(entry.path(), &target)
                 .map_err(|error| format!("{}: {error}", entry.path().display()))?;
@@ -329,8 +383,11 @@ fn collect(root: &Path, app: &str) -> Result<Vec<File>, String> {
 /// граница между путём и байтами не могла сдвинуться.
 fn build_id(template: &str, files: &[File]) -> String {
     digest(
-        std::iter::once((OUTPUT, template.as_bytes()))
-            .chain(files.iter().map(|file| (file.path.as_str(), file.bytes.as_slice()))),
+        std::iter::once((OUTPUT, template.as_bytes())).chain(
+            files
+                .iter()
+                .map(|file| (file.path.as_str(), file.bytes.as_slice())),
+        ),
     )
 }
 
@@ -342,12 +399,14 @@ fn digest<'a>(entries: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> String 
             (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
         })
     }
-    let hash = entries.into_iter().fold(0xcbf2_9ce4_8422_2325, |hash, (path, bytes)| {
-        let hash = feed(hash, path.as_bytes());
-        let hash = feed(hash, &[0]);
-        let hash = feed(hash, &(bytes.len() as u64).to_le_bytes());
-        feed(hash, bytes)
-    });
+    let hash = entries
+        .into_iter()
+        .fold(0xcbf2_9ce4_8422_2325, |hash, (path, bytes)| {
+            let hash = feed(hash, path.as_bytes());
+            let hash = feed(hash, &[0]);
+            let hash = feed(hash, &(bytes.len() as u64).to_le_bytes());
+            feed(hash, bytes)
+        });
     format!("{hash:016x}")
 }
 
@@ -368,7 +427,9 @@ fn precached<'a>(files: &'a [File], app: &str) -> impl Iterator<Item = &'a str> 
     files
         .iter()
         .filter_map(move |file| file.path.strip_prefix(prefix.as_str()))
-        .filter(|path| !path.ends_with(".html") && !path.ends_with(precompress::SUFFIX) && !hosting(path))
+        .filter(|path| {
+            !path.ends_with(".html") && !path.ends_with(precompress::SUFFIX) && !hosting(path)
+        })
 }
 
 /// Настройка хостинга: имя файла начинается с `_`.
@@ -385,7 +446,9 @@ fn linked<'a>(files: &'a [File], app: &str) -> Result<Vec<&'a str>, String> {
         .find(|file| file.path == path)
         .ok_or(format!("в сборке нет {path}"))?;
     let page = String::from_utf8_lossy(&page.bytes);
-    Ok(precached(files, app).filter(|file| page.contains(file)).collect())
+    Ok(precached(files, app)
+        .filter(|file| page.contains(file))
+        .collect())
 }
 
 /// `sw.js` программы из шаблона: каждая из трёх строк на месте ровно по
@@ -528,7 +591,11 @@ mod tests {
         );
         assert_eq!(
             precached(&files, "app").collect::<Vec<_>>(),
-            ["fonts/noto-sans-latin-400.ttf", "icons/icon-192.png", "kvartik-app-1a2b.js"]
+            [
+                "fonts/noto-sans-latin-400.ttf",
+                "icons/icon-192.png",
+                "kvartik-app-1a2b.js"
+            ]
         );
     }
 
@@ -539,7 +606,16 @@ mod tests {
         assert_eq!(app_folder("/app/"), Ok("app"));
         assert_eq!(app_folder("/a/b/"), Ok("a/b"));
         let mut wrong = Vec::new();
-        for url in ["/", "", "app/", "/app", "https://kvartik.com/app/", "/../", "/a//b/", "/a\\b/"] {
+        for url in [
+            "/",
+            "",
+            "app/",
+            "/app",
+            "https://kvartik.com/app/",
+            "/../",
+            "/a//b/",
+            "/a\\b/",
+        ] {
             if app_folder(url).is_ok() {
                 wrong.push(url);
             }
@@ -576,14 +652,21 @@ mod tests {
                 "sw.js"
             ]
         );
-        let russian = files.iter().find(|file| file.path == "calendar/ru.ics").expect("календарь есть");
+        let russian = files
+            .iter()
+            .find(|file| file.path == "calendar/ru.ics")
+            .expect("календарь есть");
         assert_eq!(russian.bytes, calendar::public(Lang::Ru).into_bytes());
 
         let calendar_clash = Temp::new("calendar-clash");
         calendar_clash.put("stage/index.html", b"page");
         calendar_clash.put("root/calendar/ru.ics", b"BEGIN:VCALENDAR");
-        let error = lay_out(&calendar_clash.0.join("stage"), "app", &calendar_clash.0.join("root"))
-            .expect_err("файл корня на месте календаря");
+        let error = lay_out(
+            &calendar_clash.0.join("stage"),
+            "app",
+            &calendar_clash.0.join("root"),
+        )
+        .expect_err("файл корня на месте календаря");
         assert!(error.contains("лёг бы на календарь сроков"), "{error}");
 
         let clash = Temp::new("clash");
@@ -607,9 +690,15 @@ mod tests {
     fn hosting_settings_change_the_build() {
         let temp = Temp::new("headers");
         temp.put("app/index.html", b"<html>");
-        temp.put("_headers", b"/*\n  Content-Security-Policy: default-src 'self'");
+        temp.put(
+            "_headers",
+            b"/*\n  Content-Security-Policy: default-src 'self'",
+        );
         let before = build_id(TEMPLATE, &collect(&temp.0, "app").expect("папка читается"));
-        temp.put("_headers", b"/*\n  Content-Security-Policy: default-src 'self'; img-src 'self' blob:");
+        temp.put(
+            "_headers",
+            b"/*\n  Content-Security-Policy: default-src 'self'; img-src 'self' blob:",
+        );
         let after = build_id(TEMPLATE, &collect(&temp.0, "app").expect("папка читается"));
         assert_ne!(before, after);
     }
@@ -622,14 +711,33 @@ mod tests {
         let base = [file("a.js", b"one"), file("fonts/f.ttf", b"font")];
         let id = build_id("sw", &base);
         assert_eq!(id.len(), 16);
-        assert_eq!(id, build_id("sw", &[file("a.js", b"one"), file("fonts/f.ttf", b"font")]));
+        assert_eq!(
+            id,
+            build_id("sw", &[file("a.js", b"one"), file("fonts/f.ttf", b"font")])
+        );
 
         let mut changed = Vec::new();
         for (what, template, files) in [
-            ("байт шрифта", "sw", [file("a.js", b"one"), file("fonts/f.ttf", b"fonT")]),
-            ("имя", "sw", [file("b.js", b"one"), file("fonts/f.ttf", b"font")]),
-            ("граница", "sw", [file("a.jso", b"ne"), file("fonts/f.ttf", b"font")]),
-            ("шаблон", "sw2", [file("a.js", b"one"), file("fonts/f.ttf", b"font")]),
+            (
+                "байт шрифта",
+                "sw",
+                [file("a.js", b"one"), file("fonts/f.ttf", b"fonT")],
+            ),
+            (
+                "имя",
+                "sw",
+                [file("b.js", b"one"), file("fonts/f.ttf", b"font")],
+            ),
+            (
+                "граница",
+                "sw",
+                [file("a.jso", b"ne"), file("fonts/f.ttf", b"font")],
+            ),
+            (
+                "шаблон",
+                "sw2",
+                [file("a.js", b"one"), file("fonts/f.ttf", b"font")],
+            ),
         ] {
             if build_id(template, &files) == id {
                 changed.push(what);
@@ -674,7 +782,15 @@ mod tests {
     #[test]
     fn a_build_without_the_page_is_an_error() {
         assert!(render(TEMPLATE, "id", &[file("app/a.js", b"")], "app").is_err());
-        assert!(render(TEMPLATE, "id", &[file("index.html", b""), file("app/a.js", b"")], "app").is_err());
+        assert!(
+            render(
+                TEMPLATE,
+                "id",
+                &[file("index.html", b""), file("app/a.js", b"")],
+                "app"
+            )
+            .is_err()
+        );
     }
 
     /// Шаблон без строки или с ней дважды — ошибка сборки, а не `sw.js`,

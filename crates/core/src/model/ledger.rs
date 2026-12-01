@@ -341,7 +341,9 @@ impl OperationData {
                     && self.proof.is_none()
                     && self.nature.is_none()
                     && self.cost.is_none()
-                    && self.income_kind.is_none_or(|kind| IncomeKind::OF_INCOME.contains(&kind))
+                    && self
+                        .income_kind
+                        .is_none_or(|kind| IncomeKind::OF_INCOME.contains(&kind))
             }
             // Расход дохода со своей строкой — без кода и без «прямой ли»
             // (задача 95): строку решает она, а x.4.1 и x.4.2 у неё нет.
@@ -350,7 +352,9 @@ impl OperationData {
                     && self.proof.is_some()
                     && self.nature.is_some()
                     && self.income_kind.is_none_or(|kind| {
-                        IncomeKind::OF_INCOME.contains(&kind) && self.activity.is_none() && self.cost.is_none()
+                        IncomeKind::OF_INCOME.contains(&kind)
+                            && self.activity.is_none()
+                            && self.cost.is_none()
                     })
             }
         };
@@ -358,7 +362,8 @@ impl OperationData {
             return Err(OperationError::WrongFlow);
         }
         let unique: BTreeSet<RecordId> = self.attachments.iter().map(|file| file.id).collect();
-        if self.attachments.len() > Self::MAX_ATTACHMENTS || unique.len() != self.attachments.len() {
+        if self.attachments.len() > Self::MAX_ATTACHMENTS || unique.len() != self.attachments.len()
+        {
             return Err(OperationError::Attachments);
         }
         Ok(())
@@ -369,10 +374,15 @@ impl OperationData {
     /// `i18n::parse_rate`. Курс ввёл человек (`RateSource::Manual`). Какой
     /// курс ЦБ брать, говорит закон (НК, ст. 16), а окно — подсказкой.
     pub fn rate_for(&self, per_unit_e4: i64) -> Result<ExchangeRate, OperationError> {
-        ExchangeRate::new(self.amount.currency(), per_unit_e4, self.date, RateSource::Manual)
-            .map_err(|error| match error {
-                RateError::NotPositive | RateError::Amd => OperationError::Rate,
-            })
+        ExchangeRate::new(
+            self.amount.currency(),
+            per_unit_e4,
+            self.date,
+            RateSource::Manual,
+        )
+        .map_err(|error| match error {
+            RateError::NotPositive | RateError::Amd => OperationError::Rate,
+        })
     }
 
     /// Вложения, которые были в `before` и которых нет здесь: их записи
@@ -469,7 +479,11 @@ impl Operation {
 
     /// Команда «изменить операцию» — прочитанную в той же транзакции.
     /// `Ok(None)` — данные не изменились, и записывать нечего.
-    pub fn edit(&self, data: OperationData, now: Timestamp) -> Result<Option<Self>, OperationError> {
+    pub fn edit(
+        &self,
+        data: OperationData,
+        now: Timestamp,
+    ) -> Result<Option<Self>, OperationError> {
         data.check()?;
         if self.data == data {
             return Ok(None);
@@ -496,7 +510,8 @@ impl Operation {
             .into_iter()
             .map(|(name, file)| Attachment::create(meta.id(), &name, file, now))
             .collect();
-        data.attachments.extend(added.iter().map(Attachment::reference));
+        data.attachments
+            .extend(added.iter().map(Attachment::reference));
         let dropped = existing.map_or_else(Vec::new, |known| data.dropped_attachments(&known.data));
         let operation = match existing {
             None => {
@@ -551,7 +566,8 @@ impl Operation {
     /// Удалённые операции — последняя удалённая первой.
     pub fn deleted(operations: &[Operation]) -> Vec<&Operation> {
         let mut deleted: Vec<&Operation> = operations.iter().filter(|o| o.is_deleted()).collect();
-        deleted.sort_by_key(|operation| std::cmp::Reverse((operation.meta.deleted(), operation.id())));
+        deleted
+            .sort_by_key(|operation| std::cmp::Reverse((operation.meta.deleted(), operation.id())));
         deleted
     }
 }
@@ -652,7 +668,11 @@ impl Row<'_> {
     /// раньше 2026-002 (полный прогон 0.0.96, выгрузка).
     pub fn in_day(&self) -> (u8, Option<(DocKind, Option<Number>)>, RecordId) {
         match self.source {
-            Source::Document(document) => (0, Some((document.data().kind, document.number())), document.id()),
+            Source::Document(document) => (
+                0,
+                Some((document.data().kind, document.number())),
+                document.id(),
+            ),
             Source::Operation(operation) => (1, None, operation.id()),
         }
     }
@@ -661,8 +681,17 @@ impl Row<'_> {
 /// Строки книги за квартал: доход из документов и живые операции, свежие
 /// сверху; в один день — доходы выше расходов, а среди них — тоже свежие
 /// сверху: документ с большим номером выше ([`Row::in_day`]).
-pub fn rows<'a>(documents: &'a [Document], operations: &'a [Operation], quarter: Quarter) -> Vec<Row<'a>> {
-    let mut rows = between(documents, operations, quarter.first_day(), quarter.last_day());
+pub fn rows<'a>(
+    documents: &'a [Document],
+    operations: &'a [Operation],
+    quarter: Quarter,
+) -> Vec<Row<'a>> {
+    let mut rows = between(
+        documents,
+        operations,
+        quarter.first_day(),
+        quarter.last_day(),
+    );
     rows.sort_by(|a, b| (b.date, a.flow, b.in_day()).cmp(&(a.date, b.flow, a.in_day())));
     rows
 }
@@ -675,20 +704,22 @@ pub fn between<'a>(
     from: Date,
     until: Date,
 ) -> Vec<Row<'a>> {
-    let from_documents = income_documents(documents).into_iter().filter_map(|document| {
-        let data = document.data();
-        // Итог помещается: это проверено при записи и при чтении.
-        let amount = document.total().ok()?;
-        Some(Row {
-            source: Source::Document(document),
-            flow: Flow::Income,
-            date: data.service_date,
-            amount,
-            rate: data.rate,
-            activity: data.activity,
-            income_kind: data.income_kind,
-        })
-    });
+    let from_documents = income_documents(documents)
+        .into_iter()
+        .filter_map(|document| {
+            let data = document.data();
+            // Итог помещается: это проверено при записи и при чтении.
+            let amount = document.total().ok()?;
+            Some(Row {
+                source: Source::Document(document),
+                flow: Flow::Income,
+                date: data.service_date,
+                amount,
+                rate: data.rate,
+                activity: data.activity,
+                income_kind: data.income_kind,
+            })
+        });
     let from_operations = operations
         .iter()
         .filter(|operation| !operation.is_deleted())

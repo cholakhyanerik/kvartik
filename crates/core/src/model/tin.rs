@@ -82,7 +82,9 @@ mod tests {
     /// задачи 9). Номера выдуманные (шапка модуля).
     #[test]
     fn eight_digits_with_leading_zeros() {
-        let numbers = ["00054321", "07654321", "12345678", "20000001", "20000002", "99999990"];
+        let numbers = [
+            "00054321", "07654321", "12345678", "20000001", "20000002", "99999990",
+        ];
         let mut wrong = Vec::new();
         for number in numbers {
             match Tin::parse(number) {
@@ -93,7 +95,14 @@ mod tests {
         if Tin::parse(" 0765 4321 ").map(|tin| tin.0) != Ok("07654321".to_owned()) {
             wrong.push("пробелы не убраны".to_owned());
         }
-        for text in ["", "0765432", "076543210", "0765432a", "07654321/1", "٠٧٦٥٤٣٢١"] {
+        for text in [
+            "",
+            "0765432",
+            "076543210",
+            "0765432a",
+            "07654321/1",
+            "٠٧٦٥٤٣٢١",
+        ] {
             if let Ok(tin) = Tin::parse(text) {
                 wrong.push(format!("«{text}» принят как {tin:?}"));
             }
@@ -106,10 +115,16 @@ mod tests {
     #[test]
     fn data_keeps_a_string() {
         let tin = Tin::parse("00054321").expect("годный номер");
-        assert_eq!(serde_json::to_string(&tin).ok().as_deref(), Some(r#""00054321""#));
+        assert_eq!(
+            serde_json::to_string(&tin).ok().as_deref(),
+            Some(r#""00054321""#)
+        );
         assert_eq!(serde_json::from_str::<Tin>(r#""00054321""#).ok(), Some(tin));
         for json in ["54321", r#""0005 4321""#, r#""5432""#] {
-            assert!(serde_json::from_str::<Tin>(json).is_err(), "{json} прочитан");
+            assert!(
+                serde_json::from_str::<Tin>(json).is_err(),
+                "{json} прочитан"
+            );
         }
     }
 }

@@ -39,9 +39,9 @@ use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::client::Client;
 use crate::model::date::Date;
 use crate::model::document::{DocKind, Document, Number, SettlementKind, Status};
-use crate::model::record::RecordId;
 use crate::model::ledger::{self, Cost, Flow, Nature, Operation, Proof, Source};
 use crate::model::money::{Currency, Money};
+use crate::model::record::RecordId;
 use crate::tax::closing::Closing;
 use crate::tax::turnover::{self, Line, QuarterTax, Regime};
 
@@ -73,7 +73,11 @@ impl Cell {
     }
 
     fn text(text: &str) -> Self {
-        if text.is_empty() { Cell::Empty } else { Cell::Text(text.to_owned()) }
+        if text.is_empty() {
+            Cell::Empty
+        } else {
+            Cell::Text(text.to_owned())
+        }
     }
 
     fn money(money: Money) -> Self {
@@ -132,7 +136,11 @@ const fn currency_code(currency: Currency) -> &'static str {
 /// Файл CSV одной таблицы — по RFC 4180, с BOM UTF-8 (шапка модуля).
 pub fn csv(sheet: &Sheet) -> Vec<u8> {
     let mut out = String::from("\u{FEFF}");
-    let header: Vec<Cell> = sheet.columns.iter().map(|title| Cell::Text(title.clone())).collect();
+    let header: Vec<Cell> = sheet
+        .columns
+        .iter()
+        .map(|title| Cell::Text(title.clone()))
+        .collect();
     for cells in std::iter::once(&header).chain(&sheet.rows) {
         for (at, cell) in cells.iter().enumerate() {
             if at > 0 {
@@ -318,7 +326,10 @@ pub fn ledger_sheet(
                         .issued()
                         .map(|issued| issued.buyer().name.as_str().to_owned())
                         .unwrap_or_default();
-                    let items = joined(document.data().items.iter().map(|item| item.text.as_str()), "; ");
+                    let items = joined(
+                        document.data().items.iter().map(|item| item.text.as_str()),
+                        "; ",
+                    );
                     // Оплаты отмечаются у счёта, а доход по счёту с актом —
                     // акт: его день оплаты — у счёта-основания. Актов по
                     // счёту несколько (этапы) — чьи деньги пришли, не узнать,
@@ -334,8 +345,18 @@ pub fn ledger_sheet(
                     // оплачен целиком; у части — пусто: денег ещё ждут.
                     let paid = invoice
                         .filter(|invoice| invoice.left().is_ok_and(|left| left.minor() == 0))
-                        .and_then(|invoice| invoice.payments().iter().map(|payment| payment.date).max());
-                    (document_title(lang, document), buyer, items, None, None, None, paid)
+                        .and_then(|invoice| {
+                            invoice.payments().iter().map(|payment| payment.date).max()
+                        });
+                    (
+                        document_title(lang, document),
+                        buyer,
+                        items,
+                        None,
+                        None,
+                        None,
+                        paid,
+                    )
                 }
                 Source::Operation(operation) => {
                     let data = operation.data();
@@ -344,7 +365,15 @@ pub fn ledger_sheet(
                         None => data.supplier.as_str().to_owned(),
                     };
                     let what = data.text.as_str().to_owned();
-                    (String::new(), counterparty, what, data.proof, data.nature, data.cost, data.paid)
+                    (
+                        String::new(),
+                        counterparty,
+                        what,
+                        data.proof,
+                        data.nature,
+                        data.cost,
+                        data.paid,
+                    )
                 }
             };
             vec![
@@ -353,12 +382,20 @@ pub fn ledger_sheet(
                 Cell::text(&document),
                 Cell::text(&counterparty),
                 Cell::text(&what),
-                proof.map_or(Cell::Empty, |proof| Cell::Text(t(lang, proof_key(proof)).to_owned())),
-                nature.map_or(Cell::Empty, |nature| Cell::Text(t(lang, nature_key(nature)).to_owned())),
-                cost.map_or(Cell::Empty, |cost| Cell::Text(t(lang, cost_key(cost)).to_owned())),
-                row.activity.map_or(Cell::Empty, |code| Cell::Text(code.to_string())),
-                row.income_kind
-                    .map_or(Cell::Empty, |kind| Cell::Text(t(lang, turnover::kind_key(kind)).to_owned())),
+                proof.map_or(Cell::Empty, |proof| {
+                    Cell::Text(t(lang, proof_key(proof)).to_owned())
+                }),
+                nature.map_or(Cell::Empty, |nature| {
+                    Cell::Text(t(lang, nature_key(nature)).to_owned())
+                }),
+                cost.map_or(Cell::Empty, |cost| {
+                    Cell::Text(t(lang, cost_key(cost)).to_owned())
+                }),
+                row.activity
+                    .map_or(Cell::Empty, |code| Cell::Text(code.to_string())),
+                row.income_kind.map_or(Cell::Empty, |kind| {
+                    Cell::Text(t(lang, turnover::kind_key(kind)).to_owned())
+                }),
                 Cell::money(row.amount),
                 Cell::Text(currency_code(row.amount.currency()).to_owned()),
                 row.rate.map_or(Cell::Empty, |rate| Cell::Number {
@@ -431,8 +468,17 @@ pub fn unrated(documents: &[Document], operations: &[Operation], from: Date, unt
 /// Иначе столбец драм в сумме дал бы оборот вдвое и втрое (ревью задачи 30).
 /// По той же причине у такого счёта нет и своей отметки о расчётном
 /// документе ՊԵԿ: она у акта, а своя могла устареть (ревью задачи 23).
-pub fn documents_sheet(lang: Lang, documents: &[Document], from: Date, until: Date, today: Option<Date>) -> Sheet {
-    let income: BTreeSet<RecordId> = ledger::income_documents(documents).iter().map(|document| document.id()).collect();
+pub fn documents_sheet(
+    lang: Lang,
+    documents: &[Document],
+    from: Date,
+    until: Date,
+    today: Option<Date>,
+) -> Sheet {
+    let income: BTreeSet<RecordId> = ledger::income_documents(documents)
+        .iter()
+        .map(|document| document.id())
+        .collect();
     let mut issued: Vec<&Document> = documents
         .iter()
         .filter(|document| {
@@ -442,7 +488,13 @@ pub fn documents_sheet(lang: Lang, documents: &[Document], from: Date, until: Da
                 && document.data().date <= until
         })
         .collect();
-    issued.sort_by_key(|document| (document.data().date, document.data().kind, document.number()));
+    issued.sort_by_key(|document| {
+        (
+            document.data().date,
+            document.data().kind,
+            document.number(),
+        )
+    });
     let basis = |id| {
         documents
             .iter()
@@ -462,12 +514,17 @@ pub fn documents_sheet(lang: Lang, documents: &[Document], from: Date, until: Da
                 })
                 .unwrap_or_default();
             let counted = income.contains(&document.id());
-            let covered = data.kind == DocKind::Invoice && document.annulled().is_none() && !counted;
+            let covered =
+                data.kind == DocKind::Invoice && document.annulled().is_none() && !counted;
             let settlement = document.settlement().filter(|_| !covered);
             // Оплаты бывают только у счёта, а остаток — у действующего:
             // у акта и аннулированного счёта «осталось» читалось бы долгом.
             let invoice = data.kind == DocKind::Invoice;
-            let paid = if invoice { document.paid().map_or(Cell::Empty, Cell::money) } else { Cell::Empty };
+            let paid = if invoice {
+                document.paid().map_or(Cell::Empty, Cell::money)
+            } else {
+                Cell::Empty
+            };
             let left = if invoice && document.annulled().is_none() {
                 document.left().map_or(Cell::Empty, Cell::money)
             } else {
@@ -475,30 +532,41 @@ pub fn documents_sheet(lang: Lang, documents: &[Document], from: Date, until: Da
             };
             vec![
                 Cell::Text(t(lang, kind_key(data.kind)).to_owned()),
-                document.number().map_or(Cell::Empty, |number| Cell::Text(number_text(number))),
+                document
+                    .number()
+                    .map_or(Cell::Empty, |number| Cell::Text(number_text(number))),
                 Cell::Date(data.date),
                 Cell::Date(data.service_date),
                 Cell::text(buyer.map(|buyer| buyer.name.as_str()).unwrap_or_default()),
                 Cell::text(&tin),
                 document.total().map_or(Cell::Empty, Cell::money),
                 Cell::Text(currency_code(data.currency).to_owned()),
-                data.rate.filter(|_| counted).map_or(Cell::Empty, |rate| Cell::Number {
-                    minor: rate.per_unit_e4(),
-                    places: 4,
-                }),
-                data.total_lumas().ok().filter(|_| counted).map_or(Cell::Empty, |lumas| Cell::Number {
-                    minor: lumas.get(),
-                    places: 2,
-                }),
+                data.rate
+                    .filter(|_| counted)
+                    .map_or(Cell::Empty, |rate| Cell::Number {
+                        minor: rate.per_unit_e4(),
+                        places: 4,
+                    }),
+                data.total_lumas()
+                    .ok()
+                    .filter(|_| counted)
+                    .map_or(Cell::Empty, |lumas| Cell::Number {
+                        minor: lumas.get(),
+                        places: 2,
+                    }),
                 paid,
                 left,
                 Cell::date(data.due),
-                today.map_or(Cell::Empty, |today| Cell::Text(t(lang, status_key(document.status(today))).to_owned())),
+                today.map_or(Cell::Empty, |today| {
+                    Cell::Text(t(lang, status_key(document.status(today))).to_owned())
+                }),
                 Cell::date(document.signed()),
                 Cell::date(document.annulled()),
                 data.basis.map_or(Cell::Empty, |id| Cell::text(&basis(id))),
                 Cell::date(settlement.map(|settlement| settlement.day)),
-                settlement.map_or(Cell::Empty, |settlement| Cell::text(settlement.number.as_str())),
+                settlement.map_or(Cell::Empty, |settlement| {
+                    Cell::text(settlement.number.as_str())
+                }),
                 // Вид — последним столбцом (задача 76): программы учёта,
                 // которые читают столбцы по месту, прежние не потеряют.
                 settlement.map_or(Cell::Empty, |settlement| {
@@ -550,11 +618,21 @@ pub fn documents_sheet(lang: Lang, documents: &[Document], from: Date, until: Da
 /// расхождение не видно из двух сумм, сверка называет, как экран налога:
 /// налог тот же, а строки другие (перенос, расходы), или с какого дня —
 /// общий режим; другие правила видны по двум версиям рядом.
-pub fn closings_sheet<'a>(lang: Lang, closed: impl IntoIterator<Item = (&'a QuarterTax, &'a Closing)>) -> Sheet {
-    let drams = |value: i64| Cell::Number { minor: value, places: 0 };
+pub fn closings_sheet<'a>(
+    lang: Lang,
+    closed: impl IntoIterator<Item = (&'a QuarterTax, &'a Closing)>,
+) -> Sheet {
+    let drams = |value: i64| Cell::Number {
+        minor: value,
+        places: 0,
+    };
     // Доход расчёта — x.1 всех строк. Сложить не вышло — только от
     // испорченных данных, и ячейка пустая, а не неверное число.
-    let income = |lines: &[Line]| lines.iter().try_fold(0_i64, |sum, line| sum.checked_add(line.income));
+    let income = |lines: &[Line]| {
+        lines
+            .iter()
+            .try_fold(0_i64, |sum, line| sum.checked_add(line.income))
+    };
     let rows = closed
         .into_iter()
         .map(|(now, closing)| {
@@ -566,10 +644,18 @@ pub fn closings_sheet<'a>(lang: Lang, closed: impl IntoIterator<Item = (&'a Quar
                 // микропредпринимательством (задача 100): расчёт налога
                 // с оборота за него подан, а программа налога не считает.
                 Regime::Micro => t(lang, Key::ExportClosingMicro).to_owned(),
-                Regime::Left { why, .. } if why.micro() => t(lang, Key::ExportClosingMicro).to_owned(),
-                Regime::Left { from, .. } => fill(t(lang, Key::ExportClosingLeft), &[&i18n::date(lang, from)]),
-                Regime::Turnover if !now.differs_from(closing) => t(lang, Key::ExportClosingSame).to_owned(),
-                Regime::Turnover if now.tax == filed.tax => t(lang, Key::ExportClosingSameTax).to_owned(),
+                Regime::Left { why, .. } if why.micro() => {
+                    t(lang, Key::ExportClosingMicro).to_owned()
+                }
+                Regime::Left { from, .. } => {
+                    fill(t(lang, Key::ExportClosingLeft), &[&i18n::date(lang, from)])
+                }
+                Regime::Turnover if !now.differs_from(closing) => {
+                    t(lang, Key::ExportClosingSame).to_owned()
+                }
+                Regime::Turnover if now.tax == filed.tax => {
+                    t(lang, Key::ExportClosingSameTax).to_owned()
+                }
                 Regime::Turnover => t(lang, Key::ExportClosingDrift).to_owned(),
             };
             vec![
@@ -578,7 +664,9 @@ pub fn closings_sheet<'a>(lang: Lang, closed: impl IntoIterator<Item = (&'a Quar
                 Cell::Text(now.rules.to_string()),
                 income(&filed.lines).map_or(Cell::Empty, drams),
                 drams(filed.tax),
-                known.and_then(|_| income(&now.lines)).map_or(Cell::Empty, drams),
+                known
+                    .and_then(|_| income(&now.lines))
+                    .map_or(Cell::Empty, drams),
                 known.map_or(Cell::Empty, drams),
                 Cell::Text(check),
             ]

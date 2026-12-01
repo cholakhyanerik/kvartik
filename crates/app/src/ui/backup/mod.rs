@@ -43,15 +43,16 @@ use std::time::Duration;
 
 use kvartik_core::format::autobackup::{self, DeviceTag};
 use kvartik_core::format::backup::{
-    self, BackupError, CopyId, DeviceKey, Entry, FILE_KINDS, Files, Header, KDF_ITERATIONS, KINDS, MAX_FILE_BYTES,
-    Laid, MIN_PASSWORD_CHARS, Owner, Part, PasswordProblem, SALT_BYTES, Sealed, Tally,
+    self, BackupError, CopyId, DeviceKey, Entry, FILE_KINDS, Files, Header, KDF_ITERATIONS, KINDS,
+    Laid, MAX_FILE_BYTES, MIN_PASSWORD_CHARS, Owner, Part, PasswordProblem, SALT_BYTES, Sealed,
+    Tally,
 };
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
-use kvartik_core::release::EMAIL;
 use kvartik_core::model::date::Date;
 use kvartik_core::model::office::{Ip, MAX_IPS};
 use kvartik_core::model::profile::Profile;
 use kvartik_core::model::record::Timestamp;
+use kvartik_core::release::EMAIL;
 use leptos::ev::{Event, MouseEvent, SubmitEvent};
 use leptos::prelude::*;
 use leptos::wasm_split::SplitLoaderError;
@@ -71,11 +72,11 @@ use crate::platform::crypto::{self, CryptoError};
 use crate::platform::file::{self, Download, FileError};
 use crate::platform::pause::breathe;
 use crate::platform::share::{self, ShareError};
-use crate::store::{Store, StoreError};
 use crate::store::autobackup::{self as remembered, CopyKey, Saved};
 use crate::store::backup::{self as stored, Failure, Merged, OtherIe, Restored, Sealing};
 use crate::store::device::Device;
 use crate::store::office::list as office_list;
+use crate::store::{Store, StoreError};
 
 mod auto;
 mod make;
@@ -87,11 +88,11 @@ use make::*;
 use merge::*;
 use restore::*;
 
-pub use make::{BackupChip, BackupEntry, BackupReminder};
 pub(super) use auto::{AutoCards, AutoView, auto_view};
-pub(super) use make::chip;
-pub(super) use merge::{IssuerAsk, arrived, unlisted, who};
 use kvartik_core::format::office as office_route;
+pub(super) use make::chip;
+pub use make::{BackupChip, BackupEntry, BackupReminder};
+pub(super) use merge::{IssuerAsk, arrived, unlisted, who};
 
 /// Что окно знает о копиях.
 #[derive(Clone, Copy)]
@@ -162,7 +163,10 @@ impl Hitch {
     /// снова. Тогда автокопия не пробует сама после каждого изменения,
     /// а прочее — нет места, сбой — пробует.
     const fn stops(self) -> bool {
-        matches!(self, Self::Denied | Self::Gone | Self::PasswordChanged | Self::Damaged)
+        matches!(
+            self,
+            Self::Denied | Self::Gone | Self::PasswordChanged | Self::Damaged
+        )
     }
 
     /// Что сказать человеку — у экрана копии.
@@ -209,9 +213,11 @@ impl From<Failure> for Hitch {
         match failure {
             Failure::Store(error) => Self::Store(error),
             Failure::Crypto(CryptoError::Unavailable) => Self::NoCrypto,
-            Failure::Crypto(_) | Failure::File(_) | Failure::TooManyIps(_) | Failure::TooManyKeys | Failure::Handed => {
-                Self::Failed
-            }
+            Failure::Crypto(_)
+            | Failure::File(_)
+            | Failure::TooManyIps(_)
+            | Failure::TooManyKeys
+            | Failure::Handed => Self::Failed,
             Failure::TooLarge => Self::TooLarge,
             Failure::Changing => Self::Changing,
         }
@@ -303,14 +309,19 @@ impl Backups {
     /// что здесь, — не берётся, и экран копии спросит пароль, как всегда,
     /// а не скажет «пароль не тот» о пароле, которого человек не вводил.
     pub(super) fn hand_off(&self, key: Rc<crypto::Key>) {
-        if Device::new().backup_key().is_some_and(|device_key| device_key.accepts(key.check())) {
+        if Device::new()
+            .backup_key()
+            .is_some_and(|device_key| device_key.accepts(key.check()))
+        {
             self.auto.update_value(|parts| parts.handoff = Some(key));
         }
     }
 
     /// Ключ, переданный кодом передачи, — один раз.
     fn take_handoff(&self) -> Option<Rc<crypto::Key>> {
-        self.auto.try_update_value(|parts| parts.handoff.take()).flatten()
+        self.auto
+            .try_update_value(|parts| parts.handoff.take())
+            .flatten()
     }
 
     /// Контора заведена — копия теперь знает о ней.
@@ -451,7 +462,11 @@ impl Backups {
 
     /// Папка включённой автокопии — и что браузер с ней разрешает.
     fn found(&self, place: Place) {
-        let Place { folder, name, permission } = place;
+        let Place {
+            folder,
+            name,
+            permission,
+        } = place;
         self.handles_mut(|handles| handles.folder = Some(folder));
         self.edit(|auto| {
             auto.folder = Some(name);
@@ -604,7 +619,9 @@ impl Backups {
                 auto.state = AutoState::On(Permission::Denied);
                 auto.hitch = None;
             }),
-            Made::Ran(Err(hitch)) | Made::Refused(hitch) => self.edit(|auto| auto.hitch = Some(hitch)),
+            Made::Ran(Err(hitch)) | Made::Refused(hitch) => {
+                self.edit(|auto| auto.hitch = Some(hitch))
+            }
             // Выключили — может быть, в другой вкладке.
             Made::Off => self.forgotten(),
             Made::File(_) | Made::Status(_) | Made::Checked => {}
@@ -679,7 +696,10 @@ impl Problem {
                 &[&i18n::integer(lang, (MAX_FILE_BYTES >> 20) as i64)],
             ),
             Self::Oversized => fill(t(lang, Key::BackupOversized), &[EMAIL]),
-            Self::TooManyIps => fill(t(lang, Key::OfficeTooMany), &[&i18n::integer(lang, MAX_IPS as i64)]),
+            Self::TooManyIps => fill(
+                t(lang, Key::OfficeTooMany),
+                &[&i18n::integer(lang, MAX_IPS as i64)],
+            ),
             Self::Partly(why) => fill(t(lang, Key::BackupPartly), &[t(lang, why)]),
         }
     }
@@ -771,27 +791,48 @@ pub(in crate::ui) fn tally_words(lang: Lang, tally: Tally) -> String {
 /// по видам, а что уже было здесь — числом; «новых — 14, обновлено — 3»
 /// человек сопоставить со своими данными не мог. `part` — легла часть копии:
 /// её номер и сколько их (задача 123).
-pub(in crate::ui) fn restored_words(lang: Lang, restored: &Restored, part: Option<(u16, u16)>) -> String {
+pub(in crate::ui) fn restored_words(
+    lang: Lang,
+    restored: &Restored,
+    part: Option<(u16, u16)>,
+) -> String {
     let landed = restored.landed;
     let number = |count: usize| i18n::integer(lang, count as i64);
     let mut words = match (part, landed.total()) {
-        (Some((at, of)), 0) => fill(t(lang, Key::BackupPartNothing), &[&number(at.into()), &number(of.into())]),
+        (Some((at, of)), 0) => fill(
+            t(lang, Key::BackupPartNothing),
+            &[&number(at.into()), &number(of.into())],
+        ),
         (Some((at, of)), _) => fill(
             t(lang, Key::BackupPartRestored),
-            &[&number(at.into()), &number(of.into()), &tally_words(lang, landed)],
+            &[
+                &number(at.into()),
+                &number(of.into()),
+                &tally_words(lang, landed),
+            ],
         ),
-        (None, 0) => fill(t(lang, Key::BackupRestoredNothing), &[&number(restored.unchanged)]),
+        (None, 0) => fill(
+            t(lang, Key::BackupRestoredNothing),
+            &[&number(restored.unchanged)],
+        ),
         (None, _) => fill(t(lang, Key::BackupRestored), &[&tally_words(lang, landed)]),
     };
     if landed.total() > 0 && restored.unchanged > 0 {
         words.push(' ');
-        words.push_str(&fill(t(lang, Key::BackupRestoredSame), &[&number(restored.unchanged)]));
+        words.push_str(&fill(
+            t(lang, Key::BackupRestoredSame),
+            &[&number(restored.unchanged)],
+        ));
     }
     words
 }
 
 /// Шаблон с одним числом на языке окна — производное от сигнала языка.
-pub(super) fn counted(lang: ReadSignal<Lang>, key: Key, n: i64) -> impl Fn() -> String + Send + 'static {
+pub(super) fn counted(
+    lang: ReadSignal<Lang>,
+    key: Key,
+    n: i64,
+) -> impl Fn() -> String + Send + 'static {
     move || {
         let lang = lang.get();
         fill(t(lang, key), &[&i18n::integer(lang, n)])
@@ -820,7 +861,10 @@ pub(super) struct Downloads<'a> {
 impl<'a> Downloads<'a> {
     /// Ссылки на файлы копии с именем `name`.
     pub(super) const fn new(name: &'a str) -> Self {
-        Self { name, files: Vec::new() }
+        Self {
+            name,
+            files: Vec::new(),
+        }
     }
 
     /// Ссылки по порядку частей.
@@ -1015,7 +1059,10 @@ fn BackupBody(ctx: Ctx) -> impl IntoView {
 enum Job {
     /// Ручная копия: введённый пароль и повтор нового; `None` — пароль на
     /// устройстве уже задан, и введённый сверяется с ним.
-    Manual { typed: String, repeat: Option<String> },
+    Manual {
+        typed: String,
+        repeat: Option<String>,
+    },
     /// Ручная копия ключом, который передал код передачи (задача 124,
     /// п. 18, [`Backups::hand_off`]).
     Prepared(Rc<crypto::Key>),
@@ -1259,7 +1306,6 @@ impl Landed {
         }
     }
 }
-
 
 /// Автокопия от базы до файла (задача 29): настоящая база программы,
 /// настоящий WebCrypto и папка из OPFS — выбор папки человеком тест не

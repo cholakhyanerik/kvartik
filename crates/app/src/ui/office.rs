@@ -152,9 +152,9 @@ impl Office {
                 let _ = self.read(&store).await;
                 let tab = office_store::tab_base();
                 let last = device.base();
-                let name = self
-                    .ips
-                    .with_untracked(|ips| office::choose(ips, &[tab.as_deref(), last.as_deref()]).to_owned());
+                let name = self.ips.with_untracked(|ips| {
+                    office::choose(ips, &[tab.as_deref(), last.as_deref()]).to_owned()
+                });
                 self.list_open(&store, &name).await;
                 name
             }
@@ -239,7 +239,12 @@ impl Office {
     /// у сводки, и каждая открыта на время чтения, а открытая окном — `open`.
     /// База, которая не открылась или не прочиталась, — без своего ключа: место
     /// она займёт, но лишнего не откроет никому.
-    pub(super) async fn own_keys(self, open: &Store, public: &[u8; PUBLIC_KEY_BYTES], today: Date) -> Vec<String> {
+    pub(super) async fn own_keys(
+        self,
+        open: &Store,
+        public: &[u8; PUBLIC_KEY_BYTES],
+        today: Date,
+    ) -> Vec<String> {
         let current = self.current.get_untracked();
         let alive: Vec<(String, Option<Tin>)> = self.ips.with_untracked(|ips| {
             ips.iter()
@@ -261,7 +266,8 @@ impl Office {
                     Err(_) => continue,
                 }
             };
-            let read = async { Ok::<_, StoreError>(store.read()?.list::<License>().await?.records) };
+            let read =
+                async { Ok::<_, StoreError>(store.read()?.list::<License>().await?.records) };
             let Ok(licenses) = read.await else {
                 continue;
             };
@@ -304,7 +310,11 @@ impl Office {
     /// Список потом перечитан, и срок перечитывает ключи сам ([`Office::track`]):
     /// и тогда, когда этот ключ уже ввели — в другой вкладке, — а окно его не
     /// знало (ревью задачи 38).
-    pub(super) async fn enter_pro(self, key: license::Key, profile: Option<Arc<Profile>>) -> Result<ProEntry, StoreError> {
+    pub(super) async fn enter_pro(
+        self,
+        key: license::Key,
+        profile: Option<Arc<Profile>>,
+    ) -> Result<ProEntry, StoreError> {
         let store = self.open().await?;
         let tx = store.write()?;
         let listed = tx.list::<Ip>().await?.records;
@@ -319,7 +329,11 @@ impl Office {
             Some(license) => {
                 let mut writes = Writes::default();
                 if listed.is_empty() {
-                    writes.insert(&Ip::first(profile.as_deref(), today.ok_or(StoreError::Failed)?, now));
+                    writes.insert(&Ip::first(
+                        profile.as_deref(),
+                        today.ok_or(StoreError::Failed)?,
+                        now,
+                    ));
                 }
                 writes.insert(&license);
                 tx.commit(writes).await?;
@@ -392,13 +406,15 @@ impl Office {
         // Счёт, а не `office::alive`: порядок здесь не нужен, а сортировка
         // списка в главном wasm — лишние байты каждого первого захода
         // (её зовёт экран копии; замер задачи 38).
-        self.ips.with(|ips| ips.iter().filter(|ip| !ip.is_removed()).count() > 1)
+        self.ips
+            .with(|ips| ips.iter().filter(|ip| !ip.is_removed()).count() > 1)
     }
 
     /// Запись открытого ИП в списке; `None` — список не читали.
     fn current_ip(self) -> Option<Ip> {
         let current = self.current.get();
-        self.ips.with(|ips| ips.iter().find(|ip| ip.base() == current).cloned())
+        self.ips
+            .with(|ips| ips.iter().find(|ip| ip.base() == current).cloned())
     }
 
     /// Профиль открытой базы прочитан или сохранён — обновить его копию
@@ -410,7 +426,8 @@ impl Office {
             return;
         }
         spawn_local(async move {
-            if let Ok(OfficeDone::Done(task)) = office_part(OfficeJob::Profile(self, profile)).await {
+            if let Ok(OfficeDone::Done(task)) = office_part(OfficeJob::Profile(self, profile)).await
+            {
                 task.await;
             }
         });
@@ -740,8 +757,15 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
         let pro = today.filter(|&today| seats.iter().any(|&(_, last)| today <= last));
         // Списка ещё нет — ИП один, тот, что открыт: его имя — из профиля.
         if alive.is_empty() {
-            let named = profiles.with(|data| data.map(|data| name_for(&data.name, lang)).unwrap_or_default());
-            let named = if named.is_empty() { t(lang, Key::OfficeNameless).to_owned() } else { named };
+            let named = profiles.with(|data| {
+                data.map(|data| name_for(&data.name, lang))
+                    .unwrap_or_default()
+            });
+            let named = if named.is_empty() {
+                t(lang, Key::OfficeNameless).to_owned()
+            } else {
+                named
+            };
             return view! {
                 <li class="entry">
                     <span class="entry-main">
@@ -835,7 +859,10 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
         office.problem.get().map(|problem| {
             let text = match problem {
                 Problem::Busy => t(lang, Key::OfficeBusy).to_owned(),
-                Problem::TooMany => fill(t(lang, Key::OfficeTooMany), &[&i18n::integer(lang, MAX_IPS as i64)]),
+                Problem::TooMany => fill(
+                    t(lang, Key::OfficeTooMany),
+                    &[&i18n::integer(lang, MAX_IPS as i64)],
+                ),
                 Problem::Store(error) => t(lang, error_key(error)).to_owned(),
             };
             view! { <p role="alert">{text}</p> }
@@ -850,14 +877,23 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
     // Идущий ключ «Pro» (задача 38): до какого дня и сколько в нём мест.
     let pro_term = move || {
         let today = today?;
-        seats.with(|seats| seats.iter().copied().filter(|&(_, last)| today <= last).max_by_key(|&(_, last)| last))
+        seats.with(|seats| {
+            seats
+                .iter()
+                .copied()
+                .filter(|&(_, last)| today <= last)
+                .max_by_key(|&(_, last)| last)
+        })
     };
     let pro = move || {
         let (seats, last) = pro_term()?;
         let lang = lang.get();
         let words = fill(
             t(lang, Key::OfficePro),
-            &[&i18n::date(lang, last), &i18n::integer(lang, i64::from(seats))],
+            &[
+                &i18n::date(lang, last),
+                &i18n::integer(lang, i64::from(seats)),
+            ],
         );
         Some(view! { <p class="hint">{words}</p> })
     };
@@ -868,8 +904,11 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
     // (`license::trial_last`).
     let trial_last = {
         let device = Device::new();
-        license::trial_start(license::trial_start(device.trial_start(), device.trial_data()), device.trial_tin())
-            .and_then(license::trial_last)
+        license::trial_start(
+            license::trial_start(device.trial_start(), device.trial_data()),
+            device.trial_tin(),
+        )
+        .and_then(license::trial_last)
     };
     let summary_open = Signal::derive(move || {
         today.is_some_and(|today| trial_last.is_some_and(|last| today <= last))
@@ -919,7 +958,13 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
 /// Базы — по одной, и каждое чтение IndexedDB отдаёт управление странице:
 /// долгой работы без паузы нет и у тридцати ИП.
 #[component]
-fn Summary(lang: ReadSignal<Lang>, office: Office, base: Base, today: Option<Date>, open: Signal<bool>) -> impl IntoView {
+fn Summary(
+    lang: ReadSignal<Lang>,
+    office: Office,
+    base: Base,
+    today: Option<Date>,
+    open: Signal<bool>,
+) -> impl IntoView {
     let shown = RwSignal::new(0_u32);
     let listener = window_event_listener(ev::hashchange, move |_| {
         if platform::hash() == Screen::Office.href() {
@@ -945,7 +990,8 @@ fn Summary(lang: ReadSignal<Lang>, office: Office, base: Base, today: Option<Dat
     Effect::new(move |_| {
         shown.track();
         let alive = alive.get();
-        let Some(today) = today.filter(|_| open.get() && office.chosen.get() && alive.len() > 1) else {
+        let Some(today) = today.filter(|_| open.get() && office.chosen.get() && alive.len() > 1)
+        else {
             return;
         };
         run.update_value(|count| *count = count.wrapping_add(1));
@@ -1058,35 +1104,58 @@ async fn row_of(name: &str, current: &str, base: Base, today: Date) -> Summed {
 /// — как напоминание о сроках, прошлый квартал — как карточка налога, годовые
 /// платежи — как их карточка. Чего нет, той строки нет.
 fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
-    let next = row.next.map(|Next { deadline, when, day }| {
-        // Срок прошёл — словами и цветом напоминания: цвет один ничего не
-        // говорит (Правило 4).
-        let overdue = when == When::Overdue;
-        view! {
-            <span class="entry-meta" class:due=overdue>
-                <span>{super::deadlines::when(lang, when, day)}</span>
-                <span>{deadlines::what(lang, deadline.kind)}</span>
-            </span>
-        }
-    });
+    let next = row.next.map(
+        |Next {
+             deadline,
+             when,
+             day,
+         }| {
+            // Срок прошёл — словами и цветом напоминания: цвет один ничего не
+            // говорит (Правило 4).
+            let overdue = when == When::Overdue;
+            view! {
+                <span class="entry-meta" class:due=overdue>
+                    <span>{super::deadlines::when(lang, when, day)}</span>
+                    <span>{deadlines::what(lang, deadline.kind)}</span>
+                </span>
+            }
+        },
+    );
     let previous = row.previous.map(|previous| {
         let (quarter, words) = match previous {
-            Previous::Filed { quarter, tax } => (quarter, vec![t(lang, Key::DeadlineDone).to_owned(), drams(lang, tax)]),
+            Previous::Filed { quarter, tax } => (
+                quarter,
+                vec![t(lang, Key::DeadlineDone).to_owned(), drams(lang, tax)],
+            ),
             Previous::ToPay {
                 quarter,
                 tax,
                 complete,
                 due,
             } => {
-                let mut words = vec![fill(t(lang, Key::TaxToPayBy), &[&i18n::date(lang, due.day)]), drams(lang, tax)];
+                let mut words = vec![
+                    fill(t(lang, Key::TaxToPayBy), &[&i18n::date(lang, due.day)]),
+                    drams(lang, tax),
+                ];
                 if !complete {
                     words.push(t(lang, Key::AnnualPartialShort).to_owned());
                 }
                 (quarter, words)
             }
-            Previous::Left { quarter, from, micro } => {
-                let key = if micro { Key::TaxLeftMicroShort } else { Key::TaxLeftShort };
-                (quarter, vec![fill(t(lang, key), &[&i18n::date(lang, from)])])
+            Previous::Left {
+                quarter,
+                from,
+                micro,
+            } => {
+                let key = if micro {
+                    Key::TaxLeftMicroShort
+                } else {
+                    Key::TaxLeftShort
+                };
+                (
+                    quarter,
+                    vec![fill(t(lang, key), &[&i18n::date(lang, from)])],
+                )
             }
         };
         view! {
@@ -1099,11 +1168,12 @@ fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
     let annual = row.annual.map(|Yearly { year, total }| {
         let mut words = vec![fill(t(lang, Key::AnnualFor), &[&year.to_string()])];
         words.extend(total.sum.map(|sum| drams(lang, sum)));
-        words.extend(
-            total
-                .due
-                .map(|due| fill(t(lang, Key::AnnualDue), &[&i18n::date(lang, deadlines::last_day(due))])),
-        );
+        words.extend(total.due.map(|due| {
+            fill(
+                t(lang, Key::AnnualDue),
+                &[&i18n::date(lang, deadlines::last_day(due))],
+            )
+        }));
         if !total.complete {
             words.push(t(lang, Key::AnnualPartialShort).to_owned());
         }
@@ -1114,5 +1184,8 @@ fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
 
 /// Слова — частями строки, через точку (`.entry-meta` в `base.css`).
 fn spans(words: Vec<String>) -> impl IntoView {
-    words.into_iter().map(|words| view! { <span>{words}</span> }).collect_view()
+    words
+        .into_iter()
+        .map(|words| view! { <span>{words}</span> })
+        .collect_view()
 }

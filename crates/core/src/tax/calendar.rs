@@ -92,7 +92,10 @@ pub fn public(lang: Lang) -> String {
     }
     events.sort_by_key(|event| event.day);
     let about = match checked {
-        Some(checked) => fill(t(lang, Key::CalendarPublicAbout), &[&i18n::date(lang, checked)]),
+        Some(checked) => fill(
+            t(lang, Key::CalendarPublicAbout),
+            &[&i18n::date(lang, checked)],
+        ),
         None => String::new(),
     };
     let head = Head {
@@ -114,7 +117,10 @@ pub fn personal(books: Books<'_>, today: Date, lang: Lang, app_url: &str) -> Opt
     let until = today.add_days(AHEAD_DAYS)?;
     let mut years: Vec<Annual> = Vec::new();
     let mut events: Vec<Event> = Vec::new();
-    for deadline in deadlines::between(books, today, until).into_iter().filter(|deadline| !deadline.done) {
+    for deadline in deadlines::between(books, today, until)
+        .into_iter()
+        .filter(|deadline| !deadline.done)
+    {
         events.extend(safe_event(lang, deadline, today, "mine-", |lines| {
             lines.push(fill(t(lang, Key::CalendarOpen), &[app_url]));
         }));
@@ -135,7 +141,10 @@ pub fn personal(books: Books<'_>, today: Date, lang: Lang, app_url: &str) -> Opt
     // Чего не хватает профилю, того срока нет и в файле — файл говорит это
     // сам, как экран сроков: «нет значения» — не «срока нет» (Правило 6).
     let gaps = deadlines::gaps(books, today, until);
-    let mut about = fill(t(lang, Key::CalendarPersonalAbout), &[&i18n::date(lang, today)]);
+    let mut about = fill(
+        t(lang, Key::CalendarPersonalAbout),
+        &[&i18n::date(lang, today)],
+    );
     for (missing, key) in [
         (gaps.registered, Key::DeadlinesNeedRegistered),
         (gaps.residency, Key::DeadlinesNeedResidency),
@@ -211,7 +220,8 @@ fn public_lines(lang: Lang, deadline: Deadline) -> Vec<String> {
     let mut lines = Vec::new();
     match deadline.kind {
         Kind::Application(year) => {
-            let rule = Date::new(year, 1, 1).and_then(|start| rules::on(all.turnover_application(), start));
+            let rule = Date::new(year, 1, 1)
+                .and_then(|start| rules::on(all.turnover_application(), start));
             if let Some(rule) = rule {
                 let days = u64::from(rule.after_days);
                 let count = fill(
@@ -308,7 +318,8 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
         Kind::MicroAnnual(year) => {
             let annual = annual(year);
             let unrated = matches!(annual.stamp, annual::Stamp::Due { unrated, next: Some(_), .. } if unrated > 0);
-            let partial = unrated || annual.unreadable > 0 || annual.broken || annual.regime_unrated > 0;
+            let partial =
+                unrated || annual.unreadable > 0 || annual.broken || annual.regime_unrated > 0;
             annual.stamp.amount().map(|drams| Amount {
                 drams: Some(drams),
                 partial: partial.then_some(Key::AnnualPartialCard),
@@ -324,12 +335,21 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
 
 /// Описание события личного календаря: сумма на день выгрузки, общие
 /// слова и ссылка на программу.
-fn personal_lines(lang: Lang, today: Date, deadline: Deadline, amount: Option<Amount>, app_url: &str) -> Vec<String> {
+fn personal_lines(
+    lang: Lang,
+    today: Date,
+    deadline: Deadline,
+    amount: Option<Amount>,
+    app_url: &str,
+) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(Amount { drams, partial }) = amount {
         if let Some(drams) = drams {
             let sum = i18n::money(lang, Money::new(drams, Currency::Amd));
-            lines.push(fill(t(lang, Key::CalendarAmount), &[&sum, &i18n::date(lang, today)]));
+            lines.push(fill(
+                t(lang, Key::CalendarAmount),
+                &[&sum, &i18n::date(lang, today)],
+            ));
         }
         lines.extend(partial.map(|key| t(lang, key).to_owned()));
     }
@@ -349,7 +369,13 @@ fn personal_lines(lang: Lang, today: Date, deadline: Deadline, amount: Option<Am
 /// — начала общего календаря или «сегодня» личного — нет: прошедшее
 /// событие ни к чему. `prefix` — `mine-` у личного; `link` дописывает
 /// ссылку на программу, как у событий своего календаря.
-fn safe_event(lang: Lang, deadline: Deadline, from: Date, prefix: &str, link: impl FnOnce(&mut Vec<String>)) -> Option<Event> {
+fn safe_event(
+    lang: Lang,
+    deadline: Deadline,
+    from: Date,
+    prefix: &str,
+    link: impl FnOnce(&mut Vec<String>),
+) -> Option<Event> {
     let safe = deadlines::safe(deadline.kind).filter(|safe| *safe >= from)?;
     let mut lines = vec![fill(
         t(lang, Key::CalendarSafeAbout),
@@ -360,7 +386,10 @@ fn safe_event(lang: Lang, deadline: Deadline, from: Date, prefix: &str, link: im
     Some(Event {
         uid: format!("{prefix}{}-safe@kvartik.com", uid(deadline.kind)),
         day: safe,
-        summary: fill(t(lang, Key::CalendarSafeSummary), &[&deadlines::what(lang, deadline.kind)]),
+        summary: fill(
+            t(lang, Key::CalendarSafeSummary),
+            &[&deadlines::what(lang, deadline.kind)],
+        ),
         lines,
     })
 }
@@ -391,7 +420,10 @@ fn write(head: &Head<'_>, stamp: Option<Date>, events: &[Event]) -> String {
     let mut line = |text: &str| fold(&mut out, text);
     line("BEGIN:VCALENDAR");
     line("VERSION:2.0");
-    line(&format!("PRODID:-//Kvartik//Kvartik//{}", head.lang.code().to_ascii_uppercase()));
+    line(&format!(
+        "PRODID:-//Kvartik//Kvartik//{}",
+        head.lang.code().to_ascii_uppercase()
+    ));
     line("CALSCALE:GREGORIAN");
     // `PUBLISH` — календарь для чтения, а не приглашение на встречу
     // (RFC 5546, 3.2.1).

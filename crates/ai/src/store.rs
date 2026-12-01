@@ -15,7 +15,12 @@ fn storage() -> Option<web_sys::Storage> {
 /// Подключённый ИИ; не читается — не подключён: рамка попросит ключ заново,
 /// а не пошлёт поставщику то, что в записи лежит.
 pub fn stored() -> Option<Setup> {
-    storage()?.get_item(KEY).ok().flatten().as_deref().and_then(Setup::parse)
+    storage()?
+        .get_item(KEY)
+        .ok()
+        .flatten()
+        .as_deref()
+        .and_then(Setup::parse)
 }
 
 /// Запомнить; `false` — браузер не дал.

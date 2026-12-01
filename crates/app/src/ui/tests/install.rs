@@ -229,14 +229,22 @@ async fn install_comes_after_the_cards_where_data_is_shared() {
         wrong.push("на главном нет «Ждут оплаты»".to_owned());
     }
     let install = host.query_selector("#home .install").ok().flatten();
-    let awaiting = host.query_selector_all("#home h2").ok().and_then(|headings| {
-        (0..headings.length())
-            .filter_map(|at| headings.item(at))
-            .find(|heading| heading.text_content().as_deref() == Some(t(lang, Key::HomeAwaiting)))
-    });
+    let awaiting = host
+        .query_selector_all("#home h2")
+        .ok()
+        .and_then(|headings| {
+            (0..headings.length())
+                .filter_map(|at| headings.item(at))
+                .find(|heading| {
+                    heading.text_content().as_deref() == Some(t(lang, Key::HomeAwaiting))
+                })
+        });
     match (install, awaiting) {
         (Some(install), Some(awaiting)) => {
-            if awaiting.compare_document_position(&install) & web_sys::Node::DOCUMENT_POSITION_FOLLOWING == 0 {
+            if awaiting.compare_document_position(&install)
+                & web_sys::Node::DOCUMENT_POSITION_FOLLOWING
+                == 0
+            {
                 wrong.push("«Установка» выше «Ждут оплаты»".to_owned());
             }
         }
@@ -263,15 +271,25 @@ async fn install_offers_to_carry_the_tab_data() {
     let lang = Lang::Ru;
     let mut wrong = Vec::new();
     let forget = || {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
             let _ = storage.remove_item("kvartik.carry_closed");
         }
     };
     forget();
     let mount_card = |browser: Browser| {
-        let page = web_sys::window().and_then(|window| window.document()).expect("документ есть");
-        let host: HtmlElement = page.create_element("div").expect("создаётся").unchecked_into();
-        page.body().expect("есть <body>").append_child(&host).expect("вставляется");
+        let page = web_sys::window()
+            .and_then(|window| window.document())
+            .expect("документ есть");
+        let host: HtmlElement = page
+            .create_element("div")
+            .expect("создаётся")
+            .unchecked_into();
+        page.body()
+            .expect("есть <body>")
+            .append_child(&host)
+            .expect("вставляется");
         let mounted = leptos::mount::mount_to(host.clone(), move || {
             let (lang, _) = signal(lang);
             view! { <CarryCard lang browser /> }
@@ -288,7 +306,11 @@ async fn install_offers_to_carry_the_tab_data() {
         .and_then(|buttons| {
             (0..buttons.length())
                 .filter_map(|at| buttons.item(at))
-                .find(|button| button.text_content().is_some_and(|text| text.trim() == t(lang, Key::InstallCarryHide)))
+                .find(|button| {
+                    button
+                        .text_content()
+                        .is_some_and(|text| text.trim() == t(lang, Key::InstallCarryHide))
+                })
         })
         .map(JsCast::unchecked_into::<HtmlElement>);
     match hide {
@@ -296,14 +318,22 @@ async fn install_offers_to_carry_the_tab_data() {
         None => wrong.push("у карточки переноса нет «Скрыть»".to_owned()),
     }
     sleep(50).await;
-    if host.text_content().unwrap_or_default().contains(t(lang, Key::InstallCarry)) {
+    if host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::InstallCarry))
+    {
         wrong.push("«Скрыть» не убрало карточку".to_owned());
     }
     drop(mounted);
     host.remove();
     let (host, mounted) = mount_card(Browser::SafariTouch);
     sleep(50).await;
-    if host.text_content().unwrap_or_default().contains(t(lang, Key::InstallCarry)) {
+    if host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::InstallCarry))
+    {
         wrong.push("скрытая карточка переноса вернулась после перезагрузки".to_owned());
     }
     drop(mounted);
@@ -320,9 +350,15 @@ async fn install_offers_to_carry_the_tab_data() {
         let (host, mounted) = mount_card(browser);
         sleep(50).await;
         let link = host.query_selector(r##"a[href="#/sync"]"##).ok().flatten();
-        let said = host.text_content().unwrap_or_default().contains(t(lang, Key::InstallCarry));
+        let said = host
+            .text_content()
+            .unwrap_or_default()
+            .contains(t(lang, Key::InstallCarry));
         if link.is_some() != offered || said != offered {
-            wrong.push(format!("{browser:?}: ссылка {}, слова {said}", link.is_some()));
+            wrong.push(format!(
+                "{browser:?}: ссылка {}, слова {said}",
+                link.is_some()
+            ));
         }
         drop(mounted);
         host.remove();

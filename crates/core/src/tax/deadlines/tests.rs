@@ -188,7 +188,10 @@ fn every_deadline_names_the_records_it_comes_from() {
     let all = rules::armenia();
     let one = |source: Option<&'static Source>| source.into_iter().collect::<Vec<_>>();
     let cases: [(Kind, Vec<&Source>); 13] = [
-        (Kind::Turnover(quarter(2026, 4)), one(rules::on(all.turnover_due(), day(2027, 1, 1)).map(Rule::source))),
+        (
+            Kind::Turnover(quarter(2026, 4)),
+            one(rules::on(all.turnover_due(), day(2027, 1, 1)).map(Rule::source)),
+        ),
         (Kind::Turnover(quarter(2024, 3)), Vec::new()),
         (
             Kind::Application(2027),
@@ -198,7 +201,10 @@ fn every_deadline_names_the_records_it_comes_from() {
             Kind::MicroApplication(2027),
             one(rules::on(all.micro_application(), day(2027, 1, 1)).map(Rule::source)),
         ),
-        (Kind::MicroReport(2026), one(rules::for_year(all.micro_report(), 2026).map(Rule::source))),
+        (
+            Kind::MicroReport(2026),
+            one(rules::for_year(all.micro_report(), 2026).map(Rule::source)),
+        ),
         (
             Kind::Annual(2026),
             [
@@ -210,34 +216,63 @@ fn every_deadline_names_the_records_it_comes_from() {
             .flatten()
             .collect(),
         ),
-        (Kind::MicroAnnual(2026), one(rules::for_year(all.stamp_duty(), 2026).map(Rule::source))),
-        (Kind::HealthYear(2026), one(rules::for_year(all.health_insurance(), 2026).map(Rule::source))),
         (
-            Kind::HealthMonth { year: 2027, month: 3 },
+            Kind::MicroAnnual(2026),
+            one(rules::for_year(all.stamp_duty(), 2026).map(Rule::source)),
+        ),
+        (
+            Kind::HealthYear(2026),
+            one(rules::for_year(all.health_insurance(), 2026).map(Rule::source)),
+        ),
+        (
+            Kind::HealthMonth {
+                year: 2027,
+                month: 3,
+            },
             one(rules::for_year(all.health_insurance(), 2027).map(Rule::source)),
         ),
-        (Kind::Declaration(2025), one(rules::for_year(all.income_declaration(), 2025).map(Rule::source))),
-        (Kind::Declaration(2026), one(rules::for_year(all.income_declaration(), 2026).map(Rule::source))),
+        (
+            Kind::Declaration(2025),
+            one(rules::for_year(all.income_declaration(), 2025).map(Rule::source)),
+        ),
+        (
+            Kind::Declaration(2026),
+            one(rules::for_year(all.income_declaration(), 2026).map(Rule::source)),
+        ),
         (Kind::Application(2024), Vec::new()),
         (Kind::Annual(2024), Vec::new()),
     ];
     let mut wrong = Vec::new();
     for (kind, expected) in cases {
         let got = sources(kind);
-        let same = got.len() == expected.len() && got.iter().zip(&expected).all(|(a, b)| std::ptr::eq(*a, *b));
+        let same = got.len() == expected.len()
+            && got.iter().zip(&expected).all(|(a, b)| std::ptr::eq(*a, *b));
         if !same {
-            let laws = |list: &[&Source]| list.iter().map(|source| source.law.clone()).collect::<Vec<_>>();
-            wrong.push(format!("{kind:?}: {:?} вместо {:?}", laws(&got), laws(&expected)));
+            let laws = |list: &[&Source]| {
+                list.iter()
+                    .map(|source| source.law.clone())
+                    .collect::<Vec<_>>()
+            };
+            wrong.push(format!(
+                "{kind:?}: {:?} вместо {:?}",
+                laws(&got),
+                laws(&expected)
+            ));
         }
     }
     // У годовых платежей источника три, и все разные: соцплатёж и гербовый
     // сбор — не налог на прибыль, а у медстраховки 2026 и 2027 годов —
     // разные записи: источник не «первый попавшийся».
     let annual = sources(Kind::Annual(2026));
-    if annual.len() != 3 || std::ptr::eq(annual[0], annual[1]) || std::ptr::eq(annual[1], annual[2]) {
+    if annual.len() != 3 || std::ptr::eq(annual[0], annual[1]) || std::ptr::eq(annual[1], annual[2])
+    {
         wrong.push(format!("годовые платежи: {} источника", annual.len()));
     }
-    let health = |year| sources(Kind::HealthYear(year)).first().map(|source| *source as *const Source);
+    let health = |year| {
+        sources(Kind::HealthYear(year))
+            .first()
+            .map(|source| *source as *const Source)
+    };
     if health(2026) == health(2027) {
         wrong.push("медстраховка 2026 и 2027 — один источник".to_owned());
     }
@@ -276,10 +311,19 @@ fn a_moved_day_names_why() {
     let mut wrong = Vec::new();
     for (by_law, expected) in cases {
         let got = moved_sources(by_law);
-        let same = got.len() == expected.len() && got.iter().zip(&expected).all(|(a, b)| std::ptr::eq(*a, *b));
+        let same = got.len() == expected.len()
+            && got.iter().zip(&expected).all(|(a, b)| std::ptr::eq(*a, *b));
         if !same {
-            let laws = |list: &[&Source]| list.iter().map(|source| source.law.clone()).collect::<Vec<_>>();
-            wrong.push(format!("{by_law:?}: {:?} вместо {:?}", laws(&got), laws(&expected)));
+            let laws = |list: &[&Source]| {
+                list.iter()
+                    .map(|source| source.law.clone())
+                    .collect::<Vec<_>>()
+            };
+            wrong.push(format!(
+                "{by_law:?}: {:?} вместо {:?}",
+                laws(&got),
+                laws(&expected)
+            ));
         }
     }
     assert!(wrong.is_empty(), "источники переноса: {wrong:#?}");
@@ -299,7 +343,14 @@ fn a_moved_day_warns_only_where_paid() {
         (Kind::Turnover(quarter(2027, 1)), saturday, Some(true)),
         (Kind::Annual(2026), saturday, Some(true)),
         (Kind::HealthYear(2026), sunday, Some(true)),
-        (Kind::HealthMonth { year: 2026, month: 10 }, sunday, Some(true)),
+        (
+            Kind::HealthMonth {
+                year: 2026,
+                month: 10,
+            },
+            sunday,
+            Some(true),
+        ),
         (Kind::Annual(2026), tuesday, None),
         (Kind::Application(2027), tuesday, None),
     ];
@@ -314,11 +365,17 @@ fn a_moved_day_warns_only_where_paid() {
             let expected = key.map(|key| fill(t(lang, key), &[&i18n::date(lang, by_law)]));
             let got = moved(lang, kind, by_law);
             if got != expected {
-                wrong.push(format!("{lang:?} {kind:?} {by_law:?}: {got:?} вместо {expected:?}"));
+                wrong.push(format!(
+                    "{lang:?} {kind:?} {by_law:?}: {got:?} вместо {expected:?}"
+                ));
             }
         }
         // Оговорка — только у уплаты: слова о ней есть в одной строке из двух.
-        let warns = |key| ["надёжнее", "safer", "ապահով"].iter().any(|word| t(lang, key).contains(word));
+        let warns = |key| {
+            ["надёжнее", "safer", "ապահով"]
+                .iter()
+                .any(|word| t(lang, key).contains(word))
+        };
         if warns(Key::DeadlineShifted) || !warns(Key::DeadlineShiftedPay) {
             wrong.push(format!("{lang:?}: оговорка не у той строки"));
         }
@@ -334,9 +391,15 @@ fn quarters_are_due_on_the_twentieth() {
         (quarter(2024, 4), Some((day(2025, 1, 20), day(2025, 1, 20)))),
         (quarter(2025, 1), Some((day(2025, 4, 20), day(2025, 4, 21)))),
         (quarter(2025, 2), Some((day(2025, 7, 20), day(2025, 7, 21)))),
-        (quarter(2025, 3), Some((day(2025, 10, 20), day(2025, 10, 20)))),
+        (
+            quarter(2025, 3),
+            Some((day(2025, 10, 20), day(2025, 10, 20))),
+        ),
         (quarter(2025, 4), Some((day(2026, 1, 20), day(2026, 1, 20)))),
-        (quarter(2026, 3), Some((day(2026, 10, 20), day(2026, 10, 20)))),
+        (
+            quarter(2026, 3),
+            Some((day(2026, 10, 20), day(2026, 10, 20))),
+        ),
         (quarter(2026, 4), Some((day(2027, 1, 20), day(2027, 1, 20)))),
         (quarter(2024, 3), None),
     ];
@@ -383,7 +446,10 @@ fn books<'a>(profile: Option<&'a ProfileData>, closings: &'a [Closing]) -> Books
 /// Сроки как пары «день, что» — для сравнения со списком, выписанным
 /// руками.
 fn listed(deadlines: &[Deadline]) -> Vec<(Date, Kind)> {
-    deadlines.iter().map(|deadline| (deadline.day, deadline.kind)).collect()
+    deadlines
+        .iter()
+        .map(|deadline| (deadline.day, deadline.kind))
+        .collect()
 }
 
 /// Год сроков гражданина-ИП на налоге с оборота: квартальные, декларация
@@ -396,7 +462,11 @@ fn listed(deadlines: &[Deadline]) -> Vec<(Date, Kind)> {
 #[test]
 fn a_year_of_deadlines() {
     let profile = citizen();
-    let got = listed(&between(books(Some(&profile), &[]), day(2026, 10, 20), day(2027, 10, 20)));
+    let got = listed(&between(
+        books(Some(&profile), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    ));
     let month = |month| Kind::HealthMonth { year: 2027, month };
     let expected = vec![
         (day(2026, 10, 20), Kind::Turnover(quarter(2026, 3))),
@@ -427,14 +497,22 @@ fn a_year_of_deadlines() {
 fn the_declaration_is_for_citizens() {
     let mut profile = citizen();
     profile.person.residency = Some(Residency::ForeignWithStatus);
-    let got = between(books(Some(&profile), &[]), day(2026, 10, 20), day(2027, 10, 20));
+    let got = between(
+        books(Some(&profile), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    );
     let declarations: Vec<&Deadline> = got
         .iter()
         .filter(|deadline| matches!(deadline.kind, Kind::Declaration(_)))
         .collect();
-    assert!(declarations.is_empty(), "декларация у иностранца: {declarations:?}");
     assert!(
-        got.iter().any(|deadline| deadline.kind == Kind::Turnover(quarter(2026, 3))),
+        declarations.is_empty(),
+        "декларация у иностранца: {declarations:?}"
+    );
+    assert!(
+        got.iter()
+            .any(|deadline| deadline.kind == Kind::Turnover(quarter(2026, 3))),
         "без декларации пропали и кварталы: {got:?}"
     );
 }
@@ -445,30 +523,47 @@ fn the_declaration_is_for_citizens() {
 #[test]
 fn a_stop_moves_or_removes_deadlines() {
     let kinds = |profile: &ProfileData| -> Vec<Kind> {
-        between(books(Some(profile), &[]), day(2026, 10, 20), day(2027, 6, 30))
-            .into_iter()
-            .map(|deadline| deadline.kind)
-            .filter(|kind| matches!(kind, Kind::Turnover(_) | Kind::Application(_)))
-            .collect()
+        between(
+            books(Some(profile), &[]),
+            day(2026, 10, 20),
+            day(2027, 6, 30),
+        )
+        .into_iter()
+        .map(|deadline| deadline.kind)
+        .filter(|kind| matches!(kind, Kind::Turnover(_) | Kind::Application(_)))
+        .collect()
     };
     let mut stopped = citizen();
     stopped.person.stops = vec![Stop::new(day(2026, 12, 15), None).expect("годный период")];
     assert_eq!(
         kinds(&stopped),
-        [Kind::Turnover(quarter(2026, 3)), Kind::Turnover(quarter(2026, 4))],
+        [
+            Kind::Turnover(quarter(2026, 3)),
+            Kind::Turnover(quarter(2026, 4))
+        ],
         "остановлен с 15 декабря и не возобновил"
     );
     let mut resumed = citizen();
-    resumed.person.stops = vec![Stop::new(day(2026, 12, 15), Some(day(2027, 3, 10))).expect("годный период")];
-    let got = between(books(Some(&resumed), &[]), day(2026, 10, 20), day(2027, 6, 30));
+    resumed.person.stops =
+        vec![Stop::new(day(2026, 12, 15), Some(day(2027, 3, 10))).expect("годный период")];
+    let got = between(
+        books(Some(&resumed), &[]),
+        day(2026, 10, 20),
+        day(2027, 6, 30),
+    );
     let application: Vec<(Date, Date)> = got
         .iter()
         .filter(|deadline| deadline.kind == Kind::Application(2027))
         .map(|deadline| (deadline.by_law, deadline.day))
         .collect();
-    assert_eq!(application, [(day(2027, 3, 30), day(2027, 3, 30))], "возобновил 10 марта");
+    assert_eq!(
+        application,
+        [(day(2027, 3, 30), day(2027, 3, 30))],
+        "возобновил 10 марта"
+    );
     assert!(
-        got.iter().any(|deadline| deadline.kind == Kind::Turnover(quarter(2027, 1))),
+        got.iter()
+            .any(|deadline| deadline.kind == Kind::Turnover(quarter(2027, 1))),
         "I квартал 2027 года остановлен не целиком: {got:?}"
     );
 }
@@ -479,13 +574,18 @@ fn a_stop_moves_or_removes_deadlines() {
 fn a_new_ie_applies_within_twenty_days() {
     let mut profile = citizen();
     profile.person.registered = Some(day(2027, 2, 5));
-    let got = listed(&between(books(Some(&profile), &[]), day(2026, 10, 20), day(2027, 4, 30)));
+    let got = listed(&between(
+        books(Some(&profile), &[]),
+        day(2026, 10, 20),
+        day(2027, 4, 30),
+    ));
     assert!(
         got.contains(&(day(2027, 2, 25), Kind::Application(2027))),
         "заявление нового ИП: {got:?}"
     );
     assert!(
-        !got.iter().any(|(_, kind)| *kind == Kind::Turnover(quarter(2026, 4))),
+        !got.iter()
+            .any(|(_, kind)| *kind == Kind::Turnover(quarter(2026, 4))),
         "квартал до регистрации: {got:?}"
     );
     assert!(
@@ -541,8 +641,16 @@ fn a_new_ie_hears_of_the_application_from_registration() {
         (&new_ie, day(2026, 12, 31), Some(Applying::Missed(due))),
         (&new_ie, day(2027, 1, 1), None),
         (&on_sunday, day(2026, 11, 29), Some(Applying::Due(shifted))),
-        (&on_sunday, day(2026, 12, 1), Some(Applying::Missed(shifted))),
-        (&in_december, day(2027, 1, 11), Some(Applying::Due(next_year))),
+        (
+            &on_sunday,
+            day(2026, 12, 1),
+            Some(Applying::Missed(shifted)),
+        ),
+        (
+            &in_december,
+            day(2027, 1, 11),
+            Some(Applying::Due(next_year)),
+        ),
         (&in_december, day(2027, 1, 12), None),
         (&filed, day(2026, 11, 10), None),
         (&filed, day(2026, 11, 27), None),
@@ -569,31 +677,45 @@ fn the_new_ie_application_is_its_own_card() {
         .into_iter()
         .map(|reminder| reminder.deadline.kind)
         .collect();
-    assert!(!reminded.contains(&Kind::Application(2026)), "строкой напоминаний: {reminded:?}");
+    assert!(
+        !reminded.contains(&Kind::Application(2026)),
+        "строкой напоминаний: {reminded:?}"
+    );
     let listed = |profile: &ProfileData| -> Vec<(Kind, bool)> {
-        between(books(Some(profile), &[]), day(2026, 11, 10), day(2027, 3, 1))
-            .into_iter()
-            .filter(|deadline| matches!(deadline.kind, Kind::Application(_)))
-            .map(|deadline| (deadline.kind, deadline.done))
-            .collect()
+        between(
+            books(Some(profile), &[]),
+            day(2026, 11, 10),
+            day(2027, 3, 1),
+        )
+        .into_iter()
+        .filter(|deadline| matches!(deadline.kind, Kind::Application(_)))
+        .map(|deadline| (deadline.kind, deadline.done))
+        .collect()
     };
     assert_eq!(
         listed(&profile),
-        [(Kind::Application(2026), false), (Kind::Application(2027), false)]
+        [
+            (Kind::Application(2026), false),
+            (Kind::Application(2027), false)
+        ]
     );
     profile.person.turnover_applied = Some(day(2026, 11, 20));
     assert_eq!(
         listed(&profile),
-        [(Kind::Application(2026), true), (Kind::Application(2027), false)]
+        [
+            (Kind::Application(2026), true),
+            (Kind::Application(2027), false)
+        ]
     );
     // Давно работающему отметка не делает сделанным общий срок 20 февраля.
     let mut old = citizen();
     old.person.turnover_applied = Some(day(2022, 5, 30));
-    let old_listed: Vec<(Kind, bool)> = between(books(Some(&old), &[]), day(2027, 1, 1), day(2027, 3, 1))
-        .into_iter()
-        .filter(|deadline| matches!(deadline.kind, Kind::Application(_)))
-        .map(|deadline| (deadline.kind, deadline.done))
-        .collect();
+    let old_listed: Vec<(Kind, bool)> =
+        between(books(Some(&old), &[]), day(2027, 1, 1), day(2027, 3, 1))
+            .into_iter()
+            .filter(|deadline| matches!(deadline.kind, Kind::Application(_)))
+            .map(|deadline| (deadline.kind, deadline.done))
+            .collect();
     assert_eq!(old_listed, [(Kind::Application(2027), false)]);
     // Последний день для формы профиля — тот же, что у карточки.
     assert_eq!(new_ie_due(day(2026, 11, 8)), Some(day(2026, 11, 30)));
@@ -610,8 +732,12 @@ fn an_unclosed_quarter_is_overdue_after_its_day() {
     );
     assert_eq!(overdue(books(Some(&profile), &[]), day(2026, 10, 20)), None);
     let tax = turnover::quarter(books(Some(&profile), &[]), quarter(2026, 3));
-    let closing = Closing::close(&tax, day(2026, 10, 15), Timestamp::from_unix_millis(1_760_000_000_000))
-        .expect("пустой квартал закрывается");
+    let closing = Closing::close(
+        &tax,
+        day(2026, 10, 15),
+        Timestamp::from_unix_millis(1_760_000_000_000),
+    )
+    .expect("пустой квартал закрывается");
     let closed = books(Some(&profile), std::slice::from_ref(&closing));
     assert_eq!(overdue(closed, day(2026, 10, 25)), None);
     // Закрытый квартал в списке — сделанным, а в напоминаниях его нет.
@@ -637,34 +763,72 @@ fn the_first_monthly_premium_is_safe_in_january() {
     let mut wrong = Vec::new();
     let year = general(day(2027, 1, 1), day(2027, 12, 31));
     let find = |kind: Kind| year.iter().position(|deadline| deadline.kind == kind);
-    let january = Kind::HealthMonth { year: 2027, month: 1 };
-    let february = Kind::HealthMonth { year: 2027, month: 2 };
+    let january = Kind::HealthMonth {
+        year: 2027,
+        month: 1,
+    };
+    let february = Kind::HealthMonth {
+        year: 2027,
+        month: 2,
+    };
     match find(january).map(|at| year[at]) {
-        Some(deadline) if (deadline.by_law, deadline.day) == (day(2027, 2, 20), day(2027, 2, 20)) => {}
+        Some(deadline)
+            if (deadline.by_law, deadline.day) == (day(2027, 2, 20), day(2027, 2, 20)) => {}
         other => wrong.push(format!("взнос за январь: {other:?}")),
     }
     match find(february).map(|at| year[at]) {
-        Some(deadline) if (deadline.by_law, deadline.day) == (day(2027, 3, 20), day(2027, 3, 22)) => {}
+        Some(deadline)
+            if (deadline.by_law, deadline.day) == (day(2027, 3, 20), day(2027, 3, 22)) => {}
         other => wrong.push(format!("взнос за февраль: {other:?}")),
     }
-    if !matches!((find(january), find(Kind::Application(2027))), (Some(premium), Some(application)) if premium < application) {
+    if !matches!((find(january), find(Kind::Application(2027))), (Some(premium), Some(application)) if premium < application)
+    {
         wrong.push("взнос за январь — не раньше заявления".to_owned());
     }
     for (kind, expected) in [
         (january, Some(day(2027, 1, 20))),
         (february, None),
-        (Kind::HealthMonth { year: 2028, month: 1 }, None),
+        (
+            Kind::HealthMonth {
+                year: 2028,
+                month: 1,
+            },
+            None,
+        ),
         (Kind::HealthYear(2026), None),
     ] {
         if safe(kind) != expected {
-            wrong.push(format!("{kind:?}: день с безопасной стороны {:?}, а не {expected:?}", safe(kind)));
+            wrong.push(format!(
+                "{kind:?}: день с безопасной стороны {:?}, а не {expected:?}",
+                safe(kind)
+            ));
         }
     }
     for (lang, kind, by_law, expected) in [
-        (Lang::Ru, january, day(2027, 2, 20), "Надёжнее заплатить в январе, до 20.01.2027"),
-        (Lang::En, january, day(2027, 2, 20), "Safer to pay in January, by Jan 20, 2027"),
-        (Lang::Am, january, day(2027, 2, 20), "Ավելի ապահով է վճարել հունվարին՝ մինչև 20.01.2027"),
-        (Lang::Ru, february, day(2027, 3, 20), "Перенесено с 20.03.2027\u{a0}— нерабочего дня; заплатить надёжнее до него"),
+        (
+            Lang::Ru,
+            january,
+            day(2027, 2, 20),
+            "Надёжнее заплатить в январе, до 20.01.2027",
+        ),
+        (
+            Lang::En,
+            january,
+            day(2027, 2, 20),
+            "Safer to pay in January, by Jan 20, 2027",
+        ),
+        (
+            Lang::Am,
+            january,
+            day(2027, 2, 20),
+            "Ավելի ապահով է վճարել հունվարին՝ մինչև 20.01.2027",
+        ),
+        (
+            Lang::Ru,
+            february,
+            day(2027, 3, 20),
+            "Перенесено с 20.03.2027\u{a0}— нерабочего дня; заплатить надёжнее до него",
+        ),
     ] {
         let got = moved(lang, kind, by_law);
         if got.as_deref() != Some(expected) {
@@ -684,7 +848,10 @@ fn the_first_monthly_premium_is_safe_in_january() {
 #[test]
 fn the_first_monthly_premium_says_what_to_do_by_the_day() {
     let mut wrong = Vec::new();
-    let january = Kind::HealthMonth { year: 2027, month: 1 };
+    let january = Kind::HealthMonth {
+        year: 2027,
+        month: 1,
+    };
     let by_law = day(2027, 2, 20);
     let safe = "Надёжнее заплатить в январе, до 20.01.2027";
     let paid = "Если вы заплатили взнос за январь в январе, второй раз платить не нужно";
@@ -709,15 +876,35 @@ fn the_first_monthly_premium_says_what_to_do_by_the_day() {
     {
         wrong.push(format!("En: {english:#?}"));
     }
-    let february = notes(Lang::Ru, Kind::HealthMonth { year: 2027, month: 2 }, day(2027, 3, 20), Some(day(2027, 1, 21)));
-    if february != ["Перенесено с 20.03.2027\u{a0}— нерабочего дня; заплатить надёжнее до него"] {
+    let february = notes(
+        Lang::Ru,
+        Kind::HealthMonth {
+            year: 2027,
+            month: 2,
+        },
+        day(2027, 3, 20),
+        Some(day(2027, 1, 21)),
+    );
+    if february != ["Перенесено с 20.03.2027\u{a0}— нерабочего дня; заплатить надёжнее до него"]
+    {
         wrong.push(format!("февраль: {february:#?}"));
     }
     match no_shift(Lang::Ru, january) {
-        Some(line) if line == "У взноса медстраховки за январь 2027 года день срока указан без переноса с нерабочего дня: заплатить раньше безопаснее." => {}
+        Some(line)
+            if line
+                == "У взноса медстраховки за январь 2027 года день срока указан без переноса с нерабочего дня: заплатить раньше безопаснее." =>
+            {}
         other => wrong.push(format!("под списком: {other:?}")),
     }
-    if no_shift(Lang::Ru, Kind::HealthMonth { year: 2027, month: 2 }).is_some() {
+    if no_shift(
+        Lang::Ru,
+        Kind::HealthMonth {
+            year: 2027,
+            month: 2,
+        },
+    )
+    .is_some()
+    {
         wrong.push("под списком — и у взноса за февраль".to_owned());
     }
     assert!(wrong.is_empty(), "строки под взносом за январь: {wrong:#?}");
@@ -731,7 +918,10 @@ fn the_first_monthly_premium_says_what_to_do_by_the_day() {
 fn the_first_monthly_premium_is_reminded_in_january() {
     let profile = citizen();
     let mut wrong = Vec::new();
-    let january = Kind::HealthMonth { year: 2027, month: 1 };
+    let january = Kind::HealthMonth {
+        year: 2027,
+        month: 1,
+    };
     for (today, expected) in [
         (day(2027, 1, 12), None),
         // Первый день недели: срок 20.02 — ровно на запас окна дальше её
@@ -753,12 +943,21 @@ fn the_first_monthly_premium_is_reminded_in_january() {
     }
     let february = reminders(books(Some(&profile), &[]), day(2027, 3, 16))
         .into_iter()
-        .find(|reminder| reminder.deadline.kind == Kind::HealthMonth { year: 2027, month: 2 })
+        .find(|reminder| {
+            reminder.deadline.kind
+                == Kind::HealthMonth {
+                    year: 2027,
+                    month: 2,
+                }
+        })
         .map(|reminder| (reminder.when, reminder.day));
     if february != Some((When::In(6), day(2027, 3, 22))) {
         wrong.push(format!("взнос за февраль 16.03.2027: {february:?}"));
     }
-    assert!(wrong.is_empty(), "напоминание о взносе за январь: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "напоминание о взносе за январь: {wrong:#?}"
+    );
 }
 
 /// Напоминание — за 7 дней и ближе, и о просроченном квартале.
@@ -821,23 +1020,37 @@ fn review_cases() {
     let mut wrong = Vec::new();
 
     let mut later_stop = citizen();
-    later_stop.person.stops = vec![Stop::new(day(2027, 2, 1), Some(day(2027, 3, 10))).expect("годный период")];
-    let application: Vec<(Date, Date)> = between(books(Some(&later_stop), &[]), day(2027, 1, 1), day(2027, 6, 30))
-        .into_iter()
-        .filter(|deadline| deadline.kind == Kind::Application(2027))
-        .map(|deadline| (deadline.by_law, deadline.day))
-        .collect();
+    later_stop.person.stops =
+        vec![Stop::new(day(2027, 2, 1), Some(day(2027, 3, 10))).expect("годный период")];
+    let application: Vec<(Date, Date)> = between(
+        books(Some(&later_stop), &[]),
+        day(2027, 1, 1),
+        day(2027, 6, 30),
+    )
+    .into_iter()
+    .filter(|deadline| deadline.kind == Kind::Application(2027))
+    .map(|deadline| (deadline.by_law, deadline.day))
+    .collect();
     if application != [(day(2027, 2, 20), day(2027, 2, 22))] {
         wrong.push(format!("остановка с 1 февраля: {application:?}"));
     }
 
     let mut new_ie = citizen();
     new_ie.person.registered = Some(day(2028, 1, 10));
-    let health: Vec<Kind> = between(books(Some(&new_ie), &[]), day(2027, 12, 1), day(2028, 2, 28))
-        .into_iter()
-        .map(|deadline| deadline.kind)
-        .filter(|kind| matches!(kind, Kind::HealthMonth { year: 2027, .. } | Kind::HealthYear(2027)))
-        .collect();
+    let health: Vec<Kind> = between(
+        books(Some(&new_ie), &[]),
+        day(2027, 12, 1),
+        day(2028, 2, 28),
+    )
+    .into_iter()
+    .map(|deadline| deadline.kind)
+    .filter(|kind| {
+        matches!(
+            kind,
+            Kind::HealthMonth { year: 2027, .. } | Kind::HealthYear(2027)
+        )
+    })
+    .collect();
     if !health.is_empty() {
         wrong.push(format!("медстраховка до регистрации: {health:?}"));
     }
@@ -871,23 +1084,35 @@ fn review_cases() {
     if let Some(deadline) = quarter_deadline(books(Some(&stopped), &[]), quarter(2027, 1)) {
         wrong.push(format!("срок квартала в остановке: {deadline:?}"));
     }
-    if quarter_deadline(books(Some(&citizen()), &[]), quarter(2027, 1)).map(|deadline| deadline.day) != Some(day(2027, 4, 20)) {
+    if quarter_deadline(books(Some(&citizen()), &[]), quarter(2027, 1)).map(|deadline| deadline.day)
+        != Some(day(2027, 4, 20))
+    {
         wrong.push("нет срока обычного квартала".to_owned());
     }
 
     // 20 апреля 2030 года — суббота: платежи за 2029 год — до 22 апреля.
     let person = citizen().person;
-    for (today, year) in [(day(2030, 4, 21), 2029), (day(2030, 4, 22), 2029), (day(2030, 4, 23), 2030)] {
+    for (today, year) in [
+        (day(2030, 4, 21), 2029),
+        (day(2030, 4, 22), 2029),
+        (day(2030, 4, 23), 2030),
+    ] {
         let got = annual::due_year(today, Some(&person));
         if got != year {
-            wrong.push(format!("год годовых платежей {today:?}: {got} вместо {year}"));
+            wrong.push(format!(
+                "год годовых платежей {today:?}: {got} вместо {year}"
+            ));
         }
     }
 
     let mut bare = citizen();
     bare.person.registered = None;
     bare.person.residency = None;
-    let got = gaps(books(Some(&bare), &[]), day(2026, 10, 20), day(2027, 10, 20));
+    let got = gaps(
+        books(Some(&bare), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    );
     let expected = Gaps {
         registered: true,
         residency: true,
@@ -898,16 +1123,29 @@ fn review_cases() {
     }
     let mut unborn = citizen();
     unborn.person.birth_year = None;
-    let got = gaps(books(Some(&unborn), &[]), day(2026, 10, 20), day(2027, 10, 20));
-    if got != (Gaps { health: true, ..Gaps::default() }) {
+    let got = gaps(
+        books(Some(&unborn), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    );
+    if got
+        != (Gaps {
+            health: true,
+            ..Gaps::default()
+        })
+    {
         wrong.push(format!("без года рождения: {got:?}"));
     }
-    if gaps(books(Some(&citizen()), &[]), day(2026, 10, 20), day(2027, 10, 20)) != Gaps::default() {
+    if gaps(
+        books(Some(&citizen()), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    ) != Gaps::default()
+    {
         wrong.push("у полного профиля пробелы".to_owned());
     }
     assert!(wrong.is_empty(), "ревью сроков: {wrong:#?}");
 }
-
 
 /// Год микропредпринимательства (задача 100): вместо кварталов и заявления
 /// о налоге с оборота — заявление о микропредпринимательстве (НК, ст. 267,
@@ -919,7 +1157,11 @@ fn review_cases() {
 fn a_micro_year_has_its_own_deadlines() {
     let mut profile = citizen();
     profile.micro.insert(2027);
-    let got = listed(&between(books(Some(&profile), &[]), day(2026, 10, 20), day(2027, 10, 20)));
+    let got = listed(&between(
+        books(Some(&profile), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    ));
     let month = |month| Kind::HealthMonth { year: 2027, month };
     let expected = vec![
         (day(2026, 10, 20), Kind::Turnover(quarter(2026, 3))),
@@ -940,7 +1182,11 @@ fn a_micro_year_has_its_own_deadlines() {
         (day(2027, 10, 20), month(9)),
     ];
     assert_eq!(got, expected);
-    let later = listed(&between(books(Some(&profile), &[]), day(2028, 1, 1), day(2028, 4, 30)));
+    let later = listed(&between(
+        books(Some(&profile), &[]),
+        day(2028, 1, 1),
+        day(2028, 4, 30),
+    ));
     let mut wrong = Vec::new();
     for item in [
         (day(2028, 2, 1), Kind::MicroReport(2027)),
@@ -950,10 +1196,16 @@ fn a_micro_year_has_its_own_deadlines() {
             wrong.push(format!("нет {item:?}"));
         }
     }
-    if later.iter().any(|(_, kind)| *kind == Kind::Annual(2027) || *kind == Kind::Turnover(quarter(2027, 4))) {
+    if later
+        .iter()
+        .any(|(_, kind)| *kind == Kind::Annual(2027) || *kind == Kind::Turnover(quarter(2027, 4)))
+    {
         wrong.push(format!("налог с оборота за 2027 год: {later:?}"));
     }
-    assert!(wrong.is_empty(), "сроки после года микропредпринимательства: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "сроки после года микропредпринимательства: {wrong:#?}"
+    );
 }
 
 /// Перешедший порог микропредпринимательства 10 августа 2027 года (среда) —
@@ -978,12 +1230,21 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
     };
     let mut profile = citizen();
     profile.micro.insert(2027);
-    let got = with(&profile, &[income(day(2027, 3, 1), 20_000_000), income(day(2027, 8, 10), 5_000_000)]);
+    let got = with(
+        &profile,
+        &[
+            income(day(2027, 3, 1), 20_000_000),
+            income(day(2027, 8, 10), 5_000_000),
+        ],
+    );
     let mut wrong = Vec::new();
     if !got.contains(&(day(2027, 8, 30), Kind::Application(2027))) {
         wrong.push(format!("нет заявления 30 августа: {got:?}"));
     }
-    if got.iter().any(|(_, kind)| matches!(kind, Kind::MicroApplication(_) | Kind::MicroAnnual(_))) {
+    if got
+        .iter()
+        .any(|(_, kind)| matches!(kind, Kind::MicroApplication(_) | Kind::MicroAnnual(_)))
+    {
         wrong.push(format!("сроки микропредприятия у ушедшего: {got:?}"));
     }
     // Единственный код 70.22.0 — доход по нему 10 августа кончает режим.
@@ -1000,7 +1261,10 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
     // ревью задачи 100).
     let mut new_ie = profile.clone();
     new_ie.person.registered = Some(day(2027, 2, 1));
-    let over = [income(day(2027, 3, 1), 20_000_000), income(day(2027, 8, 10), 5_000_000)];
+    let over = [
+        income(day(2027, 3, 1), 20_000_000),
+        income(day(2027, 8, 10), 5_000_000),
+    ];
     let books = Books {
         documents: &[],
         operations: &over,
@@ -1009,9 +1273,15 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
         openings: &[],
         unreadable: 0,
     };
-    let reminded: Vec<Kind> = reminders(books, day(2027, 8, 25)).iter().map(|reminder| reminder.deadline.kind).collect();
+    let reminded: Vec<Kind> = reminders(books, day(2027, 8, 25))
+        .iter()
+        .map(|reminder| reminder.deadline.kind)
+        .collect();
     if !reminded.contains(&Kind::Application(2027)) || applying(books, day(2027, 8, 25)).is_some() {
         wrong.push(format!("новый ИП после ухода: {reminded:?}"));
     }
-    assert!(wrong.is_empty(), "уход с микропредпринимательства: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "уход с микропредпринимательства: {wrong:#?}"
+    );
 }

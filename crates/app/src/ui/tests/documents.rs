@@ -2,6 +2,8 @@
 //! DOM и настоящей IndexedDB. Профиль и клиенты кладутся в базу командами
 //! ядра — их формы проверяют свои тесты.
 
+use js_sys::{Array, Function, Promise, Reflect, Uint8Array};
+use kvartik_core::doc::image::Picture;
 use kvartik_core::format::Stored;
 use kvartik_core::format::accdoc;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
@@ -12,7 +14,6 @@ use kvartik_core::model::date::Date;
 use kvartik_core::model::document::{
     DocKind, Document, DocumentData, Issued, Item, Payment, Settlement, SettlementKind, Status,
 };
-use kvartik_core::doc::image::Picture;
 use kvartik_core::model::logo::{self, Image, IssuedLogo, Logo};
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::office::{Ip, Issuing};
@@ -21,7 +22,6 @@ use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::model::recurring::Recurring;
 use kvartik_core::model::text::{Line, Lines};
 use kvartik_core::model::tin::Tin;
-use js_sys::{Array, Function, Promise, Reflect, Uint8Array};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -30,15 +30,15 @@ use web_sys::{HtmlElement, Response};
 use super::ledger::png;
 use super::share::ShareStub;
 use super::{
-    backup_file, button, choose_file, field, mount, mount_at, pick_client, select, shown_step, sleep,
-    type_into, visit, wait_for,
+    backup_file, button, choose_file, field, mount, mount_at, pick_client, select, shown_step,
+    sleep, type_into, visit, wait_for,
 };
-use crate::ui::documents::save;
-use crate::ui::profile::fitted;
-use crate::ui::route::Screen;
 use crate::platform::clock;
 use crate::store::device::Device;
 use crate::store::{DB_NAME, Store, Writes};
+use crate::ui::documents::save;
+use crate::ui::profile::fitted;
+use crate::ui::route::Screen;
 
 pub(super) fn line(text: &str) -> Line {
     Line::new(text).expect("в тесте — годный текст")
@@ -99,8 +99,16 @@ pub(super) async fn commit(writes: Writes) {
 async fn stored() -> (Vec<Document>, Vec<Recurring>) {
     let store = Store::open(|_| {}).await.expect("база открыта");
     let tx = store.read().expect("транзакция чтения");
-    let documents = tx.list::<Document>().await.expect("документы читаются").records;
-    let recurrings = tx.list::<Recurring>().await.expect("повторы читаются").records;
+    let documents = tx
+        .list::<Document>()
+        .await
+        .expect("документы читаются")
+        .records;
+    let recurrings = tx
+        .list::<Recurring>()
+        .await
+        .expect("повторы читаются")
+        .records;
     (documents, recurrings)
 }
 
@@ -115,7 +123,8 @@ pub(super) fn row_with(host: &HtmlElement, list: &str, text: &str) -> Option<Htm
 
 /// Убрать за собой то, что тест оставил на устройстве.
 pub(super) fn forget_device() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.lang");
         let _ = storage.remove_item("kvartik.site_lang");
@@ -185,14 +194,16 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
         }
     };
     // Карточка документа закрывается ссылкой «назад» к списку.
-    let close = |wrong: &mut Vec<String>| {
-        match host.query_selector(".docs-detail a.back").ok().flatten() {
+    let close =
+        |wrong: &mut Vec<String>| match host.query_selector(".docs-detail a.back").ok().flatten() {
             Some(back) => back.unchecked_into::<HtmlElement>().click(),
             None => wrong.push("у карточки документа нет «назад»".to_owned()),
-        }
-    };
+        };
     let numbered = |kind: Key, seq: u32| {
-        fill(t(lang, Key::DocNumbered), &[t(lang, kind), &format!("{}-{seq:03}", today.year())])
+        fill(
+            t(lang, Key::DocNumbered),
+            &[t(lang, kind), &format!("{}-{seq:03}", today.year())],
+        )
     };
     if !wait_for(host, t(lang, Key::DocsAbout)).await {
         wrong.push("пустая база — а о документах ни слова".to_owned());
@@ -202,7 +213,10 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     press(t(lang, Key::DocNewInvoice), &mut wrong);
     sleep(100).await;
     if step() != Some(1) || button(host, &[t(lang, Key::DocIssue)]).is_some() {
-        wrong.push(format!("новый счёт — не с выбора клиента: шаг {:?}", step()));
+        wrong.push(format!(
+            "новый счёт — не с выбора клиента: шаг {:?}",
+            step()
+        ));
     }
     choose_client(&mut wrong);
     sleep(100).await;
@@ -213,7 +227,10 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     press(t(lang, Key::Change), &mut wrong);
     sleep(50).await;
     if step() != Some(1) {
-        wrong.push(format!("«Изменить» не вернуло к выбору клиента: шаг {:?}", step()));
+        wrong.push(format!(
+            "«Изменить» не вернуло к выбору клиента: шаг {:?}",
+            step()
+        ));
     }
     choose_client(&mut wrong);
     sleep(100).await;
@@ -221,11 +238,16 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     press(t(lang, Key::DocNextReview), &mut wrong);
     sleep(100).await;
     let text = host.text_content().unwrap_or_default();
-    if step() != Some(2) || !text.contains(t(lang, Key::ItemTextMissing)) || !text.contains(t(lang, Key::StepFix)) {
+    if step() != Some(2)
+        || !text.contains(t(lang, Key::ItemTextMissing))
+        || !text.contains(t(lang, Key::StepFix))
+    {
         wrong.push(format!("пустая строка прошла к проверке: шаг {:?}", step()));
     }
     let chosen = |label: Key| select(host, t(lang, label), 0).map(|select| select.value());
-    if (chosen(Key::DocLanguage), chosen(Key::DocCurrency)) != (Some("en".to_owned()), Some("USD".to_owned())) {
+    if (chosen(Key::DocLanguage), chosen(Key::DocCurrency))
+        != (Some("en".to_owned()), Some("USD".to_owned()))
+    {
         wrong.push(format!(
             "язык и валюта клиента не подставились: {:?} {:?}",
             chosen(Key::DocLanguage),
@@ -236,23 +258,38 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     if field(host, t(lang, Key::DocDue), 0).map(|input| input.value()) != due {
         wrong.push("срок оплаты клиента не подставился".to_owned());
     }
-    if field(host, t(lang, Key::ItemQuantity), 0).map(|input| input.value()).as_deref() != Some("1") {
+    if field(host, t(lang, Key::ItemQuantity), 0)
+        .map(|input| input.value())
+        .as_deref()
+        != Some("1")
+    {
         wrong.push("количество новой строки — не 1".to_owned());
     }
     fill_in(
-        &[(Key::ItemText, "Разработка программ"), (Key::ItemQuantity, "1,5"), (Key::ItemPrice, "1 000,50")],
+        &[
+            (Key::ItemText, "Разработка программ"),
+            (Key::ItemQuantity, "1,5"),
+            (Key::ItemPrice, "1 000,50"),
+        ],
         &mut wrong,
     );
     sleep(100).await;
     // 1,5 × 1 000,50 $ = 1 500,75 $ — так прочитано по-русски.
     let line_total = i18n::money(lang, Money::new(150_075, Currency::Usd));
-    if !host.text_content().unwrap_or_default().contains(&line_total) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(&line_total)
+    {
         wrong.push(format!("сумма строки не {line_total}"));
     }
     press(t(lang, Key::DocNextReview), &mut wrong);
     sleep(100).await;
     if step() != Some(3) {
-        wrong.push(format!("верная строка не пустила к проверке: шаг {:?}", step()));
+        wrong.push(format!(
+            "верная строка не пустила к проверке: шаг {:?}",
+            step()
+        ));
     }
     // Счёт в долларах, а в профиле нет счёта в долларах с SWIFT (полный
     // прогон 2026-11-10, п. 8): шаг проверки говорит это, а выпустить не
@@ -277,7 +314,8 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     }
 
     let left = i18n::amount(lang, Money::new(150_075, Currency::Usd));
-    if field(host, t(lang, Key::PaymentAmount), 0).map(|input| input.value()) != Some(left.clone()) {
+    if field(host, t(lang, Key::PaymentAmount), 0).map(|input| input.value()) != Some(left.clone())
+    {
         wrong.push(format!("в поле оплаты не остаток {left}"));
     }
     fill_in(&[(Key::PaymentAmount, "500")], &mut wrong);
@@ -294,7 +332,10 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     sleep(100).await;
     match field(host, t(lang, Key::ItemText), 0) {
         Some(input) if input.value() == "Разработка программ" => {}
-        other => wrong.push(format!("акт без строк счёта: {:?}", other.map(|input| input.value()))),
+        other => wrong.push(format!(
+            "акт без строк счёта: {:?}",
+            other.map(|input| input.value())
+        )),
     }
     press(t(lang, Key::DocIssue), &mut wrong);
     let act = numbered(Key::KindAct, 1);
@@ -319,9 +360,19 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     // карточки акта обработался позже нажатия строки, кнопка нашлась ещё
     // в карточке акта, и аннулировался акт (Chrome, 2026-11-17).
     let annul = || {
-        let card: HtmlElement = host.query_selector(".docs-detail").ok().flatten()?.unchecked_into();
-        let heading = card.query_selector("h2.doc-heading").ok().flatten()?.text_content()?;
-        (heading.trim() == first).then(|| button(&card, &[t(lang, Key::DocAnnul)])).flatten()
+        let card: HtmlElement = host
+            .query_selector(".docs-detail")
+            .ok()
+            .flatten()?
+            .unchecked_into();
+        let heading = card
+            .query_selector("h2.doc-heading")
+            .ok()
+            .flatten()?
+            .text_content()?;
+        (heading.trim() == first)
+            .then(|| button(&card, &[t(lang, Key::DocAnnul)]))
+            .flatten()
     };
     if !wait_until(|| annul().is_some()).await {
         wrong.push("карточка выпущенного счёта не открылась из списка".to_owned());
@@ -335,7 +386,11 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
         wrong.push("аннулирование не подтвердилось".to_owned());
         return wrong;
     }
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::StatusAnnulled)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::StatusAnnulled))
+    {
         wrong.push("статус не «аннулирован»".to_owned());
     }
     press(t(lang, Key::DocUnannul), &mut wrong);
@@ -351,7 +406,10 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     sleep(100).await;
     choose_client(&mut wrong);
     sleep(50).await;
-    fill_in(&[(Key::ItemText, "Поддержка"), (Key::ItemPrice, "100")], &mut wrong);
+    fill_in(
+        &[(Key::ItemText, "Поддержка"), (Key::ItemPrice, "100")],
+        &mut wrong,
+    );
     press(t(lang, Key::DocNextReview), &mut wrong);
     sleep(50).await;
     press(t(lang, Key::DocSaveDraft), &mut wrong);
@@ -394,7 +452,14 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     sleep(100).await;
     choose_client(&mut wrong);
     sleep(50).await;
-    fill_in(&[(Key::ItemText, "Поддержка"), (Key::ItemQuantity, "1"), (Key::ItemPrice, "100")], &mut wrong);
+    fill_in(
+        &[
+            (Key::ItemText, "Поддержка"),
+            (Key::ItemQuantity, "1"),
+            (Key::ItemPrice, "100"),
+        ],
+        &mut wrong,
+    );
     press(t(lang, Key::DocNextReview), &mut wrong);
     sleep(50).await;
     press(t(lang, Key::DocSaveDraft), &mut wrong);
@@ -406,11 +471,19 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     let (documents, _) = stored().await;
     let mut numbers: Vec<String> = documents
         .iter()
-        .filter_map(|document| document.number().map(|number| format!("{:?} {number}", document.data().kind)))
+        .filter_map(|document| {
+            document
+                .number()
+                .map(|number| format!("{:?} {number}", document.data().kind))
+        })
         .collect();
     numbers.sort();
     let year = today.year();
-    let expected = [format!("Act {year}-001"), format!("Invoice {year}-001"), format!("Invoice {year}-002")];
+    let expected = [
+        format!("Act {year}-001"),
+        format!("Invoice {year}-001"),
+        format!("Invoice {year}-002"),
+    ];
     if numbers != expected {
         wrong.push(format!("в базе номера {numbers:?}"));
     }
@@ -430,7 +503,10 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
         }
         None => wrong.push("выпущенного счёта в базе нет".to_owned()),
     }
-    let drafts = documents.iter().filter(|d| d.number().is_none() && !d.is_deleted()).count();
+    let drafts = documents
+        .iter()
+        .filter(|d| d.number().is_none() && !d.is_deleted())
+        .count();
     if drafts != 1 {
         wrong.push(format!("живых черновиков {drafts}, а не 1"));
     }
@@ -495,11 +571,18 @@ async fn sign_flow(host: &HtmlElement, lang: Lang, today: Date, wrong: &mut Vec<
         None => wrong.push("нет «Отметить, что подписан»".to_owned()),
     }
     sleep(100).await;
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::SignBeforeDate)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::SignBeforeDate))
+    {
         wrong.push("подпись раньше акта прошла без слова".to_owned());
     }
     if signed_in_base().await != Some(None) {
-        wrong.push(format!("подпись раньше акта легла в базу: {:?}", signed_in_base().await));
+        wrong.push(format!(
+            "подпись раньше акта легла в базу: {:?}",
+            signed_in_base().await
+        ));
     }
 
     type_into(&input, &today.iso());
@@ -521,7 +604,10 @@ async fn sign_flow(host: &HtmlElement, lang: Lang, today: Date, wrong: &mut Vec<
         wrong.push("не назван день подписи".to_owned());
     }
     if signed_in_base().await != Some(Some(today)) {
-        wrong.push(format!("в базе подпись не та: {:?}", signed_in_base().await));
+        wrong.push(format!(
+            "в базе подпись не та: {:?}",
+            signed_in_base().await
+        ));
     }
 
     match button(host, &[t(lang, Key::SignRemove)]) {
@@ -533,10 +619,16 @@ async fn sign_flow(host: &HtmlElement, lang: Lang, today: Date, wrong: &mut Vec<
         return;
     }
     if status() != t(lang, Key::StatusIssued) {
-        wrong.push(format!("после снятия отметки — не «выпущен»: «{}»", status()));
+        wrong.push(format!(
+            "после снятия отметки — не «выпущен»: «{}»",
+            status()
+        ));
     }
     if signed_in_base().await != Some(None) {
-        wrong.push(format!("после снятия отметки в базе подпись: {:?}", signed_in_base().await));
+        wrong.push(format!(
+            "после снятия отметки в базе подпись: {:?}",
+            signed_in_base().await
+        ));
     }
 }
 
@@ -574,11 +666,15 @@ async fn restoring_a_backup_shows_its_documents() {
         Some(restore) => restore.click(),
         None => wrong.push("нет кнопки «Восстановить»".to_owned()),
     }
-    let done = t(lang, Key::BackupRestored).split("{}").next().unwrap_or_default();
+    let done = t(lang, Key::BackupRestored)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, done).await {
         wrong.push("восстановление не завершилось".to_owned());
     }
-    let numbered = |kind: Key, number: &str| fill(t(lang, Key::DocNumbered), &[t(lang, kind), number]);
+    let numbered =
+        |kind: Key, number: &str| fill(t(lang, Key::DocNumbered), &[t(lang, kind), number]);
     for (title, status) in [
         (numbered(Key::KindInvoice, "2026-001"), Key::StatusPaid),
         (numbered(Key::KindAct, "2026-001"), Key::StatusIssued),
@@ -590,7 +686,11 @@ async fn restoring_a_backup_shows_its_documents() {
             continue;
         }
         match row_with(&host, "ul.documents:not(.deleted)", &title) {
-            Some(row) if row.text_content().unwrap_or_default().contains(t(lang, status)) => {}
+            Some(row)
+                if row
+                    .text_content()
+                    .unwrap_or_default()
+                    .contains(t(lang, status)) => {}
             _ => wrong.push(format!("у «{title}» не статус {status:?}")),
         }
     }
@@ -607,7 +707,9 @@ async fn restoring_a_backup_shows_its_documents() {
         Some(there) => there.click(),
         None => wrong.push(format!("нет «{}»", t(lang, Key::BackupIssuerThere))),
     }
-    if !wait_for(&host, t(lang, Key::BackupIssuerThereDone)).await || !Device::new().issue_elsewhere(DB_NAME) {
+    if !wait_for(&host, t(lang, Key::BackupIssuerThereDone)).await
+        || !Device::new().issue_elsewhere(DB_NAME)
+    {
         wrong.push("ответ «там» не выключил выпуск здесь".to_owned());
     }
     // Повтор образца (с 13 октября 2026 года) ждёт черновика за ноябрь, но
@@ -616,18 +718,27 @@ async fn restoring_a_backup_shows_its_documents() {
     // нечего — черновика не должно быть, — поэтому пауза, как у повтора выше.
     sleep(300).await;
     let (documents, _) = stored().await;
-    if documents.iter().any(|document| document.data().recurring.is_some()) {
+    if documents
+        .iter()
+        .any(|document| document.data().recurring.is_some())
+    {
         wrong.push("восстановление создало черновик повтора до ответа, где выпускать".to_owned());
     }
     crate::ui::settings::set_issue_elsewhere(None, false);
     drop(mounted);
     host.remove();
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         // И день данных: образец копии приносит прошедшие дни пробного
         // периода, и устройство их помнит (задача 99) — следующим тестам
         // нужен свой пробный период.
-        for name in ["kvartik.lang", "kvartik.backup_key", "kvartik.last_backup", "kvartik.trial_data"] {
+        for name in [
+            "kvartik.lang",
+            "kvartik.backup_key",
+            "kvartik.last_backup",
+            "kvartik.trial_data",
+        ] {
             let _ = storage.remove_item(name);
         }
     }
@@ -693,7 +804,9 @@ async fn a_repeating_invoice_appears_when_the_app_opens() {
         .filter(|document| document.data().recurring == Some(recurring.id()))
         .collect();
     match drafts.as_slice() {
-        [draft] if draft.number().is_none() && draft.data().date == date.add_months(1).expect("дата") => {}
+        [draft]
+            if draft.number().is_none()
+                && draft.data().date == date.add_months(1).expect("дата") => {}
         other => wrong.push(format!("черновики повтора: {other:?}")),
     }
     if recurrings.first().map(|r| r.data().next) != Some(2) {
@@ -703,8 +816,14 @@ async fn a_repeating_invoice_appears_when_the_app_opens() {
     // Второе открытие черновиков не прибавляет. Ждать — счёт в списке:
     // заголовок экрана виден и до того, как база прочитана.
     let (host, mounted) = mount_at("#/documents");
-    let number = source.number().map(|number| number.to_string()).unwrap_or_default();
-    let named = fill(t(lang, Key::DocNumbered), &[t(lang, Key::KindInvoice), &number]);
+    let number = source
+        .number()
+        .map(|number| number.to_string())
+        .unwrap_or_default();
+    let named = fill(
+        t(lang, Key::DocNumbered),
+        &[t(lang, Key::KindInvoice), &number],
+    );
     if !wait_for(&host, &named).await {
         wrong.push(format!("в списке нет «{named}»"));
     }
@@ -712,7 +831,10 @@ async fn a_repeating_invoice_appears_when_the_app_opens() {
     drop(mounted);
     host.remove();
     let (documents, _) = stored().await;
-    let count = documents.iter().filter(|d| d.data().recurring.is_some()).count();
+    let count = documents
+        .iter()
+        .filter(|d| d.data().recurring.is_some())
+        .count();
     if count != 1 {
         wrong.push(format!("после второго открытия черновиков повтора {count}"));
     }
@@ -771,12 +893,21 @@ async fn a_device_without_issuing_keeps_drafts_and_names_repeated_numbers() {
     }
     writes.insert(&recurring);
     commit(writes).await;
-    assert!(crate::ui::settings::set_issue_elsewhere(None, true), "устройство не записало выпуск");
+    assert!(
+        crate::ui::settings::set_issue_elsewhere(None, true),
+        "устройство не записало выпуск"
+    );
 
     let (host, mounted) = mount_at("#/documents");
     let mut wrong = Vec::new();
-    let number = here.number().map(|number| number.to_string()).unwrap_or_default();
-    let named = fill(t(lang, Key::DocNumbered), &[t(lang, Key::KindInvoice), &number]);
+    let number = here
+        .number()
+        .map(|number| number.to_string())
+        .unwrap_or_default();
+    let named = fill(
+        t(lang, Key::DocNumbered),
+        &[t(lang, Key::KindInvoice), &number],
+    );
     let repeated = fill(t(lang, Key::DocsRepeated), &[&named]);
     if !wait_for(&host, &repeated).await {
         wrong.push(format!("нет «{repeated}»"));
@@ -784,12 +915,19 @@ async fn a_device_without_issuing_keeps_drafts_and_names_repeated_numbers() {
     // Список прочитан — повтор черновик здесь не создал.
     sleep(300).await;
     let (documents, _) = stored().await;
-    if documents.iter().any(|document| document.data().recurring.is_some()) {
+    if documents
+        .iter()
+        .any(|document| document.data().recurring.is_some())
+    {
         wrong.push("повтор создал черновик там, где выпуск выключен".to_owned());
     }
     // Черновик в списке — строка со статусом «Черновик»: номера у него нет.
-    match row_with(&host, "ul.documents:not(.deleted)", t(lang, Key::StatusDraft))
-        .and_then(|row| row.query_selector("a.entry").ok().flatten())
+    match row_with(
+        &host,
+        "ul.documents:not(.deleted)",
+        t(lang, Key::StatusDraft),
+    )
+    .and_then(|row| row.query_selector("a.entry").ok().flatten())
     {
         Some(open) => open.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("в списке нет черновика".to_owned()),
@@ -827,7 +965,10 @@ async fn a_device_without_issuing_keeps_drafts_and_names_repeated_numbers() {
     // Выпуск выключен у другого ИП устройства (задача 116) — у этого форма
     // по-прежнему выпускает: она спрашивает о своей базе.
     let other = Ip::new(clock::today().expect("часы с датой"), clock::now());
-    assert!(crate::ui::settings::set_issue_elsewhere(Some(other.base()), true), "устройство не записало выпуск");
+    assert!(
+        crate::ui::settings::set_issue_elsewhere(Some(other.base()), true),
+        "устройство не записало выпуск"
+    );
     sleep(100).await;
     if button(&host, &[t(lang, Key::DocIssue)]).is_none() {
         wrong.push("выпуск выключили у другого ИП — а «Выпустить» пропало у этого".to_owned());
@@ -835,7 +976,11 @@ async fn a_device_without_issuing_keeps_drafts_and_names_repeated_numbers() {
     // Выпуск этого ИП выключили в другой вкладке — запись устройства есть,
     // а сигнал этой вкладки о ней не знает: «Выпустить» здесь не выпускает,
     // а форма встаёт со словами (ревью задачи 41).
-    Device::new().set_issuing(&Issuing::default().with(other.base(), true).with(DB_NAME, true));
+    Device::new().set_issuing(
+        &Issuing::default()
+            .with(other.base(), true)
+            .with(DB_NAME, true),
+    );
     match button(&host, &[t(lang, Key::DocIssue)]) {
         Some(issue) => issue.click(),
         None => wrong.push("нет «Выпустить»".to_owned()),
@@ -845,7 +990,10 @@ async fn a_device_without_issuing_keeps_drafts_and_names_repeated_numbers() {
     }
     sleep(300).await;
     let (documents, _) = stored().await;
-    if documents.iter().any(|document| document.id() == draft.id() && document.number().is_some()) {
+    if documents
+        .iter()
+        .any(|document| document.id() == draft.id() && document.number().is_some())
+    {
         wrong.push("выпустился черновик, хотя выпуск выключили в другой вкладке".to_owned());
     }
     drop(mounted);
@@ -898,7 +1046,11 @@ async fn numbers_follow_the_window_language() {
         }
         sleep(100).await;
         let value = |label: Key| field(&host, t(lang, label), 0).map(|input| input.value());
-        if (value(Key::ItemQuantity).as_deref(), value(Key::ItemPrice).as_deref()) != (Some(quantity), Some(price)) {
+        if (
+            value(Key::ItemQuantity).as_deref(),
+            value(Key::ItemPrice).as_deref(),
+        ) != (Some(quantity), Some(price))
+        {
             wrong.push(format!(
                 "{lang:?}: в полях {:?} и {:?}, а не «{quantity}» и «{price}»",
                 value(Key::ItemQuantity),
@@ -982,14 +1134,20 @@ async fn documents_are_found_opened_and_marked_paid() {
             DocKind::Invoice => Key::KindInvoice,
             DocKind::Act => Key::KindAct,
         };
-        let number = document.number().map(|number| number.to_string()).unwrap_or_default();
+        let number = document
+            .number()
+            .map(|number| number.to_string())
+            .unwrap_or_default();
         fill(t(lang, Key::DocNumbered), &[t(lang, kind), &number])
     };
     if !wait_for(&host, &named(&first)).await {
         wrong.push("документов в списке нет".to_owned());
     }
     let month = i18n::month_heading(lang, today.year(), today.month(), today.year());
-    let headings = host.query_selector_all("h2.month").map(|list| list.length()).unwrap_or(0);
+    let headings = host
+        .query_selector_all("h2.month")
+        .map(|list| list.length())
+        .unwrap_or(0);
     if headings != 1 || !host.text_content().unwrap_or_default().contains(&month) {
         wrong.push(format!("заголовков месяца {headings}, а не один «{month}»"));
     }
@@ -999,7 +1157,10 @@ async fn documents_are_found_opened_and_marked_paid() {
         .ok()
         .flatten()
         .map(JsCast::unchecked_into::<web_sys::HtmlInputElement>);
-    let number = second.number().map(|number| number.to_string()).unwrap_or_default();
+    let number = second
+        .number()
+        .map(|number| number.to_string())
+        .unwrap_or_default();
     for (query, expected) in [(number.as_str(), 1), ("acme", 3), ("zzz", 0), ("", 3)] {
         match &search {
             Some(input) => type_into(input, query),
@@ -1010,12 +1171,19 @@ async fn documents_are_found_opened_and_marked_paid() {
         if rows.len() != expected {
             wrong.push(format!("поиск «{query}»: {rows:?}"));
         }
-        let none = host.text_content().unwrap_or_default().contains(t(lang, Key::DocsNotFound));
+        let none = host
+            .text_content()
+            .unwrap_or_default()
+            .contains(t(lang, Key::DocsNotFound));
         if none != (expected == 0) {
             wrong.push(format!("поиск «{query}»: «ничего не нашлось» — {none}"));
         }
     }
-    for (filter, expected) in [(Key::FilterActs, 1), (Key::NavDocuments, 2), (Key::FilterAll, 3)] {
+    for (filter, expected) in [
+        (Key::FilterActs, 1),
+        (Key::NavDocuments, 2),
+        (Key::FilterAll, 3),
+    ] {
         match button(&host, &[t(lang, filter)]) {
             Some(choice) => choice.click(),
             None => wrong.push(format!("нет выбора {filter:?}")),
@@ -1037,7 +1205,12 @@ async fn documents_are_found_opened_and_marked_paid() {
     if address != format!("#/documents/{}", first.id()) {
         wrong.push(format!("адрес карточки — {address}"));
     }
-    if host.query_selector(".docs.opened .docs-detail").ok().flatten().is_none() {
+    if host
+        .query_selector(".docs.opened .docs-detail")
+        .ok()
+        .flatten()
+        .is_none()
+    {
         wrong.push("карточка не открылась".to_owned());
     }
     match button(&host, &[t(lang, Key::DocMarkPaid)]) {
@@ -1053,12 +1226,22 @@ async fn documents_are_found_opened_and_marked_paid() {
         .flatten()
         .and_then(|detail| detail.text_content())
         .unwrap_or_default();
-    let payment = fill(t(lang, Key::HistoryPaid), &[&i18n::money(lang, Money::new(240_000, Currency::Usd))]);
+    let payment = fill(
+        t(lang, Key::HistoryPaid),
+        &[&i18n::money(lang, Money::new(240_000, Currency::Usd))],
+    );
     if !detail.contains(t(lang, Key::StatusPaid)) || !detail.contains(&payment) {
-        wrong.push(format!("в карточке нет «{}» и «{payment}»", t(lang, Key::StatusPaid)));
+        wrong.push(format!(
+            "в карточке нет «{}» и «{payment}»",
+            t(lang, Key::StatusPaid)
+        ));
     }
     let (documents, _) = stored().await;
-    match documents.iter().find(|d| d.id() == first.id()).map(Document::payments) {
+    match documents
+        .iter()
+        .find(|d| d.id() == first.id())
+        .map(Document::payments)
+    {
         Some([paid]) if paid.date == today && paid.amount == 240_000 => {}
         other => wrong.push(format!("оплаты в базе: {other:?}")),
     }
@@ -1067,7 +1250,10 @@ async fn documents_are_found_opened_and_marked_paid() {
     // ещё не наступил: форма говорит это до записи, а записать не мешает, и
     // переплата — строкой в карточке (полный прогон 0.0.96: молчала).
     let ahead = today.add_days(30).map(Date::iso).unwrap_or_default();
-    for (label, value) in [(Key::PaymentDate, ahead.as_str()), (Key::PaymentAmount, "10")] {
+    for (label, value) in [
+        (Key::PaymentDate, ahead.as_str()),
+        (Key::PaymentAmount, "10"),
+    ] {
         match field(&host, t(lang, label), 0) {
             Some(input) => type_into(&input, value),
             None => wrong.push(format!("нет поля {label:?}")),
@@ -1076,7 +1262,10 @@ async fn documents_are_found_opened_and_marked_paid() {
     sleep(100).await;
     let ten = i18n::money(lang, Money::new(1_000, Currency::Usd));
     let said = host.text_content().unwrap_or_default();
-    for doubt in [fill(t(lang, Key::PaymentOver), &[&ten]), t(lang, Key::PaymentAhead).to_owned()] {
+    for doubt in [
+        fill(t(lang, Key::PaymentOver), &[&ten]),
+        t(lang, Key::PaymentAhead).to_owned(),
+    ] {
         if !said.contains(&doubt) {
             wrong.push(format!("форма оплаты не сказала «{doubt}»"));
         }
@@ -1094,8 +1283,13 @@ async fn documents_are_found_opened_and_marked_paid() {
         None => wrong.push("у карточки нет «назад»".to_owned()),
     }
     sleep(200).await;
-    if crate::platform::hash() != "#/documents" || host.query_selector(".docs.opened").ok().flatten().is_some() {
-        wrong.push(format!("«назад» не вернул к списку: {}", crate::platform::hash()));
+    if crate::platform::hash() != "#/documents"
+        || host.query_selector(".docs.opened").ok().flatten().is_some()
+    {
+        wrong.push(format!(
+            "«назад» не вернул к списку: {}",
+            crate::platform::hash()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1123,7 +1317,13 @@ async fn an_annulled_invoice_asks_for_no_payment() {
             .expect("черновик")
             .issue(before, 0, Some(&profile()), Some(None), &client, now)
             .expect("выпущен")
-            .add_payment(Payment { date: today, amount: 100_000 }, now)
+            .add_payment(
+                Payment {
+                    date: today,
+                    amount: 100_000,
+                },
+                now,
+            )
             .expect("оплата отмечена")
     };
     let live = issue(&[]);
@@ -1137,7 +1337,10 @@ async fn an_annulled_invoice_asks_for_no_payment() {
     commit(writes).await;
 
     let paid = i18n::money(lang, Money::new(100_000, Currency::Usd));
-    let left = fill(t(lang, Key::PaymentLeft), &[&i18n::money(lang, Money::new(140_000, Currency::Usd))]);
+    let left = fill(
+        t(lang, Key::PaymentLeft),
+        &[&i18n::money(lang, Money::new(140_000, Currency::Usd))],
+    );
     let mut wrong = Vec::new();
     for (document, asks) in [(&live, true), (&annulled, false)] {
         let address = Screen::Document(document.id()).href();
@@ -1155,7 +1358,11 @@ async fn an_annulled_invoice_asks_for_no_payment() {
         if due != asks || detail.contains(&left) != asks {
             wrong.push(format!(
                 "{}: «Оплатить до» — {due}, «{left}» — {}, а ждали {asks}",
-                if asks { "действующий" } else { "аннулированный" },
+                if asks {
+                    "действующий"
+                } else {
+                    "аннулированный"
+                },
                 detail.contains(&left)
             ));
         }
@@ -1179,7 +1386,10 @@ async fn a_removed_payment_is_said_and_can_be_returned() {
     Device::new().set_ui_lang(lang);
     let today = clock::today().expect("часы с датой");
     let now = clock::now();
-    let payment = Payment { date: today, amount: 100_000 };
+    let payment = Payment {
+        date: today,
+        amount: 100_000,
+    };
     let invoice = Document::create(invoice_data(&client), now)
         .expect("черновик")
         .issue(&[], 0, Some(&profile()), Some(None), &client, now)
@@ -1202,7 +1412,10 @@ async fn a_removed_payment_is_said_and_can_be_returned() {
     let mut wrong = Vec::new();
     let line = fill(
         t(lang, Key::PaymentLine),
-        &[&i18n::date(lang, today), &i18n::money(lang, Money::new(100_000, Currency::Usd))],
+        &[
+            &i18n::date(lang, today),
+            &i18n::money(lang, Money::new(100_000, Currency::Usd)),
+        ],
     );
     if wait_for(&host, &line).await {
         match button(&host, &[t(lang, Key::Remove)]) {
@@ -1213,7 +1426,10 @@ async fn a_removed_payment_is_said_and_can_be_returned() {
             wrong.push("«Убрать» не сказал, что оплата убрана".to_owned());
         }
         if stored_payments().await != Some(Vec::new()) {
-            wrong.push(format!("после «Убрать» в базе оплаты {:?}", stored_payments().await));
+            wrong.push(format!(
+                "после «Убрать» в базе оплаты {:?}",
+                stored_payments().await
+            ));
         }
         match button(&host, &[t(lang, Key::DocUnannul)]) {
             Some(back) => back.click(),
@@ -1223,7 +1439,10 @@ async fn a_removed_payment_is_said_and_can_be_returned() {
             wrong.push("«Вернуть» не сказал, что оплата возвращена".to_owned());
         }
         if stored_payments().await != Some(vec![payment]) {
-            wrong.push(format!("после «Вернуть» в базе оплаты {:?}", stored_payments().await));
+            wrong.push(format!(
+                "после «Вернуть» в базе оплаты {:?}",
+                stored_payments().await
+            ));
         }
     } else {
         wrong.push(format!("в карточке нет оплаты «{line}»"));
@@ -1237,17 +1456,50 @@ async fn a_removed_payment_is_said_and_can_be_returned() {
 /// Файлы шрифтов документа — те же байты, что лежат в `public/fonts/`:
 /// раннер тестов раздаёт только свой wasm, а не папку шрифтов сайта.
 const FONT_FILES: [(&str, &[u8]); 11] = [
-    ("noto-sans-latin-400.ttf", include_bytes!("../../../public/fonts/noto-sans-latin-400.ttf")),
-    ("noto-sans-latin-ext-400.ttf", include_bytes!("../../../public/fonts/noto-sans-latin-ext-400.ttf")),
-    ("noto-sans-cyrillic-400.ttf", include_bytes!("../../../public/fonts/noto-sans-cyrillic-400.ttf")),
-    ("noto-sans-armenian-400.ttf", include_bytes!("../../../public/fonts/noto-sans-armenian-400.ttf")),
-    ("noto-sans-latin-600.ttf", include_bytes!("../../../public/fonts/noto-sans-latin-600.ttf")),
-    ("noto-sans-latin-ext-600.ttf", include_bytes!("../../../public/fonts/noto-sans-latin-ext-600.ttf")),
-    ("noto-sans-cyrillic-600.ttf", include_bytes!("../../../public/fonts/noto-sans-cyrillic-600.ttf")),
-    ("noto-sans-armenian-600.ttf", include_bytes!("../../../public/fonts/noto-sans-armenian-600.ttf")),
-    ("noto-serif-latin-800.ttf", include_bytes!("../../../public/fonts/noto-serif-latin-800.ttf")),
-    ("noto-serif-cyrillic-800.ttf", include_bytes!("../../../public/fonts/noto-serif-cyrillic-800.ttf")),
-    ("noto-serif-armenian-800.ttf", include_bytes!("../../../public/fonts/noto-serif-armenian-800.ttf")),
+    (
+        "noto-sans-latin-400.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-latin-400.ttf"),
+    ),
+    (
+        "noto-sans-latin-ext-400.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-latin-ext-400.ttf"),
+    ),
+    (
+        "noto-sans-cyrillic-400.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-cyrillic-400.ttf"),
+    ),
+    (
+        "noto-sans-armenian-400.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-armenian-400.ttf"),
+    ),
+    (
+        "noto-sans-latin-600.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-latin-600.ttf"),
+    ),
+    (
+        "noto-sans-latin-ext-600.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-latin-ext-600.ttf"),
+    ),
+    (
+        "noto-sans-cyrillic-600.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-cyrillic-600.ttf"),
+    ),
+    (
+        "noto-sans-armenian-600.ttf",
+        include_bytes!("../../../public/fonts/noto-sans-armenian-600.ttf"),
+    ),
+    (
+        "noto-serif-latin-800.ttf",
+        include_bytes!("../../../public/fonts/noto-serif-latin-800.ttf"),
+    ),
+    (
+        "noto-serif-cyrillic-800.ttf",
+        include_bytes!("../../../public/fonts/noto-serif-cyrillic-800.ttf"),
+    ),
+    (
+        "noto-serif-armenian-800.ttf",
+        include_bytes!("../../../public/fonts/noto-serif-armenian-800.ttf"),
+    ),
 ];
 
 /// Ответ подмены `fetch`.
@@ -1379,7 +1631,10 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
     let address = format!("#/documents/{}", invoice.id());
     let (host, mounted) = mount_at(&address);
     let mut wrong = Vec::new();
-    let number = invoice.number().map(|number| number.to_string()).unwrap_or_default();
+    let number = invoice
+        .number()
+        .map(|number| number.to_string())
+        .unwrap_or_default();
     if !wait_for(&host, &number).await {
         wrong.push("карточка счёта не открылась".to_owned());
     }
@@ -1395,13 +1650,22 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
             .and_then(|page| page.text_content())
             .unwrap_or_default();
         let total = i18n::money(Lang::En, Money::new(240_000, Currency::Usd));
-        for piece in [t(Lang::En, Key::KindInvoice), "IE Aram Petrosyan", "Acme Inc.", total.as_str()] {
+        for piece in [
+            t(Lang::En, Key::KindInvoice),
+            "IE Aram Petrosyan",
+            "Acme Inc.",
+            total.as_str(),
+        ] {
             if !page.contains(piece) {
                 wrong.push(format!("на странице нет «{piece}»"));
             }
         }
     } else {
-        let said = host.query_selector(".paper").ok().flatten().and_then(|p| p.text_content());
+        let said = host
+            .query_selector(".paper")
+            .ok()
+            .flatten()
+            .and_then(|p| p.text_content());
         wrong.push(format!("страниц нет: {said:?}"));
     }
     match host.query_selector(".paper a[download]").ok().flatten() {
@@ -1413,18 +1677,29 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
             let href = link.get_attribute("href").unwrap_or_default();
             let bytes = fonts.bytes(&href).await.unwrap_or_default();
             if !bytes.starts_with(b"%PDF-1.7") || bytes.len() < 5_000 {
-                wrong.push(format!("файл PDF — {} байтов, начало {:?}", bytes.len(), bytes.get(..8)));
+                wrong.push(format!(
+                    "файл PDF — {} байтов, начало {:?}",
+                    bytes.len(),
+                    bytes.get(..8)
+                ));
             }
         }
         None => wrong.push("нет «Скачать PDF»".to_owned()),
     }
-    if host.query_selector(".paper [role=alert]").ok().flatten().is_some() {
+    if host
+        .query_selector(".paper [role=alert]")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("у PDF жалоба".to_owned());
     }
     if !Device::new().pdf_made(DB_NAME) {
         wrong.push("устройство не запомнило собранный PDF выпущенного".to_owned());
     }
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.pdf_made");
     }
     match button(&host, &[t(lang, Key::PdfHide)]) {
@@ -1439,7 +1714,11 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
     // Черновик: строка списка открывает форму, а в ней — «Как будет выглядеть».
     crate::platform::set_hash("#/documents");
     sleep(200).await;
-    match host.query_selector("a.entry[href=\"#/documents\"]").ok().flatten() {
+    match host
+        .query_selector("a.entry[href=\"#/documents\"]")
+        .ok()
+        .flatten()
+    {
         Some(entry) => entry.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("в списке нет черновика".to_owned()),
     }
@@ -1451,10 +1730,19 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
     if !wait_selector(&host, ".paper .paper-page").await {
         wrong.push("у черновика нет страниц".to_owned());
     }
-    if host.query_selector(".paper a[download]").ok().flatten().is_some() {
+    if host
+        .query_selector(".paper a[download]")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("у черновика — файл PDF".to_owned());
     }
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::PdfDraftNote)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::PdfDraftNote))
+    {
         wrong.push("у черновика нет слов о номере".to_owned());
     }
     if Device::new().pdf_made(DB_NAME) {
@@ -1471,7 +1759,10 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
 /// командой ядра, как форма профиля.
 async fn put_logo(store: &Store, profile: &Profile, image: Option<Image>) {
     let tx = store.write().expect("транзакция записи");
-    let existing = tx.get::<Logo>(profile.id()).await.expect("логотип читается");
+    let existing = tx
+        .get::<Logo>(profile.id())
+        .await
+        .expect("логотип читается");
     let now = clock::now();
     let logo = match image {
         Some(image) => Logo::set(existing.clone(), profile, image, now),
@@ -1490,7 +1781,11 @@ async fn put_logo(store: &Store, profile: &Profile, image: Option<Image>) {
 /// читается.
 async fn kept_at(store: &Store, id: RecordId) -> Option<Timestamp> {
     let tx = store.read().expect("транзакция чтения");
-    tx.get::<IssuedLogo>(id).await.ok().flatten().map(|kept| kept.meta().modified())
+    tx.get::<IssuedLogo>(id)
+        .await
+        .ok()
+        .flatten()
+        .map(|kept| kept.meta().modified())
 }
 
 /// Испортить запись: под ключом `[вид, id]` — строка, которая не JSON.
@@ -1528,7 +1823,9 @@ async fn issue_remembers_the_logo_of_its_day() {
     let once = kept_at(&store, print).await;
     let second = save(&store, None, invoice_data(&client), true, false).await;
     if once.is_none() || kept_at(&store, print).await != once {
-        wrong.push(format!("картинка выпуска не починена или переписана вторым выпуском: {once:?}"));
+        wrong.push(format!(
+            "картинка выпуска не починена или переписана вторым выпуском: {once:?}"
+        ));
     }
     put_logo(&store, &owner, None).await;
     let bare = save(&store, None, invoice_data(&client), true, false).await;
@@ -1539,7 +1836,13 @@ async fn issue_remembers_the_logo_of_its_day() {
     spoil(&store, Logo::KIND, owner.id()).await;
     let unread = save(&store, None, invoice_data(&client), true, false).await;
 
-    let mark = |issued: &Result<Document, _>| issued.as_ref().ok().and_then(Document::issued).map(Issued::logo);
+    let mark = |issued: &Result<Document, _>| {
+        issued
+            .as_ref()
+            .ok()
+            .and_then(Document::issued)
+            .map(Issued::logo)
+    };
     for (what, issued, expected) in [
         ("первый", &first, Some(Some(print))),
         ("второй с той же картинкой", &second, Some(Some(print))),
@@ -1553,10 +1856,17 @@ async fn issue_remembers_the_logo_of_its_day() {
     }
     let kept = {
         let tx = store.read().expect("транзакция чтения");
-        tx.list::<IssuedLogo>().await.expect("логотипы выпуска читаются").records
+        tx.list::<IssuedLogo>()
+            .await
+            .expect("логотипы выпуска читаются")
+            .records
     };
-    if kept.len() != 1 || kept[0].image().bytes() != old.as_slice() || kept[0].meta().id() != print {
-        wrong.push(format!("картинок выпуска {}, а нужна одна — первая", kept.len()));
+    if kept.len() != 1 || kept[0].image().bytes() != old.as_slice() || kept[0].meta().id() != print
+    {
+        wrong.push(format!(
+            "картинок выпуска {}, а нужна одна — первая",
+            kept.len()
+        ));
     }
     forget_device();
     assert!(wrong.is_empty(), "выпуск и логотип: {wrong:#?}");
@@ -1618,10 +1928,23 @@ async fn pdf_shows_the_logo_of_its_day() {
         ("с картинкой дня выпуска", &documents[0], Some(&old), None),
         ("без логотипа", &documents[1], None, None),
         ("до задачи 63 — нынешний", &documents[2], Some(&new), None),
-        ("картинка пропала — словами", &documents[3], None, Some(skipped)),
-        ("картинка не читается — словами", &documents[4], None, Some(skipped)),
+        (
+            "картинка пропала — словами",
+            &documents[3],
+            None,
+            Some(skipped),
+        ),
+        (
+            "картинка не читается — словами",
+            &documents[4],
+            None,
+            Some(skipped),
+        ),
     ] {
-        let number = document.number().map(|number| number.to_string()).unwrap_or_default();
+        let number = document
+            .number()
+            .map(|number| number.to_string())
+            .unwrap_or_default();
         let address = format!("#/documents/{}", document.id());
         let (host, mounted) = mount_at(&address);
         if !wait_for(&host, &number).await || !open_paper(&host, lang).await {
@@ -1665,7 +1988,10 @@ async fn pdf_shows_the_logo_of_its_day() {
         None => None,
     };
     if shown.as_ref() != Some(&new) {
-        wrong.push(format!("превью черновика: картинка {:?} Б", shown.map(|bytes| bytes.len())));
+        wrong.push(format!(
+            "превью черновика: картинка {:?} Б",
+            shown.map(|bytes| bytes.len())
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1687,7 +2013,10 @@ async fn a_logo_beyond_the_pdf_limit_is_made_smaller() {
     }
     match fitted(huge, "image/png").await {
         Ok(image) if Picture::fits(&image) => {}
-        other => wrong.push(format!("больше 2048 точек: {:?}", other.map(|image| image.bytes().len()))),
+        other => wrong.push(format!(
+            "больше 2048 точек: {:?}",
+            other.map(|image| image.bytes().len())
+        )),
     }
     match fitted(small.clone(), "image/png").await {
         Ok(image) if image.bytes() == small.as_slice() => {}
@@ -1727,13 +2056,26 @@ async fn issued_pdf_needs_no_profile() {
     let mut wrong = Vec::new();
     for (what, document, alert) in [
         ("без логотипа", &bare, None),
-        ("выпущенный до задачи 63", &unknown, Some(t(lang, Key::PdfLogoSkipped))),
+        (
+            "выпущенный до задачи 63",
+            &unknown,
+            Some(t(lang, Key::PdfLogoSkipped)),
+        ),
     ] {
-        let number = document.number().map(|number| number.to_string()).unwrap_or_default();
+        let number = document
+            .number()
+            .map(|number| number.to_string())
+            .unwrap_or_default();
         let address = format!("#/documents/{}", document.id());
         let (host, mounted) = mount_at(&address);
         if !wait_for(&host, &number).await || !open_paper(&host, lang).await {
-            wrong.push(format!("{what}: PDF не собрался — {:?}", host.query_selector(".paper").ok().flatten().and_then(|p| p.text_content())));
+            wrong.push(format!(
+                "{what}: PDF не собрался — {:?}",
+                host.query_selector(".paper")
+                    .ok()
+                    .flatten()
+                    .and_then(|p| p.text_content())
+            ));
         } else if paper_alert(&host).as_deref() != alert {
             wrong.push(format!("{what}: жалоба {:?}", paper_alert(&host)));
         }
@@ -1786,7 +2128,10 @@ async fn issued_document_is_sent_by_the_share_menu() {
     let address = format!("#/documents/{}", invoice.id());
     let (host, mounted) = mount_at(&address);
     let mut wrong = Vec::new();
-    let number = invoice.number().map(|number| number.to_string()).unwrap_or_default();
+    let number = invoice
+        .number()
+        .map(|number| number.to_string())
+        .unwrap_or_default();
     if !wait_for(&host, &number).await {
         wrong.push("карточка счёта не открылась".to_owned());
     }
@@ -1799,7 +2144,10 @@ async fn issued_document_is_sent_by_the_share_menu() {
             send.click();
             // Ни одного `await` после нажатия: меню открыто в нём самом.
             if sharing.calls() != 1 {
-                wrong.push(format!("в самом нажатии share позван {} раз", sharing.calls()));
+                wrong.push(format!(
+                    "в самом нажатии share позван {} раз",
+                    sharing.calls()
+                ));
             }
         }
         None => wrong.push("нет «Отправить PDF»".to_owned()),
@@ -1814,7 +2162,11 @@ async fn issued_document_is_sent_by_the_share_menu() {
                     wrong.push(format!("имя файла — {}", file.name()));
                 }
                 if file.type_() != "application/pdf" || file.size() < 5_000.0 {
-                    wrong.push(format!("файл — {} байтов, тип {}", file.size(), file.type_()));
+                    wrong.push(format!(
+                        "файл — {} байтов, тип {}",
+                        file.size(),
+                        file.type_()
+                    ));
                 }
             }
             _ => wrong.push(format!("файлов отдано: {}", files.len())),
@@ -1826,7 +2178,10 @@ async fn issued_document_is_sent_by_the_share_menu() {
     }
     match host.query_selector(".paper a[download]").ok().flatten() {
         Some(link) if link.class_name() != "button secondary" => {
-            wrong.push(format!("«Скачать PDF» рядом с «Отправить» — {}", link.class_name()));
+            wrong.push(format!(
+                "«Скачать PDF» рядом с «Отправить» — {}",
+                link.class_name()
+            ));
         }
         _ => {}
     }
@@ -1858,7 +2213,10 @@ async fn issued_document_is_sent_by_the_share_menu() {
         wrong.push(format!("после новой отправки жалоба осталась: {said}"));
     }
     if sharing.calls() != 4 {
-        wrong.push(format!("share позван {} раз на четыре нажатия", sharing.calls()));
+        wrong.push(format!(
+            "share позван {} раз на четыре нажатия",
+            sharing.calls()
+        ));
     }
 
     // Браузер не умеет «Поделиться» — одна «Скачать PDF», главной кнопкой.
@@ -1924,7 +2282,10 @@ async fn an_invoice_with_an_act_leaves_the_rate_to_the_act() {
     if button(&host, &[t(lang, Key::DocRateSet)]).is_some() {
         wrong.push("у счёта с актом — «Указать курс ЦБ»".to_owned());
     }
-    let acted = t(lang, Key::DocActsSoFar).split("{}").next().unwrap_or_default();
+    let acted = t(lang, Key::DocActsSoFar)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if host.text_content().unwrap_or_default().contains(acted) {
         wrong.push("у счёта с одним актом на всю сумму — строка о сумме актов".to_owned());
     }
@@ -1932,7 +2293,11 @@ async fn an_invoice_with_an_act_leaves_the_rate_to_the_act() {
     if button(&host, &[t(lang, Key::DocActFromInvoice)]).is_some_and(|button| !button.hidden()) {
         wrong.push("у счёта, закрытого актом целиком, — «Акт по этому счёту»".to_owned());
     }
-    if host.text_content().unwrap_or_default().contains(t(lang, Key::DocRateMissing)) {
+    if host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::DocRateMissing))
+    {
         wrong.push("у счёта с актом — «в книге этот доход без суммы в драмах»".to_owned());
     }
     crate::platform::set_hash(&format!("#/documents/{}", act.id()));
@@ -1966,7 +2331,14 @@ async fn the_next_act_stage_shows_what_is_left_once() {
     half.items[0].price = 120_000;
     let act = Document::create(half, now)
         .expect("черновик акта")
-        .issue(std::slice::from_ref(&invoice), 0, Some(&profile()), Some(None), &client, now)
+        .issue(
+            std::slice::from_ref(&invoice),
+            0,
+            Some(&profile()),
+            Some(None),
+            &client,
+            now,
+        )
         .expect("первый акт выпущен");
     let mut writes = Writes::default();
     writes.insert(&invoice);
@@ -1983,16 +2355,27 @@ async fn the_next_act_stage_shows_what_is_left_once() {
         Some(open) => open.click(),
         None => wrong.push("нет кнопки «Акт по этому счёту»".to_owned()),
     }
-    let left = fill(t(lang, Key::DocActLeft), &[&i18n::money(lang, Money::new(120_000, Currency::Usd))]);
+    let left = fill(
+        t(lang, Key::DocActLeft),
+        &[&i18n::money(lang, Money::new(120_000, Currency::Usd))],
+    );
     if !wait_for(&host, &left).await {
         wrong.push(format!("в форме акта нет «{left}»"));
     }
     match field(&host, t(lang, Key::ItemText), 0) {
         Some(input) if input.value() == "Software development" => {}
-        other => wrong.push(format!("строки акта — не как в счёте: {:?}", other.map(|input| input.value()))),
+        other => wrong.push(format!(
+            "строки акта — не как в счёте: {:?}",
+            other.map(|input| input.value())
+        )),
     }
     let refusal = t(lang, Key::DocActsOverInvoice);
-    let said = |host: &HtmlElement| host.text_content().unwrap_or_default().matches(refusal).count();
+    let said = |host: &HtmlElement| {
+        host.text_content()
+            .unwrap_or_default()
+            .matches(refusal)
+            .count()
+    };
     if said(&host) != 1 {
         wrong.push(format!("до выпуска слова отказа — {} раз", said(&host)));
     }
@@ -2002,7 +2385,10 @@ async fn the_next_act_stage_shows_what_is_left_once() {
     }
     sleep(500).await;
     if said(&host) != 1 {
-        wrong.push(format!("после «Выпустить» слова отказа — {} раз", said(&host)));
+        wrong.push(format!(
+            "после «Выпустить» слова отказа — {} раз",
+            said(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -2029,11 +2415,25 @@ async fn acts_covering_the_invoice_say_so_plainly() {
     half.items[0].price = 120_000;
     let first = Document::create(half.clone(), now)
         .expect("черновик акта")
-        .issue(std::slice::from_ref(&invoice), 0, Some(&profile()), Some(None), &client, now)
+        .issue(
+            std::slice::from_ref(&invoice),
+            0,
+            Some(&profile()),
+            Some(None),
+            &client,
+            now,
+        )
         .expect("первый акт выпущен");
     let second = Document::create(half, now)
         .expect("черновик второго акта")
-        .issue(&[invoice.clone(), first.clone()], 0, Some(&profile()), Some(None), &client, now)
+        .issue(
+            &[invoice.clone(), first.clone()],
+            0,
+            Some(&profile()),
+            Some(None),
+            &client,
+            now,
+        )
         .expect("второй акт выпущен");
     let mut writes = Writes::default();
     writes.insert(&invoice);
@@ -2047,7 +2447,10 @@ async fn acts_covering_the_invoice_say_so_plainly() {
     if !wait_for(&host, t(lang, Key::DocActsWhole)).await {
         wrong.push("у счёта, закрытого двумя актами, нет «закрывают его целиком»".to_owned());
     }
-    let so_far = t(lang, Key::DocActsSoFar).split("{}").next().unwrap_or_default();
+    let so_far = t(lang, Key::DocActsSoFar)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if host.text_content().unwrap_or_default().contains(so_far) {
         wrong.push("у счёта, закрытого актами целиком, — «на …, а сам счёт — на …»".to_owned());
     }
@@ -2089,7 +2492,11 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
             .flatten()
             .map(|details| details.has_attribute("open"))
     };
-    let chosen = |value: &str, wrong: &mut Vec<String>| match select(&host, t(lang, Key::IncomeKindLabel), 0) {
+    let chosen = |value: &str, wrong: &mut Vec<String>| match select(
+        &host,
+        t(lang, Key::IncomeKindLabel),
+        0,
+    ) {
         Some(list) => super::pick(&list, value),
         None => wrong.push("нет списка строк налога".to_owned()),
     };
@@ -2102,7 +2509,11 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
             .await
             .expect("счёт читается")
             .expect("счёт есть");
-        (found.data().income_kind, found.number(), found.data().items.clone())
+        (
+            found.data().income_kind,
+            found.number(),
+            found.data().items.clone(),
+        )
     };
     if open() != Some(false) {
         wrong.push(format!("вопрос не свёрнут: {:?}", open()));
@@ -2111,7 +2522,13 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
     if !wait_for(&host, t(lang, Key::DocIncomeKindSaved)).await {
         wrong.push("строка налога не сохранилась".to_owned());
     }
-    if saved_kind().await != (Some(IncomeKind::Assets), invoice.number(), invoice.data().items.clone()) {
+    if saved_kind().await
+        != (
+            Some(IncomeKind::Assets),
+            invoice.number(),
+            invoice.data().items.clone(),
+        )
+    {
         wrong.push(format!("в базе: {:?}", saved_kind().await.0));
     }
     sleep(50).await;
@@ -2124,7 +2541,11 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
         None => wrong.push("нет «Акт по этому счёту»".to_owned()),
     }
     sleep(150).await;
-    if select(&host, t(lang, Key::IncomeKindLabel), 0).map(|list| list.value()).as_deref() != Some("9") {
+    if select(&host, t(lang, Key::IncomeKindLabel), 0)
+        .map(|list| list.value())
+        .as_deref()
+        != Some("9")
+    {
         wrong.push("форма акта не взяла строку счёта".to_owned());
     }
     match button(&host, &[t(lang, Key::DocSaveDraft)]) {
@@ -2135,9 +2556,14 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
         wrong.push("черновик акта не сохранился".to_owned());
     }
     let (documents, _) = stored().await;
-    let act = documents.iter().find(|document| document.data().kind == DocKind::Act);
+    let act = documents
+        .iter()
+        .find(|document| document.data().kind == DocKind::Act);
     if act.map(|act| act.data().income_kind) != Some(Some(IncomeKind::Assets)) {
-        wrong.push(format!("черновик акта: {:?}", act.map(|act| act.data().income_kind)));
+        wrong.push(format!(
+            "черновик акта: {:?}",
+            act.map(|act| act.data().income_kind)
+        ));
     }
 
     crate::platform::set_hash(&address);
@@ -2150,9 +2576,14 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
 
     // Выпущенный акт: строка, указанная у него, идёт и в счёт.
     let (documents, _) = stored().await;
-    let draft = documents.iter().find(|document| document.data().kind == DocKind::Act).expect("черновик акта");
+    let draft = documents
+        .iter()
+        .find(|document| document.data().kind == DocKind::Act)
+        .expect("черновик акта");
     let later = clock::now();
-    let issued = draft.issue(&documents, 0, Some(&profile()), Some(None), &client, later).expect("акт выпущен");
+    let issued = draft
+        .issue(&documents, 0, Some(&profile()), Some(None), &client, later)
+        .expect("акт выпущен");
     let mut writes = Writes::default();
     writes.update(draft, &issued);
     commit(writes).await;
@@ -2172,7 +2603,10 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
         wrong.push("строка акта не сохранилась".to_owned());
     }
     let (documents, _) = stored().await;
-    let kinds: Vec<Option<IncomeKind>> = documents.iter().map(|document| document.data().income_kind).collect();
+    let kinds: Vec<Option<IncomeKind>> = documents
+        .iter()
+        .map(|document| document.data().income_kind)
+        .collect();
     if kinds != [Some(IncomeKind::Rent), Some(IncomeKind::Rent)] {
         wrong.push(format!("строка акта не дошла до счёта: {kinds:?}"));
     }
@@ -2180,7 +2614,12 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
     if !wait_for(&host, t(lang, Key::DocIncomeByAct)).await {
         wrong.push("карточка счёта с актом не говорит, где строка налога".to_owned());
     }
-    if host.query_selector(".docs-detail details.income-kind").ok().flatten().is_some() {
+    if host
+        .query_selector(".docs-detail details.income-kind")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("у счёта с актом остался выбор строки".to_owned());
     }
     drop(mounted);
@@ -2201,7 +2640,9 @@ async fn the_code_is_cleared_beside_an_income_row() {
     let code = ActivityCode::parse("69.20.0").expect("код");
     let mut seller = profile();
     seller.activities = vec![code, ActivityCode::parse("73.11.0").expect("код")];
-    let saved_profile = Profile::save(None, seller.clone(), now).expect("годный профиль").expect("новый");
+    let saved_profile = Profile::save(None, seller.clone(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let mut data = invoice_data(&client);
     data.activity = Some(code);
     data.income_kind = Some(IncomeKind::Assets);
@@ -2256,7 +2697,10 @@ fn link(host: &HtmlElement, scope: &str, text: &str) -> Option<HtmlElement> {
 /// `None` — документа нет.
 async fn stored_settlement(id: RecordId) -> Option<Option<Settlement>> {
     let (documents, _) = stored().await;
-    documents.iter().find(|d| d.id() == id).map(|d| d.settlement().cloned())
+    documents
+        .iter()
+        .find(|d| d.id() == id)
+        .map(|d| d.settlement().cloned())
 }
 
 /// Файл для системы ՊԵԿ (задача 44): у выпущенного акта об услугах армянской
@@ -2269,12 +2713,17 @@ async fn settlement_file_is_given_for_services() {
     crate::store::delete_database(crate::store::DB_NAME).await;
     let now = clock::now();
     let today = clock::today().expect("часы с датой");
-    let (it, shop) = (ActivityCode::parse("62.01.0").expect("код"), ActivityCode::parse("47.91.0").expect("код"));
+    let (it, shop) = (
+        ActivityCode::parse("62.01.0").expect("код"),
+        ActivityCode::parse("47.91.0").expect("код"),
+    );
     let mut data = profile();
     data.tin = Some(Tin::parse("12345678").expect("ՀՎՀՀ"));
     data.activities = vec![it, shop];
     data.kinds.insert(shop, IncomeKind::Trade);
-    let saved = Profile::save(None, data.clone(), now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data.clone(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let firm = ClientData {
         name: line("«Արարատ» ՍՊԸ"),
         country: Some(Country::ARMENIA),
@@ -2295,7 +2744,11 @@ async fn settlement_file_is_given_for_services() {
             date: today,
             service_date: today,
             due: None,
-            items: vec![Item { text: line("Ծրագրի մշակում"), quantity_e3: 1_000, price: 500_000 }],
+            items: vec![Item {
+                text: line("Ծրագրի մշակում"),
+                quantity_e3: 1_000,
+                price: 500_000,
+            }],
             basis: None,
             recurring: None,
             rate: None,
@@ -2323,7 +2776,11 @@ async fn settlement_file_is_given_for_services() {
     if !wait_for(&host, t(lang, Key::SettleFile)).await {
         wrong.push("у акта об услугах нет ссылки на файл".to_owned());
     }
-    match host.query_selector(".docs-detail .settlement a[download]").ok().flatten() {
+    match host
+        .query_selector(".docs-detail .settlement a[download]")
+        .ok()
+        .flatten()
+    {
         Some(link) => {
             let link: HtmlElement = link.unchecked_into();
             if link.get_attribute("download") != accdoc::file_name(&services) {
@@ -2331,10 +2788,14 @@ async fn settlement_file_is_given_for_services() {
             }
             // Нажатие — без скачивания: свой слушатель на ссылке отменяет
             // переход, а обработчик окна выше по дереву всё равно ставит адрес.
-            let stop = Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| event.prevent_default());
-            link.add_event_listener_with_callback("click", stop.as_ref().unchecked_ref()).expect("слушатель");
+            let stop = Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| {
+                event.prevent_default()
+            });
+            link.add_event_listener_with_callback("click", stop.as_ref().unchecked_ref())
+                .expect("слушатель");
             link.click();
-            let _ = link.remove_event_listener_with_callback("click", stop.as_ref().unchecked_ref());
+            let _ =
+                link.remove_event_listener_with_callback("click", stop.as_ref().unchecked_ref());
             let href = link.get_attribute("href").unwrap_or_default();
             if href.starts_with("blob:") {
                 let text = blob_text(&href).await.unwrap_or_default();
@@ -2364,7 +2825,10 @@ async fn settlement_file_is_given_for_services() {
     if !wait_for(&host, t(lang, Key::SettleFileGoods)).await {
         wrong.push("у акта о товарах нет слов, что файл — только для услуг".to_owned());
     }
-    let link = host.query_selector(".docs-detail .settlement a[download]").ok().flatten();
+    let link = host
+        .query_selector(".docs-detail .settlement a[download]")
+        .ok()
+        .flatten();
     if link.is_some() {
         wrong.push("у акта о товарах есть ссылка на файл".to_owned());
     }
@@ -2417,8 +2881,12 @@ async fn settlement_documents_are_marked_and_listed() {
     let before = issue(yesterday, &[late.clone(), ahead.clone()]);
     let text = kvartik_core::format::encode(&before);
     let before: Document =
-        kvartik_core::format::decode(&text.replacen(r#""settlement":null,"#, "", 1)).expect("читается");
-    assert!(!before.settlement_known(), "документ прежней версии не получился");
+        kvartik_core::format::decode(&text.replacen(r#""settlement":null,"#, "", 1))
+            .expect("читается");
+    assert!(
+        !before.settlement_known(),
+        "документ прежней версии не получился"
+    );
     let mut writes = Writes::default();
     writes.insert(&late);
     writes.insert(&ahead);
@@ -2456,7 +2924,12 @@ async fn settlement_documents_are_marked_and_listed() {
     if !wait_for(&host, &due_was).await {
         wrong.push(format!("в карточке нет «{due_was}»"));
     }
-    let fieldset = || host.query_selector(".docs-detail .settlement").ok().flatten().map(JsCast::unchecked_into::<HtmlElement>);
+    let fieldset = || {
+        host.query_selector(".docs-detail .settlement")
+            .ok()
+            .flatten()
+            .map(JsCast::unchecked_into::<HtmlElement>)
+    };
     match fieldset().and_then(|box_| field(&box_, t(lang, Key::SettleNumber), 0)) {
         Some(input) => type_into(&input, "Ա 0123456789"),
         None => wrong.push("нет поля номера".to_owned()),
@@ -2474,10 +2947,21 @@ async fn settlement_documents_are_marked_and_listed() {
         kind: SettlementKind::System,
     };
     if stored_settlement(late.id()).await != Some(Some(expected)) {
-        wrong.push(format!("в базе отметка не та: {:?}", stored_settlement(late.id()).await));
+        wrong.push(format!(
+            "в базе отметка не та: {:?}",
+            stored_settlement(late.id()).await
+        ));
     }
-    let text = host.query_selector(".docs-detail").ok().flatten().and_then(|d| d.text_content()).unwrap_or_default();
-    let settled = fill(t(lang, Key::SettledOnNumbered), &[&i18n::date(lang, today), "Ա 0123456789"]);
+    let text = host
+        .query_selector(".docs-detail")
+        .ok()
+        .flatten()
+        .and_then(|d| d.text_content())
+        .unwrap_or_default();
+    let settled = fill(
+        t(lang, Key::SettledOnNumbered),
+        &[&i18n::date(lang, today), "Ա 0123456789"],
+    );
     if !text.contains(&settled) || !text.contains(t(lang, Key::HistorySettled)) {
         wrong.push(format!("в карточке нет «{settled}» или события истории"));
     }
@@ -2507,7 +2991,10 @@ async fn settlement_documents_are_marked_and_listed() {
         wrong.push("отметка не снялась".to_owned());
     }
     if stored_settlement(late.id()).await != Some(None) {
-        wrong.push(format!("после снятия в базе: {:?}", stored_settlement(late.id()).await));
+        wrong.push(format!(
+            "после снятия в базе: {:?}",
+            stored_settlement(late.id()).await
+        ));
     }
     drop(mounted);
     host.remove();
@@ -2569,16 +3056,30 @@ async fn early_settlement_is_warned() {
     let mut wrong = Vec::new();
     let warned = fill(
         t(lang, Key::SettleEarly),
-        &[&i18n::quarter(lang, today.quarter()), &i18n::quarter(lang, service.quarter())],
+        &[
+            &i18n::quarter(lang, today.quarter()),
+            &i18n::quarter(lang, service.quarter()),
+        ],
     );
-    let said = || host.query_selector(".docs-detail").ok().flatten().and_then(|d| d.text_content()).unwrap_or_default();
+    let said = || {
+        host.query_selector(".docs-detail")
+            .ok()
+            .flatten()
+            .and_then(|d| d.text_content())
+            .unwrap_or_default()
+    };
     if !wait_for(&host, &warned).await {
         wrong.push(format!("под сегодняшним днём выписки нет «{warned}»"));
     }
     if !said().contains(t(lang, Key::SettleReceiptFirm)) {
         wrong.push("у фирмы с ИНН нет условия чека ККМ".to_owned());
     }
-    let fieldset = || host.query_selector(".docs-detail .settlement").ok().flatten().map(JsCast::unchecked_into::<HtmlElement>);
+    let fieldset = || {
+        host.query_selector(".docs-detail .settlement")
+            .ok()
+            .flatten()
+            .map(JsCast::unchecked_into::<HtmlElement>)
+    };
     let day_field = || fieldset().and_then(|box_| field(&box_, t(lang, Key::SettleDate), 0));
     match day_field() {
         Some(input) => type_into(&input, &service.iso()),
@@ -2618,7 +3119,10 @@ async fn early_settlement_is_warned() {
     host.remove();
     crate::platform::set_hash("");
     forget_device();
-    assert!(wrong.is_empty(), "расчётный документ раньше квартала услуги: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "расчётный документ раньше квартала услуги: {wrong:#?}"
+    );
 }
 
 /// Чек ККМ вместо расчётного документа в системе ՊԵԿ (задача 76): у
@@ -2646,7 +3150,12 @@ async fn receipt_marks_the_settlement() {
     if !wait_for(&host, t(lang, Key::SettleReceiptAbout)).await {
         wrong.push("нет слов о чеке ККМ".to_owned());
     }
-    let fieldset = || host.query_selector(".docs-detail .settlement").ok().flatten().map(JsCast::unchecked_into::<HtmlElement>);
+    let fieldset = || {
+        host.query_selector(".docs-detail .settlement")
+            .ok()
+            .flatten()
+            .map(JsCast::unchecked_into::<HtmlElement>)
+    };
     match fieldset().and_then(|box_| field(&box_, t(lang, Key::SettleNumber), 0)) {
         Some(input) => type_into(&input, "00012345"),
         None => wrong.push("нет поля номера".to_owned()),
@@ -2664,10 +3173,21 @@ async fn receipt_marks_the_settlement() {
         kind: SettlementKind::Receipt,
     };
     if stored_settlement(document.id()).await != Some(Some(expected)) {
-        wrong.push(format!("в базе отметка не та: {:?}", stored_settlement(document.id()).await));
+        wrong.push(format!(
+            "в базе отметка не та: {:?}",
+            stored_settlement(document.id()).await
+        ));
     }
-    let said = host.query_selector(".docs-detail").ok().flatten().and_then(|d| d.text_content()).unwrap_or_default();
-    let receipt = fill(t(lang, Key::ReceiptOnNumbered), &[&i18n::date(lang, today), "00012345"]);
+    let said = host
+        .query_selector(".docs-detail")
+        .ok()
+        .flatten()
+        .and_then(|d| d.text_content())
+        .unwrap_or_default();
+    let receipt = fill(
+        t(lang, Key::ReceiptOnNumbered),
+        &[&i18n::date(lang, today), "00012345"],
+    );
     if !said.contains(&receipt) || !said.contains(t(lang, Key::HistoryReceipt)) {
         wrong.push(format!("в карточке нет «{receipt}» или события истории"));
     }
@@ -2682,7 +3202,10 @@ async fn receipt_marks_the_settlement() {
         wrong.push("отметка не снялась".to_owned());
     }
     if stored_settlement(document.id()).await != Some(None) {
-        wrong.push(format!("после снятия в базе: {:?}", stored_settlement(document.id()).await));
+        wrong.push(format!(
+            "после снятия в базе: {:?}",
+            stored_settlement(document.id()).await
+        ));
     }
     drop(mounted);
     host.remove();

@@ -18,8 +18,8 @@ use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
 use kvartik_core::model::date::Date;
 use kvartik_core::model::profile::Residency;
 use kvartik_core::tax::annual::{
-    self, Annual, Fixed, Health, HealthOut, HealthUnclear, Missing, Saving, Social, SocialOut, Stamp, Status,
-    Total,
+    self, Annual, Fixed, Health, HealthOut, HealthUnclear, Missing, Saving, Social, SocialOut,
+    Stamp, Status, Total,
 };
 use kvartik_core::tax::deadlines::{self, Kind};
 use kvartik_core::tax::rules::{self, HealthBy};
@@ -66,7 +66,9 @@ fn due_year(ctx: tax::Ctx) -> Option<u16> {
 
 /// Статус проживания из профиля — для слов о медстраховке. Отслеживаемое.
 fn residency(ctx: tax::Ctx) -> Option<Residency> {
-    ctx.sources.profiles.with(|profile| profile.and_then(|data| data.person.residency))
+    ctx.sources
+        .profiles
+        .with(|profile| profile.and_then(|data| data.person.residency))
 }
 
 /// Карточка на главном экране: годовые платежи ближайшего срока и сколько
@@ -117,7 +119,8 @@ pub fn AnnualEntry(ctx: tax::Ctx) -> impl IntoView {
     let shown = Memo::new(move |_| {
         let year = due_year(ctx)?;
         let annual = ctx.sources.annual(year)?;
-        let total = matches!(annual.status, Status::Turnover | Status::Micro).then(|| Total::of(&annual));
+        let total =
+            matches!(annual.status, Status::Turnover | Status::Micro).then(|| Total::of(&annual));
         Some((year, total, due_kind(&annual)))
     });
     move || {
@@ -170,7 +173,11 @@ fn saving_text(lang: Lang, saving: Saving, complete: bool) -> String {
     if saving.months <= 1 {
         return t(lang, Key::AnnualSaveLast).to_owned();
     }
-    let key = if complete { Key::AnnualSave } else { Key::AnnualSavePartial };
+    let key = if complete {
+        Key::AnnualSave
+    } else {
+        Key::AnnualSavePartial
+    };
     fill(t(lang, key), &[&drams(lang, saving.per_month)])
 }
 
@@ -197,8 +204,13 @@ pub fn AnnualPage(ctx: tax::Ctx) -> impl IntoView {
     });
     let step = move |next: bool| {
         let now = year.get_untracked();
-        let moved = if next { now.checked_add(1) } else { now.checked_sub(1) };
-        if let Some(moved) = moved.filter(|moved| (Date::MIN_YEAR..Date::MAX_YEAR).contains(moved)) {
+        let moved = if next {
+            now.checked_add(1)
+        } else {
+            now.checked_sub(1)
+        };
+        if let Some(moved) = moved.filter(|moved| (Date::MIN_YEAR..Date::MAX_YEAR).contains(moved))
+        {
             chosen.set(Some(moved));
         }
     };
@@ -245,7 +257,12 @@ pub fn AnnualPage(ctx: tax::Ctx) -> impl IntoView {
 /// платежи. Весь год на общем режиме — только медстраховка: её взнос от
 /// режима не зависит, а остальное считает бухгалтер.
 #[component]
-fn Payments(lang: ReadSignal<Lang>, annual: Annual, residency: Option<Residency>, today: Option<Date>) -> impl IntoView {
+fn Payments(
+    lang: ReadSignal<Lang>,
+    annual: Annual,
+    residency: Option<Residency>,
+    today: Option<Date>,
+) -> impl IntoView {
     let year = annual.year;
     let head = match annual.status {
         Status::NotYet => {
@@ -303,7 +320,11 @@ fn Payments(lang: ReadSignal<Lang>, annual: Annual, residency: Option<Residency>
     let cards = if annual.status == Status::General {
         vec![health_card(&annual, residency)]
     } else if annual.status == Status::Micro {
-        vec![social_card(&annual), stamp_card(&annual, today), health_card(&annual, residency)]
+        vec![
+            social_card(&annual),
+            stamp_card(&annual, today),
+            health_card(&annual, residency),
+        ]
     } else {
         vec![
             profit_card(&annual),
@@ -337,7 +358,11 @@ fn Summary(lang: ReadSignal<Lang>, annual: Annual, today: Option<Date>) -> impl 
     let by_law = total.due;
     let due = by_law.map(deadlines::last_day);
     let kind = due_kind(&annual);
-    let label = if annual.status == Status::Micro { Key::AnnualSumOfMicro } else { Key::AnnualSumOf };
+    let label = if annual.status == Status::Micro {
+        Key::AnnualSumOfMicro
+    } else {
+        Key::AnnualSumOf
+    };
     let passed = due.zip(today).is_some_and(|(due, today)| due < today);
     view! {
         <div class="hero-card" data-tilt="">
@@ -370,9 +395,21 @@ fn Summary(lang: ReadSignal<Lang>, annual: Annual, today: Option<Date>) -> impl 
 
 /// Чего не хватает в профиле — у всех платежей вместе, без повторов.
 fn asks(annual: &Annual) -> Vec<Key> {
-    let social = if let Social::Unknown(missing) = annual.social { missing } else { Missing::default() };
-    let stamp = if let Stamp::Unknown(missing) = annual.stamp { missing } else { Missing::default() };
-    let health = if let Health::Unknown(missing) = annual.health { missing } else { Missing::default() };
+    let social = if let Social::Unknown(missing) = annual.social {
+        missing
+    } else {
+        Missing::default()
+    };
+    let stamp = if let Stamp::Unknown(missing) = annual.stamp {
+        missing
+    } else {
+        Missing::default()
+    };
+    let health = if let Health::Unknown(missing) = annual.health {
+        missing
+    } else {
+        Missing::default()
+    };
     let missing = [social, stamp, health];
     let any = |pick: fn(&Missing) -> bool| missing.iter().any(pick);
     let mut asks = Vec::new();
@@ -409,11 +446,17 @@ impl Alert {
     fn text(self, lang: Lang) -> String {
         let count = |count: usize| i18n::integer(lang, count as i64);
         match self {
-            Self::Unreadable(records) => fill(t(lang, Key::TaxUnreadableRecords), &[&count(records)]),
+            Self::Unreadable(records) => {
+                fill(t(lang, Key::TaxUnreadableRecords), &[&count(records)])
+            }
             Self::Broken => t(lang, Key::AnnualBroken).to_owned(),
             Self::RegimeUnrated { year, rows } => fill(
                 t(lang, Key::AnnualRegimeUnrated),
-                &[&year.saturating_sub(1).to_string(), &year.to_string(), &count(rows)],
+                &[
+                    &year.saturating_sub(1).to_string(),
+                    &year.to_string(),
+                    &count(rows),
+                ],
             ),
         }
     }
@@ -442,7 +485,13 @@ fn alerts(annual: &Annual) -> Vec<Alert> {
 fn months_times(lang: Lang, months: u8, monthly: i64) -> String {
     let count = i18n::integer(lang, i64::from(months));
     let months = fill(
-        plural(lang, u64::from(months), Key::MonthsOne, Key::MonthsFew, Key::MonthsMany),
+        plural(
+            lang,
+            u64::from(months),
+            Key::MonthsOne,
+            Key::MonthsFew,
+            Key::MonthsMany,
+        ),
         &[&count],
     );
     fill(t(lang, Key::AnnualTimes), &[&months, &drams(lang, monthly)])
@@ -521,30 +570,60 @@ enum Note {
     StampScale(u16),
     /// Шкала года микропредпринимательства: база — оборот отчёта (задача 100).
     StampScaleMicro(u16),
-    StampMayGrow { up_to: i64, next: i64 },
-    StampUnrated { rows: usize, up_to: i64, next: i64 },
+    StampMayGrow {
+        up_to: i64,
+        next: i64,
+    },
+    StampUnrated {
+        rows: usize,
+        up_to: i64,
+        next: i64,
+    },
     StampNoTurnover(u16),
     StampStopped,
     StampExempt,
     StampLeft,
-    HealthYearWhy { year: u16, income: i64, over: i64 },
+    HealthYearWhy {
+        year: u16,
+        income: i64,
+        over: i64,
+    },
     HealthMonthLaw,
     HealthAfterYear,
     HealthEmployed,
     HealthStateless,
-    HealthBelow { year: u16, income: i64, over: i64 },
+    HealthBelow {
+        year: u16,
+        income: i64,
+        over: i64,
+    },
     /// ИП зарегистрирован в году годовой ставки — этот год.
     HealthNewIe(u16),
     HealthStopped(Date),
     /// Остановлена в день `stopped`, возобновлена `resumed`.
-    HealthResumedMonthly { stopped: Date, resumed: Date },
+    HealthResumedMonthly {
+        stopped: Date,
+        resumed: Date,
+    },
     HealthStoppedInForce(Date),
     HealthStoppedMaybe(Date),
     HealthElderly(u8),
     HealthStatePays(u8),
     HealthNoStatus,
-    HealthNoPrevious { year: u16, over: i64, amount: i64, due: Date },
-    HealthPreviousUnrated { year: u16, rows: usize, income: i64, over: i64, amount: i64, due: Date },
+    HealthNoPrevious {
+        year: u16,
+        over: i64,
+        amount: i64,
+        due: Date,
+    },
+    HealthPreviousUnrated {
+        year: u16,
+        rows: usize,
+        income: i64,
+        over: i64,
+        amount: i64,
+        due: Date,
+    },
     HealthTurnsAge(u8),
     HealthResumed(Date),
     HealthBefore(u16),
@@ -575,8 +654,13 @@ impl Note {
         match self {
             Self::ProfitLaw => t(lang, Key::AnnualProfitLaw).to_owned(),
             Self::Registered(day) => fill(t(lang, Key::AnnualRegistered), &[&date(day)]),
-            Self::RegistrationUnknown(year) => fill(t(lang, Key::AnnualRegistrationUnknown), &[&year.to_string()]),
-            Self::Stopped(months) => fill(t(lang, Key::AnnualStopped), &[&count(usize::from(months))]),
+            Self::RegistrationUnknown(year) => fill(
+                t(lang, Key::AnnualRegistrationUnknown),
+                &[&year.to_string()],
+            ),
+            Self::Stopped(months) => {
+                fill(t(lang, Key::AnnualStopped), &[&count(usize::from(months))])
+            }
             Self::StopIncome(day) => fill(t(lang, Key::AnnualStopIncome), &[&date(day)]),
             Self::Left(day) => fill(t(lang, Key::AnnualLeft), &[&date(day)]),
             Self::SocialLaw(year) => fill(t(lang, Key::AnnualSocialLaw), &[&year.to_string()]),
@@ -584,45 +668,76 @@ impl Note {
             Self::SocialJoined(day) => fill(t(lang, Key::AnnualSocialJoined), &[&date(day)]),
             Self::SocialLater(day) => fill(t(lang, Key::AnnualSocialLater), &[&date(day)]),
             Self::SocialPensionAge => t(lang, Key::AnnualSocialPensionAge).to_owned(),
-            Self::SocialNotJoined(year) => fill(t(lang, Key::AnnualSocialNotJoined), &[&year.to_string()]),
+            Self::SocialNotJoined(year) => {
+                fill(t(lang, Key::AnnualSocialNotJoined), &[&year.to_string()])
+            }
             Self::SocialNoStatus => t(lang, Key::AnnualSocialNoStatus).to_owned(),
             Self::SocialEaeu => t(lang, Key::AnnualSocialEaeu).to_owned(),
             Self::SocialStops => t(lang, Key::AnnualSocialStops).to_owned(),
             Self::SocialSelfEmployed => t(lang, Key::AnnualSocialSelfEmployed).to_owned(),
             Self::NoRule => t(lang, Key::AnnualNoRule).to_owned(),
             Self::StampScale(year) => fill(t(lang, Key::AnnualStampScale), &[&scale(lang, year)]),
-            Self::StampScaleMicro(year) => fill(t(lang, Key::AnnualStampScaleMicro), &[&scale(lang, year)]),
-            Self::StampMayGrow { up_to, next } => fill(t(lang, Key::AnnualStampMayGrow), &[&money(up_to), &money(next)]),
-            Self::StampUnrated { rows, up_to, next } => {
-                fill(t(lang, Key::AnnualStampUnrated), &[&count(rows), &money(up_to), &money(next)])
+            Self::StampScaleMicro(year) => {
+                fill(t(lang, Key::AnnualStampScaleMicro), &[&scale(lang, year)])
             }
-            Self::StampNoTurnover(year) => fill(t(lang, Key::AnnualStampNoTurnover), &[&year.to_string()]),
+            Self::StampMayGrow { up_to, next } => fill(
+                t(lang, Key::AnnualStampMayGrow),
+                &[&money(up_to), &money(next)],
+            ),
+            Self::StampUnrated { rows, up_to, next } => fill(
+                t(lang, Key::AnnualStampUnrated),
+                &[&count(rows), &money(up_to), &money(next)],
+            ),
+            Self::StampNoTurnover(year) => {
+                fill(t(lang, Key::AnnualStampNoTurnover), &[&year.to_string()])
+            }
             Self::StampStopped => t(lang, Key::AnnualStampStopped).to_owned(),
             Self::StampExempt => t(lang, Key::AnnualStampExempt).to_owned(),
             Self::StampLeft => t(lang, Key::AnnualStampLeft).to_owned(),
-            Self::HealthYearWhy { year, income, over } => {
-                fill(t(lang, Key::AnnualHealthYearWhy), &[&year.to_string(), &money(income), &money(over)])
-            }
+            Self::HealthYearWhy { year, income, over } => fill(
+                t(lang, Key::AnnualHealthYearWhy),
+                &[&year.to_string(), &money(income), &money(over)],
+            ),
             Self::HealthMonthLaw => t(lang, Key::AnnualHealthMonthLaw).to_owned(),
             Self::HealthAfterYear => t(lang, Key::AnnualHealthAfterYear).to_owned(),
             Self::HealthEmployed => t(lang, Key::AnnualHealthEmployed).to_owned(),
             Self::HealthStateless => t(lang, Key::AnnualHealthStateless).to_owned(),
-            Self::HealthBelow { year, income, over } => {
-                fill(t(lang, Key::AnnualHealthBelow), &[&year.to_string(), &money(income), &money(over)])
-            }
+            Self::HealthBelow { year, income, over } => fill(
+                t(lang, Key::AnnualHealthBelow),
+                &[&year.to_string(), &money(income), &money(over)],
+            ),
             Self::HealthNewIe(year) => fill(t(lang, Key::AnnualHealthNewIe), &[&year.to_string()]),
             Self::HealthStopped(day) => fill(t(lang, Key::AnnualHealthStopped), &[&date(day)]),
-            Self::HealthResumedMonthly { stopped, resumed } => {
-                fill(t(lang, Key::AnnualHealthResumedMonthly), &[&date(stopped), &date(resumed)])
+            Self::HealthResumedMonthly { stopped, resumed } => fill(
+                t(lang, Key::AnnualHealthResumedMonthly),
+                &[&date(stopped), &date(resumed)],
+            ),
+            Self::HealthStoppedInForce(day) => {
+                fill(t(lang, Key::AnnualHealthStoppedInForce), &[&date(day)])
             }
-            Self::HealthStoppedInForce(day) => fill(t(lang, Key::AnnualHealthStoppedInForce), &[&date(day)]),
-            Self::HealthStoppedMaybe(day) => fill(t(lang, Key::AnnualHealthStoppedMaybe), &[&date(day)]),
-            Self::HealthElderly(age) => fill(t(lang, Key::AnnualHealthElderly), &[&age.to_string()]),
-            Self::HealthStatePays(age) => fill(t(lang, Key::AnnualHealthStatePays), &[&age.to_string()]),
+            Self::HealthStoppedMaybe(day) => {
+                fill(t(lang, Key::AnnualHealthStoppedMaybe), &[&date(day)])
+            }
+            Self::HealthElderly(age) => {
+                fill(t(lang, Key::AnnualHealthElderly), &[&age.to_string()])
+            }
+            Self::HealthStatePays(age) => {
+                fill(t(lang, Key::AnnualHealthStatePays), &[&age.to_string()])
+            }
             Self::HealthNoStatus => t(lang, Key::AnnualHealthNoStatus).to_owned(),
-            Self::HealthNoPrevious { year, over, amount, due } => fill(
+            Self::HealthNoPrevious {
+                year,
+                over,
+                amount,
+                due,
+            } => fill(
                 t(lang, Key::AnnualHealthNoPrevious),
-                &[&year.to_string(), &money(over), &money(amount), &date(deadlines::last_day(due))],
+                &[
+                    &year.to_string(),
+                    &money(over),
+                    &money(amount),
+                    &date(deadlines::last_day(due)),
+                ],
             ),
             Self::HealthPreviousUnrated {
                 year,
@@ -633,11 +748,22 @@ impl Note {
                 due,
             } => fill(
                 t(lang, Key::AnnualHealthPreviousUnrated),
-                &[&year.to_string(), &count(rows), &money(income), &money(over), &money(amount), &date(deadlines::last_day(due))],
+                &[
+                    &year.to_string(),
+                    &count(rows),
+                    &money(income),
+                    &money(over),
+                    &money(amount),
+                    &date(deadlines::last_day(due)),
+                ],
             ),
-            Self::HealthTurnsAge(age) => fill(t(lang, Key::AnnualHealthTurnsAge), &[&age.to_string()]),
+            Self::HealthTurnsAge(age) => {
+                fill(t(lang, Key::AnnualHealthTurnsAge), &[&age.to_string()])
+            }
             Self::HealthResumed(day) => fill(t(lang, Key::AnnualHealthResumed), &[&date(day)]),
-            Self::HealthBefore(year) => fill(t(lang, Key::AnnualHealthBefore), &[&year.to_string()]),
+            Self::HealthBefore(year) => {
+                fill(t(lang, Key::AnnualHealthBefore), &[&year.to_string()])
+            }
         }
     }
 }
@@ -652,15 +778,24 @@ fn scale(lang: Lang, year: u16) -> String {
     let mut parts = Vec::new();
     let mut below = None;
     for (index, step) in rule.steps.iter().enumerate() {
-        let merged = rule.steps.get(index + 1).is_some_and(|next| next.amount == step.amount);
+        let merged = rule
+            .steps
+            .get(index + 1)
+            .is_some_and(|next| next.amount == step.amount);
         if merged {
             continue;
         }
         let amount = drams(lang, step.amount);
         match step.up_to {
-            Some(up_to) => parts.push(fill(t(lang, Key::AnnualStampStep), &[&drams(lang, up_to), &amount])),
+            Some(up_to) => parts.push(fill(
+                t(lang, Key::AnnualStampStep),
+                &[&drams(lang, up_to), &amount],
+            )),
             None => match below {
-                Some(below) => parts.push(fill(t(lang, Key::AnnualStampTop), &[&drams(lang, below), &amount])),
+                Some(below) => parts.push(fill(
+                    t(lang, Key::AnnualStampTop),
+                    &[&drams(lang, below), &amount],
+                )),
                 None => parts.push(amount),
             },
         }
@@ -763,7 +898,10 @@ fn profit_card(annual: &Annual) -> Card {
             months,
             amount,
             due,
-        } => (Amount::Sum(Basis::Months { months, monthly }, amount), Some(Due::Day(due))),
+        } => (
+            Amount::Sum(Basis::Months { months, monthly }, amount),
+            Some(Due::Day(due)),
+        ),
         Fixed::NoRule => {
             notes.push(Note::NoRule);
             (Amount::Unknown, None)
@@ -790,12 +928,13 @@ fn social_card(annual: &Annual) -> Card {
     let mandatory = mandatory_from(annual.year);
     let (amount, due, notes) = match annual.social {
         Social::Due {
-            payment: Fixed::Due {
-                monthly,
-                months,
-                amount,
-                due,
-            },
+            payment:
+                Fixed::Due {
+                    monthly,
+                    months,
+                    amount,
+                    due,
+                },
             voluntary,
             applied,
         } => {
@@ -809,14 +948,22 @@ fn social_card(annual: &Annual) -> Card {
             if !annual.months.stopped.is_empty() {
                 notes.push(Note::SocialStops);
             }
-            (Amount::Sum(Basis::Months { months, monthly }, amount), Some(Due::Day(due)), notes)
+            (
+                Amount::Sum(Basis::Months { months, monthly }, amount),
+                Some(Due::Day(due)),
+                notes,
+            )
         }
         Social::Out(SocialOut::NotJoined) => (
             Amount::Nothing,
             None,
             mandatory.map(Note::SocialNotJoined).into_iter().collect(),
         ),
-        Social::Out(SocialOut::NoStatus) => (Amount::Nothing, None, vec![Note::SocialNoStatus, Note::SocialEaeu]),
+        Social::Out(SocialOut::NoStatus) => (
+            Amount::Nothing,
+            None,
+            vec![Note::SocialNoStatus, Note::SocialEaeu],
+        ),
         Social::Out(SocialOut::Later(day)) => (Amount::Nothing, None, vec![Note::SocialLater(day)]),
         Social::Unknown(_) => (Amount::Unknown, None, Vec::new()),
         Social::SelfEmployed => (Amount::Unknown, None, vec![Note::SocialSelfEmployed]),
@@ -837,8 +984,15 @@ fn social_card(annual: &Annual) -> Card {
 /// Гербовый сбор.
 fn stamp_card(annual: &Annual, today: Option<Date>) -> Card {
     let year = annual.year;
-    let scale_note = if annual.status == Status::Micro { Note::StampScaleMicro(year) } else { Note::StampScale(year) };
-    let left = matches!(annual.months.left, Some((_, Leaving::Threshold | Leaving::Code(_))));
+    let scale_note = if annual.status == Status::Micro {
+        Note::StampScaleMicro(year)
+    } else {
+        Note::StampScale(year)
+    };
+    let left = matches!(
+        annual.months.left,
+        Some((_, Leaving::Threshold | Leaving::Code(_)))
+    );
     let (amount, due, mut notes) = match annual.stamp {
         Stamp::Due {
             amount,
@@ -860,7 +1014,11 @@ fn stamp_card(annual: &Annual, today: Option<Date>) -> Card {
                     notes.push(Note::StampMayGrow { up_to, next });
                 }
             }
-            (Amount::Sum(Basis::Turnover { year, base }, amount), Some(Due::Day(due)), notes)
+            (
+                Amount::Sum(Basis::Turnover { year, base }, amount),
+                Some(Due::Day(due)),
+                notes,
+            )
         }
         Stamp::NoTurnover { cautious, due } => (
             Amount::Sum(Basis::Cautious, cautious),
@@ -916,7 +1074,11 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
             if stateless {
                 notes.push(Note::HealthStateless);
             }
-            (Amount::Sum(Basis::YearRate, amount), Some(Due::Day(due)), notes)
+            (
+                Amount::Sum(Basis::YearRate, amount),
+                Some(Due::Day(due)),
+                notes,
+            )
         }
         Health::Month {
             monthly,
@@ -942,7 +1104,11 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
             if stateless {
                 notes.push(Note::HealthStateless);
             }
-            (Amount::Sum(Basis::Months { months, monthly }, amount), Some(Due::Monthly(due_day)), notes)
+            (
+                Amount::Sum(Basis::Months { months, monthly }, amount),
+                Some(Due::Monthly(due_day)),
+                notes,
+            )
         }
         Health::Out(out) => {
             let note = match out {
@@ -960,12 +1126,14 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
         Health::Unknown(_) => (Amount::Unknown, None, Vec::new()),
         Health::Unclear(unclear) => {
             let note = match unclear {
-                HealthUnclear::NoPreviousYear { over, amount, due } => Some(Note::HealthNoPrevious {
-                    year: previous,
-                    over,
-                    amount,
-                    due,
-                }),
+                HealthUnclear::NoPreviousYear { over, amount, due } => {
+                    Some(Note::HealthNoPrevious {
+                        year: previous,
+                        over,
+                        amount,
+                        due,
+                    })
+                }
                 HealthUnclear::PreviousUnrated {
                     over,
                     income,
@@ -984,8 +1152,14 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
                 HealthUnclear::TurnsAge(age) => Some(Note::HealthTurnsAge(age)),
                 HealthUnclear::Resumed(day) => Some(Note::HealthResumed(day)),
                 HealthUnclear::NewIe => Some(Note::HealthNewIe(year)),
-                HealthUnclear::StoppedInForce { starts, known: true } => Some(Note::HealthStoppedInForce(starts)),
-                HealthUnclear::StoppedInForce { starts, known: false } => Some(Note::HealthStoppedMaybe(starts)),
+                HealthUnclear::StoppedInForce {
+                    starts,
+                    known: true,
+                } => Some(Note::HealthStoppedInForce(starts)),
+                HealthUnclear::StoppedInForce {
+                    starts,
+                    known: false,
+                } => Some(Note::HealthStoppedMaybe(starts)),
                 HealthUnclear::Broken => None,
             };
             (Amount::Unknown, None, note.into_iter().collect())

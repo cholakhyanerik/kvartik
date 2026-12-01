@@ -91,7 +91,10 @@ use std::future::Future;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-use super::backup::{self, BackupError, Entry, FILE_KINDS, KINDS, Lock, Meter, OFFICE_KINDS, Raw, Tally, at_once, no_pause};
+use super::backup::{
+    self, BackupError, Entry, FILE_KINDS, KINDS, Lock, Meter, OFFICE_KINDS, Raw, Tally, at_once,
+    no_pause,
+};
 use super::qr::{self, Ecc};
 use super::{FIRST_VERSION, FORMAT_VERSION, FormatError, Stored, decode_record, split_raw};
 use crate::model::attachment::Attachment;
@@ -336,7 +339,11 @@ impl Picked {
     /// Те же записи с меткой базы ИП `ip` — для кода всех ИП.
     pub fn in_base(self, ip: RecordId) -> Self {
         Self {
-            entries: self.entries.into_iter().map(|entry| entry.in_base(ip)).collect(),
+            entries: self
+                .entries
+                .into_iter()
+                .map(|entry| entry.in_base(ip))
+                .collect(),
             ..self
         }
     }
@@ -404,7 +411,8 @@ impl Picked {
     /// Те же записи по видам — для слов «код готов» (задача 124, п. 21).
     pub fn tally(&self, since: Option<Timestamp>) -> Tally {
         Tally::of(self.entries.iter().filter(|entry| {
-            since.is_none_or(|since| entry.meta().modified() >= since) && !self.quiet.contains(&EchoKey::of(entry))
+            since.is_none_or(|since| entry.meta().modified() >= since)
+                && !self.quiet.contains(&EchoKey::of(entry))
         }))
     }
 }
@@ -454,7 +462,12 @@ impl Echo {
         Self {
             records: entries
                 .iter()
-                .map(|entry| (EchoKey::of(entry), (entry.meta().modified(), print(entry.record()))))
+                .map(|entry| {
+                    (
+                        EchoKey::of(entry),
+                        (entry.meta().modified(), print(entry.record())),
+                    )
+                })
                 .collect(),
         }
     }
@@ -463,14 +476,17 @@ impl Echo {
     fn has(&self, entry: &Entry) -> bool {
         self.records
             .get(&EchoKey::of(entry))
-            .is_some_and(|&(modified, text)| modified == entry.meta().modified() && text == print(entry.record()))
+            .is_some_and(|&(modified, text)| {
+                modified == entry.meta().modified() && text == print(entry.record())
+            })
     }
 }
 
 /// Отпечаток текста записи — FNV-1a, 64 бита.
 fn print(text: &str) -> u64 {
-    text.bytes()
-        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// Только общие поля — без разбора остального: файл книги — сотни
@@ -485,12 +501,17 @@ struct MetaOnly {
 /// не читается так.
 fn peek(text: &str) -> Result<Option<RecordMeta>, FormatError> {
     let (_, record) = split_raw(text)?;
-    Ok(serde_json::from_str::<MetaOnly>(record.get()).ok().map(|only| only.meta))
+    Ok(serde_json::from_str::<MetaOnly>(record.get())
+        .ok()
+        .map(|only| only.meta))
 }
 
 /// Записи базы для кода: изменённые не раньше `since` (`None` — все), кроме
 /// [`SKIPPED`], и живой профиль — всегда.
-pub fn pick<'a>(raw: impl IntoIterator<Item = Raw<'a>>, since: Option<Timestamp>) -> Result<Picked, FormatError> {
+pub fn pick<'a>(
+    raw: impl IntoIterator<Item = Raw<'a>>,
+    since: Option<Timestamp>,
+) -> Result<Picked, FormatError> {
     at_once(pick_sliced(raw, since, &mut no_pause))
 }
 
@@ -509,7 +530,9 @@ where
     let mut picked = Picked::empty();
     let mut profiles = Vec::new();
     for item in raw {
-        meter.add(item.text.map_or(0, str::len).max(backup::RECORD_WEIGHT)).await;
+        meter
+            .add(item.text.map_or(0, str::len).max(backup::RECORD_WEIGHT))
+            .await;
         let peeked = match item.text.map(peek) {
             Some(Ok(meta)) => meta,
             Some(Err(FormatError::Newer { found })) => return Err(FormatError::Newer { found }),
@@ -549,7 +572,9 @@ where
             .entries
             .iter()
             .any(|entry| entry.kind() == Profile::KIND && entry.meta().id() == current.id())
-        && let Some(entry) = profiles.into_iter().find(|entry| entry.meta().id() == current.id())
+        && let Some(entry) = profiles
+            .into_iter()
+            .find(|entry| entry.meta().id() == current.id())
     {
         picked.entries.push(entry);
     }
@@ -559,7 +584,10 @@ where
 /// Файлы для кода файлов (шапка модуля): файлы книги и логотипы
 /// ([`SKIPPED`]), изменённые не раньше `since` (`None` — все), и живой
 /// профиль — по нему принимающее сверяет ИП, как у кода изменений.
-pub fn pick_files<'a>(raw: impl IntoIterator<Item = Raw<'a>>, since: Option<Timestamp>) -> Result<Picked, FormatError> {
+pub fn pick_files<'a>(
+    raw: impl IntoIterator<Item = Raw<'a>>,
+    since: Option<Timestamp>,
+) -> Result<Picked, FormatError> {
     at_once(pick_files_sliced(raw, since, &mut no_pause))
 }
 
@@ -586,13 +614,17 @@ where
         if file {
             let peeked = match item.text.map(peek) {
                 Some(Ok(meta)) => meta,
-                Some(Err(FormatError::Newer { found })) => return Err(FormatError::Newer { found }),
+                Some(Err(FormatError::Newer { found })) => {
+                    return Err(FormatError::Newer { found });
+                }
                 Some(Err(FormatError::Damaged(_))) | None => None,
             };
             if peeked.as_ref().is_some_and(|meta| !changed(meta)) {
                 continue;
             }
-            meter.add(item.text.map_or(0, str::len).max(backup::RECORD_WEIGHT)).await;
+            meter
+                .add(item.text.map_or(0, str::len).max(backup::RECORD_WEIGHT))
+                .await;
         }
         match backup::read_stored(KINDS, item) {
             Ok(entry) if entry.kind() == Profile::KIND => profiles.push(entry),
@@ -606,7 +638,9 @@ where
         .filter_map(|entry| decode_record(FORMAT_VERSION, entry.record()).ok())
         .collect();
     if let Some(current) = Profile::current(parsed)
-        && let Some(entry) = profiles.into_iter().find(|entry| entry.meta().id() == current.id())
+        && let Some(entry) = profiles
+            .into_iter()
+            .find(|entry| entry.meta().id() == current.id())
     {
         picked.entries.push(entry);
     }
@@ -617,17 +651,24 @@ where
 /// записи ИП списка — все, изменённые и нет, ключи «Pro» — изменённые не
 /// раньше `since` (`None` — все). Запись ИП, которая не читается, — отказ:
 /// база этого ИП молча выпала бы из кода, как из копии всех ИП.
-pub fn pick_office<'a>(raw: impl IntoIterator<Item = Raw<'a>>, since: Option<Timestamp>) -> Result<Picked, FormatError> {
+pub fn pick_office<'a>(
+    raw: impl IntoIterator<Item = Raw<'a>>,
+    since: Option<Timestamp>,
+) -> Result<Picked, FormatError> {
     let mut picked = Picked::empty();
     for item in raw {
         match backup::read_stored(OFFICE_KINDS, item) {
             Ok(entry) => {
-                if entry.kind() == Ip::KIND || since.is_none_or(|since| entry.meta().modified() >= since) {
+                if entry.kind() == Ip::KIND
+                    || since.is_none_or(|since| entry.meta().modified() >= since)
+                {
                     picked.entries.push(entry);
                 }
             }
             Err(FormatError::Newer { found }) => return Err(FormatError::Newer { found }),
-            Err(FormatError::Damaged(why)) if item.kind == Ip::KIND => return Err(FormatError::Damaged(why)),
+            Err(FormatError::Damaged(why)) if item.kind == Ip::KIND => {
+                return Err(FormatError::Damaged(why));
+            }
             Err(FormatError::Damaged(_)) => picked.unreadable += 1,
         }
     }
@@ -653,7 +694,12 @@ pub struct Header {
 impl Header {
     /// Шапка нового кода: версия программы, момент по часам этого
     /// устройства, его идентификатор и с какого момента изменения.
-    pub fn new(app_version: &str, created: Timestamp, device: RecordId, since: Option<Timestamp>) -> Self {
+    pub fn new(
+        app_version: &str,
+        created: Timestamp,
+        device: RecordId,
+        since: Option<Timestamp>,
+    ) -> Self {
         Self {
             app_version: app_version.to_owned(),
             created,
@@ -688,7 +734,10 @@ impl Header {
 
     /// Та же шапка у кода файлов.
     pub fn for_files(self) -> Self {
-        Self { files: true, ..self }
+        Self {
+            files: true,
+            ..self
+        }
     }
 
     /// Код ли это файлов.
@@ -786,7 +835,8 @@ pub struct TooLarge {
 
 /// Байтов конверта сверх сжатого текста: метка, версии, итерации, соль,
 /// вектор и метка подлинности шифра.
-const ENVELOPE_BYTES: usize = 3 + 1 + 4 + 4 + 1 + backup::SALT_BYTES + backup::IV_BYTES + backup::TAG_BYTES;
+const ENVELOPE_BYTES: usize =
+    3 + 1 + 4 + 4 + 1 + backup::SALT_BYTES + backup::IV_BYTES + backup::TAG_BYTES;
 
 /// То, что окно шифрует: шапка и записи, сжатые; [`TooLarge`] — изменений
 /// больше, чем вмещает код.
@@ -795,7 +845,11 @@ pub fn pack(header: &Header, entries: &[Entry]) -> Result<Vec<u8>, TooLarge> {
 }
 
 /// [`pack`] кусками, с паузой.
-pub async fn pack_sliced<P, F>(header: &Header, entries: &[Entry], pause: &mut P) -> Result<Vec<u8>, TooLarge>
+pub async fn pack_sliced<P, F>(
+    header: &Header,
+    entries: &[Entry],
+    pause: &mut P,
+) -> Result<Vec<u8>, TooLarge>
 where
     P: FnMut() -> F,
     F: Future<Output = ()>,
@@ -940,13 +994,16 @@ fn open_up_to(code: &[u8], limit: usize) -> Result<Sealed, CodeError> {
         return Err(CodeError::Newer);
     }
     if format_version < FIRST_VERSION {
-        return Err(damaged(format!("версия формата {format_version}: такой не бывает")));
+        return Err(damaged(format!(
+            "версия формата {format_version}: такой не бывает"
+        )));
     }
     let iterations = u32::from_be_bytes(take(4)?.try_into().map_err(damaged)?);
     let salt_len = usize::from(take(1)?[0]);
     let salt = take(salt_len)?.to_vec();
     let iv = take(backup::IV_BYTES)?.to_vec();
-    let lock = Lock::new(iterations, salt, iv).ok_or_else(|| damaged("параметры шифра за пределами допустимого"))?;
+    let lock = Lock::new(iterations, salt, iv)
+        .ok_or_else(|| damaged("параметры шифра за пределами допустимого"))?;
     let ciphertext = rest.to_vec();
     if ciphertext.len() < backup::TAG_BYTES {
         return Err(damaged("данные короче метки подлинности"));
@@ -992,13 +1049,21 @@ pub fn read(sealed: &Sealed, opened: &[u8]) -> Result<Code, CodeError> {
 }
 
 /// [`read`] кусками, с паузой.
-pub async fn read_sliced<P, F>(sealed: &Sealed, opened: &[u8], pause: &mut P) -> Result<Code, CodeError>
+pub async fn read_sliced<P, F>(
+    sealed: &Sealed,
+    opened: &[u8],
+    pause: &mut P,
+) -> Result<Code, CodeError>
 where
     P: FnMut() -> F,
     F: Future<Output = ()>,
 {
     // Код больше обычного — код файлов серией: и текст у него больше.
-    let limit = if sealed.ciphertext.len() > MAX_CODE_BYTES { MAX_FILES_PLAIN_BYTES } else { MAX_PLAIN_BYTES };
+    let limit = if sealed.ciphertext.len() > MAX_CODE_BYTES {
+        MAX_FILES_PLAIN_BYTES
+    } else {
+        MAX_PLAIN_BYTES
+    };
     let plain = backup::unpack_sliced(opened, limit, pause).await?;
     let text = std::str::from_utf8(&plain).map_err(damaged)?;
     let fields: PlainIn<'_> = serde_json::from_str(text).map_err(damaged)?;
@@ -1013,14 +1078,20 @@ where
     let mut entries = Vec::with_capacity(fields.records.len());
     let mut meter = Meter::new(pause);
     for item in fields.records {
-        meter.add(item.record.get().len().max(backup::RECORD_WEIGHT)).await;
+        meter
+            .add(item.record.get().len().max(backup::RECORD_WEIGHT))
+            .await;
         let entry = backup::entry_of(FILE_KINDS, &item.kind, fields.format_version, item.record)?;
         let entry = match item.base {
             Some(base) => entry.in_base(base),
             None => entry,
         };
         if !seen.insert((entry.base(), entry.kind(), entry.meta().id())) {
-            return Err(damaged(format!("запись {} {} в коде дважды", entry.kind(), entry.meta().id())));
+            return Err(damaged(format!(
+                "запись {} {} в коде дважды",
+                entry.kind(),
+                entry.meta().id()
+            )));
         }
         entries.push(entry);
     }
@@ -1181,7 +1252,11 @@ pub fn frames_in_text(text: &str) -> Vec<Result<Frame, FrameError>> {
     text.split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|word| word.len() <= MAX_TEXT_WORD)
         .filter_map(|word| word.strip_prefix(TEXT_PREFIX))
-        .map(|rest| base62::decode(rest).ok_or(FrameError::NotFrame).and_then(|bytes| frame(&bytes)))
+        .map(|rest| {
+            base62::decode(rest)
+                .ok_or(FrameError::NotFrame)
+                .and_then(|bytes| frame(&bytes))
+        })
         .collect()
 }
 
@@ -1215,7 +1290,9 @@ impl Collector {
         let same = self.id == Some(frame.id)
             && match (&self.fountain, frame.length) {
                 (Some((length, solver)), Some(of)) => {
-                    *length == of && solver.block() == frame.chunk.len() && solver.pieces() == usize::from(frame.count)
+                    *length == of
+                        && solver.block() == frame.chunk.len()
+                        && solver.pieces() == usize::from(frame.count)
                 }
                 (None, None) => self.parts.len() == usize::from(frame.count),
                 _ => false,
@@ -1228,7 +1305,11 @@ impl Collector {
             match frame.length {
                 Some(length) => {
                     self.parts = Vec::new();
-                    let solver = fountain::Solver::new(frame.id, usize::from(frame.count), frame.chunk.len());
+                    let solver = fountain::Solver::new(
+                        frame.id,
+                        usize::from(frame.count),
+                        frame.chunk.len(),
+                    );
                     self.fountain = Some((length, solver));
                 }
                 None => {
@@ -1236,10 +1317,18 @@ impl Collector {
                     self.parts = vec![None; usize::from(frame.count)];
                 }
             }
-            if restarted { Took::Restarted } else { Took::New }
+            if restarted {
+                Took::Restarted
+            } else {
+                Took::New
+            }
         };
         if let Some((_, solver)) = &mut self.fountain {
-            return if solver.take(frame.index, &frame.chunk) { took } else { Took::Again };
+            return if solver.take(frame.index, &frame.chunk) {
+                took
+            } else {
+                Took::Again
+            };
         }
         let slot = &mut self.parts[usize::from(frame.index)];
         if slot.is_some() {
@@ -1271,7 +1360,9 @@ impl Collector {
     /// предела.
     pub fn whole(&self) -> Option<Vec<u8>> {
         if let Some((length, solver)) = &self.fountain {
-            return solver.whole(usize::from(*length)).filter(|code| code.len() <= MAX_CODE_BYTES);
+            return solver
+                .whole(usize::from(*length))
+                .filter(|code| code.len() <= MAX_CODE_BYTES);
         }
         if self.parts.is_empty() || self.parts.iter().any(Option::is_none) {
             return None;
@@ -1318,7 +1409,10 @@ impl Received {
     /// До какого момента принято от устройства `device`; `None` — от него
     /// ещё не принимали.
     pub fn until(&self, device: RecordId) -> Option<Timestamp> {
-        self.peers.iter().find(|(id, _)| *id == device).map(|&(_, at)| at)
+        self.peers
+            .iter()
+            .find(|(id, _)| *id == device)
+            .map(|&(_, at)| at)
     }
 
     /// Принято от `device` до момента `until`: позже прежнего — запомнить.
@@ -1327,7 +1421,8 @@ impl Received {
     pub fn note(&mut self, device: RecordId, until: Timestamp) {
         let known = self.until(device);
         self.peers.retain(|(id, _)| *id != device);
-        self.peers.insert(0, (device, known.map_or(until, |known| known.max(until))));
+        self.peers
+            .insert(0, (device, known.map_or(until, |known| known.max(until))));
         self.peers.truncate(MAX_PEERS);
     }
 }
@@ -1381,10 +1476,24 @@ impl Peers {
     /// Был обмен с устройством `id` в момент `at`: его имя и выпускает ли оно —
     /// пришедшие новее прежних, а нет их (код прежней версии) — прежние.
     pub fn note(&mut self, id: RecordId, name: Option<&str>, at: Timestamp, issues: Option<bool>) {
-        let known = self.list.iter().position(|peer| peer.id == id).map(|at| self.list.remove(at));
-        let name = name.and_then(device_name).or_else(|| known.as_ref().and_then(|peer| peer.name.clone()));
+        let known = self
+            .list
+            .iter()
+            .position(|peer| peer.id == id)
+            .map(|at| self.list.remove(at));
+        let name = name
+            .and_then(device_name)
+            .or_else(|| known.as_ref().and_then(|peer| peer.name.clone()));
         let issues = issues.or_else(|| known.as_ref().and_then(|peer| peer.issues));
-        self.list.insert(0, Peer { id, name, last: at, issues });
+        self.list.insert(
+            0,
+            Peer {
+                id,
+                name,
+                last: at,
+                issues,
+            },
+        );
         self.list.truncate(MAX_PEERS);
     }
 }
@@ -1586,7 +1695,10 @@ pub fn open_receipt(bytes: &[u8]) -> Result<SealedReceipt, CodeError> {
         return Err(CodeError::Newer);
     }
     let rest = &bytes[4..];
-    if bytes[3] == 0 || bytes.len() > MAX_RECEIPT_BYTES || rest.len() < backup::IV_BYTES + backup::TAG_BYTES {
+    if bytes[3] == 0
+        || bytes.len() > MAX_RECEIPT_BYTES
+        || rest.len() < backup::IV_BYTES + backup::TAG_BYTES
+    {
         return Err(damaged("квитанция не той версии или длины"));
     }
     let (iv, ciphertext) = rest.split_at(backup::IV_BYTES);
@@ -1672,7 +1784,11 @@ impl Series {
             let restarted = self.id.is_some();
             self.id = Some(id);
             self.parts = vec![None; count];
-            if restarted { Took::Restarted } else { Took::New }
+            if restarted {
+                Took::Restarted
+            } else {
+                Took::New
+            }
         };
         let slot = &mut self.parts[index];
         if slot.is_some() {
@@ -1744,7 +1860,9 @@ pub mod base62 {
     pub fn encode(bytes: &[u8]) -> String {
         let mut out = String::with_capacity(bytes.len().div_ceil(8) * 11);
         for group in bytes.chunks(8) {
-            let mut value = group.iter().fold(0u64, |value, &byte| value << 8 | u64::from(byte));
+            let mut value = group
+                .iter()
+                .fold(0u64, |value, &byte| value << 8 | u64::from(byte));
             let mut digits = [0u8; 11];
             let n = CHARS[group.len()];
             for slot in digits[..n].iter_mut().rev() {

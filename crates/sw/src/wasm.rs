@@ -174,25 +174,50 @@ pub fn page(package: &str, root: &Path, name: &str, start: bool) -> Result<Calcu
         None => stripped,
     };
     let wasm = read(&wasm_path)?;
-    if Module::parse(&wasm)?.imports.iter().any(|(module, _)| module == PLACEHOLDER) {
-        return Err(format!("{package}: в wasm точка разреза, а его никто не режет"));
+    if Module::parse(&wasm)?
+        .imports
+        .iter()
+        .any(|(module, _)| module == PLACEHOLDER)
+    {
+        return Err(format!(
+            "{package}: в wasm точка разреза, а его никто не режет"
+        ));
     }
     let (glue_plain, wasm_plain) = (format!("{name}.js"), format!("{name}_bg.wasm"));
     // Запуск входит в хэш имён: другой запуск — другой клей (как у окна).
-    let mut entries = vec![(glue_plain.as_str(), glue.as_bytes()), (wasm_plain.as_str(), wasm.as_slice())];
+    let mut entries = vec![
+        (glue_plain.as_str(), glue.as_bytes()),
+        (wasm_plain.as_str(), wasm.as_slice()),
+    ];
     if start {
         entries.push(("start", START.as_bytes()));
     }
     let hash = digest(entries);
-    let (glue_name, wasm_name) = (format!("{name}-{hash}.js"), format!("{name}-{hash}_bg.wasm"));
-    let mut glue = replace(&glue, &format!("'{wasm_plain}'"), &format!("'{wasm_name}'"), true)?;
+    let (glue_name, wasm_name) = (
+        format!("{name}-{hash}.js"),
+        format!("{name}-{hash}_bg.wasm"),
+    );
+    let mut glue = replace(
+        &glue,
+        &format!("'{wasm_plain}'"),
+        &format!("'{wasm_name}'"),
+        true,
+    )?;
     if start {
-        glue = replace(&glue, GLUE_END, &format!("{GLUE_END}{}", START.replace("{wasm}", &wasm_name)), true)?;
+        glue = replace(
+            &glue,
+            GLUE_END,
+            &format!("{GLUE_END}{}", START.replace("{wasm}", &wasm_name)),
+            true,
+        )?;
     }
     for (name, bytes) in [(&glue_name, glue.as_bytes()), (&wasm_name, wasm.as_slice())] {
         let path = root.join(name);
         if path.exists() {
-            return Err(format!("{}: файл лёг бы на клей или wasm «{name}»", path.display()));
+            return Err(format!(
+                "{}: файл лёг бы на клей или wasm «{name}»",
+                path.display()
+            ));
         }
         fs::write(&path, bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     }
@@ -242,7 +267,10 @@ fn without_linking(bytes: &[u8]) -> Result<Vec<u8>, String> {
         let id = bytes[at];
         at += 1;
         let size = leb(bytes, &mut at).ok_or_else(broken)?;
-        let end = at.checked_add(size).filter(|end| *end <= bytes.len()).ok_or_else(broken)?;
+        let end = at
+            .checked_add(size)
+            .filter(|end| *end <= bytes.len())
+            .ok_or_else(broken)?;
         let linking = id == 0 && {
             let name = name(bytes, at, end).ok_or_else(broken)?;
             name == b"linking" || name.starts_with(b"reloc.")
@@ -496,9 +524,14 @@ fn compiled(messages: &str) -> BTreeSet<String> {
         // Путь делится по обоим разделителям сам, а не `Path`: тот на Linux
         // не делит путь Windows, и тест там проверял бы не то.
         .filter(|message| {
-            message["filenames"].as_array().into_iter().flatten().any(|name| {
-                name.as_str().is_some_and(|name| name.split(['/', '\\']).any(|part| part == TARGET))
-            })
+            message["filenames"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|name| {
+                    name.as_str()
+                        .is_some_and(|name| name.split(['/', '\\']).any(|part| part == TARGET))
+                })
         })
         .filter_map(|message| message["package_id"].as_str().map(str::to_owned))
         .collect()
@@ -954,7 +987,10 @@ mod tests {
         let other = |name: &str| (name.to_owned(), wasm(b"other"));
         let with = |name: &str| (name.to_owned(), wasm(canary));
         assert_eq!(
-            strings_in_parts(&wasm(b"main"), &[other("chunk_1.wasm"), with("split_book.wasm")]),
+            strings_in_parts(
+                &wasm(b"main"),
+                &[other("chunk_1.wasm"), with("split_book.wasm")]
+            ),
             Ok(())
         );
         let in_main = strings_in_parts(&wasm(canary), &[with("split_book.wasm")]);

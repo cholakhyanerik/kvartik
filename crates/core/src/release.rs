@@ -190,7 +190,11 @@ pub const PHONE_LINK: &str = "tel:+37441176871";
 /// продавцу» о пробном ключе в окне (задача 113): почта человека открывается
 /// с уже вписанным, а сама страница ничего не отправляет.
 pub fn mailto(subject: &str, body: &str) -> String {
-    format!("mailto:{EMAIL}?subject={}&body={}", mailto_part(subject), mailto_part(body))
+    format!(
+        "mailto:{EMAIL}?subject={}&body={}",
+        mailto_part(subject),
+        mailto_part(body)
+    )
 }
 
 /// Тема или текст письма в адресе `mailto:` (RFC 6068): всё, кроме
@@ -380,7 +384,8 @@ impl<'de> Deserialize<'de> for Version {
             }
 
             fn visit_str<E: de::Error>(self, text: &str) -> Result<Version, E> {
-                Version::parse(text).ok_or_else(|| E::invalid_value(de::Unexpected::Str(text), &self))
+                Version::parse(text)
+                    .ok_or_else(|| E::invalid_value(de::Unexpected::Str(text), &self))
             }
         }
 
@@ -516,7 +521,10 @@ mod tests {
     /// «Купить» берёт их одним счётом продавца в драмах.
     #[test]
     fn the_pro_price_is_in_drams() {
-        assert_eq!((PRO_PRICE.currency(), PRICE.currency()), (Currency::Amd, Currency::Amd));
+        assert_eq!(
+            (PRO_PRICE.currency(), PRICE.currency()),
+            (Currency::Amd, Currency::Amd)
+        );
     }
 
     /// Страница юридического текста — у каждого текста и языка своя, рядом
@@ -528,7 +536,11 @@ mod tests {
         for doc in Legal::ALL {
             for lang in Lang::ALL {
                 let path = doc.path(lang);
-                let home = if lang == Lang::Am { "/".to_owned() } else { format!("/{}/", lang.code()) };
+                let home = if lang == Lang::Am {
+                    "/".to_owned()
+                } else {
+                    format!("/{}/", lang.code())
+                };
                 assert_eq!(path, format!("{home}{}/", doc.name()), "{doc:?} {lang:?}");
                 assert!(!seen.contains(&path), "{path} — дважды");
                 seen.push(path);
@@ -546,7 +558,10 @@ mod tests {
         let shown: String = PHONE.chars().filter(|c| *c != ' ').collect();
         assert_eq!(PHONE_LINK, format!("tel:{shown}"));
         let digits = shown.strip_prefix("+374").expect("армянский номер");
-        assert!(digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_digit()), "{PHONE}");
+        assert!(
+            digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_digit()),
+            "{PHONE}"
+        );
     }
 
     /// Прежняя редакция — в папке своего текста и языка, у каждого дня
@@ -577,18 +592,54 @@ mod tests {
                 }
             }
         }
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[0]), "/ru/terms/2026-11-28/");
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[1]), "/ru/terms/2026-11-21/");
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[2]), "/ru/terms/2026-11-20/");
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[3]), "/ru/terms/2026-11-18/");
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[4]), "/ru/terms/2026-11-17/");
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[5]), "/ru/terms/2026-11-15/");
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[6]), "/ru/terms/2026-11-13/");
-        assert_eq!(Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[7]), "/ru/terms/2026-11-09/");
-        assert_eq!(Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[0]), "/privacy/2026-11-21/");
-        assert_eq!(Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[1]), "/privacy/2026-11-20/");
-        assert_eq!(Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[2]), "/privacy/2026-11-18/");
-        assert_eq!(Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[3]), "/privacy/2026-11-09/");
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[0]),
+            "/ru/terms/2026-11-28/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[1]),
+            "/ru/terms/2026-11-21/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[2]),
+            "/ru/terms/2026-11-20/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[3]),
+            "/ru/terms/2026-11-18/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[4]),
+            "/ru/terms/2026-11-17/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[5]),
+            "/ru/terms/2026-11-15/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[6]),
+            "/ru/terms/2026-11-13/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[7]),
+            "/ru/terms/2026-11-09/"
+        );
+        assert_eq!(
+            Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[0]),
+            "/privacy/2026-11-21/"
+        );
+        assert_eq!(
+            Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[1]),
+            "/privacy/2026-11-20/"
+        );
+        assert_eq!(
+            Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[2]),
+            "/privacy/2026-11-18/"
+        );
+        assert_eq!(
+            Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[3]),
+            "/privacy/2026-11-09/"
+        );
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
@@ -606,11 +657,19 @@ mod tests {
                 let own = page(lang);
                 for doc in Legal::ALL {
                     let path = doc.path(lang);
-                    if own == path || own.trim_end_matches(name) != path.trim_end_matches(&format!("{}/", doc.name())) {
+                    if own == path
+                        || own.trim_end_matches(name)
+                            != path.trim_end_matches(&format!("{}/", doc.name()))
+                    {
                         wrong.push(format!("{lang:?}: {own} и {path}"));
                     }
                 }
-                if Lang::ALL.iter().filter(|other| page(**other) == own).count() != 1 {
+                if Lang::ALL
+                    .iter()
+                    .filter(|other| page(**other) == own)
+                    .count()
+                    != 1
+                {
                     wrong.push(format!("{own} — у двух языков"));
                 }
                 if buy_path(lang) == feedback_path(lang) {
@@ -628,9 +687,19 @@ mod tests {
     fn the_seller_details_have_no_catchable_typo() {
         use crate::model::bank::BankAccount;
         use crate::model::tin::Tin;
-        assert!(!BankAccount::mistyped(ACCOUNT, None), "контрольная цифра счёта {ACCOUNT} не сходится");
-        assert!(ACCOUNT.len() >= 12 && ACCOUNT.bytes().all(|b| b.is_ascii_digit()) && ACCOUNT.starts_with("118"));
-        assert_eq!(Tin::parse(SELLER_TIN).map(|tin| tin.as_str().to_owned()), Ok(SELLER_TIN.to_owned()));
+        assert!(
+            !BankAccount::mistyped(ACCOUNT, None),
+            "контрольная цифра счёта {ACCOUNT} не сходится"
+        );
+        assert!(
+            ACCOUNT.len() >= 12
+                && ACCOUNT.bytes().all(|b| b.is_ascii_digit())
+                && ACCOUNT.starts_with("118")
+        );
+        assert_eq!(
+            Tin::parse(SELLER_TIN).map(|tin| tin.as_str().to_owned()),
+            Ok(SELLER_TIN.to_owned())
+        );
         assert_eq!(PRICE.currency(), Currency::Amd);
         assert!(PRICE.minor() > 0);
         assert!(!BANK.is_empty() && !HOLDER.is_empty());
@@ -640,7 +709,15 @@ mod tests {
     /// а запись читается обратно той же.
     #[test]
     fn versions_compare_by_numbers() {
-        let order = ["0.0.0", "0.0.9", "0.0.10", "0.1.0", "0.10.0", "1.0.0", "4294967295.0.0"];
+        let order = [
+            "0.0.0",
+            "0.0.9",
+            "0.0.10",
+            "0.1.0",
+            "0.10.0",
+            "1.0.0",
+            "4294967295.0.0",
+        ];
         for pair in order.windows(2) {
             assert!(v(pair[0]) < v(pair[1]), "{} не раньше {}", pair[0], pair[1]);
         }
@@ -659,8 +736,24 @@ mod tests {
     fn version_parse_is_strict() {
         let mut wrong = Vec::new();
         for text in [
-            "", "0", "0.0", "0.0.", ".0.0", "0..1", "0.0.0.0", "1.0.0-beta", "v1.0.0", " 0.0.1",
-            "0.0.1 ", "01.0.0", "0.0.045", "a.b.c", "0.0.+1", "0.0.-1", "4294967296.0.0", "0.0.٣",
+            "",
+            "0",
+            "0.0",
+            "0.0.",
+            ".0.0",
+            "0..1",
+            "0.0.0.0",
+            "1.0.0-beta",
+            "v1.0.0",
+            " 0.0.1",
+            "0.0.1 ",
+            "01.0.0",
+            "0.0.045",
+            "a.b.c",
+            "0.0.+1",
+            "0.0.-1",
+            "4294967296.0.0",
+            "0.0.٣",
         ] {
             if let Some(version) = Version::parse(text) {
                 wrong.push(format!("«{text}» — {version}"));
@@ -680,7 +773,11 @@ mod tests {
     /// новая версия файла — наибольшая в нём.
     #[test]
     fn notes_between_the_seen_and_the_running_version() {
-        let text = file(&[note("0.0.47", "2026-10-20"), note("0.0.46", "2026-10-19"), note("0.0.45", "2026-10-18")]);
+        let text = file(&[
+            note("0.0.47", "2026-10-20"),
+            note("0.0.46", "2026-10-19"),
+            note("0.0.45", "2026-10-18"),
+        ]);
         let notes = Notes::parse(&text).expect("файл читается");
         assert_eq!(notes.skipped(), 0);
         assert_eq!(notes.newest(), Some(v("0.0.47")));
@@ -723,7 +820,11 @@ mod tests {
         );
         let notes = Notes::parse(&text).expect("файл читается");
         assert_eq!(notes.skipped(), 4);
-        let read: Vec<String> = notes.all().iter().map(|note| note.version().to_string()).collect();
+        let read: Vec<String> = notes
+            .all()
+            .iter()
+            .map(|note| note.version().to_string())
+            .collect();
         assert_eq!(read, ["0.1.0", "0.0.48"]);
         assert_eq!(notes.all()[0].items(Lang::Ru), ["Новое"]);
         assert!(notes.all()[0].items(Lang::En).is_empty());
@@ -748,7 +849,10 @@ mod tests {
         assert!(wrong.is_empty(), "не ошибка: {wrong:?}");
         let padded = format!(r#"{{"notes": [], "pad": "{}"}}"#, " ".repeat(MAX_BYTES));
         assert_eq!(Notes::parse(&padded), Err(NotesError::TooBig));
-        assert_eq!(Notes::parse(r#"{"notes": []}"#).map(|notes| notes.all().len()), Ok(0));
+        assert_eq!(
+            Notes::parse(r#"{"notes": []}"#).map(|notes| notes.all().len()),
+            Ok(0)
+        );
     }
 
     /// Сколько бы версий ни было новее, окно покажет не больше
@@ -761,7 +865,10 @@ mod tests {
             .collect();
         let notes = Notes::parse(&file(&many)).expect("файл читается");
         let newest = Version::new(0, 1, MAX_NOTES as u32 + 4);
-        let shown: Vec<Version> = notes.between(v("0.0.45"), newest).map(Note::version).collect();
+        let shown: Vec<Version> = notes
+            .between(v("0.0.45"), newest)
+            .map(Note::version)
+            .collect();
         assert_eq!(shown.len(), MAX_NOTES);
         assert_eq!(shown[0], newest);
     }

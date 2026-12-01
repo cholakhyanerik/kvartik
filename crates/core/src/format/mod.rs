@@ -33,12 +33,12 @@
 pub mod accdoc;
 pub mod autobackup;
 pub mod backup;
+pub(crate) mod base64;
 pub mod export;
 pub mod fields;
 pub mod office;
 pub mod qr;
 pub mod sync;
-pub(crate) mod base64;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -706,10 +706,15 @@ mod tests {
         let next = FORMAT_VERSION + 1;
         let cases = [
             (
-                format!(r#"{{"format_version":{next},"record":{{"meta":"что угодно","wings":2}}}}"#),
+                format!(
+                    r#"{{"format_version":{next},"record":{{"meta":"что угодно","wings":2}}}}"#
+                ),
                 next,
             ),
-            (format!(r#"{{"record":null,"format_version":{next}}}"#), next),
+            (
+                format!(r#"{{"record":null,"format_version":{next}}}"#),
+                next,
+            ),
             (
                 r#"{"format_version":4294967295,"record":{}}"#.to_owned(),
                 u32::MAX,

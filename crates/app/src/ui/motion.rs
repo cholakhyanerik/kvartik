@@ -220,7 +220,10 @@ impl Spot {
     fn of(element: Element) -> Self {
         let box_ = element.get_bounding_client_rect();
         let (x, y) = web_sys::window().map_or((0.0, 0.0), |window| {
-            (window.scroll_x().unwrap_or(0.0), window.scroll_y().unwrap_or(0.0))
+            (
+                window.scroll_x().unwrap_or(0.0),
+                window.scroll_y().unwrap_or(0.0),
+            )
         });
         Self {
             element: element.unchecked_into(),
@@ -302,7 +305,10 @@ pub fn follow(cursor: NodeRef<html::Div>, shown: RwSignal<bool>) {
                 mark(None);
                 return;
             }
-            let Some(target) = event.target().and_then(|target| target.dyn_into::<Element>().ok()) else {
+            let Some(target) = event
+                .target()
+                .and_then(|target| target.dyn_into::<Element>().ok())
+            else {
                 return;
             };
             mark(Some(if closest(&target, TYPING).is_some() {
@@ -314,14 +320,20 @@ pub fn follow(cursor: NodeRef<html::Div>, shown: RwSignal<bool>) {
             }));
             let mut hover = hover.borrow_mut();
             if let Some(button) = closest(&target, BUTTON)
-                && !hover.button.as_ref().is_some_and(|spot| *spot.element == button)
+                && !hover
+                    .button
+                    .as_ref()
+                    .is_some_and(|spot| *spot.element == button)
             {
                 let spot = Spot::of(button);
                 spot.write(POINTER, spot.share(&event));
                 hover.button = Some(spot);
             }
             if let Some(card) = closest(&target, CARD)
-                && !hover.card.as_ref().is_some_and(|spot| *spot.element == card)
+                && !hover
+                    .card
+                    .as_ref()
+                    .is_some_and(|spot| *spot.element == card)
             {
                 hover.card = Some(Spot::of(card));
             }
@@ -334,7 +346,9 @@ pub fn follow(cursor: NodeRef<html::Div>, shown: RwSignal<bool>) {
             if event.pointer_type() != "mouse" {
                 return;
             }
-            let next = event.related_target().and_then(|next| next.dyn_into::<Node>().ok());
+            let next = event
+                .related_target()
+                .and_then(|next| next.dyn_into::<Node>().ok());
             // Мышь ушла из окна — кружок прячется до её возвращения.
             if next.is_none() {
                 mark(None);

@@ -55,7 +55,9 @@ pub fn frame_origin(host: &str) -> Option<String> {
     if host == SITE {
         return Some(format!("https://{FRAME}"));
     }
-    let label = host.strip_suffix(SITE_PREVIEW).filter(|label| is_label(label))?;
+    let label = host
+        .strip_suffix(SITE_PREVIEW)
+        .filter(|label| is_label(label))?;
     Some(format!("https://{label}{FRAME_PREVIEW}"))
 }
 
@@ -66,7 +68,9 @@ pub fn parent_origin(host: &str) -> Option<String> {
     if host == FRAME {
         return Some(format!("https://{SITE}"));
     }
-    let label = host.strip_suffix(FRAME_PREVIEW).filter(|label| is_label(label))?;
+    let label = host
+        .strip_suffix(FRAME_PREVIEW)
+        .filter(|label| is_label(label))?;
     Some(format!("https://{label}{SITE_PREVIEW}"))
 }
 
@@ -76,7 +80,9 @@ pub fn parent_origin(host: &str) -> Option<String> {
 fn is_label(label: &str) -> bool {
     !label.is_empty()
         && label.len() <= 63
-        && label.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         && !label.starts_with('-')
         && !label.ends_with('-')
 }
@@ -98,7 +104,10 @@ impl Colors {
         let name = |name: &str| {
             name.len() <= 48
                 && name.strip_prefix("--").is_some_and(|rest| {
-                    !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+                    !rest.is_empty()
+                        && rest.bytes().all(|byte| {
+                            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+                        })
                 })
         };
         matches!(self.scheme.as_str(), "light" | "dark")
@@ -199,9 +208,17 @@ impl ToFrame {
         }
         let message: Self = serde_json::from_str(text).ok()?;
         match &message {
-            Self::State { lang, today, colors, .. } => {
+            Self::State {
+                lang,
+                today,
+                colors,
+                ..
+            } => {
                 Lang::from_code(lang)?;
-                if today.as_deref().is_some_and(|day| Date::from_iso(day).is_none()) {
+                if today
+                    .as_deref()
+                    .is_some_and(|day| Date::from_iso(day).is_none())
+                {
                     return None;
                 }
                 if colors.as_ref().is_some_and(|colors| !colors.valid()) {
@@ -221,7 +238,12 @@ impl ToFrame {
     /// Состояние окна, когда сообщение — оно.
     pub fn as_state(&self) -> Option<State> {
         match self {
-            Self::State { lang, today, me, colors } => Some(State {
+            Self::State {
+                lang,
+                today,
+                me,
+                colors,
+            } => Some(State {
                 lang: Lang::from_code(lang)?,
                 today: today.as_deref().and_then(Date::from_iso),
                 me: *me,
@@ -246,7 +268,9 @@ impl FromFrame {
         let message: Self = serde_json::from_str(text).ok()?;
         match &message {
             Self::Height { px } if *px > MAX_HEIGHT => None,
-            Self::Connected { provider: Some(code) } if super::Provider::from_code(code).is_none() => None,
+            Self::Connected {
+                provider: Some(code),
+            } if super::Provider::from_code(code).is_none() => None,
             _ => Some(message),
         }
     }

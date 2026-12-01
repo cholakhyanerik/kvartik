@@ -32,11 +32,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use kvartik_core::format::FormatError;
-use kvartik_core::format::backup::{
-    self, BackupError, Entry, Files, Grew, Header, IV_BYTES, KINDS, Kind, Lock, MAX_FILE_BYTES, MAX_PARTS, Merge,
-    OFFICE_KINDS, Owner, Packed, Part, Relation, Sealed, Stream, Tally, sealed_bound,
-};
 use kvartik_core::format::Stored;
+use kvartik_core::format::backup::{
+    self, BackupError, Entry, Files, Grew, Header, IV_BYTES, KINDS, Kind, Lock, MAX_FILE_BYTES,
+    MAX_PARTS, Merge, OFFICE_KINDS, Owner, Packed, Part, Relation, Sealed, Stream, Tally,
+    sealed_bound,
+};
 use kvartik_core::format::office::{self as route, RouteError};
 use kvartik_core::license::{License, MAX_KEYS, OfficeLicense};
 use kvartik_core::model::date::Date;
@@ -155,12 +156,21 @@ pub struct Sealing<'a> {
 /// файлом или частями (`backup::split`, задача 117). Части — по одной:
 /// сжатый текст, шифротекст и файл части уходят, как только она готова
 /// (задача 122), и в памяти рядом с записями — одна часть в работе.
-pub async fn make(store: &Store, kinds: &[Kind], sealing: &Sealing<'_>, sink: &mut dyn Sink) -> Result<Made, Failure> {
+pub async fn make(
+    store: &Store,
+    kinds: &[Kind],
+    sealing: &Sealing<'_>,
+    sink: &mut dyn Sink,
+) -> Result<Made, Failure> {
     let (entries, unreadable) = collect(store, kinds, true).await?;
     let parts = backup::split(sealing.header, &entries, sealing.limit);
     // Не уложится — сказать до первой части: автокопия уже положила бы её
     // в папку поверх прежней копии дня.
-    if parts.len() > usize::from(MAX_PARTS) || parts.iter().any(|(_, part)| too_large(backup::plain_len(part))) {
+    if parts.len() > usize::from(MAX_PARTS)
+        || parts
+            .iter()
+            .any(|(_, part)| too_large(backup::plain_len(part)))
+    {
         return Err(Failure::TooLarge);
     }
     let mut made = Made {
@@ -254,14 +264,23 @@ async fn make_all_once(
     sink: &mut dyn Sink,
 ) -> Result<Result<Made, Grew>, Failure> {
     let dumped = office_store.read()?.dump().await?;
-    let stored_ips = dumped.iter().filter(|record| record.raw().kind == Ip::KIND).count();
+    let stored_ips = dumped
+        .iter()
+        .filter(|record| record.raw().kind == Ip::KIND)
+        .count();
     // Контора читается одним разом, первым проходом: её нечитаемые — здесь.
     let (office, office_unreadable) = collect_dumped(dumped, OFFICE_KINDS, true).await?;
-    if office.iter().filter(|entry| entry.kind() == Ip::KIND).count() != stored_ips {
+    if office
+        .iter()
+        .filter(|entry| entry.kind() == Ip::KIND)
+        .count()
+        != stored_ips
+    {
         return Err(Failure::Store(StoreError::Damaged));
     }
     let ips = route::ips(&office).map_err(newer)?;
-    let (mut shared, keys): (Vec<Entry>, Vec<Entry>) = office.into_iter().partition(Entry::in_every_part);
+    let (mut shared, keys): (Vec<Entry>, Vec<Entry>) =
+        office.into_iter().partition(Entry::in_every_part);
     // Записи конторы, кроме ИП, — ключи «Pro»: файлов книги среди них нет.
     let mut sizes: Vec<usize> = keys.iter().map(Entry::plain_bytes).collect();
     let mut files = Vec::new();
@@ -274,13 +293,23 @@ async fn make_all_once(
             &other
         };
         let dumped = store.read()?.dump().await?;
-        let measured = backup::measure_sliced(KINDS, dumped, &mut breathe).await.map_err(newer)?;
+        let measured = backup::measure_sliced(KINDS, dumped, &mut breathe)
+            .await
+            .map_err(newer)?;
         sizes.extend(measured.records);
         files.extend(measured.files);
-        shared.extend(measured.shared.into_iter().map(|entry| entry.in_base(ip.id())));
+        shared.extend(
+            measured
+                .shared
+                .into_iter()
+                .map(|entry| entry.in_base(ip.id())),
+        );
     }
     sizes.extend(files);
-    let shared_bytes = shared.iter().map(Entry::plain_bytes).fold(0, usize::saturating_add);
+    let shared_bytes = shared
+        .iter()
+        .map(Entry::plain_bytes)
+        .fold(0, usize::saturating_add);
     let planned = backup::plan(shared_bytes, sizes, sealing.limit);
     if planned.len() > usize::from(MAX_PARTS) || planned.iter().any(|&plain| too_large(plain)) {
         return Err(Failure::TooLarge);
@@ -312,7 +341,10 @@ async fn make_all_once(
                 other = Store::open_base(ip.base(), |_| {}).await?;
                 &other
             };
-            let dumped = store.read()?.dump_kinds(|kind| backup::is_file_kind(kind) == of_files).await?;
+            let dumped = store
+                .read()?
+                .dump_kinds(|kind| backup::is_file_kind(kind) == of_files)
+                .await?;
             let (entries, skipped) = collect_dumped(dumped, KINDS, true).await?;
             made.unreadable += skipped;
             if of_files {
@@ -376,8 +408,14 @@ async fn collect(store: &Store, kinds: &[Kind], log: bool) -> Result<(Vec<Entry>
 /// Записи выгрузки базы для копии — и сколько не читается. Выгрузка —
 /// по своей: текст записи уходит из памяти сразу после её разбора
 /// (задача 122), и выгрузка с записями не лежат в памяти разом.
-async fn collect_dumped(dumped: Vec<Dumped>, kinds: &[Kind], log: bool) -> Result<(Vec<Entry>, usize), Failure> {
-    let collected = backup::collect_sliced(kinds, dumped, &mut breathe).await.map_err(newer)?;
+async fn collect_dumped(
+    dumped: Vec<Dumped>,
+    kinds: &[Kind],
+    log: bool,
+) -> Result<(Vec<Entry>, usize), Failure> {
+    let collected = backup::collect_sliced(kinds, dumped, &mut breathe)
+        .await
+        .map_err(newer)?;
     if log {
         for why in collected.unreadable() {
             super::log("backup", &format!("не вошла в копию: {why}").into());
@@ -391,14 +429,20 @@ async fn collect_dumped(dumped: Vec<Dumped>, kinds: &[Kind], log: bool) -> Resul
 /// приёмнику. Вектор шифра — новый у каждой части: ключ у них один (шапка
 /// `format/backup.rs`, «Шифр»). Сжатое уходит из памяти до того, как придёт
 /// шифротекст, а шифротекст — когда файл сложен: в памяти wasm одна из них.
-async fn hand(part: Packed, sealing: &Sealing<'_>, sink: &mut dyn Sink, made: &mut Made) -> Result<(), Failure> {
+async fn hand(
+    part: Packed,
+    sealing: &Sealing<'_>,
+    sink: &mut dyn Sink,
+    made: &mut Made,
+) -> Result<(), Failure> {
     let Packed { header, packed } = part;
     #[cfg(all(test, target_arch = "wasm32"))]
     if probe::FAIL_AT_PART.with(std::cell::Cell::get) == made.sheets + 1 {
         return Err(Failure::Crypto(CryptoError::Failed));
     }
     let iv = crypto::random(IV_BYTES)?;
-    let lock = Lock::new(sealing.iterations, sealing.salt.to_vec(), iv).ok_or(CryptoError::Failed)?;
+    let lock =
+        Lock::new(sealing.iterations, sealing.salt.to_vec(), iv).ok_or(CryptoError::Failed)?;
     let ciphertext = crypto::encrypt(sealing.key, lock.iv(), packed).await?;
     let mut pieces = Pieces::default();
     let size = backup::seal_pieces(
@@ -498,14 +542,23 @@ pub mod probe {
     }
 
     /// [`super::make`] с файлами текстом.
-    pub async fn make(store: &Store, kinds: &[Kind], sealing: &Sealing<'_>) -> Result<Made, Failure> {
+    pub async fn make(
+        store: &Store,
+        kinds: &[Kind],
+        sealing: &Sealing<'_>,
+    ) -> Result<Made, Failure> {
         let mut texts = Texts::default();
         let done = super::make(store, kinds, sealing, &mut texts).await?;
         Ok(made(done, texts))
     }
 
     /// [`super::make_all`] с файлами текстом.
-    pub async fn make_all(open: &Store, open_name: &str, office: &Store, sealing: &Sealing<'_>) -> Result<Made, Failure> {
+    pub async fn make_all(
+        open: &Store,
+        open_name: &str,
+        office: &Store,
+        sealing: &Sealing<'_>,
+    ) -> Result<Made, Failure> {
         let mut texts = Texts::default();
         let done = super::make_all(open, open_name, office, sealing, &mut texts).await?;
         Ok(made(done, texts))
@@ -530,7 +583,11 @@ pub async fn unlock(
 /// Записи копии ключом, уже полученным из пароля: у частей одной копии
 /// замок с одной солью и одним числом итераций (задача 117), и ключ
 /// прошлой части открывает следующую без пароля.
-pub async fn unlock_with(kinds: &[Kind], sealed: &Sealed, key: &Key) -> Result<Vec<Entry>, Failure> {
+pub async fn unlock_with(
+    kinds: &[Kind],
+    sealed: &Sealed,
+    key: &Key,
+) -> Result<Vec<Entry>, Failure> {
     let plaintext = crypto::decrypt(key, sealed.lock().iv(), sealed.ciphertext()).await?;
     Ok(backup::read_sliced(kinds, sealed, &plaintext, &mut breathe).await?)
 }
@@ -628,7 +685,10 @@ pub async fn restore(
 /// ключей проходит и там, где их уже больше: столько могло лечь до 0.0.135,
 /// и своя копия такой базы не открылась бы никогда, а хуже от неё не станет.
 fn keys_fit(dumped: &[Dumped], merge: &Merge<'_>, kind: &str) -> Result<(), Failure> {
-    let before = dumped.iter().filter(|record| record.raw().kind == kind).count();
+    let before = dumped
+        .iter()
+        .filter(|record| record.raw().kind == kind)
+        .count();
     let after = backup::count_after(kind, dumped.iter().map(Dumped::raw), merge);
     if after > MAX_KEYS && after > before {
         return Err(Failure::TooManyKeys);
@@ -687,7 +747,8 @@ pub async fn restore_all(
     })?;
     let tx = office_store.write()?;
     let dumped = tx.dump().await?;
-    let keys = backup::merge(OFFICE_KINDS, &route.keys, dumped.iter().map(Dumped::raw)).map_err(newer)?;
+    let keys =
+        backup::merge(OFFICE_KINDS, &route.keys, dumped.iter().map(Dumped::raw)).map_err(newer)?;
     // Записей ключей с копией стало бы больше предела — и вместе с прежними:
     // не писать ничего.
     keys_fit(&dumped, &keys, OfficeLicense::KIND)?;
@@ -720,7 +781,10 @@ pub async fn restore_all(
         // Ключи «Pro», легшие в контору, — тоже легли: код всех ИП с этого
         // устройства возьмёт их и тогда, когда они старше его прошлого кода
         // (ревью задачи 116).
-        landed: keys_oldest.map(|at| (office::OFFICE_DB.to_owned(), at)).into_iter().collect(),
+        landed: keys_oldest
+            .map(|at| (office::OFFICE_DB.to_owned(), at))
+            .into_iter()
+            .collect(),
     };
     for landing in &route.bases {
         let landed = if landing.base == open_name {
@@ -733,7 +797,8 @@ pub async fn restore_all(
         };
         match landed {
             Ok(restored) => {
-                done.open_touched |= landing.base == open_name && restored.added + restored.updated > 0;
+                done.open_touched |=
+                    landing.base == open_name && restored.added + restored.updated > 0;
                 done.restored.added += restored.added;
                 done.restored.updated += restored.updated;
                 done.restored.unchanged += restored.unchanged;

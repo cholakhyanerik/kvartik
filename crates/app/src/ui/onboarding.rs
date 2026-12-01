@@ -89,11 +89,20 @@ pub fn Welcome(
     let trial = move || {
         let lang = lang.get();
         let days = u64::from(TRIAL_KEY_DAYS.unsigned_abs());
-        let days = fill(plural(lang, days, Key::DaysOne, Key::DaysFew, Key::DaysMany), &[&days.to_string()]);
+        let days = fill(
+            plural(lang, days, Key::DaysOne, Key::DaysFew, Key::DaysMany),
+            &[&days.to_string()],
+        );
         // Первые документы — без ключа (задача 135): число из ядра.
         let count = FREE_DOCUMENTS as u64;
         let documents = fill(
-            plural(lang, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+            plural(
+                lang,
+                count,
+                Key::DocumentsOne,
+                Key::DocumentsFew,
+                Key::DocumentsMany,
+            ),
             &[&count.to_string()],
         );
         let trial = fill(t(lang, Key::WelcomeTrial), &[&documents, &days]);
@@ -232,7 +241,14 @@ impl Next {
     /// потом. Ключ — после PDF (задача 135): первые документы выпускаются без
     /// него, а приходит он в течение рабочего дня, и отправленного письма
     /// хватает, чтобы шаг был пройден.
-    fn of(named: bool, coded: bool, client: bool, issued: Option<RecordId>, pdf: bool, keyed: bool) -> Self {
+    fn of(
+        named: bool,
+        coded: bool,
+        client: bool,
+        issued: Option<RecordId>,
+        pdf: bool,
+        keyed: bool,
+    ) -> Self {
         match issued {
             None if !named => Self::Requisites,
             None if !coded => Self::Activity,
@@ -289,7 +305,9 @@ pub fn FirstSteps(card: Card, welcome: RwSignal<bool>) -> impl IntoView {
             && card.documents.issued().0 < SETTLED_IN
     });
     move || {
-        wanted.get().then(|| Suspend::new(async move { steps_part(card).await.ok() }))
+        wanted
+            .get()
+            .then(|| Suspend::new(async move { steps_part(card).await.ok() }))
     }
 }
 
@@ -305,7 +323,11 @@ pub fn HandoffOffer(card: Card, welcome: RwSignal<bool>) -> impl IntoView {
     let wanted = Memo::new(move |_| {
         profiles.handoff_waiting() && !welcome.get() && profiles.ready() && !profiles.form_open()
     });
-    move || wanted.get().then(|| Suspend::new(async move { handoff_part(card).await.ok() }))
+    move || {
+        wanted
+            .get()
+            .then(|| Suspend::new(async move { handoff_part(card).await.ok() }))
+    }
 }
 
 /// Что нужно карточке первых шагов: через границу части — одним значением.
@@ -342,7 +364,9 @@ pub fn StepsCard(card: Card) -> impl IntoView {
         let (_, first) = documents.issued();
         let (named, coded) = profiles.with(|data| {
             data.map_or((false, false), |data| {
-                let named = Lang::ALL.into_iter().any(|lang| !data.name.get(lang).is_empty());
+                let named = Lang::ALL
+                    .into_iter()
+                    .any(|lang| !data.name.get(lang).is_empty());
                 (named, !data.activities.is_empty())
             })
         });
@@ -441,12 +465,26 @@ mod tests {
         ] {
             let got = Next::of(named, coded, client, issued, pdf, keyed);
             if got != expected {
-                wrong.push(format!("{named}, {coded}, {client}, {issued:?}, {pdf}, {keyed}: {got:?}"));
+                wrong.push(format!(
+                    "{named}, {coded}, {client}, {issued:?}, {pdf}, {keyed}: {got:?}"
+                ));
             }
         }
         assert!(wrong.is_empty(), "следующий шаг: {wrong:#?}");
-        let order = [Next::Requisites, Next::Activity, Next::Client, Next::Invoice, Next::Pdf(id), Next::Key];
-        assert!(order.iter().enumerate().all(|(at, step)| step.index() == at));
+        let order = [
+            Next::Requisites,
+            Next::Activity,
+            Next::Client,
+            Next::Invoice,
+            Next::Pdf(id),
+            Next::Key,
+        ];
+        assert!(
+            order
+                .iter()
+                .enumerate()
+                .all(|(at, step)| step.index() == at)
+        );
         assert_eq!(order.len(), STEPS.len());
         assert_eq!(Next::Done.index(), STEPS.len());
         assert_eq!(Next::Done.action(), None);

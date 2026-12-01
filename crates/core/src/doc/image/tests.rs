@@ -173,9 +173,21 @@ fn fits_reads_only_the_header() {
     let mut wrong = Vec::new();
     for (what, bytes, expected) in [
         ("PNG 1×1", small.clone(), true),
-        ("PNG 2048×2048 без данных", png_file(2048, 2048, 8, 2, false, &[], &[]), true),
-        ("PNG 2049×2048", png_file(2049, 2048, 8, 2, false, &[], &[]), false),
-        ("PNG с глубиной 3", png_file(1, 1, 3, 2, false, &[0, 1, 2, 3], &[]), false),
+        (
+            "PNG 2048×2048 без данных",
+            png_file(2048, 2048, 8, 2, false, &[], &[]),
+            true,
+        ),
+        (
+            "PNG 2049×2048",
+            png_file(2049, 2048, 8, 2, false, &[], &[]),
+            false,
+        ),
+        (
+            "PNG с глубиной 3",
+            png_file(1, 1, 3, 2, false, &[0, 1, 2, 3], &[]),
+            false,
+        ),
         ("PNG, где IHDR вторым", late, false),
         ("JPEG 2048×2048", jpeg_file(2048, 2048), true),
         ("JPEG 2048×2049", jpeg_file(2048, 2049), false),

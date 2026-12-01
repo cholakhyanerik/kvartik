@@ -20,7 +20,9 @@ use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::Date;
 use kvartik_core::tax::opening;
-use kvartik_core::tax::report::{self, Activities, Missing, Origin, Ready, Section, Share, Value, What};
+use kvartik_core::tax::report::{
+    self, Activities, Missing, Origin, Ready, Section, Share, Value, What,
+};
 use kvartik_core::tax::rules;
 use kvartik_core::tax::turnover::kind_key;
 use leptos::prelude::*;
@@ -82,12 +84,16 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
     let tax = Memo::new(move |_| sources.quarter(quarter.get()));
     let closing = Memo::new(move |_| sources.closing(quarter.get()));
     let found = Memo::new(move |_| {
-        tax.with(|tax| tax.as_ref().map(|tax| closing.with(|closing| report::report(tax, closing.as_ref()))))
+        tax.with(|tax| {
+            tax.as_ref()
+                .map(|tax| closing.with(|closing| report::report(tax, closing.as_ref())))
+        })
     });
     // Таблица по видам деятельности — по книге и только у открытого
     // квартала: у закрытого долей снимок не хранит (`Ready::has_activities`).
     let shares = Memo::new(move |_| {
-        let counted = found.with(|found| matches!(found, Some(Ok(ready)) if ready.has_activities()));
+        let counted =
+            found.with(|found| matches!(found, Some(Ok(ready)) if ready.has_activities()));
         counted
             .then(|| sources.with_books(|books| report::activities(books, quarter.get())))
             .flatten()
@@ -97,7 +103,8 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
     // любого, после — кончившегося в срок.
     ctx.licenses.watch(ctx.base, sources.profiles);
     let access = Memo::new(move |_| ctx.licenses.access(sources.profiles));
-    let locked = Memo::new(move |_| report_locked(ctx.licenses, access.get(), quarter.get(), ctx.today));
+    let locked =
+        Memo::new(move |_| report_locked(ctx.licenses, access.get(), quarter.get(), ctx.today));
     let last = RwSignal::new(None::<Copied>);
     // Другой квартал — прежнее «скопировано» не о нём.
     Effect::watch(move || quarter.get(), move |_, _, _| last.set(None), false);
@@ -171,13 +178,26 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
 /// «Скопировано» или «не скопировалось» — у поля `spot`, когда скопировано
 /// последним оно.
 #[component]
-fn Status(lang: ReadSignal<Lang>, last: RwSignal<Option<Copied>>, spot: Option<String>) -> impl IntoView {
+fn Status(
+    lang: ReadSignal<Lang>,
+    last: RwSignal<Option<Copied>>,
+    spot: Option<String>,
+) -> impl IntoView {
     move || {
-        last.with(|copied| copied.as_ref().filter(|copied| copied.spot == spot).map(|copied| copied.done))
-            .map(|done| {
-                let key = if done { Key::ReportCopied } else { Key::ReportCopyFailed };
-                view! { <p class="report-status" role="status">{tr(lang, key)}</p> }
-            })
+        last.with(|copied| {
+            copied
+                .as_ref()
+                .filter(|copied| copied.spot == spot)
+                .map(|copied| copied.done)
+        })
+        .map(|done| {
+            let key = if done {
+                Key::ReportCopied
+            } else {
+                Key::ReportCopyFailed
+            };
+            view! { <p class="report-status" role="status">{tr(lang, key)}</p> }
+        })
     }
 }
 
@@ -193,8 +213,15 @@ fn Form(
 ) -> impl IntoView {
     // Строки, у которых перенос до программы мог быть: у их x.7 это и сказано.
     let unknown: &'static [IncomeKind] = match ready.origin {
-        Origin::Calculated { carry_unknown: Some(start), .. } => opening::kinds(start),
-        Origin::Calculated { carry_unknown: None, .. } | Origin::Closed { .. } => &[],
+        Origin::Calculated {
+            carry_unknown: Some(start),
+            ..
+        } => opening::kinds(start),
+        Origin::Calculated {
+            carry_unknown: None,
+            ..
+        }
+        | Origin::Closed { .. } => &[],
     };
     // Перенос до программы неизвестен — это сказано у самого x.7.
     let notes = ready
@@ -211,7 +238,8 @@ fn Form(
     // (как на экране налога).
     let changed = ready.origin == Origin::Closed { changed: true };
     let current = rules::armenia().version();
-    let versions = (changed && ready.rules != current).then(|| (ready.rules.to_string(), current.to_string()));
+    let versions =
+        (changed && ready.rules != current).then(|| (ready.rules.to_string(), current.to_string()));
     // Квартал кончился, а расчёт его ещё не закрыт: подали — закройте.
     let close = matches!(ready.origin, Origin::Calculated { .. })
         && today.is_some_and(|today| ready.quarter.last_day() < today);
@@ -220,7 +248,14 @@ fn Form(
     let numbers = ready.numbers.clone();
     let all = StoredValue::new(ready);
     let copy_all = move |_| {
-        let text = all.with_value(|ready| report::text(lang.get_untracked(), ready, shares.get_untracked().as_ref(), today));
+        let text = all.with_value(|ready| {
+            report::text(
+                lang.get_untracked(),
+                ready,
+                shares.get_untracked().as_ref(),
+                today,
+            )
+        });
         copy(last, None, &text);
     };
     let total = numbers.total;
@@ -297,7 +332,11 @@ fn SectionCard(
     closed: bool,
     last: RwSignal<Option<Copied>>,
 ) -> impl IntoView {
-    let split_key = if closed { Key::ReportSplitClosed } else { Key::ReportSplit };
+    let split_key = if closed {
+        Key::ReportSplitClosed
+    } else {
+        Key::ReportSplit
+    };
     let number_of = |what: What| {
         section
             .fields
@@ -306,8 +345,15 @@ fn SectionCard(
             .map(|field| field.number.clone())
             .unwrap_or_default()
     };
-    let split = [number_of(What::Direct), number_of(What::Overhead), number_of(What::Expenses)];
-    let spent = section.fields.iter().any(|field| field.value == Value::Unknown);
+    let split = [
+        number_of(What::Direct),
+        number_of(What::Overhead),
+        number_of(What::Expenses),
+    ];
+    let spent = section
+        .fields
+        .iter()
+        .any(|field| field.value == Value::Unknown);
     let heading = section.number;
     let kind = section.kind;
     view! {
@@ -424,7 +470,11 @@ fn FieldRow(
 /// Таблица «Доход по видам деятельности» (приказ 299-Ն, п. 70): коды
 /// и доли — или почему долей нет. Дохода нет — нет и таблицы.
 #[component]
-fn ActivityTable(lang: ReadSignal<Lang>, activities: Activities, last: RwSignal<Option<Copied>>) -> impl IntoView {
+fn ActivityTable(
+    lang: ReadSignal<Lang>,
+    activities: Activities,
+    last: RwSignal<Option<Copied>>,
+) -> impl IntoView {
     let Activities { shares, unknown } = activities;
     (unknown > 0 || !shares.is_empty()).then(|| {
         view! {

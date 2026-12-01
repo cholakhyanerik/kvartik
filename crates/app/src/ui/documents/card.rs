@@ -11,7 +11,9 @@ use super::*;
 /// и аннулирование показываются сразу.
 #[component]
 pub(super) fn DocView(ctx: Ctx, id: RecordId) -> impl IntoView {
-    let Ctx { lang, documents, .. } = ctx;
+    let Ctx {
+        lang, documents, ..
+    } = ctx;
     let document = Memo::new(move |_| {
         documents.with(|list, _, _| list.iter().find(|d| d.id() == id).cloned())
     });
@@ -89,7 +91,10 @@ pub(super) fn DocCard(
     };
     let total = document.total().ok();
     let left = document.left().ok().filter(|left| left.minor() > 0);
-    let awaiting = matches!(status, Status::Unpaid | Status::PartlyPaid | Status::Overdue);
+    let awaiting = matches!(
+        status,
+        Status::Unpaid | Status::PartlyPaid | Status::Overdue
+    );
     let invoice = data.kind == DocKind::Invoice;
     let open = document.annulled().is_none();
     let covered = covered_by_act(ctx, &document);
@@ -108,9 +113,16 @@ pub(super) fn DocCard(
             date: today,
             amount: left.minor(),
         };
-        act(ctx, busy, failure, id, Change::AddPayment(payment), move |_| {
-            notice.set(Some(Notice::Paid));
-        });
+        act(
+            ctx,
+            busy,
+            failure,
+            id,
+            Change::AddPayment(payment),
+            move |_| {
+                notice.set(Some(Notice::Paid));
+            },
+        );
     };
     view! {
         <div class="doc-card">
@@ -282,7 +294,8 @@ pub(super) struct Staged {
 impl Staged {
     /// Осталось ли по счёту на акт: сумма актов названа и меньше счёта.
     fn room(&self) -> bool {
-        self.acted.is_some_and(|acted| acted.minor() < self.whole.minor())
+        self.acted
+            .is_some_and(|acted| acted.minor() < self.whole.minor())
     }
 
     /// Сумма актов, если о ней есть что сказать: актов больше одного или они
@@ -304,7 +317,9 @@ impl Staged {
 /// Акты-этапы счёта (`Document::acts`): `None` — актов нет, документ не
 /// выпущенный действующий счёт или документы ещё читаются. Отслеживаемое.
 pub(super) fn staged_acts(ctx: Ctx, document: &Document) -> Memo<Option<Staged>> {
-    let live = document.data().kind == DocKind::Invoice && document.issued().is_some() && document.annulled().is_none();
+    let live = document.data().kind == DocKind::Invoice
+        && document.issued().is_some()
+        && document.annulled().is_none();
     let invoice = live.then(|| document.clone());
     Memo::new(move |_| {
         let invoice = invoice.as_ref()?;
@@ -326,12 +341,17 @@ pub(super) fn staged_acts(ctx: Ctx, document: &Document) -> Memo<Option<Staged>>
 pub(super) fn covered_by_act(ctx: Ctx, document: &Document) -> Memo<bool> {
     let id = document.id();
     let invoice = document.data().kind == DocKind::Invoice;
-    let live = document.issued().is_some() && document.annulled().is_none() && !document.is_deleted();
+    let live =
+        document.issued().is_some() && document.annulled().is_none() && !document.is_deleted();
     Memo::new(move |_| {
         invoice
             && live
             && ctx.documents.with(|documents, _, _| {
-                Some(ledger::income_documents(documents).iter().any(|document| document.id() == id))
+                Some(
+                    ledger::income_documents(documents)
+                        .iter()
+                        .any(|document| document.id() == id),
+                )
             }) == Some(false)
     })
 }
@@ -363,7 +383,11 @@ pub(super) fn DocRate(
         move || lang.get(),
         move |now: &Lang, before: Option<&Lang>, _| {
             if let Some(&before) = before {
-                retype(typed, |text| i18n::parse_rate(before, text), |rate| i18n::rate(*now, rate));
+                retype(
+                    typed,
+                    |text| i18n::parse_rate(before, text),
+                    |rate| i18n::rate(*now, rate),
+                );
             }
         },
         false,
@@ -379,9 +403,16 @@ pub(super) fn DocRate(
                 _ => return,
             }
         };
-        act(ctx, busy, failure, id, Change::SetRate(per_unit_e4), move |_| {
-            notice.set(Some(Notice::RateSaved));
-        });
+        act(
+            ctx,
+            busy,
+            failure,
+            id,
+            Change::SetRate(per_unit_e4),
+            move |_| {
+                notice.set(Some(Notice::RateSaved));
+            },
+        );
     };
     let currency = data.currency;
     let service = data.service_date;
@@ -471,16 +502,28 @@ pub(super) fn DocActivity(
     let tried = RwSignal::new(false);
     ctx.forms.hold_while(move || chosen.get() != saved);
     let activities = Memo::new(move |_| ctx.profiles.activities());
-    let needed = Memo::new(move |_| !free && ctx.profiles.with(|profile| turnover::activity_needed(profile, service)));
+    let needed = Memo::new(move |_| {
+        !free
+            && ctx
+                .profiles
+                .with(|profile| turnover::activity_needed(profile, service))
+    });
     let save = move |_| {
         tried.set(true);
         let activity = chosen.get_untracked();
         if activity.is_none() && needed.get_untracked() {
             return;
         }
-        act(ctx, busy, failure, id, Change::SetActivity(activity), move |_| {
-            notice.set(Some(Notice::ActivitySaved));
-        });
+        act(
+            ctx,
+            busy,
+            failure,
+            id,
+            Change::SetActivity(activity),
+            move |_| {
+                notice.set(Some(Notice::ActivitySaved));
+            },
+        );
     };
     move || {
         (needed.get() || saved.is_some()).then(|| {
@@ -529,9 +572,16 @@ pub(super) fn DocIncomeKind(
                 chosen.set(saved);
                 return;
             }
-            act(ctx, busy, failure, id, Change::SetIncomeKind(*now), move |_| {
-                notice.set(Some(Notice::IncomeKindSaved));
-            });
+            act(
+                ctx,
+                busy,
+                failure,
+                id,
+                Change::SetIncomeKind(*now),
+                move |_| {
+                    notice.set(Some(Notice::IncomeKindSaved));
+                },
+            );
         },
         false,
     );
@@ -548,7 +598,13 @@ pub(super) fn days_text(lang: Lang, days: i32) -> String {
         return t(lang, Key::DueToday).to_owned();
     }
     fill(
-        i18n::plural(lang, u64::from(days.unsigned_abs()), Key::DaysOne, Key::DaysFew, Key::DaysMany),
+        i18n::plural(
+            lang,
+            u64::from(days.unsigned_abs()),
+            Key::DaysOne,
+            Key::DaysFew,
+            Key::DaysMany,
+        ),
         &[&i18n::integer(lang, i64::from(days))],
     )
 }
@@ -610,12 +666,20 @@ pub(super) enum Event {
 #[component]
 pub(super) fn History(ctx: Ctx, document: Document) -> impl IntoView {
     let lang = ctx.lang;
-    let number = document.number().map(|number| number.to_string()).unwrap_or_default();
+    let number = document
+        .number()
+        .map(|number| number.to_string())
+        .unwrap_or_default();
     let currency = document.data().currency;
     // В один день: аннулирование — позже оплат, подписи и расчётного
     // документа, они — позже выпуска.
     let mut events = vec![(document.data().date, 0, Event::Issued)];
-    events.extend(document.payments().iter().map(|payment| (payment.date, 1, Event::Paid(payment.amount))));
+    events.extend(
+        document
+            .payments()
+            .iter()
+            .map(|payment| (payment.date, 1, Event::Paid(payment.amount))),
+    );
     if let Some(day) = document.signed() {
         events.push((day, 1, Event::Signed));
     }
@@ -681,7 +745,11 @@ pub(super) fn DocActions(
     let invoice = document.data().kind == DocKind::Invoice;
     let repeat = document.clone();
     let recurring = Memo::new(move |_| {
-        documents.with(|_, recurrings, _| Recurring::of(recurrings, id).filter(|r| !r.is_stopped()).cloned())
+        documents.with(|_, recurrings, _| {
+            Recurring::of(recurrings, id)
+                .filter(|r| !r.is_stopped())
+                .cloned()
+        })
     });
     let annul = move |_| {
         let named = named.clone();
@@ -779,7 +847,10 @@ pub(super) async fn start_repeat(
     today: Date,
 ) -> Result<(Recurring, Vec<Document>), Problem> {
     let tx = store.write()?;
-    let document = tx.get::<Document>(source).await?.ok_or(StoreError::Failed)?;
+    let document = tx
+        .get::<Document>(source)
+        .await?
+        .ok_or(StoreError::Failed)?;
     let recurrings = tx.list::<Recurring>().await?.records;
     let existing = Recurring::of(&recurrings, source);
     let now = clock::now();

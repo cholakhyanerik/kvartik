@@ -49,7 +49,9 @@ pub(super) fn named(name: &str) -> Profile {
     data.name.hy = line.clone();
     data.name.ru = line.clone();
     data.name.en = line;
-    Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый")
+    Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый")
 }
 
 /// Записать в базу `name` этот профиль.
@@ -57,7 +59,12 @@ pub(super) async fn seed(name: &str, profile: &Profile) {
     let store = Store::open_base(name, |_| {}).await.expect("база открыта");
     let mut writes = Writes::default();
     writes.insert(profile);
-    store.write().expect("транзакция").commit(writes).await.expect("записано");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
 }
 
 /// Список конторы — записать как есть.
@@ -67,7 +74,12 @@ pub(super) async fn seed_office(ips: &[&Ip]) {
     for ip in ips {
         writes.insert(*ip);
     }
-    office.write().expect("транзакция").commit(writes).await.expect("записано");
+    office
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
 }
 
 /// Список конторы из базы.
@@ -88,7 +100,11 @@ pub(super) fn row_button(host: &HtmlElement, name: &str, label: &str) -> Option<
 
 /// Подождать видимую кнопку `label` в строке ИП `name`: список — из части
 /// книги, она рисуется после показа экрана.
-pub(super) async fn wait_row_button(host: &HtmlElement, name: &str, label: &str) -> Option<HtmlElement> {
+pub(super) async fn wait_row_button(
+    host: &HtmlElement,
+    name: &str,
+    label: &str,
+) -> Option<HtmlElement> {
     for _ in 0..100 {
         if let Some(found) = row_button(host, name, label) {
             return Some(found);
@@ -140,8 +156,14 @@ async fn a_second_ie_is_added_and_opened() {
             if first.name(lang) != "ИП Арам Петросян" {
                 wrong.push(format!("у первого не его имя: {:?}", first.name(lang)));
             }
-            if tab_base().as_deref() != Some(new.base()) || Device::new().base().as_deref() != Some(new.base()) {
-                wrong.push(format!("помнят не новую базу: {:?}, {:?}", tab_base(), Device::new().base()));
+            if tab_base().as_deref() != Some(new.base())
+                || Device::new().base().as_deref() != Some(new.base())
+            {
+                wrong.push(format!(
+                    "помнят не новую базу: {:?}, {:?}",
+                    tab_base(),
+                    Device::new().base()
+                ));
             }
             delete_database(new.base()).await;
         }
@@ -208,11 +230,22 @@ async fn the_tab_opens_its_ie_and_switches_only_when_free() {
             let where_ = host.query_selector_all("section").ok().map(|sections| {
                 (0..sections.length())
                     .filter_map(|at| sections.item(at))
-                    .filter(|section| section.text_content().is_some_and(|text| text.contains("ИП Арам Петросян")))
-                    .filter_map(|section| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(section).ok().map(|s| s.id()))
+                    .filter(|section| {
+                        section
+                            .text_content()
+                            .is_some_and(|text| text.contains("ИП Арам Петросян"))
+                    })
+                    .filter_map(|section| {
+                        wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(section)
+                            .ok()
+                            .map(|s| s.id())
+                    })
                     .collect::<Vec<_>>()
             });
-            wrong.push(format!("у первого ИП нет «Открыть»: {} — имя есть в {where_:?}", section_text(&host, "office")));
+            wrong.push(format!(
+                "у первого ИП нет «Открыть»: {} — имя есть в {where_:?}",
+                section_text(&host, "office")
+            ));
         }
     }
     if !wait_for(&host, t(lang, Key::OfficeBusy)).await || reloads() != before {
@@ -230,7 +263,11 @@ async fn the_tab_opens_its_ie_and_switches_only_when_free() {
     if !wait_for(&host, t(lang, Key::OfficeRemovedTitle)).await {
         wrong.push("убранного не видно в убранных".to_owned());
     }
-    if !stored_office().await.iter().any(|ip| ip.base() == FIRST_BASE && ip.is_removed()) {
+    if !stored_office()
+        .await
+        .iter()
+        .any(|ip| ip.base() == FIRST_BASE && ip.is_removed())
+    {
         wrong.push("в списке первый не убран".to_owned());
     }
     match button(&host, &[t(lang, Key::OfficeBringBack)]) {
@@ -262,7 +299,11 @@ async fn the_tab_opens_its_ie_and_switches_only_when_free() {
     }
     sleep(100).await;
     if reloads() != before + 1 || tab_base().as_deref() != Some(FIRST_BASE) {
-        wrong.push(format!("переход не открыл первого: {} перезагрузок, вкладка — {:?}", reloads() - before, tab_base()));
+        wrong.push(format!(
+            "переход не открыл первого: {} перезагрузок, вкладка — {:?}",
+            reloads() - before,
+            tab_base()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -278,7 +319,9 @@ async fn the_tab_opens_its_ie_and_switches_only_when_free() {
 fn issue_choice(host: &HtmlElement, here: bool) -> Option<web_sys::HtmlInputElement> {
     let value = if here { "here" } else { "elsewhere" };
     let found = host
-        .query_selector(&format!("#settings li.issuing input[type=radio][value={value}]"))
+        .query_selector(&format!(
+            "#settings li.issuing input[type=radio][value={value}]"
+        ))
         .ok()
         .flatten()?;
     Some(wasm_bindgen::JsCast::unchecked_into(found))
@@ -345,7 +388,9 @@ async fn issuing_is_switched_per_ie() {
         Some(all) => all.click(),
         None => wrong.push(format!("нет «{}»", t(lang, Key::SettingsIssueAll))),
     }
-    if !wait_until(|| device.issue_elsewhere(DB_NAME)).await || !device.issue_elsewhere(second.base()) {
+    if !wait_until(|| device.issue_elsewhere(DB_NAME)).await
+        || !device.issue_elsewhere(second.base())
+    {
         wrong.push("«так же у всех» не выключило выпуск у другого ИП".to_owned());
     }
     if !wait_for(&host, t(lang, Key::SettingsIssueEach)).await {
@@ -357,7 +402,9 @@ async fn issuing_is_switched_per_ie() {
         Some(_) => wrong.push("выпуск выключен, а переключатель включён".to_owned()),
         None => wrong.push("переключатель выпуска не нажать".to_owned()),
     }
-    if !wait_until(|| !device.issue_elsewhere(second.base())).await || !device.issue_elsewhere(DB_NAME) {
+    if !wait_until(|| !device.issue_elsewhere(second.base())).await
+        || !device.issue_elsewhere(DB_NAME)
+    {
         wrong.push("включили у открытого — а у другого выпуск включился тоже".to_owned());
     }
     drop(mounted);
@@ -393,8 +440,14 @@ async fn the_list_shown_with_the_page_names_the_chosen_ie() {
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/office");
     let mut wrong = Vec::new();
-    if wait_row_button(&host, "ИП Арам Петросян", t(lang, Key::OfficeOpen)).await.is_none() {
-        wrong.push(format!("у первого ИП нет «Открыть»: {}", section_text(&host, "office")));
+    if wait_row_button(&host, "ИП Арам Петросян", t(lang, Key::OfficeOpen))
+        .await
+        .is_none()
+    {
+        wrong.push(format!(
+            "у первого ИП нет «Открыть»: {}",
+            section_text(&host, "office")
+        ));
     }
     if row_button(&host, "ИП Анна Акопян", t(lang, Key::OfficeOpen)).is_some() {
         wrong.push("«Открыть» — у открытого ИП".to_owned());
@@ -412,7 +465,9 @@ async fn the_list_shown_with_the_page_names_the_chosen_ie() {
 fn with_code(name: &str) -> Profile {
     let mut data = named(name).data().clone();
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый")
+    Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый")
 }
 
 /// Доход в 1 000 000 ֏ первым днём квартала `quarter`.
@@ -450,13 +505,19 @@ fn closed(profile: &Profile, income: &Operation, quarter: Quarter, today: Date) 
         openings: &[],
         unreadable: 0,
     };
-    Closing::close(&turnover::quarter(books, quarter), today, clock::now()).expect("квартал закрывается")
+    Closing::close(&turnover::quarter(books, quarter), today, clock::now())
+        .expect("квартал закрывается")
 }
 
 /// Записать в базу `name` эти записи — в обход окна, как другая вкладка.
 async fn put(name: &str, writes: Writes) {
     let store = Store::open_base(name, |_| {}).await.expect("база открыта");
-    store.write().expect("транзакция").commit(writes).await.expect("записано");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
 }
 
 /// Сводка конторы (задача 38, этап 5): у каждого ИП — прошлый квартал словами
@@ -511,7 +572,10 @@ async fn the_summary_names_what_each_ie_owes() {
     })
     .await
     {
-        wrong.push(format!("нет «к уплате» у одного и «подан» у другого: {}", summary()));
+        wrong.push(format!(
+            "нет «к уплате» у одного и «подан» у другого: {}",
+            summary()
+        ));
     }
 
     // Квартал открытого ИП закрыли, пока экран спрятан: сводка — при
@@ -529,7 +593,10 @@ async fn the_summary_names_what_each_ie_owes() {
     })
     .await
     {
-        wrong.push(format!("закрытый квартал открытого ИП сводка не перечитала: {}", summary()));
+        wrong.push(format!(
+            "закрытый квартал открытого ИП сводка не перечитала: {}",
+            summary()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -540,7 +607,10 @@ async fn the_summary_names_what_each_ie_owes() {
     let (host, mounted) = mount_at("#/office");
     let locked = t(lang, Key::OfficeSummaryLocked);
     if !wait_until(|| section_text(&host, "office").contains(locked)).await {
-        wrong.push(format!("без пробного периода и «Pro» нет слов о сводке: {}", section_text(&host, "office")));
+        wrong.push(format!(
+            "без пробного периода и «Pro» нет слов о сводке: {}",
+            section_text(&host, "office")
+        ));
     }
     if section_text(&host, "office").contains(filed) {
         wrong.push("без пробного периода и «Pro» сводка видна".to_owned());

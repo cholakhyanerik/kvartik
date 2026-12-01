@@ -48,13 +48,18 @@ fn problem(lang: Lang, text: &str) -> Option<String> {
 
 /// Сохранить перенос: запись читается и меняется в одной транзакции. `None` —
 /// ничего не изменилось.
-async fn save(store: &Store, start: Quarter, carry: BTreeMap<IncomeKind, i64>) -> Result<Option<Opening>, StoreError> {
+async fn save(
+    store: &Store,
+    start: Quarter,
+    carry: BTreeMap<IncomeKind, i64>,
+) -> Result<Option<Opening>, StoreError> {
     let tx = store.write()?;
     let openings = tx.list::<Opening>().await?.records;
     let existing = Opening::current(&openings, start).cloned();
     let before = existing.clone();
     // Такого форма не пропускает: это сбой, а не ошибка человека.
-    let saved = Opening::save(existing, start, carry, clock::now()).map_err(|_| StoreError::Failed)?;
+    let saved =
+        Opening::save(existing, start, carry, clock::now()).map_err(|_| StoreError::Failed)?;
     let Some(opening) = saved else {
         return Ok(None);
     };
@@ -70,18 +75,27 @@ async fn save(store: &Store, start: Quarter, carry: BTreeMap<IncomeKind, i64>) -
 /// Перенос на экране налога: у квартала, на начало которого он указан, —
 /// что записано, а пока он неизвестен — кнопка к форме.
 #[component]
-pub(super) fn OpeningEntry(ctx: Ctx, quarter: Memo<Quarter>, tax: Memo<Option<QuarterTax>>) -> impl IntoView {
+pub(super) fn OpeningEntry(
+    ctx: Ctx,
+    quarter: Memo<Quarter>,
+    tax: Memo<Option<QuarterTax>>,
+) -> impl IntoView {
     let lang = ctx.lang;
     let sources = ctx.sources;
     let shown = Memo::new(move |_| sources.opening(quarter.get()));
-    let unknown = Memo::new(move |_| tax.with(|tax| tax.as_ref().and_then(|tax| tax.carry_unknown)));
+    let unknown =
+        Memo::new(move |_| tax.with(|tax| tax.as_ref().and_then(|tax| tax.carry_unknown)));
     // Начало цепочки, на которое открыта форма; `None` — форма закрыта.
     let editing = RwSignal::new(None::<Quarter>);
     let saved = RwSignal::new(false);
     let unreadable = Memo::new(move |_| sources.closings.unreadable_openings());
     // Другой квартал — слова не о нём. Форму это не закрывает: она о начале
     // цепочки, а не о квартале на экране.
-    Effect::watch(move || quarter.get(), move |_, _, _| saved.set(false), false);
+    Effect::watch(
+        move || quarter.get(),
+        move |_, _, _| saved.set(false),
+        false,
+    );
     // Копию восстановили — открытая форма показывала бы прежнее, а записала
     // бы поверх восстановленного.
     Effect::watch(
@@ -131,7 +145,11 @@ pub(super) fn OpeningEntry(ctx: Ctx, quarter: Memo<Quarter>, tax: Memo<Option<Qu
 /// Что записано: перенос по строкам налога — или что его не было.
 #[component]
 fn Carried(lang: ReadSignal<Lang>, opening: Opening) -> impl IntoView {
-    let rows: Vec<(IncomeKind, i64)> = opening.carry().iter().map(|(kind, amount)| (*kind, *amount)).collect();
+    let rows: Vec<(IncomeKind, i64)> = opening
+        .carry()
+        .iter()
+        .map(|(kind, amount)| (*kind, *amount))
+        .collect();
     if rows.is_empty() {
         return view! { <p class="hint">{tr(lang, Key::TaxOpeningNone)}</p> }.into_any();
     }
@@ -152,7 +170,12 @@ fn Carried(lang: ReadSignal<Lang>, opening: Opening) -> impl IntoView {
 /// Форма: по полю на строку налога, у которой на начало квартала `start` мог
 /// быть перенос (`opening::kinds`). Открыта — новая версия ждёт.
 #[component]
-fn OpeningForm(ctx: Ctx, start: Quarter, editing: RwSignal<Option<Quarter>>, saved: RwSignal<bool>) -> impl IntoView {
+fn OpeningForm(
+    ctx: Ctx,
+    start: Quarter,
+    editing: RwSignal<Option<Quarter>>,
+    saved: RwSignal<bool>,
+) -> impl IntoView {
     ctx.forms.hold();
     let lang = ctx.lang;
     let sources = ctx.sources;
@@ -161,7 +184,9 @@ fn OpeningForm(ctx: Ctx, start: Quarter, editing: RwSignal<Option<Quarter>>, sav
         .iter()
         .map(|kind| {
             let amount = known.as_ref().and_then(|opening| opening.carry().get(kind));
-            let text = amount.map(|amount| i18n::amount(lang.get_untracked(), Money::new(*amount, Currency::Amd)));
+            let text = amount.map(|amount| {
+                i18n::amount(lang.get_untracked(), Money::new(*amount, Currency::Amd))
+            });
             (*kind, RwSignal::new(text.unwrap_or_default()))
         })
         .collect();
@@ -192,7 +217,10 @@ fn OpeningForm(ctx: Ctx, start: Quarter, editing: RwSignal<Option<Quarter>>, sav
             return;
         }
         let lang = lang.get_untracked();
-        if fields.iter().any(|(_, field)| field.with_untracked(|text| problem(lang, text)).is_some()) {
+        if fields
+            .iter()
+            .any(|(_, field)| field.with_untracked(|text| problem(lang, text)).is_some())
+        {
             return;
         }
         let carry: BTreeMap<IncomeKind, i64> = fields

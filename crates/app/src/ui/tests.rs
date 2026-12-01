@@ -124,7 +124,10 @@ async fn visit(host: &HtmlElement, screens: &[Screen]) {
 /// секунд.
 async fn wait_for(host: &HtmlElement, text: &str) -> bool {
     for _ in 0..100 {
-        if host.text_content().is_some_and(|content| content.contains(text)) {
+        if host
+            .text_content()
+            .is_some_and(|content| content.contains(text))
+        {
             return true;
         }
         sleep(50).await;
@@ -248,7 +251,9 @@ fn checked_card(host: &HtmlElement) -> Option<String> {
 /// Какой шаг формы `form` (CSS) виден — номер с единицы; `None` — видно не
 /// по одному шагу.
 fn shown_step(host: &HtmlElement, form: &str) -> Option<u32> {
-    let steps = host.query_selector_all(&format!("{form} > fieldset")).ok()?;
+    let steps = host
+        .query_selector_all(&format!("{form} > fieldset"))
+        .ok()?;
     let shown: Vec<u32> = (0..steps.length())
         .filter(|at| {
             steps
@@ -405,7 +410,13 @@ async fn choosing_a_language_translates_the_whole_window() {
         None => wrong.push("нет кнопки профиля".to_owned()),
     }
     sleep(50).await;
-    for add in [Key::AccountAdd, Key::ActivityAdd, Key::StopAdd, Key::ClientAdd, Key::DocNewInvoice] {
+    for add in [
+        Key::AccountAdd,
+        Key::ActivityAdd,
+        Key::StopAdd,
+        Key::ClientAdd,
+        Key::DocNewInvoice,
+    ] {
         match button(&host, &[t(Lang::Am, add)]) {
             Some(add) => add.click(),
             None => wrong.push(format!("нет кнопки {add:?}")),
@@ -516,7 +527,10 @@ async fn choosing_a_language_translates_the_whole_window() {
             wrong.push(format!("{lang:?}: остались {left:?}"));
         }
         if html.get_attribute("lang").as_deref() != Some(lang.code()) {
-            wrong.push(format!("{lang:?}: lang страницы {:?}", html.get_attribute("lang")));
+            wrong.push(format!(
+                "{lang:?}: lang страницы {:?}",
+                html.get_attribute("lang")
+            ));
         }
         if button.get_attribute("aria-pressed").as_deref() != Some("true") {
             wrong.push(format!("{lang:?}: кнопка не нажата"));
@@ -527,7 +541,8 @@ async fn choosing_a_language_translates_the_whole_window() {
     }
 
     match &typed {
-        Some(input) if input.is_connected() && input.value() == "пароль на полпути" => {}
+        Some(input) if input.is_connected() && input.value() == "пароль на полпути" =>
+            {}
         Some(_) => wrong.push("введённое в поле пропало".to_owned()),
         None => wrong.push("нет поля пароля".to_owned()),
     }
@@ -535,7 +550,8 @@ async fn choosing_a_language_translates_the_whole_window() {
     drop(mounted);
     host.remove();
     crate::platform::set_hash("");
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.lang");
     }
@@ -543,12 +559,16 @@ async fn choosing_a_language_translates_the_whole_window() {
         Some(code) => html.set_attribute("lang", &code).expect("ставится"),
         None => html.remove_attribute("lang").expect("снимается"),
     }
-    assert!(wrong.is_empty(), "смена языка: {wrong:#?}\nшаги: {steps:#?}");
+    assert!(
+        wrong.is_empty(),
+        "смена языка: {wrong:#?}\nшаги: {steps:#?}"
+    );
 }
 
 /// Забыть выбранный язык окна: окно откроется первым запуском.
 fn forget_lang() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.lang");
     }
@@ -591,16 +611,28 @@ async fn first_launch_asks_for_the_language() {
         ));
     }
     if welcome_choice(&host).as_deref() != Some(preferred.code()) {
-        wrong.push(format!("предложен не язык браузера {preferred:?}: {:?}", welcome_choice(&host)));
+        wrong.push(format!(
+            "предложен не язык браузера {preferred:?}: {:?}",
+            welcome_choice(&host)
+        ));
     }
-    match host.query_selector(".welcome label[lang=\"ru\"]").ok().flatten() {
+    match host
+        .query_selector(".welcome label[lang=\"ru\"]")
+        .ok()
+        .flatten()
+    {
         Some(russian) => russian.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет русского среди языков".to_owned()),
     }
     sleep(50).await;
     let text = host.text_content().unwrap_or_default();
-    if !text.contains(t(Lang::Ru, Key::WelcomeHeadline)) || welcome_choice(&host).as_deref() != Some("ru") {
-        wrong.push(format!("выбор русского не перевёл экран: {:?}", welcome_choice(&host)));
+    if !text.contains(t(Lang::Ru, Key::WelcomeHeadline))
+        || welcome_choice(&host).as_deref() != Some("ru")
+    {
+        wrong.push(format!(
+            "выбор русского не перевёл экран: {:?}",
+            welcome_choice(&host)
+        ));
     }
     // За пробным ключом — что без ключа (задачи 98 и 113): в той же строке
     // и на выбранном языке.
@@ -611,7 +643,9 @@ async fn first_launch_asks_for_the_language() {
         .and_then(|hint| hint.text_content())
         .unwrap_or_default();
     if !hint.ends_with(t(Lang::Ru, Key::WelcomeWithoutKey)) {
-        wrong.push(format!("за пробным ключом нет того, что без ключа: {hint:?}"));
+        wrong.push(format!(
+            "за пробным ключом нет того, что без ключа: {hint:?}"
+        ));
     }
     if Device::new().ui_lang() != Some(Lang::Ru) {
         wrong.push(format!("выбор не запомнен: {:?}", Device::new().ui_lang()));
@@ -642,10 +676,16 @@ async fn first_launch_asks_for_the_language() {
     }
     sleep(50).await;
     if welcome(&host) || crate::platform::hash() != "#/backup" {
-        wrong.push(format!("«У меня есть копия» не повело к копии: {}", crate::platform::hash()));
+        wrong.push(format!(
+            "«У меня есть копия» не повело к копии: {}",
+            crate::platform::hash()
+        ));
     }
     if Device::new().ui_lang() != Some(preferred) {
-        wrong.push(format!("язык браузера не запомнен: {:?}", Device::new().ui_lang()));
+        wrong.push(format!(
+            "язык браузера не запомнен: {:?}",
+            Device::new().ui_lang()
+        ));
     }
     if !wait_for(&host, t(preferred, Key::BackupChooseFile)).await {
         wrong.push("на экране копии нет восстановления".to_owned());
@@ -654,7 +694,9 @@ async fn first_launch_asks_for_the_language() {
     let make = host.query_selector("#backup form.backup").ok().flatten();
     match (restore, make) {
         (Some(restore), Some(make))
-            if restore.compare_document_position(&make) & web_sys::Node::DOCUMENT_POSITION_FOLLOWING != 0 => {}
+            if restore.compare_document_position(&make)
+                & web_sys::Node::DOCUMENT_POSITION_FOLLOWING
+                != 0 => {}
         _ => wrong.push("в пустой базе восстановление не первым".to_owned()),
     }
     drop(mounted);
@@ -707,7 +749,9 @@ async fn look(host: &HtmlElement, step: &str, screen: &str, tab: &str, wrong: &m
         sleep(20).await;
     }
     let (shown, current) = seen;
-    wrong.push(format!("{step}: видны {shown:?}, открыта вкладка {current:?}"));
+    wrong.push(format!(
+        "{step}: видны {shown:?}, открыта вкладка {current:?}"
+    ));
 }
 
 /// Экран — по адресу: окно, открытое с `#/clients`, показывает клиентов,
@@ -725,11 +769,22 @@ async fn screens_follow_the_address() {
     let mut wrong = Vec::new();
     look(&host, "с #/clients", "clients", "#/clients", &mut wrong).await;
 
-    match host.query_selector(r##".tabs a[href="#/documents"]"##).ok().flatten() {
+    match host
+        .query_selector(r##".tabs a[href="#/documents"]"##)
+        .ok()
+        .flatten()
+    {
         Some(tab) => tab.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет вкладки счетов".to_owned()),
     }
-    look(&host, "вкладка счетов", "documents", "#/documents", &mut wrong).await;
+    look(
+        &host,
+        "вкладка счетов",
+        "documents",
+        "#/documents",
+        &mut wrong,
+    )
+    .await;
     if hash() != "#/documents" {
         wrong.push(format!("адрес после вкладки — {}", hash()));
     }
@@ -739,7 +794,11 @@ async fn screens_follow_the_address() {
     }
     look(&host, "«Назад»", "clients", "#/clients", &mut wrong).await;
 
-    match host.query_selector(r##".tabs a[href="#/ledger"]"##).ok().flatten() {
+    match host
+        .query_selector(r##".tabs a[href="#/ledger"]"##)
+        .ok()
+        .flatten()
+    {
         Some(tab) => tab.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет вкладки книги".to_owned()),
     }
@@ -754,7 +813,8 @@ async fn screens_follow_the_address() {
     drop(mounted);
     host.remove();
     set_hash("");
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.lang");
     }
@@ -771,7 +831,9 @@ async fn backup_label_stands_on_every_screen_when_due() {
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
     // Копии на этом устройстве не было: в базе есть данные — пора.
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.last_backup");
     }
     let (host, mounted) = mount();
@@ -793,10 +855,16 @@ async fn backup_label_stands_on_every_screen_when_due() {
         }
         crate::platform::set_hash(&screen.href());
         // По адресу метки: рядом бывает и метка срока лицензии (задача 92).
-        let label = format!("#{} a.chip.nudge[href=\"{}\"]", screen.id(), Screen::Backup.href());
+        let label = format!(
+            "#{} a.chip.nudge[href=\"{}\"]",
+            screen.id(),
+            Screen::Backup.href()
+        );
         let mut seen = false;
         for _ in 0..100 {
-            if shown_screens(&host) == [screen.id()] && host.query_selector(&label).ok().flatten().is_some() {
+            if shown_screens(&host) == [screen.id()]
+                && host.query_selector(&label).ok().flatten().is_some()
+            {
                 seen = true;
                 break;
             }
@@ -829,14 +897,23 @@ async fn home_shows_the_day_the_backup_and_a_round_new_invoice() {
         wrong.push("база не открылась".to_owned());
     }
     let day = kvartik_core::i18n::day_long(lang, today);
-    match host.query_selector("#home h1").ok().flatten().and_then(|h1| h1.text_content()) {
+    match host
+        .query_selector("#home h1")
+        .ok()
+        .flatten()
+        .and_then(|h1| h1.text_content())
+    {
         Some(text) if text == day => {}
         other => wrong.push(format!("заголовок главного — не день «{day}»: {other:?}")),
     }
     let chip = format!("#home a.chip.nudge[href=\"{}\"]", Screen::Backup.href());
     let mut seen = None;
     for _ in 0..100 {
-        seen = host.query_selector(&chip).ok().flatten().and_then(|chip| chip.text_content());
+        seen = host
+            .query_selector(&chip)
+            .ok()
+            .flatten()
+            .and_then(|chip| chip.text_content());
         if seen.is_some() {
             break;
         }
@@ -845,10 +922,16 @@ async fn home_shows_the_day_the_backup_and_a_round_new_invoice() {
     if seen.as_deref().map(str::trim) != Some(t(lang, Key::BackupChipToday)) {
         wrong.push(format!("метка копии на главном: {seen:?}"));
     }
-    if host.text_content().is_some_and(|text| text.contains(t(lang, Key::BackupDueNone))) {
+    if host
+        .text_content()
+        .is_some_and(|text| text.contains(t(lang, Key::BackupDueNone)))
+    {
         wrong.push("копия сегодня, а на главном карточка «пора»".to_owned());
     }
-    let fab = format!("#home button.fab[aria-label=\"{}\"]", t(lang, Key::DocNewInvoice));
+    let fab = format!(
+        "#home button.fab[aria-label=\"{}\"]",
+        t(lang, Key::DocNewInvoice)
+    );
     match host.query_selector(&fab).ok().flatten() {
         Some(button) => {
             button.unchecked_into::<HtmlElement>().click();
@@ -856,7 +939,10 @@ async fn home_shows_the_day_the_backup_and_a_round_new_invoice() {
                 wrong.push("круглая кнопка не открыла форму счёта".to_owned());
             }
             if crate::platform::hash() != Screen::Documents.href() {
-                wrong.push(format!("круглая кнопка ведёт не к счетам: {}", crate::platform::hash()));
+                wrong.push(format!(
+                    "круглая кнопка ведёт не к счетам: {}",
+                    crate::platform::hash()
+                ));
             }
         }
         None => wrong.push("на главном нет круглой кнопки «Новый счёт»".to_owned()),
@@ -928,7 +1014,12 @@ async fn hidden_screens_are_drawn_on_first_show() {
         None => wrong.push("у клиентов нет поиска".to_owned()),
     }
     visit(&host, &[]).await;
-    drawn(&host, &mut wrong, "после клиентов", [false, true, false, false]);
+    drawn(
+        &host,
+        &mut wrong,
+        "после клиентов",
+        [false, true, false, false],
+    );
     match &search {
         Some(input) if input.is_connected() && input.value() == "Ac" => {}
         Some(_) => wrong.push("начатое в поиске клиентов пропало при уходе с экрана".to_owned()),
@@ -980,7 +1071,9 @@ fn choose_file(input: &HtmlInputElement, name: &str, text: &str) {
 #[wasm_bindgen_test]
 async fn restoring_a_backup_shows_its_profile() {
     crate::store::delete_database(crate::store::DB_NAME).await;
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.backup_key");
     }
     let lang = Lang::Ru;
@@ -1012,7 +1105,10 @@ async fn restoring_a_backup_shows_its_profile() {
         Some(restore) => restore.click(),
         None => wrong.push("нет кнопки «Восстановить»".to_owned()),
     }
-    let done = t(lang, Key::BackupRestored).split("{}").next().unwrap_or_default();
+    let done = t(lang, Key::BackupRestored)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, done).await {
         wrong.push("восстановление не завершилось".to_owned());
     }
@@ -1033,7 +1129,9 @@ async fn restoring_a_backup_shows_its_profile() {
         wrong.push("после восстановления раздел профиля не показал профиль копии".to_owned());
     }
     let sample = include_str!("../../../core/tests/backups/v2/kvartik-2026-10-12.json");
-    let file_salt = kvartik_core::format::backup::open(sample).ok().map(|sealed| sealed.lock().salt().to_vec());
+    let file_salt = kvartik_core::format::backup::open(sample)
+        .ok()
+        .map(|sealed| sealed.lock().salt().to_vec());
     match Device::new().backup_key() {
         Some(own) => {
             if Some(own.salt().to_vec()) == file_salt {
@@ -1049,12 +1147,18 @@ async fn restoring_a_backup_shows_its_profile() {
     }
     drop(mounted);
     host.remove();
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         // И день данных: образец копии приносит прошедшие дни пробного
         // периода, и устройство их помнит (задача 99) — следующим тестам
         // нужен свой пробный период.
-        for name in ["kvartik.lang", "kvartik.backup_key", "kvartik.last_backup", "kvartik.trial_data"] {
+        for name in [
+            "kvartik.lang",
+            "kvartik.backup_key",
+            "kvartik.last_backup",
+            "kvartik.trial_data",
+        ] {
             let _ = storage.remove_item(name);
         }
     }
@@ -1119,7 +1223,8 @@ async fn a_backup_of_another_ie_asks_before_merging() {
     Device::new().set_ui_lang(lang);
     // Копий на этом устройстве ещё не было: копия другого ИП, слитая по
     // ответу, копией данных программы не станет.
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.last_backup");
     }
@@ -1147,7 +1252,10 @@ async fn a_backup_of_another_ie_asks_before_merging() {
         wrong.push("о копии другого ИП не спросили".to_owned());
     }
     let tin = fill(t(lang, Key::TinShort), &["99999990"]);
-    let ours = fill(t(lang, Key::BackupOtherIeOurs), &[&format!("ИП Анна Акопян, {tin}")]);
+    let ours = fill(
+        t(lang, Key::BackupOtherIeOurs),
+        &[&format!("ИП Анна Акопян, {tin}")],
+    );
     let theirs = fill(t(lang, Key::BackupOtherIeTheirs), &["ИП Арам Петросян"]);
     for line in [&ours, &theirs] {
         if !wait_for(&host, line).await {
@@ -1159,12 +1267,18 @@ async fn a_backup_of_another_ie_asks_before_merging() {
         None => wrong.push("у вопроса нет «Отмены»".to_owned()),
     }
     if !wait_for(&host, t(lang, Key::BackupChooseFile)).await
-        || host.text_content().unwrap_or_default().contains(t(lang, Key::BackupOtherIe))
+        || host
+            .text_content()
+            .unwrap_or_default()
+            .contains(t(lang, Key::BackupOtherIe))
     {
         wrong.push("после «Отмены» вопрос остался".to_owned());
     }
     if stored_profiles().await != Ok(1) {
-        wrong.push(format!("после «Отмены» профилей в базе {:?}, а не 1", stored_profiles().await));
+        wrong.push(format!(
+            "после «Отмены» профилей в базе {:?}, а не 1",
+            stored_profiles().await
+        ));
     }
 
     restore_sample_0_0_12(&host, lang, &mut wrong).await;
@@ -1175,24 +1289,38 @@ async fn a_backup_of_another_ie_asks_before_merging() {
         Some(merge) => merge.click(),
         None => wrong.push("у вопроса нет «Всё равно слить»".to_owned()),
     }
-    let done = t(lang, Key::BackupRestored).split("{}").next().unwrap_or_default();
+    let done = t(lang, Key::BackupRestored)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, done).await {
         wrong.push("после «Всё равно слить» восстановление не завершилось".to_owned());
     }
     if stored_profiles().await != Ok(2) {
-        wrong.push(format!("после «Всё равно слить» профилей {:?}, а не 2", stored_profiles().await));
+        wrong.push(format!(
+            "после «Всё равно слить» профилей {:?}, а не 2",
+            stored_profiles().await
+        ));
     }
     if let Some(day) = Device::new().last_backup() {
-        wrong.push(format!("копия другого ИП стала днём последней копии: {day:?}"));
+        wrong.push(format!(
+            "копия другого ИП стала днём последней копии: {day:?}"
+        ));
     }
     drop(mounted);
     host.remove();
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         // И день данных: образец копии приносит прошедшие дни пробного
         // периода, и устройство их помнит (задача 99) — следующим тестам
         // нужен свой пробный период.
-        for name in ["kvartik.lang", "kvartik.backup_key", "kvartik.last_backup", "kvartik.trial_data"] {
+        for name in [
+            "kvartik.lang",
+            "kvartik.backup_key",
+            "kvartik.last_backup",
+            "kvartik.trial_data",
+        ] {
             let _ = storage.remove_item(name);
         }
     }
@@ -1226,7 +1354,10 @@ async fn profile_is_saved_and_read_back() {
     if !wait_for(&host, t(lang, Key::ProfileFill)).await {
         wrong.push("пустая база — а профиль не предлагают заполнить".to_owned());
     }
-    match button(&host, &[t(lang, Key::ProfileFill), t(lang, Key::ProfileEdit)]) {
+    match button(
+        &host,
+        &[t(lang, Key::ProfileFill), t(lang, Key::ProfileEdit)],
+    ) {
         Some(open) => open.click(),
         None => wrong.push("нет кнопки профиля".to_owned()),
     }
@@ -1244,7 +1375,9 @@ async fn profile_is_saved_and_read_back() {
         wrong.push("нет поля ՀՎՀՀ".to_owned());
     }
     // Ровно один код в форме: строк могло остаться от прошлого прогона.
-    let codes = (0..10).filter_map(|nth| field(&host, t(lang, Key::ActivityCode), nth)).count();
+    let codes = (0..10)
+        .filter_map(|nth| field(&host, t(lang, Key::ActivityCode), nth))
+        .count();
     if codes == 0 {
         if let Some(add) = button(&host, &[t(lang, Key::ActivityAdd)]) {
             add.click();
@@ -1262,7 +1395,10 @@ async fn profile_is_saved_and_read_back() {
         .nth(1)
         .unwrap_or_default()
         .to_owned();
-    if !host.text_content().is_some_and(|text| text.contains(warning.trim())) {
+    if !host
+        .text_content()
+        .is_some_and(|text| text.contains(warning.trim()))
+    {
         wrong.push("код 70.22.0 не предупредил до сохранения".to_owned());
     }
     // Опечатка в номере счёта — предупреждение сразу, а сохранить не мешает.
@@ -1293,12 +1429,18 @@ async fn profile_is_saved_and_read_back() {
         Some(input) => {
             type_into(&input, "1990");
             sleep(50).await;
-            if host.text_content().is_some_and(|text| text.contains(pension)) {
+            if host
+                .text_content()
+                .is_some_and(|text| text.contains(pension))
+            {
                 wrong.push("родившегося в 1990 году спрашивают о пенсии".to_owned());
             }
             type_into(&input, "1960");
             sleep(50).await;
-            if !host.text_content().is_some_and(|text| text.contains(pension)) {
+            if !host
+                .text_content()
+                .is_some_and(|text| text.contains(pension))
+            {
                 wrong.push("родившегося в 1960 году не спрашивают о пенсии".to_owned());
             }
             type_into(&input, "");
@@ -1346,14 +1488,22 @@ async fn profile_is_saved_and_read_back() {
             (0..rows.length())
                 .filter_map(|at| rows.item(at))
                 .map(JsCast::unchecked_into::<HtmlElement>)
-                .find(|row| row.text_content().unwrap_or_default().contains(t(lang, Key::ProfileActivities)))
+                .find(|row| {
+                    row.text_content()
+                        .unwrap_or_default()
+                        .contains(t(lang, Key::ProfileActivities))
+                })
         });
     match row {
         Some(row) => row.click(),
         None => wrong.push("в итоге нет строки видов деятельности".to_owned()),
     }
     sleep(100).await;
-    if host.query_selector("#profile-activities").ok().flatten().is_none()
+    if host
+        .query_selector("#profile-activities")
+        .ok()
+        .flatten()
+        .is_none()
         || button(&host, &[t(lang, Key::ProfileSave)]).is_none()
     {
         wrong.push("строка итога не открыла форму".to_owned());
@@ -1376,9 +1526,17 @@ async fn profile_is_saved_and_read_back() {
             let data = profile.data();
             if data.name.ru.as_str() != name
                 || data.tin.as_ref().map(|tin| tin.as_str()) != Some("00054321")
-                || data.activities.iter().map(ToString::to_string).collect::<Vec<_>>()
+                || data
+                    .activities
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
                     != ["70.22.0"]
-                || data.accounts.iter().map(|account| account.number().as_str()).collect::<Vec<_>>()
+                || data
+                    .accounts
+                    .iter()
+                    .map(|account| account.number().as_str())
+                    .collect::<Vec<_>>()
                     != ["127027482878"]
                 || data.person.registered.map(|day| day.iso()).as_deref() != Some("2022-05-12")
             {
@@ -1399,7 +1557,8 @@ async fn profile_is_saved_and_read_back() {
     }
     drop(mounted);
     host.remove();
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.lang");
     }
@@ -1472,7 +1631,10 @@ async fn clients_are_added_found_deleted_and_restored() {
     press(t(lang, Key::ClientAdd), &mut wrong);
     sleep(50).await;
     if shown_step(&host, "form.client") != Some(1) {
-        wrong.push(format!("новый клиент — не с первого шага: {:?}", shown_step(&host, "form.client")));
+        wrong.push(format!(
+            "новый клиент — не с первого шага: {:?}",
+            shown_step(&host, "form.client")
+        ));
     }
     press(t(lang, Key::ClientNextDefaults), &mut wrong);
     sleep(50).await;
@@ -1487,7 +1649,9 @@ async fn clients_are_added_found_deleted_and_restored() {
     if shown_step(&host, "form.client") != Some(1) {
         wrong.push("клиент без названия прошёл ко второму шагу".to_owned());
     }
-    if field(&host, t(lang, Key::ProfileTin), 0).is_some() || select(&host, t(lang, Key::ClientCountry), 0).is_some() {
+    if field(&host, t(lang, Key::ProfileTin), 0).is_some()
+        || select(&host, t(lang, Key::ClientCountry), 0).is_some()
+    {
         wrong.push("ՀՎՀՀ или страна спрошены, когда не выбрано, где фирма".to_owned());
     }
 
@@ -1503,7 +1667,10 @@ async fn clients_are_added_found_deleted_and_restored() {
     sleep(50).await;
     // Выбор — настоящим переключателем: отмечен тот, что в нажатой карточке.
     if !checked_card(&host).is_some_and(|text| text.contains(t(lang, Key::ClientInArmenia))) {
-        wrong.push(format!("отмечена не «В Армении»: {:?}", checked_card(&host)));
+        wrong.push(format!(
+            "отмечена не «В Армении»: {:?}",
+            checked_card(&host)
+        ));
     }
     if select(&host, t(lang, Key::ClientCountry), 0).is_some() {
         wrong.push("у армянской фирмы спрошена страна".to_owned());
@@ -1515,7 +1682,10 @@ async fn clients_are_added_found_deleted_and_restored() {
     }
     press(t(lang, Key::ClientNextDefaults), &mut wrong);
     sleep(50).await;
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::TinInvalid))
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::TinInvalid))
         || shown_step(&host, "form.client") != Some(1)
     {
         wrong.push("семь цифр ՀՎՀՀ прошли ко второму шагу без слова".to_owned());
@@ -1531,7 +1701,9 @@ async fn clients_are_added_found_deleted_and_restored() {
     // Фирма из Армении: на втором шаге драмы и армянский уже выбраны
     // (полный прогон 2026-11-10, п. 18), а сменить их можно ниже.
     let chosen = |label: Key| select(&host, t(lang, label), 0).map(|select| select.value());
-    if (chosen(Key::ClientCurrency), chosen(Key::ClientLang)) != (Some("AMD".to_owned()), Some("hy".to_owned())) {
+    if (chosen(Key::ClientCurrency), chosen(Key::ClientLang))
+        != (Some("AMD".to_owned()), Some("hy".to_owned()))
+    {
         wrong.push(format!(
             "у армянской фирмы не выбраны драмы и армянский: {:?} {:?}",
             chosen(Key::ClientCurrency),
@@ -1539,7 +1711,11 @@ async fn clients_are_added_found_deleted_and_restored() {
         ));
     }
     // «Назад» — к первому шагу, и введённое на месте.
-    match host.query_selector("form.client .wizard-head button.round").ok().flatten() {
+    match host
+        .query_selector("form.client .wizard-head button.round")
+        .ok()
+        .flatten()
+    {
         Some(back) => back.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("у формы клиента нет «назад»".to_owned()),
     }
@@ -1570,7 +1746,10 @@ async fn clients_are_added_found_deleted_and_restored() {
     press(t(lang, Key::ProfileSave), &mut wrong);
     sleep(50).await;
     let text = host.text_content().unwrap_or_default();
-    let days_problem = t(lang, Key::PaymentDaysInvalid).split("{}").next().unwrap_or_default();
+    let days_problem = t(lang, Key::PaymentDaysInvalid)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !text.contains(days_problem) {
         wrong.push("срок 400 дней сохранился без слова".to_owned());
     }
@@ -1611,7 +1790,10 @@ async fn clients_are_added_found_deleted_and_restored() {
     }
     sleep(50).await;
     if !checked_card(&host).is_some_and(|text| text.contains(t(lang, Key::ClientInArmenia))) {
-        wrong.push(format!("Армения из списка не отметила «В Армении»: {:?}", checked_card(&host)));
+        wrong.push(format!(
+            "Армения из списка не отметила «В Армении»: {:?}",
+            checked_card(&host)
+        ));
     }
     if let Some(abroad) = choice_card(&host, 1) {
         abroad.click();
@@ -1644,7 +1826,11 @@ async fn clients_are_added_found_deleted_and_restored() {
     }
 
     let search = field(&host, t(lang, Key::ClientSearch), 0);
-    for (query, expected) in [("семен", vec![name.to_owned()]), ("zzz", Vec::new()), ("", both.clone())] {
+    for (query, expected) in [
+        ("семен", vec![name.to_owned()]),
+        ("zzz", Vec::new()),
+        ("", both.clone()),
+    ] {
         match &search {
             Some(input) => type_into(input, query),
             None => wrong.push("нет поиска".to_owned()),
@@ -1653,7 +1839,10 @@ async fn clients_are_added_found_deleted_and_restored() {
         if client_names(&host) != expected {
             wrong.push(format!("поиск «{query}»: {:?}", client_names(&host)));
         }
-        let none = host.text_content().unwrap_or_default().contains(t(lang, Key::ClientsNotFound));
+        let none = host
+            .text_content()
+            .unwrap_or_default()
+            .contains(t(lang, Key::ClientsNotFound));
         if none != expected.is_empty() {
             wrong.push(format!("поиск «{query}»: «никого не нашлось» — {none}"));
         }
@@ -1690,7 +1879,12 @@ async fn clients_are_added_found_deleted_and_restored() {
     }
     press(&toggle, &mut wrong);
     sleep(50).await;
-    match row_button(&host, "ul.clients.deleted", "Acme Inc.", t(lang, Key::ClientRestore)) {
+    match row_button(
+        &host,
+        "ul.clients.deleted",
+        "Acme Inc.",
+        t(lang, Key::ClientRestore),
+    ) {
         Some(restore) => restore.click(),
         None => wrong.push("удалённого нет в списке удалённых".to_owned()),
     }
@@ -1701,7 +1895,10 @@ async fn clients_are_added_found_deleted_and_restored() {
         wrong.push("восстановление из списка удалённых не подтвердилось".to_owned());
     }
     if client_names(&host) != both {
-        wrong.push(format!("после восстановления из списка: {:?}", client_names(&host)));
+        wrong.push(format!(
+            "после восстановления из списка: {:?}",
+            client_names(&host)
+        ));
     }
 
     match client_entry(&host, name) {
@@ -1711,13 +1908,21 @@ async fn clients_are_added_found_deleted_and_restored() {
     sleep(50).await;
     match field(&host, t(lang, Key::ClientName), 0) {
         Some(input) if input.value() == name => {}
-        other => wrong.push(format!("форма правки без названия: {:?}", other.map(|i| i.value()))),
+        other => wrong.push(format!(
+            "форма правки без названия: {:?}",
+            other.map(|i| i.value())
+        )),
     }
     if let Some(input) = field(&host, t(lang, Key::ClientPaymentDays), 0) {
         type_into(&input, "30");
     }
     press(t(lang, Key::ProfileSave), &mut wrong);
-    if !wait_for(&host, &fill(t(lang, Key::ClientPaymentTerm), &["30\u{A0}дней"])).await {
+    if !wait_for(
+        &host,
+        &fill(t(lang, Key::ClientPaymentTerm), &["30\u{A0}дней"]),
+    )
+    .await
+    {
         wrong.push("правка не видна в списке".to_owned());
     }
 
@@ -1753,7 +1958,8 @@ async fn clients_are_added_found_deleted_and_restored() {
     }
     drop(mounted);
     host.remove();
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.lang");
     }
@@ -1794,7 +2000,10 @@ async fn restoring_a_backup_shows_its_clients() {
         Some(restore) => restore.click(),
         None => wrong.push("нет кнопки «Восстановить»".to_owned()),
     }
-    let done = t(lang, Key::BackupRestored).split("{}").next().unwrap_or_default();
+    let done = t(lang, Key::BackupRestored)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, done).await {
         wrong.push("восстановление не завершилось".to_owned());
     }
@@ -1813,12 +2022,18 @@ async fn restoring_a_backup_shows_its_clients() {
     }
     drop(mounted);
     host.remove();
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         // И день данных: образец копии приносит прошедшие дни пробного
         // периода, и устройство их помнит (задача 99) — следующим тестам
         // нужен свой пробный период.
-        for name in ["kvartik.lang", "kvartik.backup_key", "kvartik.last_backup", "kvartik.trial_data"] {
+        for name in [
+            "kvartik.lang",
+            "kvartik.backup_key",
+            "kvartik.last_backup",
+            "kvartik.trial_data",
+        ] {
             let _ = storage.remove_item(name);
         }
     }
@@ -1853,7 +2068,14 @@ async fn the_backup_screen_names_the_weight_of_ledger_files() {
     Device::new().set_ui_lang(lang);
     let device = Device::new();
     let mut wrong = Vec::new();
-    assert!(device.set_last_size(200 << 20, Files { bytes: 137 << 20, removed: 12 << 20 }, 3));
+    assert!(device.set_last_size(
+        200 << 20,
+        Files {
+            bytes: 137 << 20,
+            removed: 12 << 20
+        },
+        3
+    ));
     let (host, mounted) = mount_at("#/backup");
     let mb = |n: i64| i18n::integer(lang, n);
     let words = fill(t(lang, Key::BackupFiles), &[&mb(137), &mb(200)]);
@@ -1880,15 +2102,28 @@ async fn the_backup_screen_names_the_weight_of_ledger_files() {
     host.remove();
 
     // Копия одним файлом — без слов о частях.
-    assert!(device.set_last_size(100 << 20, Files { bytes: 37 << 20, removed: 0 }, 1));
+    assert!(device.set_last_size(
+        100 << 20,
+        Files {
+            bytes: 37 << 20,
+            removed: 0
+        },
+        1
+    ));
     let (host, mounted) = mount_at("#/backup");
     let words = fill(t(lang, Key::BackupFiles), &[&mb(37), &mb(100)]);
     if !wait_for(&host, &words).await {
         wrong.push(format!("нет «{words}»"));
     }
     let said = host.text_content().unwrap_or_default();
-    let parts_head = t(lang, Key::BackupFilesParts).split("{}").next().unwrap_or_default();
-    let removed_head = t(lang, Key::BackupFilesRemoved).split("{}").next().unwrap_or_default();
+    let parts_head = t(lang, Key::BackupFilesParts)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
+    let removed_head = t(lang, Key::BackupFilesRemoved)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if said.contains(parts_head) || said.contains(removed_head) {
         wrong.push("у копии одним файлом без убранных — слова о частях или убранных".to_owned());
     }
@@ -1902,7 +2137,12 @@ async fn the_backup_screen_names_the_weight_of_ledger_files() {
         wrong.push("раздела копии нет".to_owned());
     }
     sleep(300).await;
-    if host.query_selector("p.backup-files").ok().flatten().is_some() {
+    if host
+        .query_selector("p.backup-files")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("файлов в копии нет — а строка о них есть".to_owned());
     }
     drop(mounted);
@@ -1941,30 +2181,36 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
     documents::commit(writes).await;
     let device = Device::new();
     for forget in ["last_backup", "backup_key", "last_size"] {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
             let _ = storage.remove_item(&format!("kvartik.{forget}"));
         }
     }
     let lang = Lang::Ru;
     device.set_ui_lang(lang);
     // Копия под другим паролем — для цепочки, где пароль её не подходит.
-    let other = sealed_sheets("другой пароль копии задачи 124", kvartik_core::format::backup::PART_PLAIN_BYTES)
-        .await
-        .concat();
+    let other = sealed_sheets(
+        "другой пароль копии задачи 124",
+        kvartik_core::format::backup::PART_PLAIN_BYTES,
+    )
+    .await
+    .concat();
     // Каждая запись, кроме профиля, — своей частью: три клиента — три файла.
     PART_LIMIT.with(|limit| limit.set(1));
     let (host, mounted) = mount_at("#/backup");
     // Ссылки на файлы человек нажимает сам, а скачивать в тесте нечего:
     // у ссылок на файлы действие браузера снято, обработчик окна — нет.
-    let prevent = wasm_bindgen::closure::Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| {
-        let link = event
-            .target()
-            .and_then(|target| target.dyn_into::<Element>().ok())
-            .and_then(|element| element.closest("a[download]").ok().flatten());
-        if link.is_some() {
-            event.prevent_default();
-        }
-    });
+    let prevent =
+        wasm_bindgen::closure::Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| {
+            let link = event
+                .target()
+                .and_then(|target| target.dyn_into::<Element>().ok())
+                .and_then(|element| element.closest("a[download]").ok().flatten());
+            if link.is_some() {
+                event.prevent_default();
+            }
+        });
     host.add_event_listener_with_callback_and_bool("click", prevent.as_ref().unchecked_ref(), true)
         .expect("слушатель поставлен");
     let mut wrong = Vec::new();
@@ -2004,9 +2250,14 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
                 .collect()
         })
         .unwrap_or_default();
-    let names: Vec<String> = links.iter().filter_map(|link| link.get_attribute("download")).collect();
+    let names: Vec<String> = links
+        .iter()
+        .filter_map(|link| link.get_attribute("download"))
+        .collect();
     let today = crate::platform::clock::today().expect("часы с датой");
-    let expected: Vec<String> = (1..=3).map(|n| format!("kvartik-{}-{n}of3.json", today.iso())).collect();
+    let expected: Vec<String> = (1..=3)
+        .map(|n| format!("kvartik-{}-{n}of3.json", today.iso()))
+        .collect();
     if names != expected {
         wrong.push(format!("файлы {names:?}, а не {expected:?}"));
     }
@@ -2076,7 +2327,11 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
         None => wrong.push("у готовой копии нет «Сделать копию заново»".to_owned()),
     }
     PART_LIMIT.with(|limit| limit.set(kvartik_core::format::backup::PART_PLAIN_BYTES));
-    let _ = host.remove_event_listener_with_callback_and_bool("click", prevent.as_ref().unchecked_ref(), true);
+    let _ = host.remove_event_listener_with_callback_and_bool(
+        "click",
+        prevent.as_ref().unchecked_ref(),
+        true,
+    );
     drop(mounted);
     host.remove();
 
@@ -2084,7 +2339,9 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
     // устройство, и где выпускать, окно спрашивает, только когда легли все, —
     // а легшие помнит устройство: и после ухода с экрана, и после перезагрузки.
     let forget = |names: &[&str]| {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
             for name in names {
                 let _ = storage.remove_item(&format!("kvartik.{name}"));
             }
@@ -2094,11 +2351,24 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
     forget(&["parts_laid"]);
     let n = |number: u16| i18n::integer(lang, i64::from(number));
     let asked = |number: u16| fill(t(lang, Key::BackupFilePart), &[&n(number), &n(3)]);
-    let mark = |number: u16| fill(t(lang, Key::BackupPartMark), &[&kvartik_core::format::backup::part_mark(number, 3)]);
-    let left_one = |number: u16| fill(t(lang, Key::BackupPartsLeftOne), &[&n(number), &mark(number)]);
+    let mark = |number: u16| {
+        fill(
+            t(lang, Key::BackupPartMark),
+            &[&kvartik_core::format::backup::part_mark(number, 3)],
+        )
+    };
+    let left_one = |number: u16| {
+        fill(
+            t(lang, Key::BackupPartsLeftOne),
+            &[&n(number), &mark(number)],
+        )
+    };
     let left = |numbers: &[u16]| {
         let marks: Vec<String> = numbers.iter().map(|&number| mark(number)).collect();
-        fill(t(lang, Key::BackupPartsLeft), &[&n(numbers.len() as u16), &n(3), &marks.join(", ")])
+        fill(
+            t(lang, Key::BackupPartsLeft),
+            &[&n(numbers.len() as u16), &n(3), &marks.join(", ")],
+        )
     };
     let all = fill(t(lang, Key::BackupPartsAll), &[&n(3), &n(3)]);
     // Итог части — со словом «часть», а не «Готово»: его человек принимал
@@ -2124,7 +2394,9 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
             return;
         }
         if !wait_for(host, &asked(number)).await {
-            wrong.push(format!("у части {number} не спросили пароль со словами о части"));
+            wrong.push(format!(
+                "у части {number} не спросили пароль со словами о части"
+            ));
             return;
         }
         match field(host, t(lang, Key::BackupFilePassword), 0) {
@@ -2137,31 +2409,57 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
         }
     };
     // После части — слова `words`; `asks` — и вопрос, где выпускать.
-    let said = async |host: &HtmlElement, words: &str, asks: bool, what: &str, wrong: &mut Vec<String>| {
-        if !wait_for(host, words).await {
-            let text = host.text_content().unwrap_or_default();
-            let at = text.find(t(lang, Key::BackupHeadline)).unwrap_or(0);
-            wrong.push(format!("{what}: нет «{words}» в «{}»", &text[at..]));
-            return;
-        }
-        if host.text_content().unwrap_or_default().contains(ask) != asks {
-            wrong.push(format!("{what}: вопрос, где выпускать, {}", if asks { "не задан" } else { "задан, а спрашивать не о чем" }));
-        }
-    };
+    let said =
+        async |host: &HtmlElement, words: &str, asks: bool, what: &str, wrong: &mut Vec<String>| {
+            if !wait_for(host, words).await {
+                let text = host.text_content().unwrap_or_default();
+                let at = text.find(t(lang, Key::BackupHeadline)).unwrap_or(0);
+                wrong.push(format!("{what}: нет «{words}» в «{}»", &text[at..]));
+                return;
+            }
+            if host.text_content().unwrap_or_default().contains(ask) != asks {
+                wrong.push(format!(
+                    "{what}: вопрос, где выпускать, {}",
+                    if asks {
+                        "не задан"
+                    } else {
+                        "задан, а спрашивать не о чем"
+                    }
+                ));
+            }
+        };
     let (host, mounted) = mount_at("#/backup");
     // Вторая часть первой: «Готово» нет, остальные названы частью и файлом.
     lay(&host, 3, true, &mut wrong).await;
     said(&host, &left(&[1, 2]), false, "часть 3 первой", &mut wrong).await;
-    if !host.text_content().unwrap_or_default().contains(&part_done(3)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(&part_done(3))
+    {
         wrong.push(format!("после части 3 нет «{}»", part_done(3)));
     }
     // Следующая той же копии — без пароля.
     lay(&host, 1, false, &mut wrong).await;
-    said(&host, &left_one(2), false, "часть 1 ключом части 3", &mut wrong).await;
+    said(
+        &host,
+        &left_one(2),
+        false,
+        "часть 1 ключом части 3",
+        &mut wrong,
+    )
+    .await;
     // Ушли с экрана копии — ключ забыт, а легшие части — нет.
     visit(&host, &[]).await;
     lay(&host, 2, true, &mut wrong).await;
-    said(&host, &all, true, "часть 2 после ухода с экрана", &mut wrong).await;
+    said(
+        &host,
+        &all,
+        true,
+        "часть 2 после ухода с экрана",
+        &mut wrong,
+    )
+    .await;
     // Легли все — ключ забыт, и та же часть снова спрашивает пароль, а где
     // выпускать — нет: ответ уже был, и «Выпускать здесь» включило бы выпуск
     // у всех ИП (ревью задачи 123).
@@ -2181,12 +2479,26 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
     host.remove();
     let (host, mounted) = mount_at("#/backup");
     lay(&host, 1, true, &mut wrong).await;
-    said(&host, &left_one(3), false, "часть 1 после перезагрузки", &mut wrong).await;
+    said(
+        &host,
+        &left_one(3),
+        false,
+        "часть 1 после перезагрузки",
+        &mut wrong,
+    )
+    .await;
     drop(mounted);
     host.remove();
     let (host, mounted) = mount_at("#/backup");
     lay(&host, 3, true, &mut wrong).await;
-    said(&host, &all, true, "часть 3 после второй перезагрузки", &mut wrong).await;
+    said(
+        &host,
+        &all,
+        true,
+        "часть 3 после второй перезагрузки",
+        &mut wrong,
+    )
+    .await;
     drop(mounted);
     host.remove();
 
@@ -2232,7 +2544,10 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
     match backup_file(&host).await {
         Some(input) => {
             let chosen = files(&[1, 2, 0, 0]);
-            let mut chosen: Vec<(&str, &str)> = chosen.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+            let mut chosen: Vec<(&str, &str)> = chosen
+                .iter()
+                .map(|(name, text)| (name.as_str(), text.as_str()))
+                .collect();
             if let Some(again) = chosen.last_mut() {
                 again.0 = "kvartik-ещё-раз.json";
             }
@@ -2262,7 +2577,10 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
     match backup_file(&host).await {
         Some(input) => {
             let chosen = files(&[1, 2, 0]);
-            let mut chosen: Vec<(&str, &str)> = chosen.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+            let mut chosen: Vec<(&str, &str)> = chosen
+                .iter()
+                .map(|(name, text)| (name.as_str(), text.as_str()))
+                .collect();
             chosen.push(("kvartik-other.json", other.as_str()));
             choose_files(&input, &chosen);
             if wait_for(&host, &asked(1)).await {
@@ -2287,12 +2605,19 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
                 "{} {}",
                 fill(
                     t(lang, Key::BackupRestored),
-                    &[&format!("{}, {}", fill(t(lang, Key::TallyClients), &["3"]), fill(t(lang, Key::TallyOther), &["1"]))],
+                    &[&format!(
+                        "{}, {}",
+                        fill(t(lang, Key::TallyClients), &["3"]),
+                        fill(t(lang, Key::TallyOther), &["1"])
+                    )],
                 ),
                 fill(t(lang, Key::BackupRestoredSame), &["2"]),
             );
             if !wait_for(&host, &kinds).await {
-                wrong.push(format!("итог цепочки не по видам: нет «{kinds}» в «{}»", section_text(&host, "backup")));
+                wrong.push(format!(
+                    "итог цепочки не по видам: нет «{kinds}» в «{}»",
+                    section_text(&host, "backup")
+                ));
             }
         }
         None => wrong.push("нет поля выбора копии".to_owned()),
@@ -2321,9 +2646,16 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
             }
             let failed = fill(t(lang, Key::BackupChainFailed), &["broken.json"]);
             let remain = left(&[1, 3]);
-            for words in [failed.as_str(), t(lang, Key::BackupChainRest), remain.as_str()] {
+            for words in [
+                failed.as_str(),
+                t(lang, Key::BackupChainRest),
+                remain.as_str(),
+            ] {
                 if !wait_for(&host, words).await {
-                    wrong.push(format!("битый файл: нет «{words}» в «{}»", section_text(&host, "backup")));
+                    wrong.push(format!(
+                        "битый файл: нет «{words}» в «{}»",
+                        section_text(&host, "backup")
+                    ));
                 }
             }
         }
@@ -2342,14 +2674,20 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
     }
     let transfer = web_sys::DataTransfer::new().expect("DataTransfer есть");
     for (name, text) in files(&[2, 0, 1]) {
-        let file = web_sys::File::new_with_str_sequence(&js_sys::Array::of1(&text.into()), &name).expect("файл собран");
+        let file = web_sys::File::new_with_str_sequence(&js_sys::Array::of1(&text.into()), &name)
+            .expect("файл собран");
         transfer.items().add_with_file(&file).expect("файл положен");
     }
     let init = web_sys::EventInit::new();
     init.set_cancelable(true);
-    let thrown = web_sys::Event::new_with_event_init_dict("drop", &init).expect("событие создаётся");
-    js_sys::Reflect::set(&thrown, &"dataTransfer".into(), &transfer).expect("файлы положены в событие");
-    web_sys::window().expect("окно есть").dispatch_event(&thrown).expect("событие отправлено");
+    let thrown =
+        web_sys::Event::new_with_event_init_dict("drop", &init).expect("событие создаётся");
+    js_sys::Reflect::set(&thrown, &"dataTransfer".into(), &transfer)
+        .expect("файлы положены в событие");
+    web_sys::window()
+        .expect("окно есть")
+        .dispatch_event(&thrown)
+        .expect("событие отправлено");
     if !thrown.default_prevented() {
         wrong.push("брошенные файлы браузер открыл бы сам".to_owned());
     }
@@ -2358,11 +2696,20 @@ async fn a_backup_over_the_limit_is_saved_in_parts() {
         enter(&host, &mut wrong);
         said(&host, &all, true, "брошенные на экран", &mut wrong).await;
     } else {
-        wrong.push(format!("брошенные файлы не взяты: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "брошенные файлы не взяты: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     drop(mounted);
     host.remove();
-    forget(&["last_backup", "backup_key", "last_size", "parts_laid", "trial_data"]);
+    forget(&[
+        "last_backup",
+        "backup_key",
+        "last_size",
+        "parts_laid",
+        "trial_data",
+    ]);
     crate::store::delete_database(crate::store::DB_NAME).await;
     assert!(wrong.is_empty(), "копия частями: {wrong:#?}");
 }
@@ -2389,10 +2736,20 @@ async fn a_chosen_backup_hides_making_one() {
         wrong.push("в пустой базе — «Сделать копию»".to_owned());
     }
     // И путь без файла (задача 124): новое устройство заводят и кодом.
-    let instead = host.query_selector("#backup a.sync-instead").ok().flatten().map(JsCast::unchecked_into::<HtmlElement>);
+    let instead = host
+        .query_selector("#backup a.sync-instead")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into::<HtmlElement>);
     match instead {
-        Some(link) if link.offset_width() > 0 && link.get_attribute("href").as_deref() == Some(Screen::Sync.href().as_str()) => {}
-        Some(link) => wrong.push(format!("ссылка на «Другое устройство»: видна {}, {:?}", link.offset_width() > 0, link.get_attribute("href"))),
+        Some(link)
+            if link.offset_width() > 0
+                && link.get_attribute("href").as_deref() == Some(Screen::Sync.href().as_str()) => {}
+        Some(link) => wrong.push(format!(
+            "ссылка на «Другое устройство»: видна {}, {:?}",
+            link.offset_width() > 0,
+            link.get_attribute("href")
+        )),
         None => wrong.push("в пустой базе нет ссылки на «Другое устройство»".to_owned()),
     }
     drop(mounted);
@@ -2409,7 +2766,12 @@ async fn a_chosen_backup_hides_making_one() {
     if !shown_button(&host, make) {
         wrong.push("с данными нет «Сделать копию»".to_owned());
     }
-    if host.query_selector("#backup a.sync-instead").ok().flatten().is_some() {
+    if host
+        .query_selector("#backup a.sync-instead")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("с данными — ссылка «Новое устройство?»".to_owned());
     }
     let input: Option<HtmlInputElement> = host
@@ -2440,7 +2802,9 @@ async fn a_chosen_backup_hides_making_one() {
     // та, где поле пароля копии: у «Сделать копию» логин свой.
     let restore_form = async |host: &HtmlElement| {
         for _ in 0..100 {
-            if let Some(form) = field(host, t(lang, Key::BackupFilePassword), 0).and_then(|input| input.closest("form").ok().flatten()) {
+            if let Some(form) = field(host, t(lang, Key::BackupFilePassword), 0)
+                .and_then(|input| input.closest("form").ok().flatten())
+            {
                 return Some(form);
             }
             sleep(50).await;
@@ -2469,7 +2833,9 @@ async fn a_chosen_backup_hides_making_one() {
             );
             match restore_form(&host).await {
                 Some(form) if form.query_selector(login).ok().flatten().is_some() => {
-                    wrong.push("у пароля копии для клиента — логин для менеджера паролей".to_owned());
+                    wrong.push(
+                        "у пароля копии для клиента — логин для менеджера паролей".to_owned(),
+                    );
                 }
                 Some(_) => {}
                 None => wrong.push("копия для клиента не открылась".to_owned()),
@@ -2514,12 +2880,18 @@ async fn a_client_number_is_kept_whole() {
     }
     match host.query_selector("#clients .tax-number").ok().flatten() {
         Some(number) if number.text_content().as_deref() == Some("12-3456789") => {
-            let fact = number.parent_element().and_then(|fact| fact.text_content()).unwrap_or_default();
+            let fact = number
+                .parent_element()
+                .and_then(|fact| fact.text_content())
+                .unwrap_or_default();
             if fact != fill(t(lang, Key::TaxIdShort), &["12-3456789"]) {
                 wrong.push(format!("сведение о номере: «{fact}»"));
             }
         }
-        other => wrong.push(format!("номер не отдельным элементом: {:?}", other.and_then(|e| e.text_content()))),
+        other => wrong.push(format!(
+            "номер не отдельным элементом: {:?}",
+            other.and_then(|e| e.text_content())
+        )),
     }
     drop(mounted);
     host.remove();
@@ -2541,8 +2913,15 @@ async fn the_skip_link_leads_past_the_menu() {
     if !wait_for(&host, t(lang, Key::ClientsAbout)).await {
         wrong.push("экран клиентов не открылся".to_owned());
     }
-    match host.query_selector(".app a[href], .app button").ok().flatten() {
-        Some(first) if first.text_content().as_deref().map(str::trim) == Some(t(lang, Key::SkipToContent)) => {
+    match host
+        .query_selector(".app a[href], .app button")
+        .ok()
+        .flatten()
+    {
+        Some(first)
+            if first.text_content().as_deref().map(str::trim)
+                == Some(t(lang, Key::SkipToContent)) =>
+        {
             first.unchecked_into::<HtmlElement>().click();
         }
         other => wrong.push(format!(
@@ -2552,9 +2931,9 @@ async fn the_skip_link_leads_past_the_menu() {
     }
     let mut focused = false;
     for _ in 0..40 {
-        focused = document()
-            .active_element()
-            .is_some_and(|element| element.tag_name() == "H1" && element.closest("#clients").ok().flatten().is_some());
+        focused = document().active_element().is_some_and(|element| {
+            element.tag_name() == "H1" && element.closest("#clients").ok().flatten().is_some()
+        });
         if focused {
             break;
         }
@@ -2578,9 +2957,13 @@ async fn the_skip_link_leads_past_the_menu() {
 async fn sealed_sheets(password: &str, limit: usize) -> Vec<String> {
     use crate::platform::crypto;
     use kvartik_core::format::backup::{Header, KDF_ITERATIONS, KINDS, SALT_BYTES};
-    let store = crate::store::Store::open(|_| {}).await.expect("база открыта");
+    let store = crate::store::Store::open(|_| {})
+        .await
+        .expect("база открыта");
     let salt = crypto::random(SALT_BYTES).expect("соль");
-    let key = crypto::derive(&crypto::normalize(password), &salt, KDF_ITERATIONS).await.expect("ключ");
+    let key = crypto::derive(&crypto::normalize(password), &salt, KDF_ITERATIONS)
+        .await
+        .expect("ключ");
     let header = Header::new(env!("CARGO_PKG_VERSION"), crate::platform::clock::now());
     let sealing = crate::store::backup::Sealing {
         header: &header,
@@ -2590,7 +2973,8 @@ async fn sealed_sheets(password: &str, limit: usize) -> Vec<String> {
         limit,
     };
     let made = crate::store::backup::probe::make(&store, KINDS, &sealing).await;
-    made.map(|made| made.sheets.into_iter().map(|sheet| sheet.text).collect()).unwrap_or_default()
+    made.map(|made| made.sheets.into_iter().map(|sheet| sheet.text).collect())
+        .unwrap_or_default()
 }
 
 /// База программы с нуля: профиль и клиенты `clients`.
@@ -2617,14 +3001,17 @@ pub(super) async fn share_in(mark: &str, entries: &[(&str, &str)]) {
     for (key, text) in entries {
         list.push(&js_sys::Array::of2(&(*key).into(), &(*text).into()));
     }
-    let done = put.call2(&wasm_bindgen::JsValue::NULL, &"kvartik.share".into(), &list).expect("кэш");
+    let done = put
+        .call2(&wasm_bindgen::JsValue::NULL, &"kvartik.share".into(), &list)
+        .expect("кэш");
     let _ = js_sys::Promise::from(done).await;
     if let Some(window) = web_sys::window() {
         let path = window.location().pathname().unwrap_or_default();
-        let _ = window
-            .history()
-            .expect("история")
-            .replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&format!("{path}?share={mark}")));
+        let _ = window.history().expect("история").replace_state_with_url(
+            &wasm_bindgen::JsValue::NULL,
+            "",
+            Some(&format!("{path}?share={mark}")),
+        );
     }
 }
 
@@ -2632,10 +3019,16 @@ pub(super) async fn share_in(mark: &str, entries: &[(&str, &str)]) {
 pub(super) async fn share_left() -> (bool, bool) {
     let has = js_sys::Function::new_with_args("name", "return caches.has(name);");
     let left = match has.call1(&wasm_bindgen::JsValue::NULL, &"kvartik.share".into()) {
-        Ok(promise) => js_sys::Promise::from(promise).await.ok().and_then(|value| value.as_bool()).unwrap_or(true),
+        Ok(promise) => js_sys::Promise::from(promise)
+            .await
+            .ok()
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true),
         Err(_) => true,
     };
-    let marked = web_sys::window().and_then(|window| window.location().search().ok()).is_some_and(|search| search.contains("share="));
+    let marked = web_sys::window()
+        .and_then(|window| window.location().search().ok())
+        .is_some_and(|search| search.contains("share="));
     (left, marked)
 }
 
@@ -2649,7 +3042,9 @@ async fn a_backup_shared_from_a_messenger_is_restored() {
     crate::store::delete_database(crate::store::DB_NAME).await;
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.backup_key");
     }
     let mut wrong = Vec::new();
@@ -2657,10 +3052,20 @@ async fn a_backup_shared_from_a_messenger_is_restored() {
     // Адреса прежнего `sw.js` (0.0.196–0.0.198), без номера: окно 0.0.199
     // читает и их — поделённое могло дождаться окна новой версии (ревью
     // 0.0.199).
-    share_in("file", &[("shared-file", sample), ("shared-name", "kvartik-2026-10-12.json")]).await;
+    share_in(
+        "file",
+        &[
+            ("shared-file", sample),
+            ("shared-name", "kvartik-2026-10-12.json"),
+        ],
+    )
+    .await;
     let (host, mounted) = mount_at("#/backup");
     if !wait_for(&host, t(lang, Key::BackupFilePassword)).await {
-        wrong.push(format!("поделённая копия не открыта: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "поделённая копия не открыта: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     match field(&host, t(lang, Key::BackupFilePassword), 0) {
         Some(password) => type_into(&password, "Պահուստ копия sample 0.0.12"),
@@ -2670,9 +3075,15 @@ async fn a_backup_shared_from_a_messenger_is_restored() {
         Some(restore) => restore.click(),
         None => wrong.push("нет «Восстановить»".to_owned()),
     }
-    let done = t(lang, Key::BackupRestored).split("{}").next().unwrap_or_default();
+    let done = t(lang, Key::BackupRestored)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, done).await {
-        wrong.push(format!("поделённая копия не легла: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "поделённая копия не легла: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     let (left, marked) = share_left().await;
     if left || marked {
@@ -2680,8 +3091,15 @@ async fn a_backup_shared_from_a_messenger_is_restored() {
     }
     drop(mounted);
     host.remove();
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
-        for name in ["kvartik.lang", "kvartik.backup_key", "kvartik.last_backup", "kvartik.trial_data"] {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
+        for name in [
+            "kvartik.lang",
+            "kvartik.backup_key",
+            "kvartik.last_backup",
+            "kvartik.trial_data",
+        ] {
             let _ = storage.remove_item(name);
         }
     }
@@ -2701,8 +3119,17 @@ async fn the_parts_of_a_backup_shared_at_once_land_as_one_chain() {
     let lang = Lang::Ru;
     let password = "Пароль копий задачи 124 для частей из мессенджера";
     let forget = || {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
-            for name in ["lang", "backup_key", "last_backup", "last_size", "parts_laid", "trial_data"] {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
+            for name in [
+                "lang",
+                "backup_key",
+                "last_backup",
+                "last_size",
+                "parts_laid",
+                "trial_data",
+            ] {
                 let _ = storage.remove_item(&format!("kvartik.{name}"));
             }
         }
@@ -2711,7 +3138,9 @@ async fn the_parts_of_a_backup_shared_at_once_land_as_one_chain() {
     let mut wrong = Vec::new();
     // Копия частями — по клиенту на часть: два клиента — две части.
     let now = crate::platform::clock::now();
-    let profile = Profile::save(None, documents::profile(), now).expect("годный профиль").expect("новый");
+    let profile = Profile::save(None, documents::profile(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let named = |name: &str| {
         let data = ClientData {
             name: Line::new(name).expect("имя"),
@@ -2731,9 +3160,15 @@ async fn the_parts_of_a_backup_shared_at_once_land_as_one_chain() {
     for (at, part) in parts.iter().enumerate() {
         let number = at + 1;
         entries.push((format!("shared-file-{number}"), part.clone()));
-        entries.push((format!("shared-name-{number}"), format!("kvartik-2026-11-25-{number}of{of}.json")));
+        entries.push((
+            format!("shared-name-{number}"),
+            format!("kvartik-2026-11-25-{number}of{of}.json"),
+        ));
     }
-    let entries: Vec<(&str, &str)> = entries.iter().map(|(key, text)| (key.as_str(), text.as_str())).collect();
+    let entries: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|(key, text)| (key.as_str(), text.as_str()))
+        .collect();
     share_in("file", &entries).await;
     let (host, mounted) = mount_at("#/backup");
     let mut asked = None;
@@ -2752,14 +3187,20 @@ async fn the_parts_of_a_backup_shared_at_once_land_as_one_chain() {
                 None => wrong.push("нет «Восстановить»".to_owned()),
             }
         }
-        None => wrong.push(format!("поделённые части не открыты: «{}»", section_text(&host, "backup"))),
+        None => wrong.push(format!(
+            "поделённые части не открыты: «{}»",
+            section_text(&host, "backup")
+        )),
     }
     // Целиком — только когда легли обе: вторая спросила бы пароль снова или
     // не пришла бы вовсе — и слов «целиком» не было бы.
     let n = |number: usize| i18n::integer(lang, number as i64);
     let all = fill(t(lang, Key::BackupPartsAll), &[&n(of), &n(of)]);
     if !wait_for(&host, &all).await {
-        wrong.push(format!("части не легли одной цепочкой: нет «{all}» в «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "части не легли одной цепочкой: нет «{all}» в «{}»",
+            section_text(&host, "backup")
+        ));
     }
     if field(&host, t(lang, Key::BackupFilePassword), 0).is_some() {
         wrong.push("пароль спрошен второй раз".to_owned());
@@ -2788,8 +3229,17 @@ async fn parts_of_two_copies_chosen_mixed_land_whole() {
     let lang = Lang::Ru;
     let password = "Пароль копий задачи 124 двух копий вперемешку";
     let forget = || {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
-            for name in ["lang", "backup_key", "last_backup", "last_size", "parts_laid", "trial_data"] {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
+            for name in [
+                "lang",
+                "backup_key",
+                "last_backup",
+                "last_size",
+                "parts_laid",
+                "trial_data",
+            ] {
                 let _ = storage.remove_item(&format!("kvartik.{name}"));
             }
         }
@@ -2798,7 +3248,9 @@ async fn parts_of_two_copies_chosen_mixed_land_whole() {
     let mut wrong = Vec::new();
     // Две копии одного ИП частями — по клиенту на часть.
     let now = crate::platform::clock::now();
-    let profile = Profile::save(None, documents::profile(), now).expect("годный профиль").expect("новый");
+    let profile = Profile::save(None, documents::profile(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let named = |name: &str| {
         let data = ClientData {
             name: Line::new(name).expect("имя"),
@@ -2808,10 +3260,18 @@ async fn parts_of_two_copies_chosen_mixed_land_whole() {
     };
     seed_clients(&profile, &[&named("Beispiel GmbH"), &named("Example LLC")]).await;
     let first = sealed_sheets(password, 1).await;
-    seed_clients(&profile, &[&named("Third Device Ltd"), &named("Fourth Device Ltd")]).await;
+    seed_clients(
+        &profile,
+        &[&named("Third Device Ltd"), &named("Fourth Device Ltd")],
+    )
+    .await;
     let second = sealed_sheets(password, 1).await;
     if first.len() != 2 || second.len() != 2 {
-        wrong.push(format!("частей не по две, а {} и {}", first.len(), second.len()));
+        wrong.push(format!(
+            "частей не по две, а {} и {}",
+            first.len(),
+            second.len()
+        ));
     }
     crate::store::delete_database(crate::store::DB_NAME).await;
     Device::new().set_ui_lang(lang);
@@ -2822,7 +3282,10 @@ async fn parts_of_two_copies_chosen_mixed_land_whole() {
         ("kvartik-2026-11-20-2of2.json".to_owned(), part(&first, 1)),
         ("kvartik-2026-11-21-2of2.json".to_owned(), part(&second, 1)),
     ];
-    let chosen: Vec<(&str, &str)> = chosen.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+    let chosen: Vec<(&str, &str)> = chosen
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
     let (host, mounted) = mount_at("#/backup");
     match backup_file(&host).await {
         Some(input) => choose_files(&input, &chosen),
@@ -2844,14 +3307,24 @@ async fn parts_of_two_copies_chosen_mixed_land_whole() {
                 None => wrong.push("нет «Восстановить»".to_owned()),
             }
         }
-        None => wrong.push(format!("копии не открыты: «{}»", section_text(&host, "backup"))),
+        None => wrong.push(format!(
+            "копии не открыты: «{}»",
+            section_text(&host, "backup")
+        )),
     }
     let n = |number: i64| i18n::integer(lang, number);
     let all = fill(t(lang, Key::BackupPartsAll), &[&n(2), &n(2)]);
     if !wait_for(&host, &all).await {
-        wrong.push(format!("копии не легли целиком: нет «{all}» в «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "копии не легли целиком: нет «{all}» в «{}»",
+            section_text(&host, "backup")
+        ));
     }
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::BackupIssuerAsk)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::BackupIssuerAsk))
+    {
         wrong.push("вопрос, где выпускать, не задан".to_owned());
     }
     if field(&host, t(lang, Key::BackupFilePassword), 0).is_some() {
@@ -2878,7 +3351,9 @@ async fn a_backup_takes_one_tap_after_the_password() {
     let device = Device::new();
     device.set_ui_lang(lang);
     for name in ["backup_key", "password_entered", "last_backup", "last_size"] {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
             let _ = storage.remove_item(&format!("kvartik.{name}"));
         }
     }
@@ -2896,8 +3371,17 @@ async fn a_backup_takes_one_tap_after_the_password() {
             .unwrap_or(false)
     };
     let ready = |host: &HtmlElement| {
-        let words = t(lang, Key::BackupReady).split("{}").next().unwrap_or_default().to_owned();
-        section_text(host, "backup").contains(&words) && host.query_selector("#backup a[download]").ok().flatten().is_some()
+        let words = t(lang, Key::BackupReady)
+            .split("{}")
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        section_text(host, "backup").contains(&words)
+            && host
+                .query_selector("#backup a[download]")
+                .ok()
+                .flatten()
+                .is_some()
     };
     let wait = async |host: &HtmlElement, what: &dyn Fn(&HtmlElement) -> bool| {
         for _ in 0..200 {
@@ -2911,7 +3395,11 @@ async fn a_backup_takes_one_tap_after_the_password() {
 
     // Первая копия — новым паролем с повтором.
     let (host, mounted) = mount_at("#/backup");
-    if !wait(&host, &|host: &HtmlElement| shown_button(host, t(lang, Key::BackupMake))).await {
+    if !wait(&host, &|host: &HtmlElement| {
+        shown_button(host, t(lang, Key::BackupMake))
+    })
+    .await
+    {
         wrong.push("нет «Сделать копию»".to_owned());
     }
     for label in [Key::BackupNewPassword, Key::BackupRepeatPassword] {
@@ -2924,7 +3412,10 @@ async fn a_backup_takes_one_tap_after_the_password() {
         make.click();
     }
     if !wait(&host, &ready).await {
-        wrong.push(format!("первая копия не готова: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "первая копия не готова: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     // Вторая — одной кнопкой, без пароля.
     match button(&host, &[t(lang, Key::BackupMakeAgain)]) {
@@ -2932,7 +3423,10 @@ async fn a_backup_takes_one_tap_after_the_password() {
         None => wrong.push("нет «Сделать копию заново»".to_owned()),
     }
     if !wait_for(&host, t(lang, Key::BackupOneTap)).await {
-        wrong.push(format!("после копии с паролем — не одна кнопка: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "после копии с паролем — не одна кнопка: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     if password_field(&host) {
         wrong.push("копия в одно нажатие — а поле пароля на экране".to_owned());
@@ -2942,7 +3436,10 @@ async fn a_backup_takes_one_tap_after_the_password() {
         _ => wrong.push("нет видимой «Сделать копию» в одно нажатие".to_owned()),
     }
     if !wait(&host, &ready).await {
-        wrong.push(format!("копия в одно нажатие не готова: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "копия в одно нажатие не готова: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     // Ключ в базе устройства — неизвлекаемый.
     match crate::store::autobackup::load_copy().await {
@@ -2952,7 +3449,10 @@ async fn a_backup_takes_one_tap_after_the_password() {
                 "return crypto.subtle.exportKey('raw', key).then(() => 'выгружен', (error) => error.name);",
             );
             let answer = match export.call1(&wasm_bindgen::JsValue::NULL, &copy.key) {
-                Ok(promise) => js_sys::Promise::from(promise).await.ok().and_then(|value| value.as_string()),
+                Ok(promise) => js_sys::Promise::from(promise)
+                    .await
+                    .ok()
+                    .and_then(|value| value.as_string()),
                 Err(_) => None,
             };
             if answer.as_deref() != Some("InvalidAccessError") {
@@ -2965,17 +3465,25 @@ async fn a_backup_takes_one_tap_after_the_password() {
                 wrong.push("у ключа копии — соль устройства, а не своя".to_owned());
             }
         }
-        other => wrong.push(format!("ключ копии не запомнен: {:?}", other.map(|copy| copy.is_some()))),
+        other => wrong.push(format!(
+            "ключ копии не запомнен: {:?}",
+            other.map(|copy| copy.is_some())
+        )),
     }
     drop(mounted);
     host.remove();
 
     // Через 30 дней без пароля — форма с паролем.
-    let long_ago = kvartik_core::model::record::Timestamp::from_unix_millis(clock_now_millis() - 31 * 86_400_000);
+    let long_ago = kvartik_core::model::record::Timestamp::from_unix_millis(
+        clock_now_millis() - 31 * 86_400_000,
+    );
     device.set_password_entered(long_ago);
     let (host, mounted) = mount_at("#/backup");
     if !wait(&host, &password_field).await {
-        wrong.push(format!("через 30 дней пароль не спрошен: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "через 30 дней пароль не спрошен: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     drop(mounted);
     host.remove();
@@ -2990,7 +3498,11 @@ async fn a_backup_takes_one_tap_after_the_password() {
         Some(forgot) if forgot.offset_width() > 0 => forgot.click(),
         _ => wrong.push("у одной кнопки нет «Забыли пароль?»".to_owned()),
     }
-    if !wait(&host, &|host: &HtmlElement| field(host, t(lang, Key::BackupNewPassword), 0).is_some()).await {
+    if !wait(&host, &|host: &HtmlElement| {
+        field(host, t(lang, Key::BackupNewPassword), 0).is_some()
+    })
+    .await
+    {
         wrong.push("«Забыли пароль?» не дало формы нового пароля".to_owned());
     }
     drop(mounted);
@@ -3016,7 +3528,9 @@ async fn a_backup_takes_one_tap_after_the_password() {
 
     let _ = crate::store::autobackup::forget_copy().await;
     for name in ["backup_key", "password_entered", "last_backup", "last_size"] {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
             let _ = storage.remove_item(&format!("kvartik.{name}"));
         }
     }
@@ -3058,13 +3572,16 @@ async fn the_newest_auto_backup_lands_from_its_folder() {
     };
     clear(root.clone()).await;
     let picker = js_sys::Function::new_no_args("return navigator.storage.getDirectory();");
-    js_sys::Reflect::set(&window, &"showDirectoryPicker".into(), &picker).expect("выбор папки подменён");
+    js_sys::Reflect::set(&window, &"showDirectoryPicker".into(), &picker)
+        .expect("выбор папки подменён");
     let mut wrong = Vec::new();
 
     // Копия второго компьютера, записанная раньше, — с клиентом, которого
     // в свежей нет; свежая — частями, по клиенту на часть.
     let now = crate::platform::clock::now();
-    let profile = Profile::save(None, documents::profile(), now).expect("годный профиль").expect("новый");
+    let profile = Profile::save(None, documents::profile(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let named = |name: &str| {
         let data = ClientData {
             name: Line::new(name).expect("имя"),
@@ -3072,7 +3589,11 @@ async fn the_newest_auto_backup_lands_from_its_folder() {
         };
         Client::create(data, now).expect("годный клиент")
     };
-    let (old_client, first, second) = (named("Old Client Ltd"), named("Beispiel GmbH"), named("Example LLC"));
+    let (old_client, first, second) = (
+        named("Old Client Ltd"),
+        named("Beispiel GmbH"),
+        named("Example LLC"),
+    );
     let third_clients = (named("Third Device Ltd"), named("Fourth Device Ltd"));
     seed_clients(&profile, &[&old_client]).await;
     let old = sealed_sheets(password, kvartik_core::format::backup::PART_PLAIN_BYTES).await;
@@ -3083,7 +3604,12 @@ async fn the_newest_auto_backup_lands_from_its_folder() {
     seed_clients(&profile, &[&third_clients.0, &third_clients.1]).await;
     let third = sealed_sheets(password, 1).await;
     if old.len() != 1 || fresh.len() < 2 || third.len() < 2 {
-        wrong.push(format!("копии не те: {}, {} и {} файлов", old.len(), fresh.len(), third.len()));
+        wrong.push(format!(
+            "копии не те: {}, {} и {} файлов",
+            old.len(),
+            fresh.len(),
+            third.len()
+        ));
     }
     crate::store::delete_database(crate::store::DB_NAME).await;
     let device = Device::new();
@@ -3103,21 +3629,38 @@ async fn the_newest_auto_backup_lands_from_its_folder() {
         None => wrong.push("нет «Из папки автокопий»".to_owned()),
     }
     if !wait_for(&host, t(lang, Key::BackupFolderEmpty)).await {
-        wrong.push(format!("о папке без автокопий — молча: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "о папке без автокопий — молча: «{}»",
+            section_text(&host, "backup")
+        ));
     }
 
     // Копия второго компьютера записана раньше, хотя день в её имени позже.
     match folders::subfolder(&root, "Kvartik").await {
         Ok(kvartik) => {
-            let mut written = folders::write(&kvartik, "kvartik-auto-2026-11-03-1a2b.json", old.concat().as_bytes()).await.is_ok();
+            let mut written = folders::write(
+                &kvartik,
+                "kvartik-auto-2026-11-03-1a2b.json",
+                old.concat().as_bytes(),
+            )
+            .await
+            .is_ok();
             sleep(30).await;
             for (at, text) in fresh.iter().enumerate().rev() {
-                let name = format!("kvartik-auto-2026-11-02-00ff-{}of{}.json", at + 1, fresh.len());
-                written &= folders::write(&kvartik, &name, text.as_bytes()).await.is_ok();
+                let name = format!(
+                    "kvartik-auto-2026-11-02-00ff-{}of{}.json",
+                    at + 1,
+                    fresh.len()
+                );
+                written &= folders::write(&kvartik, &name, text.as_bytes())
+                    .await
+                    .is_ok();
             }
             if let Some(part) = third.first() {
                 let name = format!("kvartik-auto-2026-11-01-c0de-1of{}.json", third.len());
-                written &= folders::write(&kvartik, &name, part.as_bytes()).await.is_ok();
+                written &= folders::write(&kvartik, &name, part.as_bytes())
+                    .await
+                    .is_ok();
             }
             if !written {
                 wrong.push("файлы автокопий не записались".to_owned());
@@ -3144,32 +3687,58 @@ async fn the_newest_auto_backup_lands_from_its_folder() {
                 None => wrong.push("нет «Восстановить»".to_owned()),
             }
         }
-        None => wrong.push(format!("пароль копии не спрошен: «{}»", section_text(&host, "backup"))),
+        None => wrong.push(format!(
+            "пароль копии не спрошен: «{}»",
+            section_text(&host, "backup")
+        )),
     }
-    let day = |iso: &str| kvartik_core::i18n::date(lang, kvartik_core::model::date::Date::from_iso(iso).expect("день"));
+    let day = |iso: &str| {
+        kvartik_core::i18n::date(
+            lang,
+            kvartik_core::model::date::Date::from_iso(iso).expect("день"),
+        )
+    };
     // Целые копии — свежей первой, неполная — после них.
     let copies = fill(
         t(lang, Key::BackupFolderCopies),
         &[
             "3",
             &[
-                fill(t(lang, Key::BackupFolderOther), &["00ff", &day("2026-11-02")]),
-                fill(t(lang, Key::BackupFolderOther), &["1a2b", &day("2026-11-03")]),
-                fill(t(lang, Key::BackupFolderOther), &["c0de", &day("2026-11-01")]),
+                fill(
+                    t(lang, Key::BackupFolderOther),
+                    &["00ff", &day("2026-11-02")],
+                ),
+                fill(
+                    t(lang, Key::BackupFolderOther),
+                    &["1a2b", &day("2026-11-03")],
+                ),
+                fill(
+                    t(lang, Key::BackupFolderOther),
+                    &["c0de", &day("2026-11-01")],
+                ),
             ]
             .join(", "),
         ],
     );
     if !wait_for(&host, &copies).await {
-        wrong.push(format!("нет слов о копиях трёх устройств «{copies}»: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "нет слов о копиях трёх устройств «{copies}»: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     if field(&host, t(lang, Key::BackupFilePassword), 0).is_some() {
         wrong.push("копия другого компьютера спросила пароль снова".to_owned());
     }
     let missing: Vec<String> = (2..=third.len()).map(|number| number.to_string()).collect();
-    let partial = fill(t(lang, Key::BackupFolderMissing), &["c0de", &missing.join(", "), &third.len().to_string()]);
+    let partial = fill(
+        t(lang, Key::BackupFolderMissing),
+        &["c0de", &missing.join(", "), &third.len().to_string()],
+    );
     if !section_text(&host, "backup").contains(&partial) {
-        wrong.push(format!("о неполной копии молчит «{partial}»: «{}»", section_text(&host, "backup")));
+        wrong.push(format!(
+            "о неполной копии молчит «{partial}»: «{}»",
+            section_text(&host, "backup")
+        ));
     }
     match stored_clients().await {
         Ok(clients) => {

@@ -100,7 +100,10 @@ pub(super) fn set_for_tests(rates: Option<Rates>) {
 
 /// Подсказка для валюты `currency` и дня поставки `day` — производное от
 /// курсов на устройстве.
-pub(super) fn hint(currency: Signal<Option<Currency>>, day: Signal<Option<Date>>) -> Memo<Option<Hint>> {
+pub(super) fn hint(
+    currency: Signal<Option<Currency>>,
+    day: Signal<Option<Date>>,
+) -> Memo<Option<Hint>> {
     let rates = rates();
     Memo::new(move |_| {
         let (currency, day) = (currency.get()?, day.get()?);

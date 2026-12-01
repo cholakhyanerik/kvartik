@@ -216,7 +216,8 @@ pub fn write_part(dir: &Path, compiled: &BTreeSet<String>) -> Result<usize, Stri
 fn write_checked(app: &Path, compiled: &BTreeSet<String>, whole: bool) -> Result<usize, String> {
     let packages = metadata()?;
     let fonts_path = app.join(FONTS_LICENSE);
-    let fonts = fs::read_to_string(&fonts_path).map_err(|error| format!("{}: {error}", fonts_path.display()))?;
+    let fonts = fs::read_to_string(&fonts_path)
+        .map_err(|error| format!("{}: {error}", fonts_path.display()))?;
     let mut notices = Vec::new();
     for package in crates(compiled, &packages)? {
         notices.push(notice(package, &files(&package.dir)?)?);
@@ -237,7 +238,13 @@ fn metadata() -> Result<HashMap<String, Package>, String> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
     let output = Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--filter-platform", "wasm32-unknown-unknown"])
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            "wasm32-unknown-unknown",
+        ])
         .arg("--manifest-path")
         .arg(&manifest)
         .stderr(Stdio::inherit())
@@ -254,11 +261,16 @@ fn packages(json: &str) -> Result<HashMap<String, Package>, String> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|error| format!("cargo metadata: {error}"))?;
     let mut out = HashMap::new();
-    for package in value["packages"].as_array().ok_or("cargo metadata: нет packages")? {
+    for package in value["packages"]
+        .as_array()
+        .ok_or("cargo metadata: нет packages")?
+    {
         let field = |name: &str| package[name].as_str().map(str::to_owned);
         let id = field("id").ok_or("cargo metadata: пакет без id")?;
         let manifest = field("manifest_path").ok_or_else(|| format!("{id}: нет manifest_path"))?;
-        let dir = Path::new(&manifest).parent().ok_or_else(|| format!("{id}: manifest_path без папки"))?;
+        let dir = Path::new(&manifest)
+            .parent()
+            .ok_or_else(|| format!("{id}: manifest_path без папки"))?;
         out.insert(
             id.clone(),
             Package {
@@ -289,7 +301,9 @@ fn crates<'a>(
         if id.starts_with("path+") {
             continue;
         }
-        let package = packages.get(id).ok_or_else(|| format!("{id}: нет в cargo metadata"))?;
+        let package = packages
+            .get(id)
+            .ok_or_else(|| format!("{id}: нет в cargo metadata"))?;
         chosen.insert((package.name.as_str(), package.version.as_str()), package);
     }
     if chosen.is_empty() {
@@ -297,7 +311,9 @@ fn crates<'a>(
     }
     for name in EXTRA {
         let mut found = packages.values().filter(|package| package.name == *name);
-        let package = found.next().ok_or_else(|| format!("{name}: нет в cargo metadata"))?;
+        let package = found
+            .next()
+            .ok_or_else(|| format!("{name}: нет в cargo metadata"))?;
         if found.next().is_some() {
             return Err(format!("{name}: в дереве две версии, а файл ждёт одну"));
         }
@@ -330,12 +346,22 @@ fn files(dir: &Path) -> Result<Vec<LicenseFile>, String> {
         let entry = entry.map_err(|error| format!("{}: {error}", dir.display()))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(license) = kind(&name) else { continue };
-        if !entry.file_type().map_err(|error| format!("{name}: {error}"))?.is_file() {
+        if !entry
+            .file_type()
+            .map_err(|error| format!("{name}: {error}"))?
+            .is_file()
+        {
             continue;
         }
-        let bytes = fs::read(entry.path()).map_err(|error| format!("{}: {error}", entry.path().display()))?;
-        let text = String::from_utf8(bytes).map_err(|_| format!("{}: не UTF-8", entry.path().display()))?;
-        out.push(LicenseFile { name, license, text });
+        let bytes = fs::read(entry.path())
+            .map_err(|error| format!("{}: {error}", entry.path().display()))?;
+        let text = String::from_utf8(bytes)
+            .map_err(|_| format!("{}: не UTF-8", entry.path().display()))?;
+        out.push(LicenseFile {
+            name,
+            license,
+            text,
+        });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
@@ -385,7 +411,10 @@ fn kind(name: &str) -> Option<Option<&'static str>> {
 /// «/» — старая запись OR, её ещё пишут в `Cargo.toml` («MIT/Apache-2.0»).
 /// «A WITH B» — одна лицензия с исключением, а не две.
 fn alternatives(expression: &str) -> Result<Vec<BTreeSet<String>>, String> {
-    let spaced = expression.replace('/', " OR ").replace('(', " ( ").replace(')', " ) ");
+    let spaced = expression
+        .replace('/', " OR ")
+        .replace('(', " ( ")
+        .replace(')', " ) ");
     let tokens: Vec<&str> = spaced.split_whitespace().collect();
     let mut at = 0;
     let result = or_expr(&tokens, &mut at)?;
@@ -411,7 +440,11 @@ fn and_expr(tokens: &[&str], at: &mut usize) -> Result<Vec<BTreeSet<String>>, St
         let right = atom(tokens, at)?;
         result = result
             .iter()
-            .flat_map(|left| right.iter().map(move |right| left.union(right).cloned().collect()))
+            .flat_map(|left| {
+                right
+                    .iter()
+                    .map(move |right| left.union(right).cloned().collect())
+            })
             .collect();
     }
     Ok(result)
@@ -445,11 +478,13 @@ fn atom(tokens: &[&str], at: &mut usize) -> Result<Vec<BTreeSet<String>>, String
 /// Строка крейта и его тексты.
 fn notice(package: &Package, files: &[LicenseFile]) -> Result<Notice, String> {
     let name = &package.name;
-    let declared = package
-        .license
-        .as_deref()
-        .ok_or_else(|| format!("{name}: в Cargo.toml нет выражения license — посмотреть его лицензию глазами"))?;
-    let stored = NO_FILES.iter().find(|(crate_name, _)| crate_name == name).map(|(_, stored)| *stored);
+    let declared = package.license.as_deref().ok_or_else(|| {
+        format!("{name}: в Cargo.toml нет выражения license — посмотреть его лицензию глазами")
+    })?;
+    let stored = NO_FILES
+        .iter()
+        .find(|(crate_name, _)| crate_name == name)
+        .map(|(_, stored)| *stored);
     if files.is_empty() {
         let stored = stored.ok_or_else(|| {
             format!(
@@ -467,14 +502,21 @@ fn notice(package: &Package, files: &[LicenseFile]) -> Result<Notice, String> {
             ));
         }
         let note = match stored.from {
-            Some(from) => format!("Text from the repository {from}: the package has no license file."),
-            None => "Standard text: neither the package nor its repository has a license file.".to_owned(),
+            Some(from) => {
+                format!("Text from the repository {from}: the package has no license file.")
+            }
+            None => "Standard text: neither the package nor its repository has a license file."
+                .to_owned(),
         };
         let authors = (stored.from.is_none() && !package.authors.is_empty())
             .then(|| format!(" (authors in Cargo.toml: {})", package.authors.join(", ")));
         let used = BTreeSet::from([stored.used.to_owned()]);
         return Ok(Notice {
-            line: format!("{}{}", line(package, declared, &used), authors.unwrap_or_default()),
+            line: format!(
+                "{}{}",
+                line(package, declared, &used),
+                authors.unwrap_or_default()
+            ),
             texts: vec![Text {
                 note: Some(note),
                 body: normalized(stored.text),
@@ -486,10 +528,16 @@ fn notice(package: &Package, files: &[LicenseFile]) -> Result<Notice, String> {
             "{name}: в пакете появился файл лицензии — убрать его из NO_FILES (crates/sw/src/licenses.rs)"
         ));
     }
-    let used = choose(&alternatives(declared).map_err(|error| format!("{name}: {error}"))?, files)
-        .ok_or_else(|| format!("{name}: «{declared}» — ни одной лицензии из allow в deny.toml"))?;
+    let used = choose(
+        &alternatives(declared).map_err(|error| format!("{name}: {error}"))?,
+        files,
+    )
+    .ok_or_else(|| format!("{name}: «{declared}» — ни одной лицензии из allow в deny.toml"))?;
     let general = files.iter().any(|file| file.license.is_none());
-    if let Some(missing) = used.iter().find(|id| !general && !files.iter().any(|file| file.is_of(id))) {
+    if let Some(missing) = used
+        .iter()
+        .find(|id| !general && !files.iter().any(|file| file.is_of(id)))
+    {
         return Err(format!("{name}: в пакете нет текста {missing}"));
     }
     let texts = files
@@ -514,7 +562,10 @@ fn choose(alternatives: &[BTreeSet<String>], files: &[LicenseFile]) -> Option<BT
         .iter()
         .filter(|alternative| alternative.iter().all(|id| rank(id).is_some()))
         .min_by_key(|alternative| {
-            let without_file = alternative.iter().filter(|id| !files.iter().any(|file| file.is_of(id))).count();
+            let without_file = alternative
+                .iter()
+                .filter(|id| !files.iter().any(|file| file.is_of(id)))
+                .count();
             let ranks: Vec<usize> = alternative.iter().filter_map(|id| rank(id)).collect();
             (without_file, ranks.iter().sum::<usize>(), ranks)
         })
@@ -528,14 +579,20 @@ fn line(package: &Package, declared: &str, used: &BTreeSet<String>) -> String {
     if used == declared {
         format!("{} {} — {declared}", package.name, package.version)
     } else {
-        format!("{} {} — {declared}, used under {used}", package.name, package.version)
+        format!(
+            "{} {} — {declared}, used under {used}",
+            package.name, package.version
+        )
     }
 }
 
 /// Текст с концами строк LF и без пустых строк по краям: у одного и того же
 /// текста в разных пакетах они бывают разные, а повторяться ему незачем.
 fn normalized(text: &str) -> String {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
+    let text = text
+        .strip_prefix('\u{feff}')
+        .unwrap_or(text)
+        .replace("\r\n", "\n");
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     lines.join("\n").trim_matches('\n').to_owned()
 }
@@ -544,7 +601,10 @@ fn normalized(text: &str) -> String {
 /// её убирают, а не копят.
 fn unused_stored(notices: &[Notice]) -> Result<(), String> {
     for (name, _) in NO_FILES {
-        if !notices.iter().any(|notice| notice.line.split(' ').next() == Some(*name)) {
+        if !notices
+            .iter()
+            .any(|notice| notice.line.split(' ').next() == Some(*name))
+        {
             return Err(format!(
                 "{name}: в NO_FILES (crates/sw/src/licenses.rs), а в программе его нет — убрать запись"
             ));
@@ -706,11 +766,26 @@ mod tests {
         let mut wrong = Vec::new();
         for (expression, expected) in [
             ("MIT", vec![set(&["MIT"])]),
-            ("MIT OR Apache-2.0", vec![set(&["MIT"]), set(&["Apache-2.0"])]),
+            (
+                "MIT OR Apache-2.0",
+                vec![set(&["MIT"]), set(&["Apache-2.0"])],
+            ),
             ("Apache-2.0/MIT", vec![set(&["Apache-2.0"]), set(&["MIT"])]),
-            ("(MIT OR Apache-2.0) AND Unicode-3.0", vec![set(&["MIT", "Unicode-3.0"]), set(&["Apache-2.0", "Unicode-3.0"])]),
-            ("MIT OR Apache-2.0 AND Unicode-3.0", vec![set(&["MIT"]), set(&["Apache-2.0", "Unicode-3.0"])]),
-            ("Apache-2.0 WITH LLVM-exception OR MIT", vec![set(&["Apache-2.0 WITH LLVM-exception"]), set(&["MIT"])]),
+            (
+                "(MIT OR Apache-2.0) AND Unicode-3.0",
+                vec![
+                    set(&["MIT", "Unicode-3.0"]),
+                    set(&["Apache-2.0", "Unicode-3.0"]),
+                ],
+            ),
+            (
+                "MIT OR Apache-2.0 AND Unicode-3.0",
+                vec![set(&["MIT"]), set(&["Apache-2.0", "Unicode-3.0"])],
+            ),
+            (
+                "Apache-2.0 WITH LLVM-exception OR MIT",
+                vec![set(&["Apache-2.0 WITH LLVM-exception"]), set(&["MIT"])],
+            ),
         ] {
             match alternatives(expression) {
                 Ok(found) if found == expected => {}
@@ -735,12 +810,26 @@ mod tests {
         let only_apache = [file("LICENSE-APACHE", "a")];
         assert_eq!(choose(&both, &only_apache), Some(set(&["Apache-2.0"])));
         let unicode = alternatives("(MIT OR Apache-2.0) AND Unicode-3.0").expect("выражение");
-        let files = [file("LICENSE-APACHE", "a"), file("LICENSE-MIT", "m"), file("LICENSE-UNICODE", "u")];
+        let files = [
+            file("LICENSE-APACHE", "a"),
+            file("LICENSE-MIT", "m"),
+            file("LICENSE-UNICODE", "u"),
+        ];
         assert_eq!(choose(&unicode, &files), Some(set(&["MIT", "Unicode-3.0"])));
         let zero_bsd = alternatives("0BSD OR MIT OR Apache-2.0").expect("выражение");
-        let files = [file("LICENSE-0BSD", "0"), file("LICENSE-APACHE", "a"), file("LICENSE-MIT", "m")];
+        let files = [
+            file("LICENSE-0BSD", "0"),
+            file("LICENSE-APACHE", "a"),
+            file("LICENSE-MIT", "m"),
+        ];
         assert_eq!(choose(&zero_bsd, &files), Some(set(&["MIT"])));
-        assert_eq!(choose(&alternatives("GPL-3.0").expect("выражение"), &[file("LICENSE", "g")]), None);
+        assert_eq!(
+            choose(
+                &alternatives("GPL-3.0").expect("выражение"),
+                &[file("LICENSE", "g")]
+            ),
+            None
+        );
     }
 
     /// В файл идут текст выбранной лицензии и общие файлы, а текст
@@ -757,10 +846,15 @@ mod tests {
         let bodies: Vec<&str> = found.texts.iter().map(|text| text.body.as_str()).collect();
         assert_eq!(bodies, ["Copyright 2020 A.", "MIT text"]);
 
-        let single = notice(&package("single", "MIT"), &[file("LICENSE", "MIT text")]).expect("уведомление");
+        let single =
+            notice(&package("single", "MIT"), &[file("LICENSE", "MIT text")]).expect("уведомление");
         assert_eq!(single.line, "single 1.0.0 — MIT");
 
-        let error = notice(&package("lost", "MIT OR Apache-2.0"), &[file("LICENSE-ZLIB", "z")]).expect_err("нет текста");
+        let error = notice(
+            &package("lost", "MIT OR Apache-2.0"),
+            &[file("LICENSE-ZLIB", "z")],
+        )
+        .expect_err("нет текста");
         assert!(error.contains("нет текста MIT"), "{error}");
     }
 
@@ -770,21 +864,43 @@ mod tests {
     fn crates_without_license_files_need_a_stored_text() {
         let leptos = notice(&package("leptos", "MIT"), &[]).expect("текст Leptos");
         assert_eq!(leptos.texts.len(), 1);
-        assert!(leptos.texts[0].body.contains("Copyright (c) 2022 Greg Johnston"));
-        assert!(leptos.texts[0].note.as_deref().is_some_and(|note| note.contains("leptos-rs/leptos")));
+        assert!(
+            leptos.texts[0]
+                .body
+                .contains("Copyright (c) 2022 Greg Johnston")
+        );
+        assert!(
+            leptos.texts[0]
+                .note
+                .as_deref()
+                .is_some_and(|note| note.contains("leptos-rs/leptos"))
+        );
 
         let erased = notice(&package("erased", "MIT"), &[]).expect("общий текст");
-        assert!(erased.line.ends_with("(authors in Cargo.toml: A. Author)"), "{}", erased.line);
+        assert!(
+            erased.line.ends_with("(authors in Cargo.toml: A. Author)"),
+            "{}",
+            erased.line
+        );
         assert!(!erased.texts[0].body.contains("<year>"));
 
-        let split = notice(&package("wasm_split_helpers", "MIT OR Apache-2.0"), &[]).expect("Apache");
-        assert_eq!(split.line, "wasm_split_helpers 1.0.0 — MIT OR Apache-2.0, used under Apache-2.0");
+        let split =
+            notice(&package("wasm_split_helpers", "MIT OR Apache-2.0"), &[]).expect("Apache");
+        assert_eq!(
+            split.line,
+            "wasm_split_helpers 1.0.0 — MIT OR Apache-2.0, used under Apache-2.0"
+        );
 
         let mut wrong = Vec::new();
         for (name, license, files, words) in [
             ("unknown", "MIT", vec![], "нет файла лицензии"),
             ("leptos", "Apache-2.0", vec![], "сверить заново"),
-            ("leptos", "MIT", vec![file("LICENSE", "x")], "убрать его из NO_FILES"),
+            (
+                "leptos",
+                "MIT",
+                vec![file("LICENSE", "x")],
+                "убрать его из NO_FILES",
+            ),
         ] {
             match notice(&package(name, license), &files) {
                 Err(error) if error.contains(words) => {}
@@ -800,7 +916,11 @@ mod tests {
     #[test]
     fn preference_is_the_deny_allow_list() {
         let deny = include_str!("../../../deny.toml");
-        let allow = deny.split("allow = [").nth(1).and_then(|rest| rest.split(']').next()).expect("allow в deny.toml");
+        let allow = deny
+            .split("allow = [")
+            .nth(1)
+            .and_then(|rest| rest.split(']').next())
+            .expect("allow в deny.toml");
         let mut listed: Vec<&str> = allow
             .lines()
             .map(str::trim)
@@ -855,7 +975,11 @@ mod tests {
             .lines()
             .filter(|line| !line.is_empty() && line.chars().all(|c| c == '=' || c == '-'))
             .collect();
-        let long: Vec<&str> = rules.iter().copied().filter(|rule| rule.chars().count() > 32).collect();
+        let long: Vec<&str> = rules
+            .iter()
+            .copied()
+            .filter(|rule| rule.chars().count() > 32)
+            .collect();
         assert!(long.is_empty(), "черты длиннее 32 знаков: {long:?}");
         assert_eq!(rules.len(), 5, "четыре раздела и одна группа: {rules:?}");
     }
@@ -890,14 +1014,25 @@ mod tests {
         for lang in Lang::ALL {
             assert!(text.contains(t(lang, Key::AboutLicensesText)), "{lang:?}");
         }
-        for part in ["1. Fonts", "2. The Rust standard library", "3. Unicode CLDR data", "4. Rust crates"] {
+        for part in [
+            "1. Fonts",
+            "2. The Rust standard library",
+            "3. Unicode CLDR data",
+            "4. Rust crates",
+        ] {
             assert_eq!(text.matches(&format!("\n{part}\n")).count(), 2, "{part}");
         }
         assert!(text.contains("compiled from these 3 crates"));
         assert_eq!(text.matches("MIT text").count(), 1);
         assert!(text.contains("a 1.0.0 — MIT\nb 1.0.0 — MIT OR Apache-2.0, used under MIT\n"));
         assert!(text.contains("OFL text\n") && !text.contains('\r'));
-        assert!(text.contains("UNICODE LICENSE V3") && text.contains("The Rust Standard Library (Rust "));
-        assert_eq!(text, render("9.9.9", "OFL text\r\n", &notices).expect("файл"));
+        assert!(
+            text.contains("UNICODE LICENSE V3")
+                && text.contains("The Rust Standard Library (Rust ")
+        );
+        assert_eq!(
+            text,
+            render("9.9.9", "OFL text\r\n", &notices).expect("файл")
+        );
     }
 }

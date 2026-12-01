@@ -42,7 +42,9 @@ pub(super) fn Payments(
     };
     let tried = RwSignal::new(false);
     let filled = (date.get_untracked(), amount.get_untracked());
-    ctx.forms.hold_while(move || date.with(|day| *day != filled.0) || amount.with(|sum| *sum != filled.1));
+    ctx.forms.hold_while(move || {
+        date.with(|day| *day != filled.0) || amount.with(|sum| *sum != filled.1)
+    });
     // Сменили язык окна — сумма в поле записывается по-новому (`retype`).
     Effect::watch(
         move || lang.get(),
@@ -61,16 +63,24 @@ pub(super) fn Payments(
     let record = move |_| {
         tried.set(true);
         let payment = Date::from_iso(&date.get_untracked()).and_then(|day| {
-            let sum = i18n::parse_money(lang.get_untracked(), &amount.get_untracked(), currency).ok()?;
+            let sum =
+                i18n::parse_money(lang.get_untracked(), &amount.get_untracked(), currency).ok()?;
             (sum.minor() > 0).then_some(Payment {
                 date: day,
                 amount: sum.minor(),
             })
         });
         if let Some(payment) = payment {
-            act(ctx, busy, failure, id, Change::AddPayment(payment), move |_| {
-                notice.set(Some(Notice::Paid));
-            });
+            act(
+                ctx,
+                busy,
+                failure,
+                id,
+                Change::AddPayment(payment),
+                move |_| {
+                    notice.set(Some(Notice::Paid));
+                },
+            );
         }
     };
     view! {
@@ -182,7 +192,8 @@ pub(super) fn Signature(
     let date = RwSignal::new(ctx.today.map(Date::iso).unwrap_or_default());
     let tried = RwSignal::new(false);
     let filled = date.get_untracked();
-    ctx.forms.hold_while(move || date.with(|day| *day != filled));
+    ctx.forms
+        .hold_while(move || date.with(|day| *day != filled));
     let mark = move |_| {
         tried.set(true);
         let Some(day) = Date::from_iso(&date.get_untracked()).filter(|day| *day >= act_date) else {
@@ -262,12 +273,16 @@ pub(super) fn SettlementMark(
     // разрешает в рознице и при работах и услугах населению (ст. 56, ч. 2):
     // окно напоминает условие, а кнопку не прячет — «население» закон не
     // определяет (ревью задачи 76).
-    let firm = document.issued().is_some_and(|issued| issued.buyer().tin.is_some());
+    let firm = document
+        .issued()
+        .is_some_and(|issued| issued.buyer().tin.is_some());
     let checked = StoredValue::new(document.clone());
     // Квартал выписки раньше квартала услуги; пока профиль читается — молчит:
     // без кодов строку налога не узнать (`settlement::early`).
     let early = move |day: Date, kind: SettlementKind| {
-        profiles.with(|profile| checked.with_value(|document| settlement::early(document, profile, day, kind)))
+        profiles.with(|profile| {
+            checked.with_value(|document| settlement::early(document, profile, day, kind))
+        })
     };
     // Последний день — по правилу на день оказания услуги; правила нет —
     // о сроке и о правиле окно молчит, а не пугает (Правило 6).
@@ -277,7 +292,9 @@ pub(super) fn SettlementMark(
     let number = RwSignal::new(String::new());
     let tried = RwSignal::new(false);
     let filled = date.get_untracked();
-    ctx.forms.hold_while(move || date.with(|day| *day != filled) || number.with(|text| !text.is_empty()));
+    ctx.forms.hold_while(move || {
+        date.with(|day| *day != filled) || number.with(|text| !text.is_empty())
+    });
     // Отметить расчётный документ вида `kind`: в системе ՊԵԿ или чек ККМ
     // (задача 76) — тем же днём и номером из полей.
     let save = move |kind: SettlementKind| {
@@ -292,9 +309,16 @@ pub(super) fn SettlementMark(
             SettlementKind::System => Notice::Settled,
             SettlementKind::Receipt => Notice::Receipted,
         };
-        act(ctx, busy, failure, id, Change::Settle(Settlement { day, number, kind }), move |_| {
-            notice.set(Some(said));
-        });
+        act(
+            ctx,
+            busy,
+            failure,
+            id,
+            Change::Settle(Settlement { day, number, kind }),
+            move |_| {
+                notice.set(Some(said));
+            },
+        );
     };
     let remove = move |_| {
         act(ctx, busy, failure, id, Change::Unsettle, move |_| {
@@ -395,7 +419,10 @@ pub(super) fn SettlementMark(
 /// Слова о расчётном документе, выписанном в квартале `settled` раньше
 /// квартала услуги `service` (`settlement::early`, задача 77).
 pub(super) fn early_words(lang: Lang, settled: Quarter, service: Quarter) -> String {
-    fill(t(lang, Key::SettleEarly), &[&i18n::quarter(lang, settled), &i18n::quarter(lang, service)])
+    fill(
+        t(lang, Key::SettleEarly),
+        &[&i18n::quarter(lang, settled), &i18n::quarter(lang, service)],
+    )
 }
 
 /// Файл черновика расчётного документа для системы ՊԵԿ (задача 44): XML по
@@ -415,7 +442,9 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
     let document = StoredValue::new(document);
     let checked = Memo::new(move |_| {
         profiles.ready().then(|| {
-            profiles.with(|profile| document.with_value(|document| accdoc::accdoc(document, profile).err()))
+            profiles.with(|profile| {
+                document.with_value(|document| accdoc::accdoc(document, profile).err())
+            })
         })
     });
     // Файл держит адрес `blob:`, пока его не сменит следующий
@@ -441,27 +470,31 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
     move || {
         let key = match checked.get()? {
             None => {
-                return Some(view! {
-                    <p class="hint">{tr(lang, Key::SettleFileAbout)}</p>
-                    <a
-                        class="button secondary"
-                        node_ref=node
-                        href=Screen::Document(id).href()
-                        download=name.clone()
-                        on:click=click
-                    >
-                        {icon(Icon::Download)}
-                        <span>{tr(lang, Key::SettleFile)}</span>
-                    </a>
-                }
-                .into_any());
+                return Some(
+                    view! {
+                        <p class="hint">{tr(lang, Key::SettleFileAbout)}</p>
+                        <a
+                            class="button secondary"
+                            node_ref=node
+                            href=Screen::Document(id).href()
+                            download=name.clone()
+                            on:click=click
+                        >
+                            {icon(Icon::Download)}
+                            <span>{tr(lang, Key::SettleFile)}</span>
+                        </a>
+                    }
+                    .into_any(),
+                );
             }
             Some(AccDocError::Goods) => Key::SettleFileGoods,
             Some(AccDocError::KindUnknown) => Key::SettleFileKind,
             Some(AccDocError::Closed) => Key::SettleFileClosed,
             Some(AccDocError::NoRate) => Key::SettleFileRate,
             Some(AccDocError::OldRate) => Key::SettleFileOld,
-            Some(AccDocError::NoSellerTin | AccDocError::NoBuyerTin | AccDocError::BuyerUnknown) => Key::SettleFileTin,
+            Some(
+                AccDocError::NoSellerTin | AccDocError::NoBuyerTin | AccDocError::BuyerUnknown,
+            ) => Key::SettleFileTin,
             Some(AccDocError::TooLong(_)) => Key::SettleFileLong,
             // У выпущенного действующего документа этого не бывает.
             Some(AccDocError::NotIssued | AccDocError::Overflow) => return None,

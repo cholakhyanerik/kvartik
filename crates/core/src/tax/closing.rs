@@ -65,13 +65,26 @@ impl ClosingData {
     fn check(&self) -> bool {
         let quarter = Quarter::new(self.year, self.quarter)
             .is_some_and(|quarter| turnover::first_quarter().is_some_and(|first| quarter >= first));
-        let ordered = self.lines.windows(2).all(|pair| pair[0].kind < pair[1].kind);
+        let ordered = self
+            .lines
+            .windows(2)
+            .all(|pair| pair[0].kind < pair[1].kind);
         let amounts = self.lines.iter().all(|line| {
             let deduction = line.deduction.is_none_or(|d| {
-                [d.attributed, d.shared, d.expenses, d.current, d.carry_in, d.total, d.floor, d.carry_out]
-                    .iter()
-                    .all(|amount| *amount >= 0)
-                    && d.direct.is_none_or(|direct| (0..=d.expenses).contains(&direct))
+                [
+                    d.attributed,
+                    d.shared,
+                    d.expenses,
+                    d.current,
+                    d.carry_in,
+                    d.total,
+                    d.floor,
+                    d.carry_out,
+                ]
+                .iter()
+                .all(|amount| *amount >= 0)
+                    && d.direct
+                        .is_none_or(|direct| (0..=d.expenses).contains(&direct))
             });
             line.income >= 0 && line.gross >= 0 && line.tax >= 0 && deduction
         });
@@ -101,7 +114,9 @@ impl<'de> Deserialize<'de> for ClosingData {
             tax,
         };
         if !data.check() {
-            return Err(de::Error::custom("снимок квартала, которого команда не пишет"));
+            return Err(de::Error::custom(
+                "снимок квартала, которого команда не пишет",
+            ));
         }
         Ok(data)
     }

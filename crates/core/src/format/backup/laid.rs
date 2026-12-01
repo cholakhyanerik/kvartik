@@ -103,7 +103,9 @@ impl Laid {
 
     /// Номера частей, которые ещё не легли, по возрастанию.
     pub fn missing(&self) -> Vec<u16> {
-        (1..=self.of).filter(|number| self.numbers.binary_search(number).is_err()).collect()
+        (1..=self.of)
+            .filter(|number| self.numbers.binary_search(number).is_err())
+            .collect()
     }
 
     /// Спросить ли, где выпускать дальше: программа была пуста до первой части,
@@ -136,7 +138,10 @@ impl Laid {
         let fields: LaidFields = serde_json::from_str(text).ok()?;
         let fits = (2..=MAX_PARTS).contains(&fields.of)
             && fields.laid.is_sorted_by(|a, b| a < b)
-            && fields.laid.iter().all(|number| (1..=fields.of).contains(number));
+            && fields
+                .laid
+                .iter()
+                .all(|number| (1..=fields.of).contains(number));
         fits.then_some(Self {
             copy: fields.copy,
             of: fields.of,
@@ -182,7 +187,10 @@ mod tests {
         let screen = Laid::after(None, part(copy, 3, 3), false);
         let again = Laid::after([device.clone(), screen], part(copy, 1, 3), false);
         assert_eq!(again.missing(), [2]);
-        assert_eq!(Laid::after(Some(device), part(copy, 1, 3), false).missing(), [2, 3]);
+        assert_eq!(
+            Laid::after(Some(device), part(copy, 1, 3), false).missing(),
+            [2, 3]
+        );
     }
 
     /// Целая копия, положенная снова, о выпуске не спрашивает: ответ уже был
@@ -212,7 +220,10 @@ mod tests {
         assert!(wiped.fresh);
         let next = Laid::after(Some(wiped), part(copy, 1, 3), false);
         let last = Laid::after(Some(next.clone()), part(copy, 3, 3), false);
-        assert!(last.asks(&[next]), "стёртая и восстановленная заново — снова новое устройство");
+        assert!(
+            last.asks(&[next]),
+            "стёртая и восстановленная заново — снова новое устройство"
+        );
     }
 
     /// Часть, легшая частью в пустую программу, помнит «пуста» без номеров:
@@ -240,7 +251,10 @@ mod tests {
         let next = Laid::after(Some(known.clone()), part(other, 2, 2), false);
         assert_eq!(next.copy(), other);
         assert_eq!(next.missing(), [1]);
-        assert!(next.fresh, "прежняя копия легла не вся, и вопроса ещё не было");
+        assert!(
+            next.fresh,
+            "прежняя копия легла не вся, и вопроса ещё не было"
+        );
         let forged = Laid::after(Some(known.clone()), part(one, 2, 3), false);
         assert_eq!(forged.of(), 3);
         assert_eq!(forged.missing(), [1, 3]);

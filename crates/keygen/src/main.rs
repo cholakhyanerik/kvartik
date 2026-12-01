@@ -60,9 +60,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ed25519_dalek::{Signer, SigningKey};
 use kvartik_core::license::{self, Key, MAX_SEATS, PUBLIC_KEY_BYTES, Plan};
-use kvartik_core::release::PRO_SEATS;
 use kvartik_core::model::date::Date;
 use kvartik_core::model::tin::Tin;
+use kvartik_core::release::PRO_SEATS;
 
 /// Папка закрытого ключа и журнала в домашнем каталоге автора. Любой путь
 /// через неё hook агента не пропускает (`SECRET_DIRS` в
@@ -169,7 +169,12 @@ fn pair(path: &Path) -> Result<(), String> {
         .write(true)
         .create_new(true)
         .open(path)
-        .map_err(|error| format!("{}: {error} (существующий ключ не перезаписывается)", path.display()))?;
+        .map_err(|error| {
+            format!(
+                "{}: {error} (существующий ключ не перезаписывается)",
+                path.display()
+            )
+        })?;
     file.write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -270,17 +275,26 @@ impl Order {
                     license::NO_TIN
                 ));
             }
-            (Some(tin), _) => Tin::parse(tin).map_err(|_| format!("--tin {tin}: ՀՎՀՀ — восемь цифр"))?,
+            (Some(tin), _) => {
+                Tin::parse(tin).map_err(|_| format!("--tin {tin}: ՀՎՀՀ — восемь цифр"))?
+            }
             (None, Plan::Standard) => {
-                return Err("--tin: у standard ИНН обязателен — ключ открывает ИП своего ՀՎՀՀ".to_owned());
+                return Err(
+                    "--tin: у standard ИНН обязателен — ключ открывает ИП своего ՀՎՀՀ".to_owned(),
+                );
             }
             (None, Plan::Pro) if renew => {
-                return Err(format!("{RENEW} без --tin: ключи без ИНН в журнале не отличить, назовите ИНН"));
+                return Err(format!(
+                    "{RENEW} без --tin: ключи без ИНН в журнале не отличить, назовите ИНН"
+                ));
             }
             (None, Plan::Pro) if again => {
-                return Err(format!("{AGAIN} без --tin: пробные ключи без ИНН не считаются, флаг не нужен"));
+                return Err(format!(
+                    "{AGAIN} без --tin: пробные ключи без ИНН не считаются, флаг не нужен"
+                ));
             }
-            (None, Plan::Pro) => Tin::parse(license::NO_TIN).map_err(|_| "ИНН без номера не разобрался".to_owned())?,
+            (None, Plan::Pro) => Tin::parse(license::NO_TIN)
+                .map_err(|_| "ИНН без номера не разобрался".to_owned())?,
         };
         let seats = match (seats, plan) {
             (None, _) => None,
@@ -298,18 +312,26 @@ impl Order {
             (false, false) => Trial::No,
             (true, false) => Trial::First,
             (true, true) => Trial::Again,
-            (false, true) => return Err(format!("{AGAIN} — только с {TRIAL}: это второй пробный ключ")),
+            (false, true) => {
+                return Err(format!(
+                    "{AGAIN} — только с {TRIAL}: это второй пробный ключ"
+                ));
+            }
         };
         let until = match (until, renew, trial) {
             (_, true, Trial::First | Trial::Again) => {
-                return Err(format!("{RENEW} и {TRIAL} — что-то одно: пробный ключ не продлевается, а выдаётся"));
+                return Err(format!(
+                    "{RENEW} и {TRIAL} — что-то одно: пробный ключ не продлевается, а выдаётся"
+                ));
             }
             (Some(until), false, _) => Until::Day(Date::from_iso(until).ok_or_else(|| {
                 format!("--until {until}: последний день срока — ГГГГ-ММ-ДД, например 2027-10-10")
             })?),
             (None, true, Trial::No) => Until::Renew,
             (Some(_), true, Trial::No) => {
-                return Err(format!("--until и {RENEW} — что-то одно: продление считает последний день само"));
+                return Err(format!(
+                    "--until и {RENEW} — что-то одно: продление считает последний день само"
+                ));
             }
             (None, false, Trial::First | Trial::Again) => Until::Trial,
             (None, false, Trial::No) => return Err(missing()),
@@ -349,7 +371,12 @@ fn issue_command(flags: &[String]) -> Result<(), String> {
             .filter(|path| path.exists())
             .ok_or("закрытого ключа нет в папке kvartik-license домашнего каталога: назовите его флагом --key")?,
     };
-    let Issued { key, renewed } = issue(&order, &secret, &license::PUBLIC_KEY, today(SystemTime::now())?)?;
+    let Issued { key, renewed } = issue(
+        &order,
+        &secret,
+        &license::PUBLIC_KEY,
+        today(SystemTime::now())?,
+    )?;
     if let Some(renewed) = renewed {
         // Дни самого продления, а не ключа от дня выдачи: ниже ключ считается
         // со дня выпуска, и при продлении заранее их больше года.
@@ -369,7 +396,11 @@ fn issue_command(flags: &[String]) -> Result<(), String> {
     } else {
         format!("на ՀՎՀՀ {}", key.tin().as_str())
     };
-    let kind = if order.trial == Trial::No { "Ключ" } else { "Пробный ключ" };
+    let kind = if order.trial == Trial::No {
+        "Ключ"
+    } else {
+        "Пробный ключ"
+    };
     println!(
         "{kind} {holder}, тариф {}, выпущен {}, последний день — {} ({} дн.):",
         plan_column(&key),
@@ -383,7 +414,10 @@ fn issue_command(flags: &[String]) -> Result<(), String> {
     println!();
     println!("{}", key.text());
     println!();
-    println!("Записан в журнал {}.", secret.with_file_name(JOURNAL).display());
+    println!(
+        "Записан в журнал {}.",
+        secret.with_file_name(JOURNAL).display()
+    );
     Ok(())
 }
 
@@ -399,7 +433,12 @@ struct Issued {
 /// в журнале рядом с `secret`. Ключ, которого нет в журнале, к человеку не
 /// уходит: журнал — единственный список выданного. У продления последний
 /// день — по тому же журналу ([`renewal`]).
-fn issue(order: &Order, secret: &Path, public: &[u8; PUBLIC_KEY_BYTES], today: Date) -> Result<Issued, String> {
+fn issue(
+    order: &Order,
+    secret: &Path,
+    public: &[u8; PUBLIC_KEY_BYTES],
+    today: Date,
+) -> Result<Issued, String> {
     let signing = signing_key(secret)?;
     let journal = secret.with_file_name(JOURNAL);
     let (until, renewed) = match order.until {
@@ -426,7 +465,9 @@ fn issue(order: &Order, secret: &Path, public: &[u8; PUBLIC_KEY_BYTES], today: D
         }
     }
     let seats = seats(order, renewed.as_ref());
-    let key = sign(&signing, public, &order.tin, order.plan, today, until, seats)?;
+    let key = sign(
+        &signing, public, &order.tin, order.plan, today, until, seats,
+    )?;
     record(&journal, &key, trial)?;
     Ok(Issued { key, renewed })
 }
@@ -449,7 +490,8 @@ fn given_trial(path: &Path, tin: &Tin, public: &[u8; PUBLIC_KEY_BYTES]) -> Resul
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(format!("журнал {}: {error}", path.display())),
     };
-    let rows = rows(&text, public).map_err(|problem| format!("журнал {}: {problem} — поправьте её", path.display()))?;
+    let rows = rows(&text, public)
+        .map_err(|problem| format!("журнал {}: {problem} — поправьте её", path.display()))?;
     match rows.iter().find(|row| row.trial && row.key.tin() == tin) {
         Some(row) => Err(format!(
             "пробный ключ на ՀՎՀՀ {} уже выдан {}, по {}: второй — только с {AGAIN}",
@@ -465,14 +507,16 @@ fn given_trial(path: &Path, tin: &Tin, public: &[u8; PUBLIC_KEY_BYTES]) -> Resul
 /// рабочей копии не читается: ключ там — уже беда (`git add .` унёс бы его
 /// в историю), и программа говорит это, а не работает с ним молча.
 fn signing_key(path: &Path) -> Result<SigningKey, String> {
-    let file = fs::canonicalize(path).map_err(|error| format!("закрытый ключ {}: {error}", path.display()))?;
+    let file = fs::canonicalize(path)
+        .map_err(|error| format!("закрытый ключ {}: {error}", path.display()))?;
     if inside(&file, &workspace()?) {
         return Err(format!(
             "{} — внутри рабочей копии: перенесите закрытый ключ вне репозитория",
             path.display()
         ));
     }
-    let mut text = fs::read(&file).map_err(|error| format!("закрытый ключ {}: {error}", path.display()))?;
+    let mut text =
+        fs::read(&file).map_err(|error| format!("закрытый ключ {}: {error}", path.display()))?;
     let seed = seed(&text);
     text.fill(0);
     let mut seed = seed.ok_or_else(|| {
@@ -529,9 +573,16 @@ fn sign(
     let signature = signing.sign(&message).to_bytes();
     let key = Key::signed(tin.clone(), plan, issued, until, seats, signature).map_err(|_| {
         if issued > until {
-            format!("последний день срока {} раньше дня выпуска {}", until.iso(), issued.iso())
+            format!(
+                "последний день срока {} раньше дня выпуска {}",
+                until.iso(),
+                issued.iso()
+            )
         } else {
-            format!("мест {seats:?} у тарифа {}: так ключ не пишется", plan_word(plan))
+            format!(
+                "мест {seats:?} у тарифа {}: так ключ не пишется",
+                plan_word(plan)
+            )
         }
     })?;
     match Key::read(&key.text(), public) {
@@ -574,8 +625,12 @@ fn renewal(
         }
         Err(error) => return Err(format!("журнал {}: {error}", path.display())),
     };
-    let keys = journal(&text, public)
-        .map_err(|problem| format!("журнал {}: {problem} — поправьте её или назовите --until", path.display()))?;
+    let keys = journal(&text, public).map_err(|problem| {
+        format!(
+            "журнал {}: {problem} — поправьте её или назовите --until",
+            path.display()
+        )
+    })?;
     let on_tin: Vec<Key> = keys.into_iter().filter(|key| key.tin() == tin).collect();
     if on_tin.is_empty() {
         return Err(format!(
@@ -584,7 +639,11 @@ fn renewal(
             tin.as_str()
         ));
     }
-    let Some(last) = on_tin.into_iter().filter(|key| key.plan() == plan).max_by_key(Key::until) else {
+    let Some(last) = on_tin
+        .into_iter()
+        .filter(|key| key.plan() == plan)
+        .max_by_key(Key::until)
+    else {
         return Err(format!(
             "в журнале {} на ՀՎՀՀ {} нет ключей тарифа {}: продлевается ключ того же тарифа, а новый — со дня выдачи, назовите --until",
             path.display(),
@@ -645,7 +704,9 @@ fn rows(text: &str, public: &[u8; PUBLIC_KEY_BYTES]) -> Result<Vec<Row>, String>
             .next()
             .and_then(|text| Key::read(text, public).ok())
             .and_then(|key| {
-                let trial = [false, true].into_iter().find(|&trial| line_of(&key, trial).trim_end() == row)?;
+                let trial = [false, true]
+                    .into_iter()
+                    .find(|&trial| line_of(&key, trial).trim_end() == row)?;
                 Some(Row { key, trial })
             })
             .ok_or_else(|| format!("строка {} — не та, что пишет выпуск", at + 1))?;
@@ -675,14 +736,21 @@ const fn year_after(last: Date) -> Option<Date> {
 /// журнал, которого ещё нет, начинается заголовками. Успех — только когда
 /// строка легла на диск.
 fn record(path: &Path, key: &Key, trial: bool) -> Result<(), String> {
-    let failed = |error: std::io::Error| format!("журнал {}: {error} — ключ не выпущен", path.display());
-    let mut file = OpenOptions::new().create(true).append(true).open(path).map_err(failed)?;
+    let failed =
+        |error: std::io::Error| format!("журнал {}: {error} — ключ не выпущен", path.display());
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(failed)?;
     let mut text = String::new();
     if file.metadata().map_err(failed)?.len() == 0 {
         text.push_str(HEADER);
     }
     text.push_str(&line_of(key, trial));
-    file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).map_err(failed)
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(failed)
 }
 
 /// Строка журнала обычного ключа ([`line_of`]).
@@ -733,7 +801,10 @@ const fn plan_word(plan: Plan) -> &'static str {
 /// утра, был бы вчерашним (шапка `model/date.rs` ядра).
 fn today(now: SystemTime) -> Result<Date, String> {
     let wrong = || "часы машины: день выпуска не узнать".to_owned();
-    let seconds = now.duration_since(UNIX_EPOCH).map_err(|_| wrong())?.as_secs();
+    let seconds = now
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| wrong())?
+        .as_secs();
     let days = i32::try_from((seconds + YEREVAN) / 86_400).map_err(|_| wrong())?;
     EPOCH.add_days(days).ok_or_else(wrong)
 }
@@ -749,7 +820,10 @@ fn workspace() -> Result<PathBuf, String> {
 fn inside(path: &Path, root: &Path) -> bool {
     let lower = |path: &Path| path.to_string_lossy().to_lowercase();
     let (path, root) = (lower(path), lower(root));
-    path == root || path.strip_prefix(&root).is_some_and(|rest| rest.starts_with(['\\', '/']))
+    path == root
+        || path
+            .strip_prefix(&root)
+            .is_some_and(|rest| rest.starts_with(['\\', '/']))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -787,7 +861,10 @@ mod tests {
     }
 
     fn order(until: &str) -> Order {
-        Order::parse(&args(&format!("--tin 00054321 --plan standard --until {until}"))).expect("годный заказ")
+        Order::parse(&args(&format!(
+            "--tin 00054321 --plan standard --until {until}"
+        )))
+        .expect("годный заказ")
     }
 
     /// Продление ключа на `tin` — флагом, как его закажет человек.
@@ -798,7 +875,8 @@ mod tests {
     /// Своя временная папка теста `name` — тесты идут потоками одного
     /// процесса — и в ней файл ключа проб, такой, какой пишет `pair`.
     fn folder(name: &str) -> (PathBuf, PathBuf) {
-        let folder = std::env::temp_dir().join(format!("kvartik-keygen-{name}-{}", std::process::id()));
+        let folder =
+            std::env::temp_dir().join(format!("kvartik-keygen-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).expect("временная папка");
         let secret = folder.join("seed.txt");
@@ -822,7 +900,9 @@ mod tests {
     /// значения, без нужного, оба срока сразу и негодное значение — отказ.
     #[test]
     fn order_reads_flags() {
-        let full = Order::parse(&args("--until 2027-10-10 --key D:/flash/seed.txt --plan pro --seats 12 --tin 00054321"));
+        let full = Order::parse(&args(
+            "--until 2027-10-10 --key D:/flash/seed.txt --plan pro --seats 12 --tin 00054321",
+        ));
         assert_eq!(
             full,
             Ok(Order {
@@ -846,7 +926,9 @@ mod tests {
             })
         );
         assert_eq!(
-            Order::parse(&args("--tin 00054321 --renew --key D:/flash/seed.txt --plan standard")),
+            Order::parse(&args(
+                "--tin 00054321 --renew --key D:/flash/seed.txt --plan standard"
+            )),
             Ok(Order {
                 tin: tin("00054321"),
                 plan: Plan::Standard,
@@ -857,7 +939,10 @@ mod tests {
             })
         );
         assert_eq!(
-            Order::parse(&args(&format!("--tin 00054321 --plan pro --seats {MAX_SEATS} --renew"))).map(|order| order.seats),
+            Order::parse(&args(&format!(
+                "--tin 00054321 --plan pro --seats {MAX_SEATS} --renew"
+            )))
+            .map(|order| order.seats),
             Ok(Some(100))
         );
         // «Pro» без ИНН — подарок на пробу: в ключе восемь нулей (решение
@@ -873,8 +958,14 @@ mod tests {
                 key: None,
             })
         );
-        assert!(USAGE.contains(&format!("от 1 до {MAX_SEATS}")), "в подсказке — не тот предел мест");
-        assert!(USAGE.contains(&format!("иначе {PRO_SEATS},")), "в подсказке — не то число мест по умолчанию");
+        assert!(
+            USAGE.contains(&format!("от 1 до {MAX_SEATS}")),
+            "в подсказке — не тот предел мест"
+        );
+        assert!(
+            USAGE.contains(&format!("иначе {PRO_SEATS},")),
+            "в подсказке — не то число мест по умолчанию"
+        );
         let mut accepted = Vec::new();
         for line in [
             "--tin 00054321 --plan standard",
@@ -916,18 +1007,55 @@ mod tests {
     #[test]
     fn signs_only_with_the_pair_of_the_build() {
         let (owner, issued, until) = (tin("00054321"), day("2026-10-27"), day("2027-10-10"));
-        let key = sign(&signer(), &public(), &owner, Plan::Standard, issued, until, None).expect("своя пара");
+        let key = sign(
+            &signer(),
+            &public(),
+            &owner,
+            Plan::Standard,
+            issued,
+            until,
+            None,
+        )
+        .expect("своя пара");
         assert_eq!(Key::read(&key.text(), &public()), Ok(key.clone()));
         assert_eq!(
-            (key.tin().as_str(), key.plan(), key.issued(), key.until(), key.version()),
+            (
+                key.tin().as_str(),
+                key.plan(),
+                key.issued(),
+                key.until(),
+                key.version()
+            ),
             ("00054321", Plan::Standard, issued, until, 1)
         );
-        let pro = sign(&signer(), &public(), &owner, Plan::Pro, issued, until, Some(12)).expect("своя пара");
+        let pro = sign(
+            &signer(),
+            &public(),
+            &owner,
+            Plan::Pro,
+            issued,
+            until,
+            Some(12),
+        )
+        .expect("своя пара");
         assert_eq!(Key::read(&pro.text(), &public()), Ok(pro.clone()));
-        assert_eq!((pro.plan(), pro.seats(), pro.version()), (Plan::Pro, Some(12), 2));
-        let other = sign(&signer(), &license::PUBLIC_KEY, &owner, Plan::Standard, issued, until, None);
+        assert_eq!(
+            (pro.plan(), pro.seats(), pro.version()),
+            (Plan::Pro, Some(12), 2)
+        );
+        let other = sign(
+            &signer(),
+            &license::PUBLIC_KEY,
+            &owner,
+            Plan::Standard,
+            issued,
+            until,
+            None,
+        );
         assert!(
-            other.as_ref().is_err_and(|error| error.contains("не от этой сборки")),
+            other
+                .as_ref()
+                .is_err_and(|error| error.contains("не от этой сборки")),
             "чужая пара: {other:?}"
         );
     }
@@ -937,11 +1065,47 @@ mod tests {
     #[test]
     fn until_is_not_before_issue() {
         let (owner, issued) = (tin("00054321"), day("2026-10-27"));
-        assert!(sign(&signer(), &public(), &owner, Plan::Standard, issued, issued, None).is_ok());
-        let late = sign(&signer(), &public(), &owner, Plan::Standard, issued, day("2026-10-26"), None);
-        assert!(late.as_ref().is_err_and(|error| error.contains("раньше дня выпуска")), "{late:?}");
-        let seated = sign(&signer(), &public(), &owner, Plan::Standard, issued, issued, Some(5));
-        assert!(seated.as_ref().is_err_and(|error| error.contains("так ключ не пишется")), "{seated:?}");
+        assert!(
+            sign(
+                &signer(),
+                &public(),
+                &owner,
+                Plan::Standard,
+                issued,
+                issued,
+                None
+            )
+            .is_ok()
+        );
+        let late = sign(
+            &signer(),
+            &public(),
+            &owner,
+            Plan::Standard,
+            issued,
+            day("2026-10-26"),
+            None,
+        );
+        assert!(
+            late.as_ref()
+                .is_err_and(|error| error.contains("раньше дня выпуска")),
+            "{late:?}"
+        );
+        let seated = sign(
+            &signer(),
+            &public(),
+            &owner,
+            Plan::Standard,
+            issued,
+            issued,
+            Some(5),
+        );
+        assert!(
+            seated
+                .as_ref()
+                .is_err_and(|error| error.contains("так ключ не пишется")),
+            "{seated:?}"
+        );
     }
 
     /// Семя читается так, как его пишет `pair`: 64 знака и перевод строки —
@@ -951,9 +1115,17 @@ mod tests {
     fn seed_reads_what_pair_writes() {
         let text = format!("{}\n", hex(&SEED));
         assert_eq!(seed(text.as_bytes()), Some(SEED));
-        assert_eq!(seed(format!("{}\r\n", hex(&SEED).to_uppercase()).as_bytes()), Some(SEED));
+        assert_eq!(
+            seed(format!("{}\r\n", hex(&SEED).to_uppercase()).as_bytes()),
+            Some(SEED)
+        );
         let mut accepted = Vec::new();
-        for bad in [text[..62].to_owned(), format!("{}0\n", hex(&SEED)), text.replace('7', "g"), String::new()] {
+        for bad in [
+            text[..62].to_owned(),
+            format!("{}0\n", hex(&SEED)),
+            text.replace('7', "g"),
+            String::new(),
+        ] {
             if seed(bad.as_bytes()).is_some() {
                 accepted.push(bad);
             }
@@ -979,7 +1151,9 @@ mod tests {
         let inner = workspace().expect("рабочая копия").join("Cargo.toml");
         let refused = signing_key(&inner).map(|_| ());
         assert!(
-            refused.as_ref().is_err_and(|error| error.contains("внутри рабочей копии")),
+            refused
+                .as_ref()
+                .is_err_and(|error| error.contains("внутри рабочей копии")),
             "{refused:?}"
         );
     }
@@ -1003,7 +1177,10 @@ mod tests {
         // Убрать до проверок: упавшая проверка оставила бы папку.
         let _ = fs::remove_dir_all(&folder);
 
-        let (first, second) = (first.expect("своя пара").key, second.expect("своя пара").key);
+        let (first, second) = (
+            first.expect("своя пара").key,
+            second.expect("своя пара").key,
+        );
         assert!(other.is_err(), "ключ чужой пары: {other:?}");
         assert_eq!((second.version(), second.seats()), (2, Some(PRO_SEATS)));
         assert_eq!(
@@ -1030,12 +1207,37 @@ mod tests {
         let issued = day("2026-11-21");
         let trial = |line: &str| Order::parse(&args(line)).expect("годный заказ");
         let paid = issue(&order("2027-11-20"), &secret, &public(), day("2026-11-01"));
-        let first = issue(&trial("--tin 07654321 --plan standard --trial"), &secret, &public(), issued);
-        let long = issue(&trial("--tin 00012345 --plan standard --trial --until 2026-12-21"), &secret, &public(), issued);
-        let short = issue(&trial("--tin 00012345 --plan standard --trial --until 2026-11-30"), &secret, &public(), issued);
-        let second = issue(&trial("--tin 07654321 --plan standard --trial"), &secret, &public(), day("2026-12-25"));
+        let first = issue(
+            &trial("--tin 07654321 --plan standard --trial"),
+            &secret,
+            &public(),
+            issued,
+        );
+        let long = issue(
+            &trial("--tin 00012345 --plan standard --trial --until 2026-12-21"),
+            &secret,
+            &public(),
+            issued,
+        );
+        let short = issue(
+            &trial("--tin 00012345 --plan standard --trial --until 2026-11-30"),
+            &secret,
+            &public(),
+            issued,
+        );
+        let second = issue(
+            &trial("--tin 07654321 --plan standard --trial"),
+            &secret,
+            &public(),
+            day("2026-12-25"),
+        );
         let refused = fs::read_to_string(folder.join(JOURNAL)).unwrap_or_default();
-        let again = issue(&trial("--tin 07654321 --plan standard --trial --again"), &secret, &public(), day("2026-12-25"));
+        let again = issue(
+            &trial("--tin 07654321 --plan standard --trial --again"),
+            &secret,
+            &public(),
+            day("2026-12-25"),
+        );
         let gift = issue(&trial("--plan pro --trial"), &secret, &public(), issued);
         let gift_again = issue(&trial("--plan pro --trial"), &secret, &public(), issued);
         let bought = issue(&renew("00012345"), &secret, &public(), day("2026-11-25"));
@@ -1047,8 +1249,13 @@ mod tests {
             wrong.push(format!("обычный ключ: {paid:?}"));
         }
         match &first {
-            Ok(Issued { key, renewed: None }) if key.until() == day("2026-12-20") && key.plan() == Plan::Standard => {
-                let row = format!("2026-11-21\t07654321\tstandard пробный\t2026-12-20\t{}\n", key.text());
+            Ok(Issued { key, renewed: None })
+                if key.until() == day("2026-12-20") && key.plan() == Plan::Standard =>
+            {
+                let row = format!(
+                    "2026-11-21\t07654321\tstandard пробный\t2026-12-20\t{}\n",
+                    key.text()
+                );
                 if !journal.contains(&row) {
                     wrong.push(format!("в журнале нет строки «{row}»"));
                 }
@@ -1058,7 +1265,10 @@ mod tests {
         if long.is_ok() {
             wrong.push(format!("пробный на 31 день: {long:?}"));
         }
-        if !short.as_ref().is_ok_and(|issued| issued.key.until() == day("2026-11-30")) {
+        if !short
+            .as_ref()
+            .is_ok_and(|issued| issued.key.until() == day("2026-11-30"))
+        {
             wrong.push(format!("пробный короче: {short:?}"));
         }
         match &second {
@@ -1068,17 +1278,27 @@ mod tests {
         if refused.lines().count() != 4 {
             wrong.push(format!("отказ тронул журнал:\n{refused}"));
         }
-        if !again.as_ref().is_ok_and(|issued| issued.key.until() == day("2027-01-23")) {
+        if !again
+            .as_ref()
+            .is_ok_and(|issued| issued.key.until() == day("2027-01-23"))
+        {
             wrong.push(format!("второй пробный с --again: {again:?}"));
         }
-        if gift.is_err() || gift_again.is_err() || !journal.contains("\t00000000\tpro:10 пробный\t2026-12-20\t") {
+        if gift.is_err()
+            || gift_again.is_err()
+            || !journal.contains("\t00000000\tpro:10 пробный\t2026-12-20\t")
+        {
             wrong.push(format!("«Pro» без ИНН пробным: {gift:?} {gift_again:?}"));
         }
         match &bought {
-            Ok(Issued { key, renewed: Some(old) }) if old.until() == day("2026-11-30") && key.until() == day("2027-11-30") => {}
+            Ok(Issued {
+                key,
+                renewed: Some(old),
+            }) if old.until() == day("2026-11-30") && key.until() == day("2027-11-30") => {}
             other => wrong.push(format!("купленный в пробный период: {other:?}")),
         }
-        let rows = rows(&journal, &public()).map(|rows| rows.iter().filter(|row| row.trial).count());
+        let rows =
+            rows(&journal, &public()).map(|rows| rows.iter().filter(|row| row.trial).count());
         if rows != Ok(5) {
             wrong.push(format!("пробных строк в журнале: {rows:?}"));
         }
@@ -1094,7 +1314,9 @@ mod tests {
             parsed.map(|order| (order.until, order.trial)),
             Ok((Until::Trial, Trial::First))
         );
-        let again = Order::parse(&args("--tin 00054321 --plan standard --trial --again --until 2026-12-01"));
+        let again = Order::parse(&args(
+            "--tin 00054321 --plan standard --trial --again --until 2026-12-01",
+        ));
         assert_eq!(
             again.map(|order| (order.until, order.trial)),
             Ok((Until::Day(day("2026-12-01")), Trial::Again))
@@ -1114,7 +1336,10 @@ mod tests {
             }
         }
         assert!(accepted.is_empty(), "приняты негодные флаги: {accepted:#?}");
-        assert!(USAGE.contains(&format!("до {} дней", license::TRIAL_KEY_DAYS)), "в подсказке — не тот срок пробного");
+        assert!(
+            USAGE.contains(&format!("до {} дней", license::TRIAL_KEY_DAYS)),
+            "в подсказке — не тот срок пробного"
+        );
     }
 
     /// Продлевается ключ того же тарифа: «Pro» — от самого долгого «Pro» на
@@ -1130,9 +1355,17 @@ mod tests {
             ..order(until)
         };
         let standard = issue(&order("2028-06-30"), &secret, &public(), day("2026-11-01"));
-        let wide = issue(&pro("2027-06-30", Some(50)), &secret, &public(), day("2026-11-01"));
+        let wide = issue(
+            &pro("2027-06-30", Some(50)),
+            &secret,
+            &public(),
+            day("2026-11-01"),
+        );
         let renewed = issue(
-            &Order { plan: Plan::Pro, ..renew("00054321") },
+            &Order {
+                plan: Plan::Pro,
+                ..renew("00054321")
+            },
             &secret,
             &public(),
             day("2027-06-01"),
@@ -1154,14 +1387,22 @@ mod tests {
         assert!(standard.is_ok() && wide.is_ok(), "{standard:?} {wide:?}");
         let mut wrong = Vec::new();
         match &renewed {
-            Ok(Issued { key, renewed: Some(old) })
-                if old.seats() == Some(50) && key.seats() == Some(50) && key.until() == day("2028-06-30") => {}
+            Ok(Issued {
+                key,
+                renewed: Some(old),
+            }) if old.seats() == Some(50)
+                && key.seats() == Some(50)
+                && key.until() == day("2028-06-30") => {}
             got => wrong.push(format!("продление «Pro»: {got:?}")),
         }
         match &named {
             // Самый долгий «Pro» — уже продлённый, до 2028-06-30.
-            Ok(Issued { key, renewed: Some(old) })
-                if old.until() == day("2028-06-30") && key.seats() == Some(40) && key.until() == day("2029-06-30") => {}
+            Ok(Issued {
+                key,
+                renewed: Some(old),
+            }) if old.until() == day("2028-06-30")
+                && key.seats() == Some(40)
+                && key.until() == day("2029-06-30") => {}
             got => wrong.push(format!("продление «Pro» с --seats: {got:?}")),
         }
         match &other {
@@ -1173,14 +1414,21 @@ mod tests {
 
         // Только «Pro» на ՀՎՀՀ — «Стандарт» от него не продлевается.
         let (folder, secret) = self::folder("plan-refuse");
-        let first = issue(&pro("2027-06-30", None), &secret, &public(), day("2026-11-01"));
+        let first = issue(
+            &pro("2027-06-30", None),
+            &secret,
+            &public(),
+            day("2026-11-01"),
+        );
         let before = fs::read_to_string(folder.join(JOURNAL)).unwrap_or_default();
         let refused = issue(&renew("00054321"), &secret, &public(), day("2027-06-01"));
         let after = fs::read_to_string(folder.join(JOURNAL)).unwrap_or_default();
         let _ = fs::remove_dir_all(&folder);
         assert!(first.is_ok(), "{first:?}");
         assert!(
-            refused.as_ref().is_err_and(|error| error.contains("нет ключей тарифа standard")),
+            refused
+                .as_ref()
+                .is_err_and(|error| error.contains("нет ключей тарифа standard")),
             "{refused:?}"
         );
         assert_eq!(after, before, "журнал тронут отказом");
@@ -1251,15 +1499,22 @@ mod tests {
         let journal = fs::read_to_string(folder.join(JOURNAL));
         let _ = fs::remove_dir_all(&folder);
 
-        let issued: Vec<Key> = issued.into_iter().map(|issued| issued.expect("своя пара").key).collect();
+        let issued: Vec<Key> = issued
+            .into_iter()
+            .map(|issued| issued.expect("своя пара").key)
+            .collect();
         let (mut wrong, mut rows) = (Vec::new(), Vec::new());
         for (what, result, longest, until) in [
             ("заранее", early, &issued[1], "2028-11-08"),
             ("в последний день", last_day, &issued[3], "2029-01-31"),
         ] {
             match result {
-                Ok(Issued { key, renewed: Some(old) })
-                    if old == *longest && key.tin() == longest.tin() && key.until() == day(until) =>
+                Ok(Issued {
+                    key,
+                    renewed: Some(old),
+                }) if old == *longest
+                    && key.tin() == longest.tin()
+                    && key.until() == day(until) =>
                 {
                     rows.push(line(&key));
                 }
@@ -1268,7 +1523,11 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
         let journal = journal.expect("журнал");
-        let last: Vec<String> = journal.lines().skip(5).map(|row| format!("{row}\n")).collect();
+        let last: Vec<String> = journal
+            .lines()
+            .skip(5)
+            .map(|row| format!("{row}\n"))
+            .collect();
         assert_eq!((journal.lines().count(), last), (7, rows), "{journal}");
     }
 
@@ -1290,7 +1549,12 @@ mod tests {
         let ended = issue(&renew("00054321"), &secret, &public(), day("2027-11-09"));
         let after = fs::read_to_string(&path).unwrap_or_default();
         // Строка ключа ещё раз — с ՀՎՀՀ без нулей, как её оставил бы Excel.
-        let excel = before.lines().nth(1).unwrap_or_default().replacen("\t00054321\t", "\t54321\t", 1);
+        let excel =
+            before
+                .lines()
+                .nth(1)
+                .unwrap_or_default()
+                .replacen("\t00054321\t", "\t54321\t", 1);
         let broken = format!("{before}{excel}\n");
         let written = fs::write(&path, &broken);
         let edited = issue(&renew("00054321"), &secret, &public(), day("2026-11-10"));
@@ -1310,17 +1574,51 @@ mod tests {
             "{first:?} {written:?} {written16:?}"
         );
         assert!(!created, "журнал появился от отказа");
-        assert_eq!((after, left, left16), (before, broken, utf16), "журнал тронут отказом");
+        assert_eq!(
+            (after, left, left16),
+            (before, broken, utf16),
+            "журнал тронут отказом"
+        );
         let mut wrong = Vec::new();
         for (what, result, words, not) in [
-            ("без журнала", &missing, &["тот ли закрытый ключ назван", "назовите --until"][..], "ключей на"),
-            ("другой ՀՎՀՀ", &foreign, &["ключей на ՀՎՀՀ 07654321 нет", "назовите --until"][..], "тот ли"),
-            ("кончился", &ended, &["кончился 2027-11-08", "--until 2028-11-08", "назовите --until"][..], "ключей на"),
-            ("строка журнала", &edited, &["строка 3", "назовите --until"][..], "ключей на"),
-            ("журнал не UTF-8", &unreadable, &["журнал "][..], "ключей на"),
+            (
+                "без журнала",
+                &missing,
+                &["тот ли закрытый ключ назван", "назовите --until"][..],
+                "ключей на",
+            ),
+            (
+                "другой ՀՎՀՀ",
+                &foreign,
+                &["ключей на ՀՎՀՀ 07654321 нет", "назовите --until"][..],
+                "тот ли",
+            ),
+            (
+                "кончился",
+                &ended,
+                &[
+                    "кончился 2027-11-08",
+                    "--until 2028-11-08",
+                    "назовите --until",
+                ][..],
+                "ключей на",
+            ),
+            (
+                "строка журнала",
+                &edited,
+                &["строка 3", "назовите --until"][..],
+                "ключей на",
+            ),
+            (
+                "журнал не UTF-8",
+                &unreadable,
+                &["журнал "][..],
+                "ключей на",
+            ),
         ] {
             match result {
-                Err(error) if words.iter().all(|word| error.contains(word)) && !error.contains(not) => {}
+                Err(error)
+                    if words.iter().all(|word| error.contains(word)) && !error.contains(not) => {}
                 other => wrong.push(format!("{what}: {other:?}")),
             }
         }
@@ -1335,8 +1633,16 @@ mod tests {
     #[test]
     fn journal_reads_only_what_issue_writes() {
         let owner = tin("00054321");
-        let key = sign(&signer(), &public(), &owner, Plan::Standard, day("2026-11-09"), day("2027-11-08"), None)
-            .expect("своя пара");
+        let key = sign(
+            &signer(),
+            &public(),
+            &owner,
+            Plan::Standard,
+            day("2026-11-09"),
+            day("2027-11-08"),
+            None,
+        )
+        .expect("своя пара");
         let stranger = SigningKey::from_bytes(&[9; 32]);
         let foreign = sign(
             &stranger,
@@ -1349,14 +1655,36 @@ mod tests {
         )
         .expect("пара другого");
         let row = line(&key);
-        assert_eq!(journal(&format!("{HEADER}{row}"), &public()), Ok(vec![key.clone()]));
+        assert_eq!(
+            journal(&format!("{HEADER}{row}"), &public()),
+            Ok(vec![key.clone()])
+        );
         // «Pro» версии 2 — с числом мест в столбце тарифа, версии 1 — без.
-        let pro = sign(&signer(), &public(), &owner, Plan::Pro, day("2026-11-09"), day("2027-11-08"), Some(30))
-            .expect("своя пара");
+        let pro = sign(
+            &signer(),
+            &public(),
+            &owner,
+            Plan::Pro,
+            day("2026-11-09"),
+            day("2027-11-08"),
+            Some(30),
+        )
+        .expect("своя пара");
         let pro_row = line(&pro);
         assert!(pro_row.contains("\tpro:30\t"), "{pro_row}");
-        assert_eq!(journal(&format!("{HEADER}{row}{pro_row}"), &public()), Ok(vec![key.clone(), pro.clone()]));
-        if journal(&format!("{HEADER}{}", pro_row.replacen("\tpro:30\t", "\tpro:31\t", 1)), &public()).is_ok() {
+        assert_eq!(
+            journal(&format!("{HEADER}{row}{pro_row}"), &public()),
+            Ok(vec![key.clone(), pro.clone()])
+        );
+        if journal(
+            &format!(
+                "{HEADER}{}",
+                pro_row.replacen("\tpro:30\t", "\tpro:31\t", 1)
+            ),
+            &public(),
+        )
+        .is_ok()
+        {
             panic!("принята строка «Pro» с другим числом мест");
         }
         let notepad = format!("\u{FEFF}{HEADER}\n{row}").replace('\n', "\r\n");
@@ -1367,7 +1695,10 @@ mod tests {
         let mut accepted = Vec::new();
         for bad in [
             format!("{HEADER}{}", row.replacen("\t00054321\t", "\t54321\t", 1)),
-            format!("{HEADER}{}", row.replacen("\t2027-11-08\t", "\t2028-11-08\t", 1)),
+            format!(
+                "{HEADER}{}",
+                row.replacen("\t2027-11-08\t", "\t2028-11-08\t", 1)
+            ),
             format!("{HEADER}{}", row.replacen("\tstandard\t", "\tpro\t", 1)),
             format!("{HEADER}{}", row.replacen('\t', " ", 1)),
             format!("{HEADER}{row}{}", line(&foreign)),
@@ -1377,8 +1708,16 @@ mod tests {
                 accepted.push(bad);
             }
         }
-        assert!(accepted.is_empty(), "приняты строки, которых выпуск не писал: {accepted:#?}");
+        assert!(
+            accepted.is_empty(),
+            "приняты строки, которых выпуск не писал: {accepted:#?}"
+        );
         let numbered = journal(&format!("{HEADER}{row}\n{}", line(&foreign)), &public());
-        assert!(numbered.as_ref().is_err_and(|error| error.contains("строка 4")), "{numbered:?}");
+        assert!(
+            numbered
+                .as_ref()
+                .is_err_and(|error| error.contains("строка 4")),
+            "{numbered:?}"
+        );
     }
 }

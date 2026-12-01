@@ -22,7 +22,9 @@
 
 use kvartik_core::format::FORMAT_VERSION;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
-use kvartik_core::release::{EMAIL, LICENSES, Legal, PHONE, PHONE_LINK, SELLER_TIN, TELEGRAM, feedback_path};
+use kvartik_core::release::{
+    EMAIL, LICENSES, Legal, PHONE, PHONE_LINK, SELLER_TIN, TELEGRAM, feedback_path,
+};
 use kvartik_core::tax::rules;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -105,7 +107,9 @@ pub(super) fn AboutPage(ctx: tax::Ctx) -> impl IntoView {
     // часах срок не сравнить.
     let term = move || {
         let today = today?;
-        licenses.ready().then(|| term_words(lang.get(), access.get(), today))
+        licenses
+            .ready()
+            .then(|| term_words(lang.get(), access.get(), today))
     };
     let all = rules::armenia();
     let version = all.version().to_string();

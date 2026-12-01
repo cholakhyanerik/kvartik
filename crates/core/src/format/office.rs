@@ -119,12 +119,20 @@ pub fn route(incoming: Vec<Entry>, local: &[Ip], spare: Option<&str>) -> Result<
     // Кому свободная база (шапка модуля, п. 3): ИП без пары здесь, у кого
     // она так и называлась, потом — чья она по идентификатору (иначе два ИП
     // легли бы в одну базу), а нет таких — живому, добавленному раньше всех.
-    let homeless: Vec<Ip> = ips.iter().filter(|theirs| ours(theirs).is_none()).cloned().collect();
+    let homeless: Vec<Ip> = ips
+        .iter()
+        .filter(|theirs| ours(theirs).is_none())
+        .cloned()
+        .collect();
     let spare_for = spare.and_then(|spare| {
         homeless
             .iter()
             .find(|theirs| theirs.base() == spare)
-            .or_else(|| homeless.iter().find(|theirs| Ip::arrived(theirs).base() == spare))
+            .or_else(|| {
+                homeless
+                    .iter()
+                    .find(|theirs| Ip::arrived(theirs).base() == spare)
+            })
             .or_else(|| office::alive(&homeless).first().copied())
             .map(Ip::id)
     });
@@ -194,7 +202,11 @@ pub fn route(incoming: Vec<Entry>, local: &[Ip], spare: Option<&str>) -> Result<
     if keys.len() > MAX_KEYS {
         return Err(RouteError::TooManyKeys(keys.len()));
     }
-    Ok(Route { office, keys, bases })
+    Ok(Route {
+        office,
+        keys,
+        bases,
+    })
 }
 
 /// ИП списка `local`, который и есть ИП копии `theirs` (шапка модуля, п. 1–2):
@@ -203,8 +215,16 @@ fn pair<'a>(local: &'a [Ip], theirs: &Ip) -> Option<&'a Ip> {
     local
         .iter()
         .find(|ours| ours.id() == theirs.id())
-        .or_else(|| local.iter().find(|ours| ours.profile().is_some() && ours.profile() == theirs.profile()))
-        .or_else(|| local.iter().find(|ours| ours.tin().is_some() && ours.tin() == theirs.tin()))
+        .or_else(|| {
+            local
+                .iter()
+                .find(|ours| ours.profile().is_some() && ours.profile() == theirs.profile())
+        })
+        .or_else(|| {
+            local
+                .iter()
+                .find(|ours| ours.tin().is_some() && ours.tin() == theirs.tin())
+        })
 }
 
 /// ИП кода всех ИП «с дня» `since` (`format::sync`, задача 116), данных
@@ -217,11 +237,16 @@ fn pair<'a>(local: &'a [Ip], theirs: &Ip) -> Option<&'a Ip> {
 /// кода, отправитель кладёт всеми записями (`sync::pick_office`), а без
 /// момента добавления (`Ip::first`) он не новый; `since` — `None` у кода
 /// файлов: ему новых нет — сначала код изменений.
-pub fn missing(incoming: &[Entry], local: &[Ip], since: Option<Timestamp>) -> Result<Option<Ip>, FormatError> {
+pub fn missing(
+    incoming: &[Entry],
+    local: &[Ip],
+    since: Option<Timestamp>,
+) -> Result<Option<Ip>, FormatError> {
     for theirs in ips(incoming)? {
         let new = since.is_some_and(|since| theirs.added_at().is_some_and(|at| at >= since));
         let here = local.iter().any(|ours| {
-            ours.id() == theirs.id() || ours.profile().is_some() && ours.profile() == theirs.profile()
+            ours.id() == theirs.id()
+                || ours.profile().is_some() && ours.profile() == theirs.profile()
         });
         if !new && !here {
             return Ok(Some(theirs));
@@ -271,7 +296,8 @@ pub fn listed<'a>(incoming: &[Entry], local: &'a [Ip]) -> Result<Option<&'a Ip>,
         tins.extend(profile.data().tin.clone());
     }
     Ok(local.iter().find(|ip| {
-        ip.profile().is_some_and(|id| ids.contains(&id)) || ip.tin().is_some_and(|tin| tins.contains(tin))
+        ip.profile().is_some_and(|id| ids.contains(&id))
+            || ip.tin().is_some_and(|tin| tins.contains(tin))
     }))
 }
 
@@ -289,7 +315,10 @@ pub fn profile(incoming: &[Entry]) -> Result<Option<Profile>, FormatError> {
 /// Живые профили копии.
 fn live_profiles(incoming: &[Entry]) -> Result<Vec<Profile>, FormatError> {
     let mut live = Vec::new();
-    for entry in incoming.iter().filter(|entry| entry.kind() == Profile::KIND) {
+    for entry in incoming
+        .iter()
+        .filter(|entry| entry.kind() == Profile::KIND)
+    {
         let profile = decode_record::<Profile>(FORMAT_VERSION, entry.record())?;
         if !profile.meta().is_deleted() {
             live.push(profile);

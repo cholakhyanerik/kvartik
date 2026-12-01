@@ -341,8 +341,14 @@ mod tests {
                 assert_eq!(section_of(division), Some(letter), "раздел {division}");
             }
         }
-        assert_eq!(ActivityCode::parse("62.01.0").map(ActivityCode::section), Ok('J'));
-        assert_eq!(ActivityCode::parse("78.20.0").map(ActivityCode::section), Ok('N'));
+        assert_eq!(
+            ActivityCode::parse("62.01.0").map(ActivityCode::section),
+            Ok('J')
+        );
+        assert_eq!(
+            ActivityCode::parse("78.20.0").map(ActivityCode::section),
+            Ok('N')
+        );
     }
 
     /// Код начинается с записи закона: раздел, группа, класс.
@@ -364,14 +370,32 @@ mod tests {
     #[test]
     fn law_prefixes_have_the_classifier_shape() {
         let mut wrong = Vec::new();
-        for text in ["69", "70", "78.2", "78.3", "62.01", "62.01.0", "01", "99.00.0"] {
+        for text in [
+            "69", "70", "78.2", "78.3", "62.01", "62.01.0", "01", "99.00.0",
+        ] {
             if !is_law_prefix(text) {
                 wrong.push(format!("«{text}» отвергнута"));
             }
         }
         for text in [
-            "", "6", "7O", "78.", "62.01.", "6201", "62.010", "62.01.00", "62.01.0.0", "J62", "J62.01.0",
-            " 69", "69 ", "04", "34.1", "00", "٦٩", "６９",
+            "",
+            "6",
+            "7O",
+            "78.",
+            "62.01.",
+            "6201",
+            "62.010",
+            "62.01.00",
+            "62.01.0.0",
+            "J62",
+            "J62.01.0",
+            " 69",
+            "69 ",
+            "04",
+            "34.1",
+            "00",
+            "٦٩",
+            "６９",
         ] {
             if is_law_prefix(text) {
                 wrong.push(format!("«{text}» принята"));
@@ -415,8 +439,14 @@ mod tests {
     #[test]
     fn data_keeps_the_dotted_code() {
         let code = ActivityCode::parse("J62.01.0").expect("годный код");
-        assert_eq!(serde_json::to_string(&code).ok().as_deref(), Some(r#""62.01.0""#));
-        assert_eq!(serde_json::from_str::<ActivityCode>(r#""62.01.0""#).ok(), Some(code));
+        assert_eq!(
+            serde_json::to_string(&code).ok().as_deref(),
+            Some(r#""62.01.0""#)
+        );
+        assert_eq!(
+            serde_json::from_str::<ActivityCode>(r#""62.01.0""#).ok(),
+            Some(code)
+        );
         for json in [r#""J62.01.0""#, r#""62010""#, r#""04.00.0""#, "62010"] {
             assert!(
                 serde_json::from_str::<ActivityCode>(json).is_err(),

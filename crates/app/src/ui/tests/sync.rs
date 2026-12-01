@@ -20,7 +20,9 @@ const PASSWORD: &str = "синхронизация двух устройств 1
 /// Забыть записи устройства, которые решают передачу: другое устройство —
 /// другой идентификатор и, пока не принял код, без пароля копий.
 fn other_device() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         for name in [
             "backup_key",
             "sync_id",
@@ -44,7 +46,11 @@ fn other_device() {
 /// Элемент экрана «Другое устройство» по селектору — дождаться его.
 async fn find(host: &HtmlElement, selector: &str) -> Option<HtmlElement> {
     for _ in 0..100 {
-        if let Some(found) = host.query_selector(&format!("#sync {selector}")).ok().flatten() {
+        if let Some(found) = host
+            .query_selector(&format!("#sync {selector}"))
+            .ok()
+            .flatten()
+        {
             return Some(found.unchecked_into());
         }
         sleep(50).await;
@@ -58,7 +64,12 @@ fn password_field(host: &HtmlElement, label: &str) -> Option<HtmlInputElement> {
     (0..labels.length())
         .filter_map(|at| labels.item(at))
         .map(|node| node.unchecked_into::<Element>())
-        .find(|element| element.first_child().and_then(|text| text.text_content()).is_some_and(|text| text.trim() == label))?
+        .find(|element| {
+            element
+                .first_child()
+                .and_then(|text| text.text_content())
+                .is_some_and(|text| text.trim() == label)
+        })?
         .query_selector("input[type=password]")
         .ok()
         .flatten()
@@ -92,14 +103,28 @@ fn sync_button(host: &HtmlElement, label: &str) -> Option<HtmlElement> {
 /// у первого кода день по умолчанию — все записи, а поле дня — сегодня.
 /// Новый пароль копий с повтором, «Сделать код» — и текст кода. В базе —
 /// профиль и клиент, изменённые сегодня. `None` — не вышло.
-async fn make(host: &HtmlElement, lang: Lang, all: bool, wrong: &mut Vec<String>) -> Option<String> {
+async fn make(
+    host: &HtmlElement,
+    lang: Lang,
+    all: bool,
+    wrong: &mut Vec<String>,
+) -> Option<String> {
     make_with(host, lang, all, &kinds(lang, 1, 0, 1), wrong).await
 }
 
 /// [`make`] с базой, где в коде — записи `words` по видам.
-async fn make_with(host: &HtmlElement, lang: Lang, all: bool, words: &str, wrong: &mut Vec<String>) -> Option<String> {
+async fn make_with(
+    host: &HtmlElement,
+    lang: Lang,
+    all: bool,
+    words: &str,
+    wrong: &mut Vec<String>,
+) -> Option<String> {
     crate::platform::set_hash(&Screen::Sync.href());
-    if find(host, "input[type=radio][name=sync-what]").await.is_none() {
+    if find(host, "input[type=radio][name=sync-what]")
+        .await
+        .is_none()
+    {
         wrong.push("нет выбора, что передать".to_owned());
         return None;
     }
@@ -116,7 +141,10 @@ async fn make_with(host: &HtmlElement, lang: Lang, all: bool, words: &str, wrong
             return None;
         }
     }
-    for (nth, label) in [Key::BackupNewPassword, Key::BackupRepeatPassword].into_iter().enumerate() {
+    for (nth, label) in [Key::BackupNewPassword, Key::BackupRepeatPassword]
+        .into_iter()
+        .enumerate()
+    {
         match password_field(host, t(lang, label)) {
             Some(input) => type_into(&input, PASSWORD),
             None => wrong.push(format!("нет поля пароля {nth}")),
@@ -131,13 +159,22 @@ async fn make_with(host: &HtmlElement, lang: Lang, all: bool, words: &str, wrong
     let ready = if all {
         fill(t(lang, Key::SyncMadeAll), &[words])
     } else {
-        fill(t(lang, Key::SyncMadeSince), &[&kvartik_core::i18n::date(lang, today), words])
+        fill(
+            t(lang, Key::SyncMadeSince),
+            &[&kvartik_core::i18n::date(lang, today), words],
+        )
     };
     if !wait_for(host, &ready).await {
         wrong.push(format!("код не готов: «{}»", section_text(host, "sync")));
         return None;
     }
-    if host.query_selector("#sync .sync-qr path").ok().flatten().and_then(|path| path.get_attribute("d")).is_none_or(|d| d.is_empty()) {
+    if host
+        .query_selector("#sync .sync-qr path")
+        .ok()
+        .flatten()
+        .and_then(|path| path.get_attribute("d"))
+        .is_none_or(|d| d.is_empty())
+    {
         wrong.push("нет QR-кода".to_owned());
     }
     let text = find(host, ".sync-text textarea").await?;
@@ -145,7 +182,12 @@ async fn make_with(host: &HtmlElement, lang: Lang, all: bool, words: &str, wrong
 }
 
 /// Вставить код текстом и дождаться поля пароля.
-async fn paste(host: &HtmlElement, lang: Lang, code: &str, wrong: &mut Vec<String>) -> Option<HtmlInputElement> {
+async fn paste(
+    host: &HtmlElement,
+    lang: Lang,
+    code: &str,
+    wrong: &mut Vec<String>,
+) -> Option<HtmlInputElement> {
     crate::platform::set_hash(&Screen::Sync.href());
     let Some(area) = find(host, ".sync-paste:not(.sync-reply) textarea").await else {
         wrong.push("нет поля для текста кода".to_owned());
@@ -155,7 +197,8 @@ async fn paste(host: &HtmlElement, lang: Lang, code: &str, wrong: &mut Vec<Strin
     // С подписью вокруг, как из мессенджера.
     let pasted = format!("Kvartik — мой код:\n{code}\nконец");
     Reflect::set(&area, &"value".into(), &pasted.into()).expect("значение поставлено");
-    area.dispatch_event(&web_sys::Event::new("input").expect("событие")).expect("отправлено");
+    area.dispatch_event(&web_sys::Event::new("input").expect("событие"))
+        .expect("отправлено");
     for _ in 0..100 {
         if let Some(input) = password_field(host, t(lang, Key::SyncPassword)) {
             return Some(input);
@@ -170,12 +213,16 @@ async fn paste(host: &HtmlElement, lang: Lang, code: &str, wrong: &mut Vec<Strin
 /// а не функцией окна: иначе сломанная функция проверяла бы сама себя.
 /// Порядок — как у окна: клиенты, файлы книги, прочее; пустые молчат.
 fn kinds(lang: Lang, clients: usize, files: usize, other: usize) -> String {
-    [(clients, Key::TallyClients), (files, Key::TallyFiles), (other, Key::TallyOther)]
-        .into_iter()
-        .filter(|(count, _)| *count > 0)
-        .map(|(count, key)| fill(t(lang, key), &[&count.to_string()]))
-        .collect::<Vec<_>>()
-        .join(", ")
+    [
+        (clients, Key::TallyClients),
+        (files, Key::TallyFiles),
+        (other, Key::TallyOther),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, key)| fill(t(lang, key), &[&count.to_string()]))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 /// Итог принятого кода: легло — словами `kinds`, уже было — `unchanged`.
@@ -183,7 +230,10 @@ fn landed_words(lang: Lang, kinds: &str, unchanged: usize) -> String {
     let mut words = fill(t(lang, Key::BackupRestored), &[kinds]);
     if unchanged > 0 {
         words.push(' ');
-        words.push_str(&fill(t(lang, Key::BackupRestoredSame), &[&unchanged.to_string()]));
+        words.push_str(&fill(
+            t(lang, Key::BackupRestoredSame),
+            &[&unchanged.to_string()],
+        ));
     }
     words
 }
@@ -192,7 +242,11 @@ fn landed_words(lang: Lang, kinds: &str, unchanged: usize) -> String {
 /// с числом, которого тест не считает (мегабайты оценкой), сверяются по
 /// началу.
 fn words_until(lang: Lang, key: Key, args: &[&str]) -> String {
-    fill(t(lang, key), args).split("{}").next().unwrap_or_default().to_owned()
+    fill(t(lang, key), args)
+        .split("{}")
+        .next()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// Подписи видимых главных кнопок экрана — без `secondary` и `link`.
@@ -214,7 +268,9 @@ fn main_buttons(host: &HtmlElement) -> Vec<String> {
 /// Записи кода из его текста — вид, идентификатор, текст записи и метка
 /// базы (у кода всех ИП), — как их прочтёт принявшее устройство паролем
 /// [`PASSWORD`].
-async fn code_records(code: &str) -> Option<Vec<(&'static str, RecordId, String, Option<RecordId>)>> {
+async fn code_records(
+    code: &str,
+) -> Option<Vec<(&'static str, RecordId, String, Option<RecordId>)>> {
     use kvartik_core::format::sync;
     let mut collector = sync::Collector::default();
     for frame in sync::frames_in_text(code) {
@@ -222,16 +278,29 @@ async fn code_records(code: &str) -> Option<Vec<(&'static str, RecordId, String,
     }
     let sealed = sync::open(&collector.whole()?).ok()?;
     let lock = sealed.lock();
-    let key = crate::platform::crypto::derive(&crate::platform::crypto::normalize(PASSWORD), lock.salt(), lock.iterations())
+    let key = crate::platform::crypto::derive(
+        &crate::platform::crypto::normalize(PASSWORD),
+        lock.salt(),
+        lock.iterations(),
+    )
+    .await
+    .ok()?;
+    let plain = crate::platform::crypto::decrypt(&key, lock.iv(), sealed.ciphertext())
         .await
         .ok()?;
-    let plain = crate::platform::crypto::decrypt(&key, lock.iv(), sealed.ciphertext()).await.ok()?;
     Some(
         sync::read(&sealed, &plain)
             .ok()?
             .entries()
             .iter()
-            .map(|entry| (entry.kind(), entry.meta().id(), entry.stored(), entry.base()))
+            .map(|entry| {
+                (
+                    entry.kind(),
+                    entry.meta().id(),
+                    entry.stored(),
+                    entry.base(),
+                )
+            })
             .collect(),
     )
 }
@@ -262,9 +331,14 @@ async fn a_code_carries_all_records_to_another_device() {
     if !opened(&host, lang).await {
         wrong.push("база не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     if !code.starts_with(kvartik_core::format::sync::TEXT_PREFIX) {
-        wrong.push(format!("текст кода без метки: {}", code.chars().take(20).collect::<String>()));
+        wrong.push(format!(
+            "текст кода без метки: {}",
+            code.chars().take(20).collect::<String>()
+        ));
     }
     let sender = Device::new().sync_id();
     if Device::new().backup_key().is_none() {
@@ -274,7 +348,10 @@ async fn a_code_carries_all_records_to_another_device() {
     if let Some(input) = paste(&host, lang, &code, &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         if !wait_for(&host, t(lang, Key::SyncOwn)).await {
-            wrong.push(format!("свой код принят: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "свой код принят: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     drop(mounted);
@@ -290,7 +367,11 @@ async fn a_code_carries_all_records_to_another_device() {
     if let Some(input) = paste(&host, lang, &code, &mut wrong).await {
         // Пароль показан, а отправлен — снова точками (ревью задачи 124):
         // текстовое поле браузер запомнил бы как обычный ввод.
-        match host.query_selector("#sync form.sync label.choice input[type=checkbox]").ok().flatten() {
+        match host
+            .query_selector("#sync form.sync label.choice input[type=checkbox]")
+            .ok()
+            .flatten()
+        {
             Some(show) => show.unchecked_into::<HtmlElement>().click(),
             None => wrong.push("у пароля приёма нет «Показать пароль»".to_owned()),
         }
@@ -312,8 +393,14 @@ async fn a_code_carries_all_records_to_another_device() {
             .ok()
             .flatten()
             .map(JsCast::unchecked_into::<HtmlInputElement>);
-        if field.as_ref().is_none_or(|field| field.type_() != "password") {
-            wrong.push(format!("после отправки пароль виден: {:?}", field.map(|field| field.type_())));
+        if field
+            .as_ref()
+            .is_none_or(|field| field.type_() != "password")
+        {
+            wrong.push(format!(
+                "после отправки пароль виден: {:?}",
+                field.map(|field| field.type_())
+            ));
         }
         match password_field(&host, t(lang, Key::SyncPassword)) {
             Some(input) => accept(&host, lang, &input, PASSWORD),
@@ -335,7 +422,11 @@ async fn a_code_carries_all_records_to_another_device() {
     if device.backup_key().is_none() {
         wrong.push("получатель не взял пароль кода".to_owned());
     }
-    if device.sync_received(crate::store::DB_NAME).until(sender).is_none() {
+    if device
+        .sync_received(crate::store::DB_NAME)
+        .until(sender)
+        .is_none()
+    {
         wrong.push("получатель не запомнил, что принял от отправителя".to_owned());
     }
     drop(mounted);
@@ -353,7 +444,9 @@ async fn base_with_tin() -> Client {
     let now = clock::now();
     let mut data = documents::profile();
     data.tin = Some(Tin::parse("07654321").expect("годный ИНН"));
-    let profile = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let profile = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let client = Client::create(documents::acme(), now).expect("годный клиент");
     let mut writes = Writes::default();
     writes.insert(&profile);
@@ -378,7 +471,9 @@ async fn changes_land_only_where_the_senders_data_is() {
     if !opened(&host, lang).await {
         wrong.push("база не открылась".to_owned());
     }
-    let code = make(&host, lang, false, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, false, &mut wrong)
+        .await
+        .unwrap_or_default();
     drop(mounted);
     host.remove();
 
@@ -392,26 +487,44 @@ async fn changes_land_only_where_the_senders_data_is() {
     if let Some(input) = paste(&host, lang, &code, &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         let today = clock::today().expect("часы с датой");
-        let refused = fill(t(lang, Key::SyncEmptyDelta), &[&kvartik_core::i18n::date(lang, today)]);
+        let refused = fill(
+            t(lang, Key::SyncEmptyDelta),
+            &[&kvartik_core::i18n::date(lang, today)],
+        );
         if !wait_for(&host, &refused).await {
-            wrong.push(format!("код с изменениями лёг в чужие данные: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "код с изменениями лёг в чужие данные: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     match stored_clients().await {
-        Ok(clients) if clients.iter().all(|known| known.id() == ours.id()) && clients.len() == 1 => {}
-        other => wrong.push(format!("в базе не только свой клиент ({:?}): {other:?}", theirs.id())),
+        Ok(clients)
+            if clients.iter().all(|known| known.id() == ours.id()) && clients.len() == 1 => {}
+        other => wrong.push(format!(
+            "в базе не только свой клиент ({:?}): {other:?}",
+            theirs.id()
+        )),
     }
     drop(mounted);
     host.remove();
     other_device();
     crate::platform::set_hash("");
     documents::forget_device();
-    assert!(wrong.is_empty(), "изменения без данных отправителя: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "изменения без данных отправителя: {wrong:#?}"
+    );
 }
 
 /// Шапка кода из его текста и ключ кода — из пароля и замка кода: так их
 /// получит принявшее устройство.
-async fn opened_code(code: &str) -> Option<(kvartik_core::format::sync::Header, crate::platform::crypto::Key)> {
+async fn opened_code(
+    code: &str,
+) -> Option<(
+    kvartik_core::format::sync::Header,
+    crate::platform::crypto::Key,
+)> {
     use kvartik_core::format::sync;
     let mut collector = sync::Collector::default();
     for frame in sync::frames_in_text(code) {
@@ -419,18 +532,30 @@ async fn opened_code(code: &str) -> Option<(kvartik_core::format::sync::Header, 
     }
     let sealed = sync::open(&collector.whole()?).ok()?;
     let lock = sealed.lock();
-    let key = crate::platform::crypto::derive(&crate::platform::crypto::normalize(PASSWORD), lock.salt(), lock.iterations())
+    let key = crate::platform::crypto::derive(
+        &crate::platform::crypto::normalize(PASSWORD),
+        lock.salt(),
+        lock.iterations(),
+    )
+    .await
+    .ok()?;
+    let plain = crate::platform::crypto::decrypt(&key, lock.iv(), sealed.ciphertext())
         .await
         .ok()?;
-    let plain = crate::platform::crypto::decrypt(&key, lock.iv(), sealed.ciphertext()).await.ok()?;
     Some((sync::read(&sealed, &plain).ok()?.header().clone(), key))
 }
 
 /// Квитанция `receipt` — текстом, под ключом `key`, как её покажет принявшее.
-async fn receipt_text(key: &crate::platform::crypto::Key, receipt: &kvartik_core::format::sync::Receipt) -> String {
+async fn receipt_text(
+    key: &crate::platform::crypto::Key,
+    receipt: &kvartik_core::format::sync::Receipt,
+) -> String {
     use kvartik_core::format::sync;
-    let iv = crate::platform::crypto::random(kvartik_core::format::backup::IV_BYTES).expect("вектор");
-    let ciphertext = crate::platform::crypto::encrypt(key, &iv, receipt.plain()).await.expect("шифр");
+    let iv =
+        crate::platform::crypto::random(kvartik_core::format::backup::IV_BYTES).expect("вектор");
+    let ciphertext = crate::platform::crypto::encrypt(key, &iv, receipt.plain())
+        .await
+        .expect("шифр");
     sync::text_parts(&sync::seal_receipt(&iv, &ciphertext), 1).join("\n")
 }
 
@@ -441,13 +566,17 @@ async fn paste_reply(host: &HtmlElement, text: &str, wrong: &mut Vec<String>) {
         return;
     };
     Reflect::set(&area, &"value".into(), &text.into()).expect("значение поставлено");
-    area.dispatch_event(&web_sys::Event::new("input").expect("событие")).expect("отправлено");
+    area.dispatch_event(&web_sys::Event::new("input").expect("событие"))
+        .expect("отправлено");
 }
 
 /// Подпись под QR-кодом на экране — какой он из скольких; `None` — код один,
 /// и круга нет.
 fn qr_caption(host: &HtmlElement) -> Option<String> {
-    host.query_selector("#sync .sync-qr figcaption").ok().flatten()?.text_content()
+    host.query_selector("#sync .sync-qr figcaption")
+        .ok()
+        .flatten()?
+        .text_content()
 }
 
 /// Идёт ли круг QR-кодов: подпись сменилась за две секунды — четыре шага
@@ -484,23 +613,40 @@ async fn a_receipt_tells_the_sender_what_arrived() {
     if !opened(&host, lang).await {
         wrong.push("база не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     let sender = Device::new().sync_id();
     match opened_code(&code).await {
         Some((header, key)) => {
-            let got = kvartik_core::model::record::Timestamp::from_unix_millis(header.created().unix_millis() - 3 * 86_400_000);
+            let got = kvartik_core::model::record::Timestamp::from_unix_millis(
+                header.created().unix_millis() - 3 * 86_400_000,
+            );
             let day = clock::local_date(got).expect("день");
             let other = Receipt::new(
-                &sync::Header::new("0.0.172", kvartik_core::model::record::Timestamp::from_unix_millis(header.created().unix_millis() + 1), sender, None),
+                &sync::Header::new(
+                    "0.0.172",
+                    kvartik_core::model::record::Timestamp::from_unix_millis(
+                        header.created().unix_millis() + 1,
+                    ),
+                    sender,
+                    None,
+                ),
                 RecordId::random(),
                 Continuity::Whole,
             );
             if !circling(&host).await {
-                wrong.push(format!("до квитанции круг QR-кодов не идёт: {:?}", qr_caption(&host)));
+                wrong.push(format!(
+                    "до квитанции круг QR-кодов не идёт: {:?}",
+                    qr_caption(&host)
+                ));
             }
             paste_reply(&host, &receipt_text(&key, &other).await, &mut wrong).await;
             if !wait_for(&host, t(lang, Key::SyncReceiptOther)).await {
-                wrong.push(format!("квитанция чужого кода не названа: «{}»", section_text(&host, "sync")));
+                wrong.push(format!(
+                    "квитанция чужого кода не названа: «{}»",
+                    section_text(&host, "sync")
+                ));
             }
             if !circling(&host).await {
                 wrong.push("квитанция чужого кода остановила круг".to_owned());
@@ -521,7 +667,8 @@ async fn a_receipt_tells_the_sender_what_arrived() {
             }
             match button(&host, &[t(lang, Key::SyncClose)]) {
                 Some(close) if !close.class_list().contains("link") => {}
-                Some(_) => wrong.push("после квитанции «Готово, убрать код» — не главная кнопка".to_owned()),
+                Some(_) => wrong
+                    .push("после квитанции «Готово, убрать код» — не главная кнопка".to_owned()),
                 None => wrong.push("нет «Готово, убрать код»".to_owned()),
             }
             crate::platform::set_hash(&Screen::Home.href());
@@ -543,9 +690,15 @@ async fn a_receipt_tells_the_sender_what_arrived() {
             }
             let gap = Receipt::new(&header, RecordId::random(), Continuity::Gap { got });
             paste_reply(&host, &receipt_text(&key, &gap).await, &mut wrong).await;
-            let words = fill(t(lang, Key::SyncReceiptGap), &[&kvartik_core::i18n::date(lang, day)]);
+            let words = fill(
+                t(lang, Key::SyncReceiptGap),
+                &[&kvartik_core::i18n::date(lang, day)],
+            );
             if !wait_for(&host, &words).await {
-                wrong.push(format!("дыра не названа: «{}»", section_text(&host, "sync")));
+                wrong.push(format!(
+                    "дыра не названа: «{}»",
+                    section_text(&host, "sync")
+                ));
             }
             let field = host
                 .query_selector("#sync form.sync input[type=date]")
@@ -565,7 +718,10 @@ async fn a_receipt_tells_the_sender_what_arrived() {
             paste_reply(&host, &receipt_text(&key, &first).await, &mut wrong).await;
             let words = fill(t(lang, Key::SyncReceiptFirst), &[""]);
             if !wait_for(&host, &words).await {
-                wrong.push(format!("«впервые» не названо: «{}»", section_text(&host, "sync")));
+                wrong.push(format!(
+                    "«впервые» не названо: «{}»",
+                    section_text(&host, "sync")
+                ));
             }
         }
         None => wrong.push("код не открылся".to_owned()),
@@ -602,17 +758,27 @@ async fn a_receipt_tells_the_sender_what_arrived() {
                 collector.take(frame.ok()?);
             }
             let sealed = sync::open_receipt(&collector.whole()?).ok()?;
-            let plain = crate::platform::crypto::decrypt(&key, sealed.iv(), sealed.ciphertext()).await.ok()?;
-            Some(sync::acked(&Receipt::read(&plain).ok()?, sender, header.created()))
+            let plain = crate::platform::crypto::decrypt(&key, sealed.iv(), sealed.ciphertext())
+                .await
+                .ok()?;
+            Some(sync::acked(
+                &Receipt::read(&plain).ok()?,
+                sender,
+                header.created(),
+            ))
         };
         if read.await != Some(sync::Acked::Whole) {
-            wrong.push(format!("квитанция получателя не та: {}", shown.chars().take(30).collect::<String>()));
+            wrong.push(format!(
+                "квитанция получателя не та: {}",
+                shown.chars().take(30).collect::<String>()
+            ));
         }
         // Квитанция вместо кода — словами, а не «это не код».
         crate::platform::set_hash(&Screen::Sync.href());
         if let Some(area) = find(&host, ".sync-paste:not(.sync-reply) textarea").await {
             Reflect::set(&area, &"value".into(), &shown.into()).expect("значение поставлено");
-            area.dispatch_event(&web_sys::Event::new("input").expect("событие")).expect("отправлено");
+            area.dispatch_event(&web_sys::Event::new("input").expect("событие"))
+                .expect("отправлено");
             if !wait_for(&host, t(lang, Key::SyncIsReceipt)).await {
                 wrong.push("квитанция вместо кода не названа".to_owned());
             }
@@ -629,12 +795,22 @@ async fn a_receipt_tells_the_sender_what_arrived() {
 /// Сделать код на экране, где форма уже может знать пароль: выбрать, что
 /// передать (`all` — все записи), вписать пароль во все его поля и дождаться
 /// текста кода; потом убрать код с экрана. `None` — не вышло.
-async fn make_any(host: &HtmlElement, lang: Lang, all: bool, wrong: &mut Vec<String>) -> Option<String> {
+async fn make_any(
+    host: &HtmlElement,
+    lang: Lang,
+    all: bool,
+    wrong: &mut Vec<String>,
+) -> Option<String> {
     crate::platform::set_hash(&Screen::Sync.href());
     // Прежний код убран — дождаться, пока его нет на экране: перерисовка
     // приходит своей задачей (CLAUDE.md, «браузерный тест ждёт состояния»).
     for _ in 0..100 {
-        if host.query_selector("#sync .sync-text textarea").ok().flatten().is_none() {
+        if host
+            .query_selector("#sync .sync-text textarea")
+            .ok()
+            .flatten()
+            .is_none()
+        {
             break;
         }
         sleep(50).await;
@@ -645,9 +821,16 @@ async fn make_any(host: &HtmlElement, lang: Lang, all: bool, wrong: &mut Vec<Str
         return None;
     }
     choose_way(host, true);
-    let radios = host.query_selector_all("#sync input[type=radio][name=sync-what]").ok()?;
-    radios.item(u32::from(all)).map(JsCast::unchecked_into::<HtmlElement>)?.click();
-    let fields = host.query_selector_all("#sync form.sync input[type=password]").ok()?;
+    let radios = host
+        .query_selector_all("#sync input[type=radio][name=sync-what]")
+        .ok()?;
+    radios
+        .item(u32::from(all))
+        .map(JsCast::unchecked_into::<HtmlElement>)?
+        .click();
+    let fields = host
+        .query_selector_all("#sync form.sync input[type=password]")
+        .ok()?;
     for at in 0..fields.length() {
         if let Some(input) = fields.item(at) {
             type_into(&input.unchecked_into(), PASSWORD);
@@ -707,14 +890,23 @@ async fn an_office_code_carries_every_ie() {
     // что сам ИП добавлен сегодня (шапка `format::sync`, «Код конторы»).
     let old_client = Client::create(
         documents::acme(),
-        kvartik_core::model::record::Timestamp::from_unix_millis(clock::now().unix_millis() - 2 * 86_400_000),
+        kvartik_core::model::record::Timestamp::from_unix_millis(
+            clock::now().unix_millis() - 2 * 86_400_000,
+        ),
     )
     .expect("годный клиент");
     {
-        let store = crate::store::Store::open_base(second.base(), |_| {}).await.expect("база открыта");
+        let store = crate::store::Store::open_base(second.base(), |_| {})
+            .await
+            .expect("база открыта");
         let mut writes = Writes::default();
         writes.insert(&old_client);
-        store.write().expect("транзакция").commit(writes).await.expect("записано");
+        store
+            .write()
+            .expect("транзакция")
+            .commit(writes)
+            .await
+            .expect("записано");
     }
     seed_office(&[&first, &second]).await;
     Device::new().set_office();
@@ -730,8 +922,12 @@ async fn an_office_code_carries_every_ie() {
     if !wait_for(&host, t(lang, Key::SyncWhose)).await {
         wrong.push("нет выбора, чьи изменения".to_owned());
     }
-    let all = make_any(&host, lang, true, &mut wrong).await.unwrap_or_default();
-    let delta = make_any(&host, lang, false, &mut wrong).await.unwrap_or_default();
+    let all = make_any(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
+    let delta = make_any(&host, lang, false, &mut wrong)
+        .await
+        .unwrap_or_default();
     drop(mounted);
     host.remove();
 
@@ -744,7 +940,10 @@ async fn an_office_code_carries_every_ie() {
     if let Some(input) = paste(&host, lang, &all, &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         if !wait_for(&host, t(lang, Key::SyncReceiptTitle)).await {
-            wrong.push(format!("код всех ИП не лёг: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "код всех ИП не лёг: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     let listed = stored_office().await;
@@ -770,7 +969,10 @@ async fn an_office_code_carries_every_ie() {
         accept(&host, lang, &input, PASSWORD);
         let refused = fill(t(lang, Key::SyncMissingIp), &["ИП Арам Петросян"]);
         if !wait_for(&host, &refused).await {
-            wrong.push(format!("ИП, которого здесь нет, не назван: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "ИП, которого здесь нет, не назван: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     if !stored_office().await.is_empty() {
@@ -790,11 +992,19 @@ async fn an_office_code_carries_every_ie() {
     if let Some(input) = paste(&host, lang, &delta, &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         if !wait_for(&host, t(lang, Key::SyncReceiptTitle)).await {
-            wrong.push(format!("код с новым ИП не лёг: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "код с новым ИП не лёг: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     let landed = match crate::store::Store::open_base(second.base(), |_| {}).await {
-        Ok(store) => store.read().expect("чтение").all::<Client>().await.unwrap_or_default(),
+        Ok(store) => store
+            .read()
+            .expect("чтение")
+            .all::<Client>()
+            .await
+            .unwrap_or_default(),
         Err(_) => Vec::new(),
     };
     if !landed.iter().any(|client| client.id() == old_client.id()) {
@@ -823,7 +1033,9 @@ async fn files_follow_as_a_series_of_codes() {
     let mut seed = 11u64;
     let mut bytes = b"%PDF-1.4 ".to_vec();
     bytes.extend((0..70_000).map(|_| {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 56) as u8
     }));
     let file = Attachment::create(
@@ -842,26 +1054,37 @@ async fn files_follow_as_a_series_of_codes() {
     if !opened(&host, lang).await {
         wrong.push("база не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     // Квитанция «принято» — код файлов следующей главной кнопкой, а «Готово»
     // — ссылкой (задача 124, п. 18).
     match opened_code(&code).await {
         Some((header, key)) => {
-            let whole = kvartik_core::format::sync::Receipt::new(&header, RecordId::random(), kvartik_core::format::sync::Continuity::Whole);
+            let whole = kvartik_core::format::sync::Receipt::new(
+                &header,
+                RecordId::random(),
+                kvartik_core::format::sync::Continuity::Whole,
+            );
             paste_reply(&host, &receipt_text(&key, &whole).await, &mut wrong).await;
             let after = words_until(lang, Key::SyncFilesAfter, &["1"]);
             if !wait_for(&host, &after).await {
                 wrong.push(format!("после квитанции нет «{after}»"));
             }
             if main_buttons(&host) != [t(lang, Key::SyncFilesMake)] {
-                wrong.push(format!("после квитанции главные кнопки — не одна серия: {:?}", main_buttons(&host)));
+                wrong.push(format!(
+                    "после квитанции главные кнопки — не одна серия: {:?}",
+                    main_buttons(&host)
+                ));
             }
             match sync_button(&host, t(lang, Key::SyncFilesMake)) {
                 Some(files) if !files.class_list().contains("secondary") => {}
                 Some(_) => wrong.push("после квитанции код файлов — не главная кнопка".to_owned()),
                 None => wrong.push("после квитанции нет кода файлов".to_owned()),
             }
-            if sync_button(&host, t(lang, Key::SyncClose)).is_some_and(|close| !close.class_list().contains("link")) {
+            if sync_button(&host, t(lang, Key::SyncClose))
+                .is_some_and(|close| !close.class_list().contains("link"))
+            {
                 wrong.push("файлы ждут, а «Готово, убрать код» — главная".to_owned());
             }
         }
@@ -873,7 +1096,10 @@ async fn files_follow_as_a_series_of_codes() {
     }
     let first = fill(t(lang, Key::SyncFilesPart), &["1", "3"]);
     if !wait_for(&host, &first).await {
-        wrong.push(format!("кода файлов нет: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "кода файлов нет: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     let mut parts = Vec::new();
     for at in 1..=3 {
@@ -893,7 +1119,10 @@ async fn files_follow_as_a_series_of_codes() {
         if at < 3 {
             match sync_button(&host, t(lang, Key::SyncFilesNext)) {
                 Some(next) => next.click(),
-                None => wrong.push(format!("нет «Следующий код»: «{}»", section_text(&host, "sync"))),
+                None => wrong.push(format!(
+                    "нет «Следующий код»: «{}»",
+                    section_text(&host, "sync")
+                )),
             }
         }
     }
@@ -912,20 +1141,27 @@ async fn files_follow_as_a_series_of_codes() {
     if let Some(input) = paste(&host, lang, &parts.join("\n"), &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         if !wait_for(&host, t(lang, Key::SyncFilesFirst)).await {
-            wrong.push(format!("код файлов лёг раньше кода изменений: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "код файлов лёг раньше кода изменений: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     if let Some(input) = paste(&host, lang, &code, &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         if !wait_for(&host, t(lang, Key::SyncReceiptTitle)).await {
-            wrong.push(format!("код изменений не лёг: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "код изменений не лёг: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     let area = find(&host, ".sync-paste:not(.sync-reply) textarea").await;
     for part in parts.iter().rev() {
         if let Some(area) = &area {
             Reflect::set(area, &"value".into(), &part.into()).expect("значение поставлено");
-            area.dispatch_event(&web_sys::Event::new("input").expect("событие")).expect("отправлено");
+            area.dispatch_event(&web_sys::Event::new("input").expect("событие"))
+                .expect("отправлено");
         }
     }
     let landed = landed_words(lang, &kinds(lang, 0, 1, 0), 1);
@@ -984,13 +1220,27 @@ async fn the_screen_starts_with_a_choice() {
     if !opened(&host, lang).await {
         wrong.push("пустая база не открылась".to_owned());
     }
-    if find(&host, ".sync-paste:not(.sync-reply) textarea").await.is_none() || !visible(&host, ".sync-paste:not(.sync-reply) textarea") {
+    if find(&host, ".sync-paste:not(.sync-reply) textarea")
+        .await
+        .is_none()
+        || !visible(&host, ".sync-paste:not(.sync-reply) textarea")
+    {
         wrong.push("в пустой программе «Принять сюда» не на экране".to_owned());
     }
-    if host.query_selector("#sync input[name=sync-way]").ok().flatten().is_some() {
+    if host
+        .query_selector("#sync input[name=sync-way]")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("в пустой программе — плитки выбора".to_owned());
     }
-    if host.query_selector("#sync input[name=sync-what]").ok().flatten().is_some() {
+    if host
+        .query_selector("#sync input[name=sync-what]")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("в пустой программе есть «Передать отсюда»".to_owned());
     }
     // «Вставить» (решение человека 2026-11-25): в Chromium буфер не читается
@@ -998,9 +1248,13 @@ async fn the_screen_starts_with_a_choice() {
     // `readText`, а буфер headless-браузер тесту не отдаёт: нажатие не
     // человека. Чтения буфера тест считает своей обёрткой `readText`.
     let navigator = web_sys::window().expect("окно").navigator();
-    let data = Reflect::get(&navigator, &"userAgentData".into()).unwrap_or(wasm_bindgen::JsValue::UNDEFINED);
+    let data = Reflect::get(&navigator, &"userAgentData".into())
+        .unwrap_or(wasm_bindgen::JsValue::UNDEFINED);
     let chromium = !data.is_undefined() && !data.is_null();
-    let mac = Reflect::get(&data, &"platform".into()).ok().and_then(|platform| platform.as_string()).is_some_and(|platform| platform == "macOS");
+    let mac = Reflect::get(&data, &"platform".into())
+        .ok()
+        .and_then(|platform| platform.as_string())
+        .is_some_and(|platform| platform == "macOS");
     js_sys::Function::new_no_args(
         "window.kvartikReads = 0;
          const board = navigator.clipboard;
@@ -1021,9 +1275,19 @@ async fn the_screen_starts_with_a_choice() {
         Some(paste) => {
             paste.click();
             if chromium {
-                let hint = t(lang, if mac { Key::SyncPasteCmd } else { Key::SyncPasteCtrl });
+                let hint = t(
+                    lang,
+                    if mac {
+                        Key::SyncPasteCmd
+                    } else {
+                        Key::SyncPasteCtrl
+                    },
+                );
                 if !wait_for(&host, hint).await {
-                    wrong.push(format!("«Вставить» в Chromium без слов «{hint}»: «{}»", section_text(&host, "sync")));
+                    wrong.push(format!(
+                        "«Вставить» в Chromium без слов «{hint}»: «{}»",
+                        section_text(&host, "sync")
+                    ));
                 }
                 // Курсор — ждать состояния, а не читать сразу (в CI фокус
                 // встаёт кадром позже).
@@ -1032,7 +1296,14 @@ async fn the_screen_starts_with_a_choice() {
                     focused = web_sys::window()
                         .and_then(|window| window.document())
                         .and_then(|document| document.active_element())
-                        .is_some_and(|element| element.closest(".sync-paste:not(.sync-reply)").ok().flatten().is_some() && element.tag_name() == "TEXTAREA");
+                        .is_some_and(|element| {
+                            element
+                                .closest(".sync-paste:not(.sync-reply)")
+                                .ok()
+                                .flatten()
+                                .is_some()
+                                && element.tag_name() == "TEXTAREA"
+                        });
                     if focused {
                         break;
                     }
@@ -1046,7 +1317,10 @@ async fn the_screen_starts_with_a_choice() {
                 }
             } else {
                 if !wait_for(&host, t(lang, Key::SyncPasteFailed)).await {
-                    wrong.push(format!("«Вставить» без буфера молчит: «{}»", section_text(&host, "sync")));
+                    wrong.push(format!(
+                        "«Вставить» без буфера молчит: «{}»",
+                        section_text(&host, "sync")
+                    ));
                 }
                 if reads() != 1.0 {
                     wrong.push(format!("«Вставить» в Firefox не прочло буфер: {}", reads()));
@@ -1055,8 +1329,14 @@ async fn the_screen_starts_with_a_choice() {
         }
         None => wrong.push("у поля кода нет «Вставить»".to_owned()),
     }
-    if let Some(board) = Reflect::get(&navigator, &"clipboard".into()).ok().filter(|board| !board.is_undefined()) {
-        let _ = Reflect::delete_property(&board.unchecked_into::<js_sys::Object>(), &"readText".into());
+    if let Some(board) = Reflect::get(&navigator, &"clipboard".into())
+        .ok()
+        .filter(|board| !board.is_undefined())
+    {
+        let _ = Reflect::delete_property(
+            &board.unchecked_into::<js_sys::Object>(),
+            &"readText".into(),
+        );
     }
     drop(mounted);
     host.remove();
@@ -1071,7 +1351,10 @@ async fn the_screen_starts_with_a_choice() {
     if find(&host, "input[name=sync-way]").await.is_none() {
         wrong.push("с данными нет плиток выбора".to_owned());
     }
-    let tiles = host.query_selector_all("#sync input[name=sync-way]").map(|tiles| tiles.length()).unwrap_or(0);
+    let tiles = host
+        .query_selector_all("#sync input[name=sync-way]")
+        .map(|tiles| tiles.length())
+        .unwrap_or(0);
     if tiles != 2 {
         wrong.push(format!("плиток {tiles}, а не две"));
     }
@@ -1091,12 +1374,19 @@ async fn the_screen_starts_with_a_choice() {
         .map(JsCast::unchecked_into::<HtmlInputElement>);
     match login {
         Some(login) if login.hidden() && login.value() == "Kvartik" => {}
-        Some(login) => wrong.push(format!("логин: виден {}, «{}»", !login.hidden(), login.value())),
+        Some(login) => wrong.push(format!(
+            "логин: виден {}, «{}»",
+            !login.hidden(),
+            login.value()
+        )),
         None => wrong.push("в форме передачи нет логина".to_owned()),
     }
     let said = section_text(&host, "sync");
     if !said.contains(t(lang, Key::SyncWhatFirst)) {
-        wrong.push(format!("первый код — не «{}»: «{said}»", t(lang, Key::SyncWhatFirst)));
+        wrong.push(format!(
+            "первый код — не «{}»: «{said}»",
+            t(lang, Key::SyncWhatFirst)
+        ));
     }
     let hint = fill(t(lang, Key::SyncPasswordHint), &["15"]);
     if !said.contains(&hint) {
@@ -1130,7 +1420,10 @@ async fn the_screen_starts_with_a_choice() {
     // Готовый код — с числом QR-кодов и кругом.
     let code = make(&host, lang, true, &mut wrong).await;
     if code.is_some() {
-        let round = t(lang, Key::SyncMadeQr).split("{}").next().unwrap_or_default();
+        let round = t(lang, Key::SyncMadeQr)
+            .split("{}")
+            .next()
+            .unwrap_or_default();
         if qr_caption(&host).is_some() && !section_text(&host, "sync").contains(round) {
             wrong.push(format!("у кода нет «{round}»"));
         }
@@ -1141,7 +1434,10 @@ async fn the_screen_starts_with_a_choice() {
         // Chrome — да, Firefox на компьютере — нет).
         let shares = crate::platform::share::can_share_text("Kvartik");
         if sync_button(&host, t(lang, Key::SyncShare)).is_some() != shares {
-            wrong.push(format!("«Отправить код» есть: {}, а меню с текстом: {shares}", !shares));
+            wrong.push(format!(
+                "«Отправить код» есть: {}, а меню с текстом: {shares}",
+                !shares
+            ));
         }
         // Выбрано «Принять сюда» — код спрятан, и круг стоит.
         choose_way(&host, false);
@@ -1156,11 +1452,14 @@ async fn the_screen_starts_with_a_choice() {
     // Код сделан, но его никто не снял — обмена ещё не было (ревью задачи
     // 124): строка профиля прежняя.
     let profile_row = |host: &HtmlElement| {
-        host.query_selector(&format!(r#"#profile a.entry[href="{}"]"#, Screen::Sync.href()))
-            .ok()
-            .flatten()
-            .and_then(|row| row.text_content())
-            .unwrap_or_default()
+        host.query_selector(&format!(
+            r#"#profile a.entry[href="{}"]"#,
+            Screen::Sync.href()
+        ))
+        .ok()
+        .flatten()
+        .and_then(|row| row.text_content())
+        .unwrap_or_default()
     };
     // Строку экран перечитывает, когда показан профиль, — дождаться экрана,
     // а не читать прежнюю строку.
@@ -1173,7 +1472,10 @@ async fn the_screen_starts_with_a_choice() {
     }
     sleep(100).await;
     if !profile_row(&host).contains(t(lang, Key::SyncEntryAbout)) {
-        wrong.push(format!("код никто не снял, а строка профиля: «{}»", profile_row(&host)));
+        wrong.push(format!(
+            "код никто не снял, а строка профиля: «{}»",
+            profile_row(&host)
+        ));
     }
     // Квитанция «принято» — обмен был: строка называет день.
     if let Some((header, key)) = match &code {
@@ -1182,16 +1484,26 @@ async fn the_screen_starts_with_a_choice() {
     } {
         crate::platform::set_hash(&Screen::Sync.href());
         choose_way(&host, true);
-        let whole = kvartik_core::format::sync::Receipt::new(&header, RecordId::random(), kvartik_core::format::sync::Continuity::Whole);
+        let whole = kvartik_core::format::sync::Receipt::new(
+            &header,
+            RecordId::random(),
+            kvartik_core::format::sync::Continuity::Whole,
+        );
         paste_reply(&host, &receipt_text(&key, &whole).await, &mut wrong).await;
         if !wait_for(&host, t(lang, Key::SyncReceiptWhole)).await {
             wrong.push("квитанция «всё дошло» не принята".to_owned());
         }
         crate::platform::set_hash(&Screen::Profile.href());
         let today = clock::today().expect("часы с датой");
-        let last = fill(t(lang, Key::SyncEntryLast), &[&kvartik_core::i18n::date(lang, today)]);
+        let last = fill(
+            t(lang, Key::SyncEntryLast),
+            &[&kvartik_core::i18n::date(lang, today)],
+        );
         if !wait_for(&host, &last).await {
-            wrong.push(format!("квитанция пришла, а строка профиля не сказала «{last}»: «{}»", profile_row(&host)));
+            wrong.push(format!(
+                "квитанция пришла, а строка профиля не сказала «{last}»: «{}»",
+                profile_row(&host)
+            ));
         }
     }
     drop(mounted);
@@ -1223,7 +1535,9 @@ async fn big_base() {
             address: kvartik_core::model::text::Lines::new(&address).expect("адрес"),
             ..documents::acme()
         };
-        writes.insert(&kvartik_core::model::client::Client::create(data, now).expect("годный клиент"));
+        writes.insert(
+            &kvartik_core::model::client::Client::create(data, now).expect("годный клиент"),
+        );
     }
     documents::commit(writes).await;
 }
@@ -1275,19 +1589,28 @@ async fn carrying_from_a_tab_moves_everything() {
     }
     make_carry_code(&host, lang, &mut wrong);
     if find(&host, ".sync-qr path").await.is_none() {
-        wrong.push(format!("код переноса не готов: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "код переноса не готов: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     if sync_button(&host, t(lang, Key::SyncCopyAll)).is_none() {
         wrong.push("нет «Скопировать весь код»".to_owned());
     }
-    let piece = t(lang, Key::SyncCopyPart).split("{}").next().unwrap_or_default().to_owned();
+    let piece = t(lang, Key::SyncCopyPart)
+        .split("{}")
+        .next()
+        .unwrap_or_default()
+        .to_owned();
     let pieces = host
         .query_selector_all("#sync button")
         .map(|buttons| {
             (0..buttons.length())
                 .filter_map(|at| buttons.item(at))
                 .filter_map(|node| node.text_content())
-                .filter(|text| text.trim() == t(lang, Key::SyncCopy) || text.trim().starts_with(&piece))
+                .filter(|text| {
+                    text.trim() == t(lang, Key::SyncCopy) || text.trim().starts_with(&piece)
+                })
                 .count()
         })
         .unwrap_or(0);
@@ -1314,8 +1637,16 @@ async fn carrying_from_a_tab_moves_everything() {
         sleep(50).await;
     }
     make_carry_code(&host, lang, &mut wrong);
-    let carry_words = t(lang, Key::SyncCarryTooLarge).split("{}").next().unwrap_or_default().to_owned();
-    let day_words = t(lang, Key::SyncTooLarge).split("{}").next().unwrap_or_default().to_owned();
+    let carry_words = t(lang, Key::SyncCarryTooLarge)
+        .split("{}")
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    let day_words = t(lang, Key::SyncTooLarge)
+        .split("{}")
+        .next()
+        .unwrap_or_default()
+        .to_owned();
     let mut said = false;
     for _ in 0..300 {
         said = section_text(&host, "sync").contains(&carry_words);
@@ -1325,7 +1656,10 @@ async fn carrying_from_a_tab_moves_everything() {
         sleep(50).await;
     }
     if !said {
-        wrong.push(format!("большой код при переносе — без пути копией: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "большой код при переносе — без пути копией: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     if section_text(&host, "sync").contains(&day_words) {
         wrong.push("при переносе — совет выбрать день позже".to_owned());
@@ -1351,7 +1685,9 @@ async fn files_beyond_a_series_go_as_a_backup_file() {
     let lang = Lang::Ru;
     let (host, mounted, failed) = big_file_code(lang).await;
     wrong.extend(failed);
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     // Оценка (задача 124): файл больше серии — кнопки серии нет, а копия
     // файлом есть сразу; до квитанции она второстепенная.
     if sync_button(&host, t(lang, Key::SyncFilesMake)).is_some() {
@@ -1370,14 +1706,24 @@ async fn files_beyond_a_series_go_as_a_backup_file() {
     // кнопка — копия файлом.
     match opened_code(&code).await {
         Some((header, key)) => {
-            let whole = kvartik_core::format::sync::Receipt::new(&header, RecordId::random(), kvartik_core::format::sync::Continuity::Whole);
+            let whole = kvartik_core::format::sync::Receipt::new(
+                &header,
+                RecordId::random(),
+                kvartik_core::format::sync::Continuity::Whole,
+            );
             paste_reply(&host, &receipt_text(&key, &whole).await, &mut wrong).await;
             let beyond = words_until(lang, Key::SyncFilesBeyond, &["1"]);
             if !wait_for(&host, &beyond).await {
-                wrong.push(format!("после квитанции нет «{beyond}»: «{}»", section_text(&host, "sync")));
+                wrong.push(format!(
+                    "после квитанции нет «{beyond}»: «{}»",
+                    section_text(&host, "sync")
+                ));
             }
             if main_buttons(&host) != [t(lang, Key::SyncFilesAsBackup)] {
-                wrong.push(format!("после квитанции главные кнопки: {:?}", main_buttons(&host)));
+                wrong.push(format!(
+                    "после квитанции главные кнопки: {:?}",
+                    main_buttons(&host)
+                ));
             }
         }
         None => wrong.push("код не открылся".to_owned()),
@@ -1403,7 +1749,9 @@ async fn big_file_code(lang: Lang) -> (HtmlElement, impl Sized, Option<String>) 
     documents::fresh_base_with_client().await;
     other_device();
     for name in ["last_backup", "last_size"] {
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
             let _ = storage.remove_item(&format!("kvartik.{name}"));
         }
     }
@@ -1411,10 +1759,17 @@ async fn big_file_code(lang: Lang) -> (HtmlElement, impl Sized, Option<String>) 
     let mut seed = 23u64;
     let mut bytes = b"%PDF-1.4 ".to_vec();
     bytes.extend((0..1_200_000).map(|_| {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 56) as u8
     }));
-    let file = Attachment::create(RecordId::random(), "скан.pdf", FileBytes::new(bytes).expect("годный PDF"), clock::now());
+    let file = Attachment::create(
+        RecordId::random(),
+        "скан.pdf",
+        FileBytes::new(bytes).expect("годный PDF"),
+        clock::now(),
+    );
     let mut writes = Writes::default();
     writes.insert(&file);
     documents::commit(writes).await;
@@ -1425,20 +1780,35 @@ async fn big_file_code(lang: Lang) -> (HtmlElement, impl Sized, Option<String>) 
 
 /// Экран копии открылся с готовой копией.
 async fn ready_backup(host: &HtmlElement, wrong: &mut Vec<String>) {
-    let ready = t(Lang::Ru, Key::BackupReady).split("{}").next().unwrap_or_default().to_owned();
+    let ready = t(Lang::Ru, Key::BackupReady)
+        .split("{}")
+        .next()
+        .unwrap_or_default()
+        .to_owned();
     let mut done = false;
     for _ in 0..300 {
-        done = section_text(host, "backup").contains(&ready) && host.query_selector("#backup a[download]").ok().flatten().is_some();
+        done = section_text(host, "backup").contains(&ready)
+            && host
+                .query_selector("#backup a[download]")
+                .ok()
+                .flatten()
+                .is_some();
         if done {
             break;
         }
         sleep(50).await;
     }
     if !done {
-        wrong.push(format!("экран копии без готовой копии: «{}»", section_text(host, "backup")));
+        wrong.push(format!(
+            "экран копии без готовой копии: «{}»",
+            section_text(host, "backup")
+        ));
     }
     if crate::platform::hash() != Screen::Backup.href() {
-        wrong.push(format!("открыт не экран копии: {}", crate::platform::hash()));
+        wrong.push(format!(
+            "открыт не экран копии: {}",
+            crate::platform::hash()
+        ));
     }
 }
 
@@ -1453,7 +1823,9 @@ async fn a_refused_series_leaves_one_way() {
     crate::ui::sync::FITS.with(|fits| fits.set(Some(true)));
     let (host, mounted, failed) = big_file_code(lang).await;
     wrong.extend(failed);
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     match sync_button(&host, t(lang, Key::SyncFilesMake)) {
         Some(button) => button.click(),
         None => wrong.push("нет «Передать файлы серией кодов»".to_owned()),
@@ -1465,7 +1837,12 @@ async fn a_refused_series_leaves_one_way() {
     let said = host
         .query_selector_all("#sync p[role=alert]")
         .ok()
-        .map(|found| (0..found.length()).filter_map(|at| found.item(at)).filter_map(|node| node.text_content()).collect::<Vec<_>>())
+        .map(|found| {
+            (0..found.length())
+                .filter_map(|at| found.item(at))
+                .filter_map(|node| node.text_content())
+                .collect::<Vec<_>>()
+        })
         .unwrap_or_default();
     if said.iter().any(|text| text.contains(&large)) {
         wrong.push("отказ серии — тревогой, а не спокойными словами".to_owned());
@@ -1474,11 +1851,18 @@ async fn a_refused_series_leaves_one_way() {
         wrong.push("после отказа кнопка серии осталась".to_owned());
     }
     if main_buttons(&host) != [t(lang, Key::SyncFilesAsBackup)] {
-        wrong.push(format!("после отказа главные кнопки: {:?}", main_buttons(&host)));
+        wrong.push(format!(
+            "после отказа главные кнопки: {:?}",
+            main_buttons(&host)
+        ));
     }
     match opened_code(&code).await {
         Some((header, key)) => {
-            let whole = kvartik_core::format::sync::Receipt::new(&header, RecordId::random(), kvartik_core::format::sync::Continuity::Whole);
+            let whole = kvartik_core::format::sync::Receipt::new(
+                &header,
+                RecordId::random(),
+                kvartik_core::format::sync::Continuity::Whole,
+            );
             paste_reply(&host, &receipt_text(&key, &whole).await, &mut wrong).await;
             if !wait_for(&host, t(lang, Key::SyncReceiptWhole)).await {
                 wrong.push("квитанция не принята".to_owned());
@@ -1488,7 +1872,10 @@ async fn a_refused_series_leaves_one_way() {
                 wrong.push("после отказа серии — «передайте следом»".to_owned());
             }
             if main_buttons(&host) != [t(lang, Key::SyncFilesAsBackup)] {
-                wrong.push(format!("после квитанции главные кнопки: {:?}", main_buttons(&host)));
+                wrong.push(format!(
+                    "после квитанции главные кнопки: {:?}",
+                    main_buttons(&host)
+                ));
             }
         }
         None => wrong.push("код не открылся".to_owned()),
@@ -1523,8 +1910,13 @@ async fn the_qr_code_opens_full_screen() {
     if !opened(&host, lang).await {
         wrong.push("база не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
-    let open = |host: &HtmlElement, wrong: &mut Vec<String>| match sync_button(host, t(lang, Key::SyncQrFull)) {
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
+    let open = |host: &HtmlElement, wrong: &mut Vec<String>| match sync_button(
+        host,
+        t(lang, Key::SyncQrFull),
+    ) {
         Some(button) => button.click(),
         None => wrong.push("нет «QR-код на весь экран»".to_owned()),
     };
@@ -1536,12 +1928,24 @@ async fn the_qr_code_opens_full_screen() {
         assert!(wrong.is_empty(), "QR на весь экран: {wrong:#?}");
         return;
     };
-    let small = host.query_selector("#sync .sync-qr path").ok().flatten().and_then(|path| path.get_attribute("d"));
-    let large = full.query_selector("path").ok().flatten().and_then(|path| path.get_attribute("d"));
+    let small = host
+        .query_selector("#sync .sync-qr path")
+        .ok()
+        .flatten()
+        .and_then(|path| path.get_attribute("d"));
+    let large = full
+        .query_selector("path")
+        .ok()
+        .flatten()
+        .and_then(|path| path.get_attribute("d"));
     if large.is_none_or(|d| d.is_empty()) || small.is_none() {
         wrong.push("в окне нет QR-кода".to_owned());
     }
-    if !full.text_content().unwrap_or_default().contains(t(lang, Key::SyncQrBright)) {
+    if !full
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::SyncQrBright))
+    {
         wrong.push("в окне нет слов о яркости".to_owned());
     }
     sleep(50).await;
@@ -1555,10 +1959,16 @@ async fn the_qr_code_opens_full_screen() {
     let init = web_sys::KeyboardEventInit::new();
     init.set_key("Escape");
     init.set_bubbles(true);
-    let escape = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).expect("создаётся");
+    let escape = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init)
+        .expect("создаётся");
     full.dispatch_event(&escape).expect("отправлено");
     sleep(50).await;
-    if host.query_selector("#sync .sync-full").ok().flatten().is_some() {
+    if host
+        .query_selector("#sync .sync-full")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("Escape не закрыл окно QR-кода".to_owned());
     }
     open(&host, &mut wrong);
@@ -1571,7 +1981,8 @@ async fn the_qr_code_opens_full_screen() {
         init.set_key("Tab");
         init.set_bubbles(true);
         init.set_cancelable(true);
-        let tab = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).expect("создаётся");
+        let tab = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init)
+            .expect("создаётся");
         full.dispatch_event(&tab).expect("отправлено");
         if !tab.default_prevented() {
             wrong.push("Tab в окне QR-кода не остановлен".to_owned());
@@ -1582,7 +1993,12 @@ async fn the_qr_code_opens_full_screen() {
         None => wrong.push("в окне нет «Свернуть»".to_owned()),
     }
     sleep(50).await;
-    if host.query_selector("#sync .sync-full").ok().flatten().is_some() {
+    if host
+        .query_selector("#sync .sync-full")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("«Свернуть» не закрыло окно QR-кода".to_owned());
     }
     let focused = || {
@@ -1600,7 +2016,10 @@ async fn the_qr_code_opens_full_screen() {
         sleep(25).await;
     }
     if !back {
-        wrong.push(format!("закрытое окно не вернуло фокус на свою кнопку: {:?}", focused()));
+        wrong.push(format!(
+            "закрытое окно не вернуло фокус на свою кнопку: {:?}",
+            focused()
+        ));
     }
     // Квитанция «принято» закрывает открытое окно само.
     open(&host, &mut wrong);
@@ -1609,13 +2028,22 @@ async fn the_qr_code_opens_full_screen() {
     }
     match opened_code(&code).await {
         Some((header, key)) => {
-            let whole = kvartik_core::format::sync::Receipt::new(&header, RecordId::random(), kvartik_core::format::sync::Continuity::Whole);
+            let whole = kvartik_core::format::sync::Receipt::new(
+                &header,
+                RecordId::random(),
+                kvartik_core::format::sync::Continuity::Whole,
+            );
             paste_reply(&host, &receipt_text(&key, &whole).await, &mut wrong).await;
             if !wait_for(&host, t(lang, Key::SyncReceiptWhole)).await {
                 wrong.push("квитанция не принята".to_owned());
             }
             sleep(50).await;
-            if host.query_selector("#sync .sync-full").ok().flatten().is_some() {
+            if host
+                .query_selector("#sync .sync-full")
+                .ok()
+                .flatten()
+                .is_some()
+            {
                 wrong.push("квитанция «принято» не закрыла окно QR-кода".to_owned());
             }
         }
@@ -1680,17 +2108,28 @@ async fn the_screen_stays_on_while_codes_circle() {
     if !opened(&host, lang).await {
         wrong.push("база не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     if !wake_becomes(1.0).await {
-        wrong.push(format!("код на экране, а экран не держится: {}", wake_held()));
+        wrong.push(format!(
+            "код на экране, а экран не держится: {}",
+            wake_held()
+        ));
     }
     choose_way(&host, false);
     if !wake_becomes(0.0).await {
-        wrong.push(format!("выбрано «Принять сюда», а экран держится: {}", wake_held()));
+        wrong.push(format!(
+            "выбрано «Принять сюда», а экран держится: {}",
+            wake_held()
+        ));
     }
     choose_way(&host, true);
     if !wake_becomes(1.0).await {
-        wrong.push(format!("снова «Передать отсюда», а экран не держится: {}", wake_held()));
+        wrong.push(format!(
+            "снова «Передать отсюда», а экран не держится: {}",
+            wake_held()
+        ));
     }
     // Без квитанции — не дольше предела (ревью задачи 124): оставленный
     // телефон гаснет и запирается сам; вернулись на путь — снова держится.
@@ -1709,23 +2148,37 @@ async fn the_screen_stays_on_while_codes_circle() {
         choose_way(&host, true);
         away
     };
-    crate::ui::sync::AWAKE_LIMIT.with(|limit| limit.set(Some(std::time::Duration::from_millis(300))));
+    crate::ui::sync::AWAKE_LIMIT
+        .with(|limit| limit.set(Some(std::time::Duration::from_millis(300))));
     if !away_and_back().await || !wake_becomes(1.0).await {
-        wrong.push(format!("с коротким пределом экран не взят: {}", wake_held()));
+        wrong.push(format!(
+            "с коротким пределом экран не взят: {}",
+            wake_held()
+        ));
     }
     if !wake_becomes(0.0).await {
         wrong.push(format!("предел вышел, а экран держится: {}", wake_held()));
     }
     if !away_and_back().await || !wake_becomes(1.0).await {
-        wrong.push(format!("вернулись на путь, а экран не держится: {}", wake_held()));
+        wrong.push(format!(
+            "вернулись на путь, а экран не держится: {}",
+            wake_held()
+        ));
     }
     crate::ui::sync::AWAKE_LIMIT.with(|limit| limit.set(None));
     if !away_and_back().await || !wake_becomes(1.0).await {
-        wrong.push(format!("без короткого предела экран не взят: {}", wake_held()));
+        wrong.push(format!(
+            "без короткого предела экран не взят: {}",
+            wake_held()
+        ));
     }
     match opened_code(&code).await {
         Some((header, key)) => {
-            let whole = kvartik_core::format::sync::Receipt::new(&header, RecordId::random(), kvartik_core::format::sync::Continuity::Whole);
+            let whole = kvartik_core::format::sync::Receipt::new(
+                &header,
+                RecordId::random(),
+                kvartik_core::format::sync::Continuity::Whole,
+            );
             paste_reply(&host, &receipt_text(&key, &whole).await, &mut wrong).await;
             if !wait_for(&host, t(lang, Key::SyncReceiptWhole)).await {
                 wrong.push("квитанция не принята".to_owned());
@@ -1752,7 +2205,8 @@ async fn the_screen_stays_on_while_codes_circle() {
 /// Записи этой программы на устройстве (`kvartik.*`) — чтобы «вернуться» на
 /// устройство после другого.
 fn device_records() -> Vec<(String, String)> {
-    let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) else {
+    let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    else {
         return Vec::new();
     };
     (0..storage.length().unwrap_or(0))
@@ -1767,7 +2221,8 @@ fn device_records() -> Vec<(String, String)> {
 
 /// Вернуть устройству его записи `records`, а чужие убрать.
 fn restore_device(records: &[(String, String)]) {
-    let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) else {
+    let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    else {
         return;
     };
     for (name, _) in device_records() {
@@ -1806,15 +2261,27 @@ async fn changes_go_both_ways_in_one_session() {
     const DAY: i64 = 86_400_000;
     let lang = Lang::Ru;
     let now = clock::now();
-    let profile = Profile::save(None, documents::profile(), now).expect("годный профиль").expect("новый");
+    let profile = Profile::save(None, documents::profile(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let named = |name: &str, at: Timestamp| {
-        Client::create(ClientData { name: Line::new(name).expect("имя"), ..documents::acme() }, at).expect("годный клиент")
+        Client::create(
+            ClientData {
+                name: Line::new(name).expect("имя"),
+                ..documents::acme()
+            },
+            at,
+        )
+        .expect("годный клиент")
     };
     // Клиент отправителя правлен десять дней назад: встречный код с дня до
     // принятого кода его обратно не несёт. Два — сегодня: один придёт
     // обратно эхом, если встречный код его не выкинет, другой получатель
     // правит позже.
-    let theirs = named("Acme Ltd", Timestamp::from_unix_millis(now.unix_millis() - 10 * DAY));
+    let theirs = named(
+        "Acme Ltd",
+        Timestamp::from_unix_millis(now.unix_millis() - 10 * DAY),
+    );
     let echoed = named("Эхо сегодня", now);
     let edited = named("Правят там", now);
     let ours = named("Свой клиент", now);
@@ -1835,7 +2302,9 @@ async fn changes_go_both_ways_in_one_session() {
     if !opened(&host, lang).await {
         wrong.push("база отправителя не открылась".to_owned());
     }
-    let code = make_with(&host, lang, true, &kinds(lang, 3, 0, 1), &mut wrong).await.unwrap_or_default();
+    let code = make_with(&host, lang, true, &kinds(lang, 3, 0, 1), &mut wrong)
+        .await
+        .unwrap_or_default();
     let sender = device_records();
     drop(mounted);
     host.remove();
@@ -1846,7 +2315,8 @@ async fn changes_go_both_ways_in_one_session() {
     let file = kvartik_core::model::attachment::Attachment::create(
         RecordId::random(),
         "чек.pdf",
-        kvartik_core::model::attachment::FileBytes::new(b"%PDF-1.4 receipt".to_vec()).expect("годный PDF"),
+        kvartik_core::model::attachment::FileBytes::new(b"%PDF-1.4 receipt".to_vec())
+            .expect("годный PDF"),
         now,
     );
     let mut writes = Writes::default();
@@ -1862,7 +2332,13 @@ async fn changes_go_both_ways_in_one_session() {
     }
     let mut back = String::new();
     let later = edited
-        .edit(ClientData { name: Line::new("Правят здесь позже").expect("имя"), ..edited.data().clone() }, clock::now())
+        .edit(
+            ClientData {
+                name: Line::new("Правят здесь позже").expect("имя"),
+                ..edited.data().clone()
+            },
+            clock::now(),
+        )
         .expect("годный")
         .expect("правка");
     if let Some(input) = paste(&host, lang, &code, &mut wrong).await {
@@ -1876,18 +2352,30 @@ async fn changes_go_both_ways_in_one_session() {
         documents::commit(writes).await;
         match sync_button(&host, t(lang, Key::SyncBackMake)) {
             Some(button) => button.click(),
-            None => wrong.push(format!("под квитанцией нет встречного кода: «{}»", section_text(&host, "sync"))),
+            None => wrong.push(format!(
+                "под квитанцией нет встречного кода: «{}»",
+                section_text(&host, "sync")
+            )),
         }
         let day = clock::local_date(made).expect("день");
         // Свой клиент и правленный здесь; профиль и «Эхо» пришли теми же —
         // их нет в счёте.
-        let ready = fill(t(lang, Key::SyncMadeSince), &[&kvartik_core::i18n::date(lang, day), &kinds(lang, 2, 0, 0)]);
+        let ready = fill(
+            t(lang, Key::SyncMadeSince),
+            &[&kvartik_core::i18n::date(lang, day), &kinds(lang, 2, 0, 0)],
+        );
         if !wait_for(&host, &ready).await {
-            wrong.push(format!("встречный код не тот: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "встречный код не тот: «{}»",
+                section_text(&host, "sync")
+            ));
         }
         // Кнопки кода файлов под встречным кодом нет — и слова о файлах свои.
         if !section_text(&host, "sync").contains(&words_until(lang, Key::SyncBackSkipped, &["1"])) {
-            wrong.push(format!("о файлах встречного кода — не те слова: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "о файлах встречного кода — не те слова: «{}»",
+                section_text(&host, "sync")
+            ));
         }
         back = find(&host, ".sync-text:not(.sync-receipt) textarea")
             .await
@@ -1900,16 +2388,23 @@ async fn changes_go_both_ways_in_one_session() {
                     wrong.push("встречный код не от получателя".to_owned());
                 }
                 if header.since() != Some(sync::since_day(day)) {
-                    wrong.push(format!("встречный код не с дня до принятого: {:?}", header.since()));
+                    wrong.push(format!(
+                        "встречный код не с дня до принятого: {:?}",
+                        header.since()
+                    ));
                 }
             }
-            None => wrong.push(format!("встречный код не открылся паролем того кода: {}", back.chars().take(20).collect::<String>())),
+            None => wrong.push(format!(
+                "встречный код не открылся паролем того кода: {}",
+                back.chars().take(20).collect::<String>()
+            )),
         }
         match code_records(&back).await {
             Some(records) => {
                 let has = |id: RecordId| records.iter().any(|(_, found, _, _)| *found == id);
                 if has(echoed.id()) {
-                    wrong.push("встречный код вернул отправителю его сегодняшнюю правку".to_owned());
+                    wrong
+                        .push("встречный код вернул отправителю его сегодняшнюю правку".to_owned());
                 }
                 if has(theirs.id()) {
                     wrong.push("встречный код вернул запись старше своего дня".to_owned());
@@ -1917,11 +2412,15 @@ async fn changes_go_both_ways_in_one_session() {
                 if !has(ours.id()) {
                     wrong.push("во встречном коде нет своего клиента".to_owned());
                 }
-                if !records.iter().any(|(_, id, text, _)| *id == later.id() && text.contains("Правят здесь позже")) {
+                if !records.iter().any(|(_, id, text, _)| {
+                    *id == later.id() && text.contains("Правят здесь позже")
+                }) {
                     wrong.push("во встречном коде нет записи, правленной здесь позже".to_owned());
                 }
                 if !has(profile.id()) {
-                    wrong.push("во встречном коде нет профиля — того устройства ИП не узнает".to_owned());
+                    wrong.push(
+                        "во встречном коде нет профиля — того устройства ИП не узнает".to_owned(),
+                    );
                 }
             }
             None => wrong.push("записи встречного кода не читаются".to_owned()),
@@ -1942,7 +2441,10 @@ async fn changes_go_both_ways_in_one_session() {
         wrong.push("база отправителя не открылась снова".to_owned());
     }
     crate::platform::set_hash(&Screen::Sync.href());
-    if find(&host, "input[type=radio][name=sync-what]").await.is_none() {
+    if find(&host, "input[type=radio][name=sync-what]")
+        .await
+        .is_none()
+    {
         wrong.push("нет выбора, что передать".to_owned());
     }
     choose_way(&host, true);
@@ -1955,15 +2457,21 @@ async fn changes_go_both_ways_in_one_session() {
         None => wrong.push("нет «Сделать код»".to_owned()),
     }
     if find(&host, ".sync-reply textarea").await.is_none() {
-        wrong.push(format!("код отсюда не готов: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "код отсюда не готов: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     // Код под чужим замком — не встречный этому.
     let salt = [7u8; 16];
-    let foreign_key = crate::platform::crypto::derive(&crate::platform::crypto::normalize(PASSWORD), &salt, 1)
-        .await
-        .expect("ключ");
+    let foreign_key =
+        crate::platform::crypto::derive(&crate::platform::crypto::normalize(PASSWORD), &salt, 1)
+            .await
+            .expect("ключ");
     let header = sync::Header::new("0.0.189", clock::now(), RecordId::random(), None);
-    let store = crate::store::Store::open(|_| {}).await.expect("база открыта");
+    let store = crate::store::Store::open(|_| {})
+        .await
+        .expect("база открыта");
     let sealing = crate::store::sync::Sealing {
         header: &header,
         key: &foreign_key,
@@ -1981,21 +2489,32 @@ async fn changes_go_both_ways_in_one_session() {
     drop(store);
     paste_reply(&host, &foreign, &mut wrong).await;
     if !wait_for(&host, t(lang, Key::SyncBackOther)).await {
-        wrong.push(format!("код под чужим замком не назван: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "код под чужим замком не назван: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     paste_reply(&host, &back, &mut wrong).await;
     if !wait_for(&host, t(lang, Key::SyncBackTook)).await {
-        wrong.push(format!("встречный код не принят: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "встречный код не принят: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     if !wait_for(&host, &landed_words(lang, &kinds(lang, 2, 0, 0), 1)).await {
-        wrong.push(format!("встречный код не лёг: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "встречный код не лёг: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     if section_text(&host, "sync").contains(t(lang, Key::SyncReceiptTitle)) {
         wrong.push("на встречный код показана квитанция".to_owned());
     }
     match button(&host, &[t(lang, Key::SyncClose)]) {
         Some(close) if !close.class_list().contains("link") => {}
-        Some(_) => wrong.push("после встречного кода «Готово, убрать код» — не главная кнопка".to_owned()),
+        Some(_) => {
+            wrong.push("после встречного кода «Готово, убрать код» — не главная кнопка".to_owned())
+        }
         None => wrong.push("нет «Готово, убрать код»".to_owned()),
     }
     match stored_clients().await {
@@ -2003,13 +2522,19 @@ async fn changes_go_both_ways_in_one_session() {
             if !clients.iter().any(|known| known.id() == ours.id()) {
                 wrong.push("клиента получателя нет у отправителя".to_owned());
             }
-            if !clients.iter().any(|known| known.id() == later.id() && known.data().name.as_str() == "Правят здесь позже") {
+            if !clients.iter().any(|known| {
+                known.id() == later.id() && known.data().name.as_str() == "Правят здесь позже"
+            }) {
                 wrong.push("правка получателя не легла у отправителя".to_owned());
             }
         }
         Err(error) => wrong.push(format!("клиенты не читаются: {error:?}")),
     }
-    if Device::new().sync_received(crate::store::DB_NAME).until(receiver).is_none() {
+    if Device::new()
+        .sync_received(crate::store::DB_NAME)
+        .until(receiver)
+        .is_none()
+    {
         wrong.push("отправитель не запомнил, что принял от получателя".to_owned());
     }
     drop(mounted);
@@ -2050,7 +2575,9 @@ async fn the_back_code_keeps_the_scope_of_the_code() {
     if !opened(&host, lang).await {
         wrong.push("база отправителя не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     drop(mounted);
     host.remove();
 
@@ -2068,10 +2595,17 @@ async fn the_back_code_keeps_the_scope_of_the_code() {
     seed(crate::store::DB_NAME, &aram).await;
     seed(second.base(), &anna).await;
     {
-        let store = crate::store::Store::open_base(second.base(), |_| {}).await.expect("база открыта");
+        let store = crate::store::Store::open_base(second.base(), |_| {})
+            .await
+            .expect("база открыта");
         let mut writes = Writes::default();
         writes.insert(&annas);
-        store.write().expect("транзакция").commit(writes).await.expect("записано");
+        store
+            .write()
+            .expect("транзакция")
+            .commit(writes)
+            .await
+            .expect("записано");
     }
     seed_office(&[&first, &second]).await;
     Device::new().set_office();
@@ -2083,29 +2617,47 @@ async fn the_back_code_keeps_the_scope_of_the_code() {
     if let Some(input) = paste(&host, lang, &code, &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         if !wait_for(&host, t(lang, Key::SyncReceiptTitle)).await {
-            wrong.push(format!("код одного ИП не лёг в контору: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "код одного ИП не лёг в контору: «{}»",
+                section_text(&host, "sync")
+            ));
         }
         match sync_button(&host, t(lang, Key::SyncBackMake)) {
             Some(button) => button.click(),
-            None => wrong.push(format!("нет встречного кода: «{}»", section_text(&host, "sync"))),
+            None => wrong.push(format!(
+                "нет встречного кода: «{}»",
+                section_text(&host, "sync")
+            )),
         }
         let back = match find(&host, ".sync-text:not(.sync-receipt) textarea").await {
-            Some(area) => Reflect::get(&area, &"value".into()).ok().and_then(|value| value.as_string()).unwrap_or_default(),
+            Some(area) => Reflect::get(&area, &"value".into())
+                .ok()
+                .and_then(|value| value.as_string())
+                .unwrap_or_default(),
             None => String::new(),
         };
         if back.is_empty() && !section_text(&host, "sync").contains(t(lang, Key::SyncNothing)) {
-            wrong.push(format!("встречный код не готов: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "встречный код не готов: «{}»",
+                section_text(&host, "sync")
+            ));
         }
         if !back.is_empty() {
             match code_records(&back).await {
                 Some(records) => {
                     if records.iter().any(|(_, _, _, base)| base.is_some()) {
-                        wrong.push("встречный код на код одного ИП — с метками баз, кодом всех ИП".to_owned());
+                        wrong.push(
+                            "встречный код на код одного ИП — с метками баз, кодом всех ИП"
+                                .to_owned(),
+                        );
                     }
                     if records.iter().any(|(kind, ..)| *kind == Ip::KIND) {
                         wrong.push("во встречном коде — записи ИП списка".to_owned());
                     }
-                    if records.iter().any(|(_, id, ..)| *id == annas.id() || *id == anna.id()) {
+                    if records
+                        .iter()
+                        .any(|(_, id, ..)| *id == annas.id() || *id == anna.id())
+                    {
                         wrong.push("во встречном коде — второй ИП конторы".to_owned());
                     }
                 }
@@ -2137,13 +2689,19 @@ async fn a_code_shared_from_a_messenger_lands_in_the_field() {
     if !opened(&host, lang).await {
         wrong.push("база отправителя не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     drop(mounted);
     host.remove();
 
     crate::store::delete_database(crate::store::DB_NAME).await;
     other_device();
-    super::share_in("text", &[("shared-text", &format!("Kvartik — мой код:\n{code}"))]).await;
+    super::share_in(
+        "text",
+        &[("shared-text", &format!("Kvartik — мой код:\n{code}"))],
+    )
+    .await;
     crate::platform::set_hash(&Screen::Sync.href());
     let (host, mounted) = mount_at("#/sync");
     let mut asked = false;
@@ -2155,7 +2713,10 @@ async fn a_code_shared_from_a_messenger_lands_in_the_field() {
         sleep(50).await;
     }
     if !asked {
-        wrong.push(format!("поделённый код не собран: «{}»", section_text(&host, "sync")));
+        wrong.push(format!(
+            "поделённый код не собран: «{}»",
+            section_text(&host, "sync")
+        ));
     }
     let (left, marked) = super::share_left().await;
     if left || marked {
@@ -2195,16 +2756,23 @@ async fn devices_know_each_other_by_name() {
     if !opened(&host, lang).await {
         wrong.push("база отправителя не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     let sender = device_records();
     match opened_code(&code).await {
         Some((header, key)) => {
             if (header.name(), header.issues()) != (Some("Ноутбук Арама"), Some(true)) {
-                wrong.push(format!("в шапке кода не то устройство: {:?} {:?}", header.name(), header.issues()));
+                wrong.push(format!(
+                    "в шапке кода не то устройство: {:?} {:?}",
+                    header.name(),
+                    header.issues()
+                ));
             }
             // Квитанция принявшего с его именем: отправитель видит его в списке
             // и что выпускают оба.
-            let receipt = sync::Receipt::new(&header, RecordId::random(), sync::Continuity::Whole).from_device("iPhone Анны", true);
+            let receipt = sync::Receipt::new(&header, RecordId::random(), sync::Continuity::Whole)
+                .from_device("iPhone Анны", true);
             paste_reply(&host, &receipt_text(&key, &receipt).await, &mut wrong).await;
             if !wait_for(&host, t(lang, Key::SyncReceiptWhole)).await {
                 wrong.push("квитанция не принята".to_owned());
@@ -2218,11 +2786,17 @@ async fn devices_know_each_other_by_name() {
                 sleep(50).await;
             }
             if !listed {
-                wrong.push(format!("отправитель не видит принявшего по имени: «{}»", devices_text(&host)));
+                wrong.push(format!(
+                    "отправитель не видит принявшего по имени: «{}»",
+                    devices_text(&host)
+                ));
             }
             let both = fill(t(lang, Key::SyncIssuerBoth), &["iPhone Анны"]);
             if !section_text(&host, "sync").contains(&both) {
-                wrong.push(format!("о двух выпускающих у отправителя — молча: «{}»", section_text(&host, "sync")));
+                wrong.push(format!(
+                    "о двух выпускающих у отправителя — молча: «{}»",
+                    section_text(&host, "sync")
+                ));
             }
         }
         None => wrong.push("код не открылся".to_owned()),
@@ -2253,10 +2827,17 @@ async fn devices_know_each_other_by_name() {
         sleep(50).await;
     }
     if !listed {
-        wrong.push(format!("принявшее не видит отправителя по имени: «{}»", devices_text(&host)));
+        wrong.push(format!(
+            "принявшее не видит отправителя по имени: «{}»",
+            devices_text(&host)
+        ));
     }
     let peers = Device::new().peers();
-    if !peers.list().iter().any(|peer| peer.name.as_deref() == Some("Ноутбук Арама") && peer.issues == Some(true)) {
+    if !peers
+        .list()
+        .iter()
+        .any(|peer| peer.name.as_deref() == Some("Ноутбук Арама") && peer.issues == Some(true))
+    {
         wrong.push(format!("устройство не запомнило отправителя: {peers:?}"));
     }
     drop(mounted);
@@ -2281,11 +2862,17 @@ async fn an_old_code_without_a_name_is_taken() {
     let mut wrong = Vec::new();
     // Код без имени — как его сделала бы 0.0.196.
     let salt = crate::platform::crypto::random(SALT_BYTES).expect("соль");
-    let key = crate::platform::crypto::derive(&crate::platform::crypto::normalize(PASSWORD), &salt, KDF_ITERATIONS)
-        .await
-        .expect("ключ");
+    let key = crate::platform::crypto::derive(
+        &crate::platform::crypto::normalize(PASSWORD),
+        &salt,
+        KDF_ITERATIONS,
+    )
+    .await
+    .expect("ключ");
     let header = sync::Header::new("0.0.196", clock::now(), RecordId::random(), None);
-    let store = crate::store::Store::open(|_| {}).await.expect("база открыта");
+    let store = crate::store::Store::open(|_| {})
+        .await
+        .expect("база открыта");
     let sealing = crate::store::sync::Sealing {
         header: &header,
         key: &key,
@@ -2309,7 +2896,10 @@ async fn an_old_code_without_a_name_is_taken() {
     if let Some(input) = paste(&host, lang, &old, &mut wrong).await {
         accept(&host, lang, &input, PASSWORD);
         if !wait_for(&host, t(lang, Key::SyncReceiptTitle)).await {
-            wrong.push(format!("код прежней версии не лёг: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "код прежней версии не лёг: «{}»",
+                section_text(&host, "sync")
+            ));
         }
     }
     let mut listed = false;
@@ -2321,7 +2911,10 @@ async fn an_old_code_without_a_name_is_taken() {
         sleep(50).await;
     }
     if !listed {
-        wrong.push(format!("устройство без имени не в списке: «{}»", devices_text(&host)));
+        wrong.push(format!(
+            "устройство без имени не в списке: «{}»",
+            devices_text(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -2350,10 +2943,12 @@ async fn issuing_never_lands_on_two_devices_silently() {
     let mut wrong = Vec::new();
     let (host, mounted) = mount_at("#/sync");
     let radio = |value: &str| {
-        host.query_selector(&format!("#sync .sync-devices input[type=radio][value=\"{value}\"]"))
-            .ok()
-            .flatten()
-            .map(JsCast::unchecked_into::<HtmlInputElement>)
+        host.query_selector(&format!(
+            "#sync .sync-devices input[type=radio][value=\"{value}\"]"
+        ))
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into::<HtmlInputElement>)
     };
     let mut found = None;
     for _ in 0..100 {
@@ -2365,14 +2960,20 @@ async fn issuing_never_lands_on_two_devices_silently() {
     }
     match found {
         Some(peer) => peer.click(),
-        None => wrong.push(format!("в «Моих устройствах» нет «Ноутбука»: «{}»", devices_text(&host))),
+        None => wrong.push(format!(
+            "в «Моих устройствах» нет «Ноутбука»: «{}»",
+            devices_text(&host)
+        )),
     }
     if !documents::wait_until(|| Device::new().issue_elsewhere(crate::store::DB_NAME)).await {
         wrong.push("выбрали другое устройство — а выпуск здесь не выключен".to_owned());
     }
     let moved = fill(t(lang, Key::SyncIssuerMoved), &["Ноутбук"]);
     if !wait_for(&host, &moved).await {
-        wrong.push(format!("не сказано, что включить там: «{}»", devices_text(&host)));
+        wrong.push(format!(
+            "не сказано, что включить там: «{}»",
+            devices_text(&host)
+        ));
     }
     let confirm = fill(t(lang, Key::SyncIssuerConfirm), &["Ноутбук"]);
     match radio("here") {
@@ -2380,7 +2981,10 @@ async fn issuing_never_lands_on_two_devices_silently() {
         None => wrong.push("нет «это устройство»".to_owned()),
     }
     if !wait_for(&host, &confirm).await {
-        wrong.push(format!("«это устройство» без слов о другом выпускающем: «{}»", devices_text(&host)));
+        wrong.push(format!(
+            "«это устройство» без слов о другом выпускающем: «{}»",
+            devices_text(&host)
+        ));
     }
     if !Device::new().issue_elsewhere(crate::store::DB_NAME) {
         wrong.push("выпуск включился здесь без подтверждения".to_owned());
@@ -2438,14 +3042,22 @@ async fn the_settings_ask_after_an_exchange_seen_later() {
     }
     // Обмен — уже после показа настроек.
     let mut peers = Peers::default();
-    peers.note(RecordId::random(), Some("Телефон"), clock::now(), Some(true));
+    peers.note(
+        RecordId::random(),
+        Some("Телефон"),
+        clock::now(),
+        Some(true),
+    );
     Device::new().set_peers(&peers);
     if let Some(input) = host.query_selector(here).ok().flatten() {
         input.unchecked_into::<HtmlInputElement>().click();
     }
     let confirm = fill(t(lang, Key::SyncIssuerConfirm), &["Телефон"]);
     if !wait_for(&host, &confirm).await {
-        wrong.push(format!("«это устройство» в настройках — без слов о выпускающем телефоне: «{}»", section_text(&host, "settings")));
+        wrong.push(format!(
+            "«это устройство» в настройках — без слов о выпускающем телефоне: «{}»",
+            section_text(&host, "settings")
+        ));
     }
     if !Device::new().issue_elsewhere(crate::store::DB_NAME) {
         wrong.push("выпуск включился здесь без подтверждения".to_owned());
@@ -2487,10 +3099,16 @@ async fn the_circle_goes_on_with_new_frames() {
         .ok()
         .flatten()
         .and_then(|caption| caption.text_content())
-        .and_then(|text| text.rsplit(' ').next().and_then(|n| n.trim().parse::<usize>().ok()))
+        .and_then(|text| {
+            text.rsplit(' ')
+                .next()
+                .and_then(|n| n.trim().parse::<usize>().ok())
+        })
         .unwrap_or(0);
     if count < 2 {
-        wrong.push(format!("в круге меньше двух кадров ({count}): проверять нечего"));
+        wrong.push(format!(
+            "в круге меньше двух кадров ({count}): проверять нечего"
+        ));
     }
     let mut seen = std::collections::BTreeSet::new();
     // Два круга с лишним по 0,5 с.
@@ -2504,7 +3122,10 @@ async fn the_circle_goes_on_with_new_frames() {
         sleep(100).await;
     }
     if seen.len() <= count {
-        wrong.push(format!("за два круга — только {} разных кадров из {count}: круг повторяет те же", seen.len()));
+        wrong.push(format!(
+            "за два круга — только {} разных кадров из {count}: круг повторяет те же",
+            seen.len()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -2523,7 +3144,9 @@ async fn the_echo_alone_is_nothing_to_send_back() {
     const DAY: i64 = 86_400_000;
     let lang = Lang::Ru;
     let now = clock::now();
-    let profile = Profile::save(None, documents::profile(), now).expect("годный профиль").expect("новый");
+    let profile = Profile::save(None, documents::profile(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let theirs = Client::create(documents::acme(), now).expect("годный клиент");
     let mut wrong = Vec::new();
     seed_pair(&profile, &theirs).await;
@@ -2533,7 +3156,9 @@ async fn the_echo_alone_is_nothing_to_send_back() {
     if !opened(&host, lang).await {
         wrong.push("база отправителя не открылась".to_owned());
     }
-    let code = make(&host, lang, true, &mut wrong).await.unwrap_or_default();
+    let code = make(&host, lang, true, &mut wrong)
+        .await
+        .unwrap_or_default();
     drop(mounted);
     host.remove();
 
@@ -2543,7 +3168,10 @@ async fn the_echo_alone_is_nothing_to_send_back() {
     writes.insert(&profile);
     documents::commit(writes).await;
     other_device();
-    Device::new().set_sync_made(crate::store::DB_NAME, Timestamp::from_unix_millis(now.unix_millis() - 2 * DAY));
+    Device::new().set_sync_made(
+        crate::store::DB_NAME,
+        Timestamp::from_unix_millis(now.unix_millis() - 2 * DAY),
+    );
     let (host, mounted) = mount();
     if !opened(&host, lang).await {
         wrong.push("база получателя не открылась".to_owned());
@@ -2555,12 +3183,23 @@ async fn the_echo_alone_is_nothing_to_send_back() {
         }
         match sync_button(&host, t(lang, Key::SyncBackMake)) {
             Some(button) => button.click(),
-            None => wrong.push(format!("под квитанцией нет встречного кода: «{}»", section_text(&host, "sync"))),
+            None => wrong.push(format!(
+                "под квитанцией нет встречного кода: «{}»",
+                section_text(&host, "sync")
+            )),
         }
         if !wait_for(&host, t(lang, Key::SyncNothing)).await {
-            wrong.push(format!("эхо вместо «передавать нечего»: «{}»", section_text(&host, "sync")));
+            wrong.push(format!(
+                "эхо вместо «передавать нечего»: «{}»",
+                section_text(&host, "sync")
+            ));
         }
-        if host.query_selector("#sync .sync-text:not(.sync-receipt) textarea").ok().flatten().is_some() {
+        if host
+            .query_selector("#sync .sync-text:not(.sync-receipt) textarea")
+            .ok()
+            .flatten()
+            .is_some()
+        {
             wrong.push("встречный код из одного эха показан".to_owned());
         }
     }

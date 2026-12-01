@@ -79,10 +79,15 @@ pub fn PasswordInput(
 /// `submit`. Звать первой строкой обработчика отправки.
 pub fn conceal(event: &SubmitEvent, shown: RwSignal<bool>) {
     shown.set(false);
-    let Some(form) = event.target().and_then(|target| target.dyn_into::<web_sys::Element>().ok()) else {
+    let Some(form) = event
+        .target()
+        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+    else {
         return;
     };
-    while let Ok(Some(field)) = form.query_selector(r#"input[type="text"][autocomplete$="password"]"#) {
+    while let Ok(Some(field)) =
+        form.query_selector(r#"input[type="text"][autocomplete$="password"]"#)
+    {
         if field.set_attribute("type", "password").is_err() {
             break;
         }

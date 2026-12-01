@@ -383,10 +383,16 @@ impl DocumentData {
             }
             DocKind::Invoice | DocKind::Act => {}
         }
-        if self.rate.is_some_and(|rate| rate.currency() != self.currency) {
+        if self
+            .rate
+            .is_some_and(|rate| rate.currency() != self.currency)
+        {
             return Err(DocError::Rate);
         }
-        if self.income_kind.is_some_and(|kind| !IncomeKind::OF_INCOME.contains(&kind)) {
+        if self
+            .income_kind
+            .is_some_and(|kind| !IncomeKind::OF_INCOME.contains(&kind))
+        {
             return Err(DocError::WrongKind);
         }
         self.total().map(|_| ()).map_err(|_| DocError::TooLarge)
@@ -416,11 +422,15 @@ impl DocumentData {
     /// — день оказания услуги, к которому он относится. Какой курс ЦБ брать
     /// для этого дня, говорит закон (НК 16), а окно — подсказкой.
     pub fn rate_for(&self, per_unit_e4: i64) -> Result<ExchangeRate, DocError> {
-        ExchangeRate::new(self.currency, per_unit_e4, self.service_date, RateSource::Manual).map_err(
-            |error| match error {
-                RateError::NotPositive | RateError::Amd => DocError::Rate,
-            },
+        ExchangeRate::new(
+            self.currency,
+            per_unit_e4,
+            self.service_date,
+            RateSource::Manual,
         )
+        .map_err(|error| match error {
+            RateError::NotPositive | RateError::Amd => DocError::Rate,
+        })
     }
 }
 
@@ -516,7 +526,11 @@ pub struct Issued {
     /// до 0.0.130, запись логотипа тогда не читалась или его картинку PDF не
     /// взял бы, и PDF берёт нынешний логотип, как было до задачи 63.
     /// Неизвестное в данных — нет ключа.
-    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     logo: Option<Option<RecordId>>,
 }
 
@@ -669,7 +683,9 @@ pub struct Document {
 
 /// Ключ есть — `Some` с его значением, и с `null` тоже; ключа нет — `None`
 /// (`#[serde(default)]`). Так «не отмечен» отличается от «неизвестно».
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
 }
 
@@ -874,7 +890,8 @@ impl Document {
         })?;
         let whole = invoice.total().map_err(|_| DocError::TooLarge)?;
         let this = self.data.total().map_err(|_| DocError::TooLarge)?;
-        let after = Money::total(invoice.data.currency, [acted, this]).map_err(|_| DocError::TooLarge)?;
+        let after =
+            Money::total(invoice.data.currency, [acted, this]).map_err(|_| DocError::TooLarge)?;
         if after.minor() > whole.minor() {
             return Err(DocError::ActsOverInvoice);
         }
@@ -883,7 +900,10 @@ impl Document {
 
     /// Выпущенные действующие акты по этому счёту — этапы одной услуги
     /// (шапка модуля, «Акты-этапы»). У акта и у счёта без актов — пусто.
-    pub fn acts<'a>(&self, documents: &'a [Document]) -> impl Iterator<Item = &'a Document> + use<'a> {
+    pub fn acts<'a>(
+        &self,
+        documents: &'a [Document],
+    ) -> impl Iterator<Item = &'a Document> + use<'a> {
         let id = self.id();
         documents.iter().filter(move |act| {
             act.data.kind == DocKind::Act
@@ -899,7 +919,10 @@ impl Document {
     /// `CurrencyMismatch` — среди актов есть акт в другой валюте (выпуск таких
     /// с 0.0.75 не пускает); `Overflow` — только от испорченных данных.
     pub fn acted(&self, documents: &[Document]) -> Result<Money, MoneyError> {
-        let totals = self.acts(documents).map(Document::total).collect::<Result<Vec<_>, _>>()?;
+        let totals = self
+            .acts(documents)
+            .map(Document::total)
+            .collect::<Result<Vec<_>, _>>()?;
         Money::total(self.data.currency, totals)
     }
 
@@ -931,7 +954,10 @@ impl Document {
                 *seen.entry((document.data.kind, number)).or_insert(0_u32) += 1;
             }
         }
-        seen.into_iter().filter(|&(_, count)| count > 1).map(|(series, _)| series).collect()
+        seen.into_iter()
+            .filter(|&(_, count)| count > 1)
+            .map(|(series, _)| series)
+            .collect()
     }
 
     /// Команда «аннулировать» выпущенный документ в день `today`. Номер
@@ -953,7 +979,11 @@ impl Document {
     /// пока он был аннулирован, по счёту могли выпустить другой. `documents` —
     /// все документы, прочитанные в той же транзакции. `Ok(None)` — документ
     /// не аннулирован.
-    pub fn unannul(&self, documents: &[Document], now: Timestamp) -> Result<Option<Self>, DocError> {
+    pub fn unannul(
+        &self,
+        documents: &[Document],
+        now: Timestamp,
+    ) -> Result<Option<Self>, DocError> {
         if self.annulled.is_none() {
             return Ok(None);
         }
@@ -1016,9 +1046,7 @@ impl Document {
             .payments
             .partition_point(|known| known.date <= payment.date);
         document.payments.insert(at, payment);
-        document
-            .paid()
-            .map_err(|_| DocError::TooLarge)?;
+        document.paid().map_err(|_| DocError::TooLarge)?;
         document.meta.touch(now);
         Ok(document)
     }
@@ -1038,7 +1066,11 @@ impl Document {
     /// курс. Курса в тексте документа и в PDF нет, поэтому выпущенный
     /// документ от этого не меняется — меняется его строка в книге. Черновик
     /// получает курс из своей формы (`edit`). `Ok(None)` — курс тот же.
-    pub fn set_rate(&self, per_unit_e4: Option<i64>, now: Timestamp) -> Result<Option<Self>, DocError> {
+    pub fn set_rate(
+        &self,
+        per_unit_e4: Option<i64>,
+        now: Timestamp,
+    ) -> Result<Option<Self>, DocError> {
         self.must_be_issued()?;
         if self.annulled.is_some() {
             return Err(DocError::Annulled);
@@ -1137,7 +1169,11 @@ impl Document {
     /// действующего документа (задача 23), и у выпущенного до 0.0.55 тоже.
     /// Другой день или номер — поправка прежней отметки. Текст документа
     /// и PDF от неё не меняются. `Ok(None)` — отмечен так же.
-    pub fn set_settlement(&self, settlement: Settlement, now: Timestamp) -> Result<Option<Self>, DocError> {
+    pub fn set_settlement(
+        &self,
+        settlement: Settlement,
+        now: Timestamp,
+    ) -> Result<Option<Self>, DocError> {
         self.must_be_issued()?;
         if self.annulled.is_some() {
             return Err(DocError::Annulled);
@@ -1402,7 +1438,10 @@ impl Document {
         if query.is_empty() {
             return true;
         }
-        let number = self.number().map(|number| number.to_string()).unwrap_or_default();
+        let number = self
+            .number()
+            .map(|number| number.to_string())
+            .unwrap_or_default();
         fold(client).contains(&query) || number.contains(&query)
     }
 

@@ -152,7 +152,11 @@ pub(super) fn AreaField(
 /// замерен: wasm после brotli на 0,7 КБ больше, а не меньше (0.0.12,
 /// Правило 1).
 #[component]
-pub(super) fn FieldError<F>(lang: ReadSignal<Lang>, tried: RwSignal<bool>, error: F) -> impl IntoView
+pub(super) fn FieldError<F>(
+    lang: ReadSignal<Lang>,
+    tried: RwSignal<bool>,
+    error: F,
+) -> impl IntoView
 where
     F: Fn() -> Option<Key> + Send + Sync + 'static,
 {

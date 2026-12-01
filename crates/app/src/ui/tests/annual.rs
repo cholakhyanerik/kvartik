@@ -29,12 +29,18 @@ fn drams(lang: Lang, drams: i64) -> String {
 
 /// Текст первого элемента `selector`; `None` — его нет.
 fn text_of(host: &HtmlElement, selector: &str) -> Option<String> {
-    host.query_selector(selector).ok().flatten().and_then(|element| element.text_content())
+    host.query_selector(selector)
+        .ok()
+        .flatten()
+        .and_then(|element| element.text_content())
 }
 
 /// Адрес ссылки `selector`; `None` — её нет.
 fn href_of(host: &HtmlElement, selector: &str) -> Option<String> {
-    host.query_selector(selector).ok().flatten().and_then(|element| element.get_attribute("href"))
+    host.query_selector(selector)
+        .ok()
+        .flatten()
+        .and_then(|element| element.get_attribute("href"))
 }
 
 /// Пары «подпись — значение» карточки платежа с заголовком `title`;
@@ -71,7 +77,9 @@ async fn seed(person: Person) -> u16 {
     let year = annual::due_year(today, Some(&person));
     let mut data = profile();
     data.person = person;
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let income = Operation::create(
         OperationData {
             flow: Flow::Income,
@@ -146,11 +154,16 @@ async fn annual_payments_are_shown_on_home_and_their_screen() {
     }
     match text_of(&host, "#home .annual-card") {
         Some(card)
-            if card.contains(&total) && card.contains(&due_text) && !card.contains(t(lang, Key::AnnualPartialCard)) => {}
+            if card.contains(&total)
+                && card.contains(&due_text)
+                && !card.contains(t(lang, Key::AnnualPartialCard)) => {}
         other => wrong.push(format!("карточка на главном: {other:?}")),
     }
     if href_of(&host, "#home .annual-card").as_deref() != Some(ANNUAL) {
-        wrong.push(format!("карточка ведёт не туда: {:?}", href_of(&host, "#home .annual-card")));
+        wrong.push(format!(
+            "карточка ведёт не туда: {:?}",
+            href_of(&host, "#home .annual-card")
+        ));
     }
 
     set_hash(ANNUAL);
@@ -163,13 +176,25 @@ async fn annual_payments_are_shown_on_home_and_their_screen() {
     }
     let months = fill(
         t(lang, Key::AnnualTimes),
-        &[&fill(t(lang, Key::MonthsMany), &["12"]), &drams(lang, 5_000)],
+        &[
+            &fill(t(lang, Key::MonthsMany), &["12"]),
+            &drams(lang, 5_000),
+        ],
     );
-    let deadline = (t(lang, Key::AnnualDueLabel).to_owned(), i18n::date(lang, due));
+    let deadline = (
+        t(lang, Key::AnnualDueLabel).to_owned(),
+        i18n::date(lang, due),
+    );
     let turnover = fill(t(lang, Key::AnnualStampTurnover), &[&year.to_string()]);
     for (title, expected) in [
-        (Key::AnnualProfit, vec![(months.clone(), drams(lang, 60_000)), deadline.clone()]),
-        (Key::AnnualSocial, vec![(months.clone(), drams(lang, 60_000)), deadline.clone()]),
+        (
+            Key::AnnualProfit,
+            vec![(months.clone(), drams(lang, 60_000)), deadline.clone()],
+        ),
+        (
+            Key::AnnualSocial,
+            vec![(months.clone(), drams(lang, 60_000)), deadline.clone()],
+        ),
         (
             Key::AnnualStamp,
             vec![
@@ -181,14 +206,20 @@ async fn annual_payments_are_shown_on_home_and_their_screen() {
     ] {
         let got = pairs(&host, t(lang, title));
         if got.as_ref() != Some(&expected) {
-            wrong.push(format!("карточка «{}»: {got:?}, а не {expected:?}", t(lang, title)));
+            wrong.push(format!(
+                "карточка «{}»: {got:?}, а не {expected:?}",
+                t(lang, title)
+            ));
         }
     }
     if pairs(&host, t(lang, Key::AnnualHealth)).is_none_or(|pairs| pairs.is_empty()) {
         wrong.push("нет карточки медстраховки".to_owned());
     }
     let back: Option<HtmlElement> = host
-        .query_selector(&format!("#annual button[aria-label=\"{}\"]", t(lang, Key::AnnualPrevYear)))
+        .query_selector(&format!(
+            "#annual button[aria-label=\"{}\"]",
+            t(lang, Key::AnnualPrevYear)
+        ))
         .ok()
         .flatten()
         .map(JsCast::unchecked_into);
@@ -204,11 +235,16 @@ async fn annual_payments_are_shown_on_home_and_their_screen() {
 
     match tax_entry(&host).await {
         Some(entry)
-            if entry.contains(&title) && entry.contains(&total) && !entry.contains(t(lang, Key::AnnualPartialShort)) => {}
+            if entry.contains(&title)
+                && entry.contains(&total)
+                && !entry.contains(t(lang, Key::AnnualPartialShort)) => {}
         other => wrong.push(format!("строка на экране налога: {other:?}")),
     }
     if href_of(&host, "#tax .annual-entry a.entry").as_deref() != Some(ANNUAL) {
-        wrong.push(format!("строка ведёт не туда: {:?}", href_of(&host, "#tax .annual-entry a.entry")));
+        wrong.push(format!(
+            "строка ведёт не туда: {:?}",
+            href_of(&host, "#tax .annual-entry a.entry")
+        ));
     }
 
     drop(mounted);
@@ -247,7 +283,10 @@ async fn the_monthly_premium_is_due_by_the_20th() {
     let monthly = year.max(2027);
     for _ in year..monthly {
         let next: Option<HtmlElement> = host
-            .query_selector(&format!("#annual button[aria-label=\"{}\"]", t(lang, Key::AnnualNextYear)))
+            .query_selector(&format!(
+                "#annual button[aria-label=\"{}\"]",
+                t(lang, Key::AnnualNextYear)
+            ))
             .ok()
             .flatten()
             .map(JsCast::unchecked_into);
@@ -256,19 +295,25 @@ async fn the_monthly_premium_is_due_by_the_20th() {
             None => wrong.push("нет стрелки следующего года".to_owned()),
         }
     }
-    let due = (t(lang, Key::AnnualDueLabel).to_owned(), "by the 20th of the next month".to_owned());
+    let due = (
+        t(lang, Key::AnnualDueLabel).to_owned(),
+        "by the 20th of the next month".to_owned(),
+    );
     let title = fill(t(lang, Key::AnnualYear), &[&monthly.to_string()]);
     let mut got = None;
     for _ in 0..100 {
         got = pairs(&host, t(lang, Key::AnnualHealth));
-        let turned = text_of(&host, "#annual .quarter-name").is_some_and(|name| name.contains(&title));
+        let turned =
+            text_of(&host, "#annual .quarter-name").is_some_and(|name| name.contains(&title));
         if turned && got.as_ref().is_some_and(|pairs| pairs.contains(&due)) {
             break;
         }
         sleep(50).await;
     }
     if !got.as_ref().is_some_and(|pairs| pairs.contains(&due)) {
-        wrong.push(format!("срок медстраховки {monthly} года: {got:?}, а не {due:?}"));
+        wrong.push(format!(
+            "срок медстраховки {monthly} года: {got:?}, а не {due:?}"
+        ));
     }
     drop(mounted);
     host.remove();
@@ -334,11 +379,16 @@ async fn profile_answers_settle_annual_payments() {
     if !wait_for(&host, t(lang, Key::ProfilePerson)).await {
         wrong.push("экран профиля не открылся".to_owned());
     }
-    let rows = host.query_selector_all("#profile button.entry").expect("селектор годен");
+    let rows = host
+        .query_selector_all("#profile button.entry")
+        .expect("селектор годен");
     let row = (0..rows.length())
         .filter_map(|at| rows.item(at))
         .map(JsCast::unchecked_into::<HtmlElement>)
-        .find(|row| row.text_content().is_some_and(|text| text.contains(t(lang, Key::ProfilePerson))));
+        .find(|row| {
+            row.text_content()
+                .is_some_and(|text| text.contains(t(lang, Key::ProfilePerson)))
+        });
     match row {
         Some(row) => row.click(),
         None => wrong.push("в итоге профиля нет строки «О вас»".to_owned()),
@@ -346,7 +396,11 @@ async fn profile_answers_settle_annual_payments() {
     sleep(100).await;
 
     let (joined, day_label) = (t(lang, Key::PensionJoined), t(lang, Key::PensionApplied));
-    let (question, yes, no) = (t(lang, Key::ResidentQuestion), t(lang, Key::Yes), t(lang, Key::No));
+    let (question, yes, no) = (
+        t(lang, Key::ResidentQuestion),
+        t(lang, Key::Yes),
+        t(lang, Key::No),
+    );
     let text = || host.text_content().unwrap_or_default();
     if text().contains(day_label) {
         wrong.push("день заявления спрашивают до ответа о вступлении".to_owned());
@@ -373,14 +427,22 @@ async fn profile_answers_settle_annual_payments() {
         None => wrong.push("нет поля дня заявления".to_owned()),
     }
     // Вопрос о резидентстве — только гражданину.
-    if !choose(&host, t(lang, Key::ProfileResidency), t(lang, Key::ResidencyForeignWithStatus)) {
+    if !choose(
+        &host,
+        t(lang, Key::ProfileResidency),
+        t(lang, Key::ResidencyForeignWithStatus),
+    ) {
         wrong.push("нет выбора гражданства".to_owned());
     }
     sleep(50).await;
     if text().contains(question) {
         wrong.push("о резидентстве спрашивают иностранца".to_owned());
     }
-    choose(&host, t(lang, Key::ProfileResidency), t(lang, Key::ResidencyCitizen));
+    choose(
+        &host,
+        t(lang, Key::ProfileResidency),
+        t(lang, Key::ResidencyCitizen),
+    );
     sleep(50).await;
     if !choose(&host, question, yes) {
         wrong.push("гражданина 1950 года не спрашивают о резидентстве".to_owned());
@@ -406,7 +468,10 @@ async fn profile_answers_settle_annual_payments() {
     }
 
     set_hash(ANNUAL);
-    let joined_note = fill(t(lang, Key::AnnualSocialJoined), &[&i18n::date(lang, applied)]);
+    let joined_note = fill(
+        t(lang, Key::AnnualSocialJoined),
+        &[&i18n::date(lang, applied)],
+    );
     if !wait_for(&host, &joined_note).await {
         wrong.push("экран платежей не называет день заявления".to_owned());
     }
@@ -415,7 +480,10 @@ async fn profile_answers_settle_annual_payments() {
     }
     let months = fill(
         t(lang, Key::AnnualTimes),
-        &[&fill(t(lang, Key::MonthsMany), &["12"]), &drams(lang, 5_000)],
+        &[
+            &fill(t(lang, Key::MonthsMany), &["12"]),
+            &drams(lang, 5_000),
+        ],
     );
     let social = pairs(&host, t(lang, Key::AnnualSocial)).unwrap_or_default();
     if social.first() != Some(&(months, drams(lang, 60_000))) {
@@ -466,12 +534,16 @@ async fn annual_payments_say_what_is_missing() {
     }
     // «Отложите … — к сроку наберётся то, что посчитано», а в месяц срока —
     // «нужна вся сумма»: сколько в месяц, зависит от сегодняшнего дня.
-    let partial_saving = t(lang, Key::AnnualSavePartial).rsplit("{}").next().unwrap_or_default();
+    let partial_saving = t(lang, Key::AnnualSavePartial)
+        .rsplit("{}")
+        .next()
+        .unwrap_or_default();
     match text_of(&host, "#annual .hero-card") {
         Some(hero)
             if hero.contains(&known)
                 && hero.contains(t(lang, Key::AnnualPartial))
-                && (hero.contains(partial_saving) || hero.contains(t(lang, Key::AnnualSaveLast))) => {}
+                && (hero.contains(partial_saving)
+                    || hero.contains(t(lang, Key::AnnualSaveLast))) => {}
         other => wrong.push(format!("итог на экране: {other:?}")),
     }
     let notice = text_of(&host, "#annual .notice").unwrap_or_default();
@@ -481,17 +553,24 @@ async fn annual_payments_say_what_is_missing() {
         }
     }
     let screen = text_of(&host, "#annual").unwrap_or_default();
-    let from_january = fill(t(lang, Key::AnnualRegistrationUnknown), &[&year.to_string()]);
+    let from_january = fill(
+        t(lang, Key::AnnualRegistrationUnknown),
+        &[&year.to_string()],
+    );
     if !screen.contains(&from_january) {
         wrong.push("налог на прибыль не говорит, что месяцы — с января".to_owned());
     }
     let unknown = (t(lang, Key::AnnualUnknown).to_owned(), String::new());
     if pairs(&host, t(lang, Key::AnnualSocial)).as_deref() != Some(&[unknown][..]) {
-        wrong.push(format!("соцплатёж: {:?}", pairs(&host, t(lang, Key::AnnualSocial))));
+        wrong.push(format!(
+            "соцплатёж: {:?}",
+            pairs(&host, t(lang, Key::AnnualSocial))
+        ));
     }
 
     match tax_entry(&host).await {
-        Some(entry) if entry.contains(&known) && entry.contains(t(lang, Key::AnnualPartialShort)) => {}
+        Some(entry)
+            if entry.contains(&known) && entry.contains(t(lang, Key::AnnualPartialShort)) => {}
         other => wrong.push(format!("строка на экране налога: {other:?}")),
     }
 

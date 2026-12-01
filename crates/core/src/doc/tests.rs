@@ -604,7 +604,11 @@ fn look_pdf() {
         let (_, bytes, _) = make(&act(lang), Some(number(2026, 7)), None);
         fs::write(dir.join(format!("act-{}.pdf", lang.code())), bytes).expect("запись");
         let (_, bytes, _) = make(&invoice_with(lang, &latin_seller()), None, Some(&logo()));
-        fs::write(dir.join(format!("invoice-latin-bank-{}.pdf", lang.code())), bytes).expect("запись");
+        fs::write(
+            dir.join(format!("invoice-latin-bank-{}.pdf", lang.code())),
+            bytes,
+        )
+        .expect("запись");
     }
     let mut long = serde_json::to_value(invoice(Lang::Am)).expect("в JSON");
     let item = long["data"]["items"][0].clone();

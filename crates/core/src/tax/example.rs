@@ -47,7 +47,9 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::annual::{self, Annual, Fixed, Health, HealthUnclear, Missing, Social, Stamp, Status, Total};
+use super::annual::{
+    self, Annual, Fixed, Health, HealthUnclear, Missing, Social, Stamp, Status, Total,
+};
 use super::deadlines;
 use super::opening::Opening;
 use super::rules;
@@ -171,8 +173,11 @@ pub fn residency_id(residency: Residency) -> String {
 }
 
 /// Все варианты гражданства — в порядке списка формы.
-pub const RESIDENCIES: [Residency; 3] =
-    [Residency::Citizen, Residency::ForeignWithStatus, Residency::ForeignWithoutStatus];
+pub const RESIDENCIES: [Residency; 3] = [
+    Residency::Citizen,
+    Residency::ForeignWithStatus,
+    Residency::ForeignWithoutStatus,
+];
 
 /// Книга примера.
 struct Book {
@@ -184,11 +189,16 @@ struct Book {
 impl Book {
     fn new(input: &Input, today: Date) -> Self {
         let year = today.year();
-        let previous = year.checked_sub(1).filter(|previous| *previous >= Date::MIN_YEAR);
+        let previous = year
+            .checked_sub(1)
+            .filter(|previous| *previous >= Date::MIN_YEAR);
         let code = code(input.kind, today);
         let mut kinds = BTreeMap::new();
         if let Some(code) = code
-            && matches!(input.kind, IncomeKind::Trade | IncomeKind::Production | IncomeKind::Catering)
+            && matches!(
+                input.kind,
+                IncomeKind::Trade | IncomeKind::Production | IncomeKind::Catering
+            )
         {
             kinds.insert(code, input.kind);
         }
@@ -209,7 +219,9 @@ impl Book {
             person,
             ..ProfileData::default()
         };
-        let income_kind = IncomeKind::OF_INCOME.contains(&input.kind).then_some(input.kind);
+        let income_kind = IncomeKind::OF_INCOME
+            .contains(&input.kind)
+            .then_some(input.kind);
         let first = turnover::first_quarter();
         let quarters: Vec<Quarter> = previous
             .into_iter()
@@ -227,7 +239,11 @@ impl Book {
         }
         let openings = quarters
             .first()
-            .and_then(|first| Opening::save(None, *first, BTreeMap::new(), STAMP).ok().flatten())
+            .and_then(|first| {
+                Opening::save(None, *first, BTreeMap::new(), STAMP)
+                    .ok()
+                    .flatten()
+            })
             .into_iter()
             .collect();
         Self {
@@ -242,7 +258,10 @@ impl Book {
 /// `on`, у остальных — [`PLAIN_CODE`]. `None` — списка на этот день нет.
 fn code(kind: IncomeKind, on: Date) -> Option<ActivityCode> {
     let text = match kind {
-        IncomeKind::HighTech => rules::on(rules::armenia().high_tech(), on)?.codes.first()?.as_str(),
+        IncomeKind::HighTech => rules::on(rules::armenia().high_tech(), on)?
+            .codes
+            .first()?
+            .as_str(),
         _ => PLAIN_CODE,
     };
     ActivityCode::parse(text).ok()
@@ -338,12 +357,20 @@ impl Block {
 /// Ответ на поля `raw` в день `today` словами языка `lang` (шапка модуля,
 /// «Ответ странице»).
 pub fn answer(lang: Lang, raw: &Raw, today: Date) -> Answer {
-    let Read { fields, errors, input } = read(lang, raw, today);
+    let Read {
+        fields,
+        errors,
+        input,
+    } = read(lang, raw, today);
     let blocks = match input {
         Some(input) => render(lang, &example(&input, today), today),
         None => vec![Block::new(BlockKind::Note, t(lang, Key::CalcPrompt))],
     };
-    Answer { fields, errors, blocks }
+    Answer {
+        fields,
+        errors,
+        blocks,
+    }
 }
 
 /// Поля формы, разобранные: какие показать, ошибки и — если пример можно
@@ -376,7 +403,9 @@ fn read(lang: Lang, raw: &Raw, today: Date) -> Read {
         }
         year
     };
-    let residency = RESIDENCIES.into_iter().find(|residency| residency_id(*residency) == raw.residency);
+    let residency = RESIDENCIES
+        .into_iter()
+        .find(|residency| residency_id(*residency) == raw.residency);
     let fields = Fields {
         expenses: deduction,
         pension: birth.is_some_and(|year| annual::pension_is_a_choice(year, today)),
@@ -394,7 +423,11 @@ fn read(lang: Lang, raw: &Raw, today: Date) -> Read {
             pension_joined: fields.pension.then(|| yes_no(&raw.pension)).flatten(),
             resident: fields.resident.then(|| yes_no(&raw.resident)).flatten(),
         });
-    Read { fields, errors, input }
+    Read {
+        fields,
+        errors,
+        input,
+    }
 }
 
 /// Под каким именем калькулятор оставляет введённое программе: запись
@@ -406,7 +439,12 @@ pub const HANDOFF_KEY: &str = "kvartik.calc";
 /// человек. Высокие технологии и прочую деятельность решает сам код
 /// (`turnover::default_kind`): строка из калькулятора у кода не из списка
 /// 142-Ն дала бы 1 % тому, кому закон его не даёт.
-const CODE_LINES: [IncomeKind; 4] = [IncomeKind::Trade, IncomeKind::Production, IncomeKind::Catering, IncomeKind::Rent];
+const CODE_LINES: [IncomeKind; 4] = [
+    IncomeKind::Trade,
+    IncomeKind::Production,
+    IncomeKind::Catering,
+    IncomeKind::Rent,
+];
 
 /// Что калькулятор передаёт программе (шапка модуля, «Программе»): то из
 /// введённого, что есть в профиле. Оборот и расходы примера — не записи
@@ -476,10 +514,14 @@ impl Handoff {
         let person = &data.person;
         let one_code = data.activities.len() <= 1 && data.kinds.is_empty();
         Self {
-            kind: self.kind.filter(|kind| one_code && CODE_LINES.contains(kind)),
+            kind: self
+                .kind
+                .filter(|kind| one_code && CODE_LINES.contains(kind)),
             birth_year: self.birth_year.filter(|_| person.birth_year.is_none()),
             residency: self.residency.filter(|_| person.residency.is_none()),
-            pension_joined: self.pension_joined.filter(|_| person.pension_joined.is_none()),
+            pension_joined: self
+                .pension_joined
+                .filter(|_| person.pension_joined.is_none()),
             resident: self.resident.filter(|_| person.resident.is_none()),
         }
     }
@@ -512,7 +554,12 @@ pub fn handoff(lang: Lang, raw: &Raw, today: Date) -> Option<Handoff> {
 
 /// Сумма поля в драмах. Пустое поле — `None` без ошибки: человек ещё не
 /// ввёл. Ошибка — словами, как у полей окна (`i18n::number_problem`).
-fn drams(lang: Lang, text: &str, field: &'static str, errors: &mut BTreeMap<&'static str, String>) -> Option<i64> {
+fn drams(
+    lang: Lang,
+    text: &str,
+    field: &'static str,
+    errors: &mut BTreeMap<&'static str, String>,
+) -> Option<i64> {
     if text.trim().is_empty() {
         return None;
     }
@@ -559,15 +606,24 @@ fn render(lang: Lang, example: &Example, today: Date) -> Vec<Block> {
     let Example { quarter, annual } = example;
     let mut blocks = vec![Block::new(
         BlockKind::Head,
-        fill(t(lang, Key::CalcQuarterHead), &[&i18n::quarter(lang, quarter.quarter)]),
+        fill(
+            t(lang, Key::CalcQuarterHead),
+            &[&i18n::quarter(lang, quarter.quarter)],
+        ),
     )];
     if let Regime::Left {
         why: Leaving::Threshold | Leaving::PreviousYear,
         ..
     } = quarter.regime
     {
-        let threshold = quarter.threshold.map(|sum| amd(lang, sum)).unwrap_or_default();
-        blocks.push(Block::new(BlockKind::Note, fill(t(lang, Key::CalcOverThreshold), &[&threshold])));
+        let threshold = quarter
+            .threshold
+            .map(|sum| amd(lang, sum))
+            .unwrap_or_default();
+        blocks.push(Block::new(
+            BlockKind::Note,
+            fill(t(lang, Key::CalcOverThreshold), &[&threshold]),
+        ));
         return blocks;
     }
     quarter_lines(lang, quarter, &mut blocks);
@@ -582,7 +638,10 @@ fn render(lang: Lang, example: &Example, today: Date) -> Vec<Block> {
 /// и нижний предел, как в форме 299-Ն.
 fn quarter_lines(lang: Lang, quarter: &QuarterTax, blocks: &mut Vec<Block>) {
     let Some(tax) = quarter.known() else {
-        blocks.push(Block::new(BlockKind::Note, t(lang, Key::CalcQuarterUnknown)));
+        blocks.push(Block::new(
+            BlockKind::Note,
+            t(lang, Key::CalcQuarterUnknown),
+        ));
         return;
     };
     blocks.push(Block::new(BlockKind::Sum, amd(lang, tax)));
@@ -592,7 +651,12 @@ fn quarter_lines(lang: Lang, quarter: &QuarterTax, blocks: &mut Vec<Block>) {
             BlockKind::Line,
             fill(
                 t(lang, Key::CalcTimes),
-                &[name, &percent(lang, line.rate), &amd(lang, line.income), &amd(lang, line.gross)],
+                &[
+                    name,
+                    &percent(lang, line.rate),
+                    &amd(lang, line.income),
+                    &amd(lang, line.gross),
+                ],
             ),
         ));
         let Some(deduction) = line.deduction else {
@@ -613,7 +677,10 @@ fn quarter_lines(lang: Lang, quarter: &QuarterTax, blocks: &mut Vec<Block>) {
         if deduction.carry_in > 0 {
             blocks.push(Block::new(
                 BlockKind::Line,
-                fill(t(lang, Key::CalcRow), &[t(lang, Key::CalcCarry), &amd(lang, deduction.carry_in)]),
+                fill(
+                    t(lang, Key::CalcRow),
+                    &[t(lang, Key::CalcCarry), &amd(lang, deduction.carry_in)],
+                ),
             ));
         }
         blocks.push(Block::new(
@@ -645,32 +712,54 @@ fn annual_lines(lang: Lang, annual: &Annual, today: Date, blocks: &mut Vec<Block
         Fixed::NoRule => unknown.to_owned(),
     };
     let social = match annual.social {
-        Social::Due { payment, .. } => payment.amount().map_or_else(|| unknown.to_owned(), |sum| amd(lang, sum)),
+        Social::Due { payment, .. } => payment
+            .amount()
+            .map_or_else(|| unknown.to_owned(), |sum| amd(lang, sum)),
         Social::Out(_) => none.to_owned(),
         // Пример — всегда налог с оборота: микропредприятия в нём нет.
         Social::Unknown(_) | Social::SelfEmployed | Social::NoRule => unknown.to_owned(),
     };
     let stamp = match annual.stamp {
-        Stamp::Due { amount, .. } | Stamp::NoTurnover { cautious: amount, .. } => amd(lang, amount),
+        Stamp::Due { amount, .. }
+        | Stamp::NoTurnover {
+            cautious: amount, ..
+        } => amd(lang, amount),
         Stamp::Stopped | Stamp::Exempt => none.to_owned(),
         Stamp::Unknown(_) | Stamp::NoRule => unknown.to_owned(),
     };
-    for (label, value) in [(Key::AnnualProfit, profit), (Key::AnnualSocial, social), (Key::AnnualStamp, stamp)] {
-        blocks.push(Block::new(BlockKind::Line, fill(t(lang, Key::CalcRow), &[t(lang, label), &value])));
+    for (label, value) in [
+        (Key::AnnualProfit, profit),
+        (Key::AnnualSocial, social),
+        (Key::AnnualStamp, stamp),
+    ] {
+        blocks.push(Block::new(
+            BlockKind::Line,
+            fill(t(lang, Key::CalcRow), &[t(lang, label), &value]),
+        ));
     }
     let total = Total::of(annual);
     if let (Some(due), Some(sum)) = (total.due, total.sum) {
         let due = i18n::date(lang, deadlines::last_day(due));
-        blocks.push(Block::new(BlockKind::Sum, fill(t(lang, Key::CalcAnnualTotal), &[&due, &amd(lang, sum)])));
+        blocks.push(Block::new(
+            BlockKind::Sum,
+            fill(t(lang, Key::CalcAnnualTotal), &[&due, &amd(lang, sum)]),
+        ));
     }
     if !total.complete {
-        blocks.push(Block::new(BlockKind::Note, t(lang, Key::AnnualPartialShort)));
+        blocks.push(Block::new(
+            BlockKind::Note,
+            t(lang, Key::AnnualPartialShort),
+        ));
     }
     if let Some(saving) = annual::saving(annual, today) {
         let text = if saving.months <= 1 {
             t(lang, Key::AnnualSaveLast).to_owned()
         } else {
-            let key = if total.complete { Key::AnnualSave } else { Key::AnnualSavePartial };
+            let key = if total.complete {
+                Key::AnnualSave
+            } else {
+                Key::AnnualSavePartial
+            };
             fill(t(lang, key), &[&amd(lang, saving.per_month)])
         };
         blocks.push(Block::new(BlockKind::Note, text));
@@ -678,9 +767,14 @@ fn annual_lines(lang: Lang, annual: &Annual, today: Date, blocks: &mut Vec<Block
     let health = match annual.health {
         Health::Year { amount, due, .. } => fill(
             t(lang, Key::CalcHealthYear),
-            &[&amd(lang, amount), &i18n::date(lang, deadlines::last_day(due))],
+            &[
+                &amd(lang, amount),
+                &i18n::date(lang, deadlines::last_day(due)),
+            ],
         ),
-        Health::Month { monthly, due_day, .. } => fill(
+        Health::Month {
+            monthly, due_day, ..
+        } => fill(
             t(lang, Key::CalcHealthMonthly),
             &[&amd(lang, monthly), &i18n::month_day(lang, due_day)],
         ),
@@ -689,7 +783,10 @@ fn annual_lines(lang: Lang, annual: &Annual, today: Date, blocks: &mut Vec<Block
     };
     blocks.push(Block::new(
         BlockKind::Line,
-        fill(t(lang, Key::CalcRow), &[t(lang, Key::AnnualHealth), &health]),
+        fill(
+            t(lang, Key::CalcRow),
+            &[t(lang, Key::AnnualHealth), &health],
+        ),
     ));
     asks(lang, annual, blocks);
 }
@@ -722,7 +819,8 @@ fn asks(lang: Lang, annual: &Annual, blocks: &mut Vec<Block>) {
             blocks.push(Block::new(BlockKind::Note, t(lang, key)));
         }
     }
-    if matches!(annual.health, Health::Unclear(unclear) if !matches!(unclear, HealthUnclear::Elderly(_))) {
+    if matches!(annual.health, Health::Unclear(unclear) if !matches!(unclear, HealthUnclear::Elderly(_)))
+    {
         blocks.push(Block::new(BlockKind::Note, t(lang, Key::CalcHealthUnclear)));
     }
 }

@@ -60,8 +60,14 @@ fn data_shape_is_pinned() {
     assert_eq!(data.name.get(Lang::Am).as_str(), "ԱՁ Արամ Պետրոսյան");
     assert_eq!(data.name.get(Lang::En).as_str(), "IE Aram Petrosyan");
     assert_eq!(data.tin.as_ref().map(Tin::as_str), Some("07654321"));
-    assert_eq!(data.address.get(Lang::En).as_str(), "Abovyan St 1, apt 5\nYerevan 0001, Armenia");
-    assert_eq!(data.email.as_ref().map(Email::as_str), Some("aram@example.com"));
+    assert_eq!(
+        data.address.get(Lang::En).as_str(),
+        "Abovyan St 1, apt 5\nYerevan 0001, Armenia"
+    );
+    assert_eq!(
+        data.email.as_ref().map(Email::as_str),
+        Some("aram@example.com")
+    );
     assert_eq!(data.accounts.len(), 1);
     assert_eq!(data.accounts[0].currency(), Currency::Usd);
     let codes: Vec<String> = data.activities.iter().map(ToString::to_string).collect();
@@ -87,7 +93,10 @@ fn data_shape_is_pinned() {
             Stop::new(day(2026, 9, 15), None).expect("период годен"),
         ]
     );
-    assert_eq!(serde_json::to_string(&profile).ok().as_deref(), Some(SAMPLE));
+    assert_eq!(
+        serde_json::to_string(&profile).ok().as_deref(),
+        Some(SAMPLE)
+    );
 
     let empty: Profile = serde_json::from_str(EMPTY).expect("пустой читается");
     assert_eq!(empty.data(), &ProfileData::default());
@@ -109,14 +118,23 @@ fn profiles_without_micro_years_still_read() {
 #[test]
 fn stray_or_too_many_micro_years_are_corruption() {
     let stray = SAMPLE.replacen(r#""micro":[2027,2028]"#, r#""micro":[0]"#, 1);
-    assert!(serde_json::from_str::<Profile>(&stray).is_err(), "год 0 прочитан");
+    assert!(
+        serde_json::from_str::<Profile>(&stray).is_err(),
+        "год 0 прочитан"
+    );
     let mut data = ProfileData {
         micro: BTreeSet::from([0]),
         ..ProfileData::default()
     };
-    assert_eq!(Profile::save(None, data.clone(), at(1_000)), Err(ProfileError::StrayYear));
+    assert_eq!(
+        Profile::save(None, data.clone(), at(1_000)),
+        Err(ProfileError::StrayYear)
+    );
     data.micro = (2000..2000 + ProfileData::MAX_MICRO_YEARS as u16 + 1).collect();
-    assert_eq!(Profile::save(None, data, at(1_000)), Err(ProfileError::TooMany));
+    assert_eq!(
+        Profile::save(None, data, at(1_000)),
+        Err(ProfileError::TooMany)
+    );
 }
 
 /// Профиль версии формата 15 — без дня подачи заявления о налоге с оборота —
@@ -159,7 +177,10 @@ fn profiles_without_pension_day_and_residence_still_read() {
     let old = SAMPLE
         .replacen(r#""pension_applied":"2019-03-14","#, "", 1)
         .replacen(r#""resident":false,"#, "", 1);
-    assert!(!old.contains("pension_applied") && !old.contains("resident"), "{old}");
+    assert!(
+        !old.contains("pension_applied") && !old.contains("resident"),
+        "{old}"
+    );
     let profile: Profile = serde_json::from_str(&old).expect("профиль версии 13 читается");
     assert_eq!(profile.data().person.pension_applied, None);
     assert_eq!(profile.data().person.resident, None);
@@ -169,14 +190,25 @@ fn profiles_without_pension_day_and_residence_still_read() {
 /// — порча, и команда её не сохранит.
 #[test]
 fn kinds_belong_to_listed_codes() {
-    let stray = SAMPLE.replacen(r#""kinds":{"70.22.0":"other"}"#, r#""kinds":{"74.10.0":"other"}"#, 1);
+    let stray = SAMPLE.replacen(
+        r#""kinds":{"70.22.0":"other"}"#,
+        r#""kinds":{"74.10.0":"other"}"#,
+        1,
+    );
     assert!(serde_json::from_str::<Profile>(&stray).is_err());
     let unknown = SAMPLE.replacen(r#""70.22.0":"other""#, r#""70.22.0":"luxury""#, 1);
     assert!(serde_json::from_str::<Profile>(&unknown).is_err());
     let mut data = ProfileData::default();
-    data.kinds.insert(ActivityCode::parse("47.91.0").expect("код"), IncomeKind::Trade);
-    assert_eq!(Profile::save(None, data.clone(), at(1_000)), Err(ProfileError::StrayKind));
-    data.activities.push(ActivityCode::parse("47.91.0").expect("код"));
+    data.kinds.insert(
+        ActivityCode::parse("47.91.0").expect("код"),
+        IncomeKind::Trade,
+    );
+    assert_eq!(
+        Profile::save(None, data.clone(), at(1_000)),
+        Err(ProfileError::StrayKind)
+    );
+    data.activities
+        .push(ActivityCode::parse("47.91.0").expect("код"));
     assert!(Profile::save(None, data, at(1_000)).is_ok());
 }
 
@@ -251,8 +283,14 @@ fn save_creates_edits_and_skips_no_op() {
     assert_eq!(edited.data(), &data);
 
     data.accounts = vec![
-        BankAccount::new(Currency::Amd, line("1"), Line::default(), None, Lines::default())
-            .expect("счёт годен");
+        BankAccount::new(
+            Currency::Amd,
+            line("1"),
+            Line::default(),
+            None,
+            Lines::default()
+        )
+        .expect("счёт годен");
         ProfileData::MAX_ACCOUNTS + 1
     ];
     assert_eq!(
@@ -286,8 +324,16 @@ fn current_is_the_latest_alive() {
 fn email_is_checked_loosely() {
     let read = ["aram@example.com", " aram.p+inv@mail.example.am ", "a@b.co"];
     let rejected = [
-        "", "aram", "@example.com", "aram@", "aram@example", "aram@.com", "aram@example.",
-        "ar am@example.com", "aram@@example.com", "a@b@c.com",
+        "",
+        "aram",
+        "@example.com",
+        "aram@",
+        "aram@example",
+        "aram@.com",
+        "aram@example.",
+        "ar am@example.com",
+        "aram@@example.com",
+        "a@b@c.com",
     ];
     let mut wrong = Vec::new();
     for text in read {
@@ -327,7 +373,10 @@ fn localized_follows_the_language() {
         ru: line("ИП"),
         en: line("IE"),
     };
-    let got: Vec<&str> = Lang::ALL.iter().map(|lang| name.get(*lang).as_str()).collect();
+    let got: Vec<&str> = Lang::ALL
+        .iter()
+        .map(|lang| name.get(*lang).as_str())
+        .collect();
     assert_eq!(got, ["ԱՁ", "ИП", "IE"]);
     let address = Localized {
         hy: Lines::default(),

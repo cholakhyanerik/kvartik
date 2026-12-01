@@ -233,7 +233,10 @@ mod tests {
     #[test]
     fn data_reads_only_clean_text() {
         let line: Line = serde_json::from_str(r#""ИП Иванов""#).expect("читается");
-        assert_eq!(serde_json::to_string(&line).ok().as_deref(), Some(r#""ИП Иванов""#));
+        assert_eq!(
+            serde_json::to_string(&line).ok().as_deref(),
+            Some(r#""ИП Иванов""#)
+        );
         let lines: Lines = serde_json::from_str(r#""Abovyan 1\nYerevan""#).expect("читается");
         assert_eq!(lines.as_str(), "Abovyan 1\nYerevan");
         let mut wrong = Vec::new();

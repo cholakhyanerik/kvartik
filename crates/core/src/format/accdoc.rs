@@ -61,8 +61,8 @@
 use std::fmt::Write as _;
 
 use crate::model::activity::IncomeKind;
-use crate::model::country::Country;
 use crate::model::bank::BankAccount;
+use crate::model::country::Country;
 use crate::model::document::{DocKind, Document, DocumentData, Item};
 use crate::model::ledger::{Flow, Row, Source};
 use crate::model::money::{Currency, Lumas, MoneyError, div_round_half_away_from_zero};
@@ -162,7 +162,9 @@ pub fn accdoc(document: &Document, profile: Option<&ProfileData>) -> Result<Stri
     let buyer = issued.buyer();
     let seller_tin = seller.tin.as_ref().ok_or(AccDocError::NoSellerTin)?;
     match (buyer.country, &buyer.tin) {
-        (Some(country), None) if country == Country::ARMENIA => return Err(AccDocError::NoBuyerTin),
+        (Some(country), None) if country == Country::ARMENIA => {
+            return Err(AccDocError::NoBuyerTin);
+        }
         (None, None) => return Err(AccDocError::BuyerUnknown),
         _ => {}
     }
@@ -193,7 +195,11 @@ pub fn accdoc(document: &Document, profile: Option<&ProfileData>) -> Result<Stri
         goods_xml.push_str("<Good>");
         tag(&mut goods_xml, "Description", description);
         tag(&mut goods_xml, "Unit", UNIT);
-        tag(&mut goods_xml, "Amount", &decimal(i128::from(item.quantity_e3), 3));
+        tag(
+            &mut goods_xml,
+            "Amount",
+            &decimal(i128::from(item.quantity_e3), 3),
+        );
         tag(&mut goods_xml, "PricePerUnit", &decimal(*price_e5, 5));
         tag(&mut goods_xml, "Price", &decimal(*value, 2));
         tag(&mut goods_xml, "TotalPrice", &decimal(*value, 2));
@@ -213,17 +219,33 @@ pub fn accdoc(document: &Document, profile: Option<&ProfileData>) -> Result<Stri
     // схемы (`xs:sequence`), а не любой.
     out.push_str("<SupplierInfo><Taxpayer>");
     tag(&mut out, "TIN", seller_tin.as_str());
-    tag(&mut out, "Name", fits(armenian_first(&seller.name), MAX_NAME, Field::SellerName)?);
+    tag(
+        &mut out,
+        "Name",
+        fits(armenian_first(&seller.name), MAX_NAME, Field::SellerName)?,
+    );
     let address = joined(armenian_lines(&seller.address));
     if !address.is_empty() {
-        tag(&mut out, "Address", fits(&address, MAX_TEXT, Field::SellerAddress)?);
+        tag(
+            &mut out,
+            "Address",
+            fits(&address, MAX_TEXT, Field::SellerAddress)?,
+        );
     }
     if let Some(account) = account(&seller.accounts, data.currency) {
         out.push_str("<BankAccount>");
         if !account.bank().is_empty() {
-            tag(&mut out, "BankName", fits(account.bank().as_str(), MAX_TEXT, Field::SellerBank)?);
+            tag(
+                &mut out,
+                "BankName",
+                fits(account.bank().as_str(), MAX_TEXT, Field::SellerBank)?,
+            );
         }
-        tag(&mut out, "BankAccountNumber", fits(account.number().as_str(), MAX_TEXT, Field::SellerBank)?);
+        tag(
+            &mut out,
+            "BankAccountNumber",
+            fits(account.number().as_str(), MAX_TEXT, Field::SellerBank)?,
+        );
         out.push_str("</BankAccount>");
     }
     out.push_str("</Taxpayer></SupplierInfo>");
@@ -232,15 +254,31 @@ pub fn accdoc(document: &Document, profile: Option<&ProfileData>) -> Result<Stri
     if let Some(tin) = &buyer.tin {
         tag(&mut out, "TIN", tin.as_str());
     }
-    tag(&mut out, "Name", fits(buyer.name.as_str(), MAX_NAME, Field::BuyerName)?);
+    tag(
+        &mut out,
+        "Name",
+        fits(buyer.name.as_str(), MAX_NAME, Field::BuyerName)?,
+    );
     let address = joined(&buyer.address);
     if !address.is_empty() {
-        tag(&mut out, "Address", fits(&address, MAX_TEXT, Field::BuyerAddress)?);
+        tag(
+            &mut out,
+            "Address",
+            fits(&address, MAX_TEXT, Field::BuyerAddress)?,
+        );
     }
     if buyer.tin.is_none() && !buyer.tax_id.is_empty() {
-        tag(&mut out, "AdditionalData", fits(buyer.tax_id.as_str(), MAX_TEXT, Field::BuyerTaxId)?);
+        tag(
+            &mut out,
+            "AdditionalData",
+            fits(buyer.tax_id.as_str(), MAX_TEXT, Field::BuyerTaxId)?,
+        );
     }
-    tag(&mut out, "TinNotRequired", if buyer.tin.is_none() { "true" } else { "false" });
+    tag(
+        &mut out,
+        "TinNotRequired",
+        if buyer.tin.is_none() { "true" } else { "false" },
+    );
     out.push_str("</Taxpayer></BuyerInfo>");
 
     out.push_str("<GoodsInfo>");
@@ -289,7 +327,9 @@ fn supply(document: &Document, profile: Option<&ProfileData>) -> Result<(), AccD
         None => turnover::income_kind(profile, &row),
     };
     match kind {
-        Some(IncomeKind::Rent | IncomeKind::Catering | IncomeKind::HighTech | IncomeKind::Other) => Ok(()),
+        Some(
+            IncomeKind::Rent | IncomeKind::Catering | IncomeKind::HighTech | IncomeKind::Other,
+        ) => Ok(()),
         Some(
             IncomeKind::Trade
             | IncomeKind::Recyclables
@@ -312,7 +352,10 @@ fn amounts(item: &Item, data: &DocumentData) -> Result<(i128, Lumas), AccDocErro
             // Цена в центах на драмы за единицу в десятитысячных — миллионные
             // доли драма; до стотысячных — тем же округлением, что перевод
             // в драмы (`model::money`).
-            div_round_half_away_from_zero(i128::from(item.price) * i128::from(rate.per_unit_e4()), 10)
+            div_round_half_away_from_zero(
+                i128::from(item.price) * i128::from(rate.per_unit_e4()),
+                10,
+            )
         }
     };
     Ok((price_e5, value))
@@ -323,7 +366,11 @@ fn account(accounts: &[BankAccount], currency: Currency) -> Option<&BankAccount>
     accounts
         .iter()
         .find(|account| account.currency() == currency)
-        .or_else(|| accounts.iter().find(|account| account.currency() == Currency::Amd))
+        .or_else(|| {
+            accounts
+                .iter()
+                .find(|account| account.currency() == Currency::Amd)
+        })
         .or_else(|| accounts.first())
 }
 
@@ -357,7 +404,11 @@ fn joined(lines: &Lines) -> String {
 
 /// Текст в пределе схемы, в знаках.
 fn fits(text: &str, max: usize, field: Field) -> Result<&str, AccDocError> {
-    if text.chars().count() > max { Err(AccDocError::TooLong(field)) } else { Ok(text) }
+    if text.chars().count() > max {
+        Err(AccDocError::TooLong(field))
+    } else {
+        Ok(text)
+    }
 }
 
 /// Элемент с текстом: знаки разметки — сущностями, а знаки, которых XML 1.0

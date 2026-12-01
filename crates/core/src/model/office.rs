@@ -305,8 +305,17 @@ pub fn alive(ips: &[Ip]) -> Vec<&Ip> {
 /// нужный части конторы при запуске, вырос бы (замер задачи 38).
 /// Идентификаторы различны, и порядок полный.
 pub fn place(ips: &[Ip], base: &str, own: &[String]) -> Option<usize> {
-    let order = |ip: &Ip| (own.iter().any(|name| name == ip.base()), ip.added, ip.added_at, ip.id());
-    let me = ips.iter().find(|ip| !ip.is_removed() && ip.base() == base)?;
+    let order = |ip: &Ip| {
+        (
+            own.iter().any(|name| name == ip.base()),
+            ip.added,
+            ip.added_at,
+            ip.id(),
+        )
+    };
+    let me = ips
+        .iter()
+        .find(|ip| !ip.is_removed() && ip.base() == base)?;
     Some(
         ips.iter()
             .filter(|ip| !ip.is_removed() && order(ip) < order(me))
@@ -376,7 +385,10 @@ impl Issuing {
     /// [`MAX_IPS`]: накопители ограничены (Правило 1).
     pub fn read(all: Option<&str>, at: Option<&str>) -> Self {
         let all = all_of(all);
-        let mut issuing = Self { all, at: Vec::new() };
+        let mut issuing = Self {
+            all,
+            at: Vec::new(),
+        };
         for (base, elsewhere) in tokens(at) {
             if elsewhere != all && !issuing.at.iter().any(|(known, _)| known == base) {
                 issuing.at.push((base.to_owned(), elsewhere));

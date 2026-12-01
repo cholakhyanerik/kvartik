@@ -119,7 +119,11 @@ impl Profiles {
         if !self.editing.get_untracked() {
             self.handed.set(Some(handed));
             self.brief.set(false);
-            self.focus.set(Some(if handed.kind.is_some() { Part::Activities } else { Part::Person }));
+            self.focus.set(Some(if handed.kind.is_some() {
+                Part::Activities
+            } else {
+                Part::Person
+            }));
             self.editing.set(true);
         }
     }
@@ -194,7 +198,11 @@ impl Profiles {
     /// прочитанным в той же транзакции: правка из другой вкладки не теряется,
     /// а остальные поля остаются как были. Профиля нет — отмечать нечего:
     /// карточки без него не бывает.
-    pub(super) async fn mark_applied(&self, store: &Store, day: Option<Date>) -> Result<(), StoreError> {
+    pub(super) async fn mark_applied(
+        &self,
+        store: &Store,
+        day: Option<Date>,
+    ) -> Result<(), StoreError> {
         let tx = store.write()?;
         let existing = Profile::current(tx.all::<Profile>().await?).ok_or(StoreError::Failed)?;
         let mut data = existing.data().clone();
@@ -336,7 +344,9 @@ pub fn ProfileSection(
         },
         false,
     );
-    screen(lang, router, Screen::Profile, move || profile_screen(ProfilePart::Screen(ctx)))
+    screen(lang, router, Screen::Profile, move || {
+        profile_screen(ProfilePart::Screen(ctx))
+    })
 }
 
 /// Первые шаги — из части профиля. В тестах функция части видна только своему
@@ -384,10 +394,17 @@ split! {
 #[component]
 fn HandoffCard(card: Card) -> impl IntoView {
     let Card {
-        lang, router, profiles, ..
+        lang,
+        router,
+        profiles,
+        ..
     } = card;
     let handed = Handoff::parse(&Device::new().handoff().unwrap_or_default());
-    let offer = Memo::new(move |_| profiles.ready().then(|| profiles.with(|data| handed.new_for(data))));
+    let offer = Memo::new(move |_| {
+        profiles
+            .ready()
+            .then(|| profiles.with(|data| handed.new_for(data)))
+    });
     Effect::new(move || {
         if offer.get().is_some_and(|offer| offer.is_empty()) {
             profiles.drop_handoff();
@@ -430,13 +447,36 @@ fn handoff_lines(lang: Lang, offer: Handoff) -> Vec<String> {
         lines.push(row(Key::BirthYear, &year.to_string()));
     }
     if let Some(residency) = offer.residency {
-        lines.push(row(Key::ProfileResidency, t(lang, residency_key(residency))));
+        lines.push(row(
+            Key::ProfileResidency,
+            t(lang, residency_key(residency)),
+        ));
     }
     if let Some(joined) = offer.pension_joined {
-        lines.push(t(lang, if joined { Key::HandoffPensionYes } else { Key::HandoffPensionNo }).to_owned());
+        lines.push(
+            t(
+                lang,
+                if joined {
+                    Key::HandoffPensionYes
+                } else {
+                    Key::HandoffPensionNo
+                },
+            )
+            .to_owned(),
+        );
     }
     if let Some(resident) = offer.resident {
-        lines.push(t(lang, if resident { Key::HandoffResidentYes } else { Key::HandoffResidentNo }).to_owned());
+        lines.push(
+            t(
+                lang,
+                if resident {
+                    Key::HandoffResidentYes
+                } else {
+                    Key::HandoffResidentNo
+                },
+            )
+            .to_owned(),
+        );
     }
     lines
 }
@@ -601,7 +641,11 @@ where
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join(", ");
-    let born = data.person.birth_year.map(|year| year.to_string()).unwrap_or_default();
+    let born = data
+        .person
+        .birth_year
+        .map(|year| year.to_string())
+        .unwrap_or_default();
     view! {
         <div class="identity">
             {move || match picture.get() {
@@ -779,26 +823,47 @@ impl Form {
         let data = data.unwrap_or(&empty);
         let form = Self {
             name: localized(|lang| data.name.get(lang).as_str().to_owned()),
-            tin: RwSignal::new(data.tin.as_ref().map(|tin| tin.as_str().to_owned()).unwrap_or_default()),
+            tin: RwSignal::new(
+                data.tin
+                    .as_ref()
+                    .map(|tin| tin.as_str().to_owned())
+                    .unwrap_or_default(),
+            ),
             registration: RwSignal::new(data.registration.as_str().to_owned()),
             address: localized(|lang| data.address.get(lang).as_str().to_owned()),
             phone: RwSignal::new(data.phone.as_str().to_owned()),
             email: RwSignal::new(
-                data.email.as_ref().map(|email| email.as_str().to_owned()).unwrap_or_default(),
+                data.email
+                    .as_ref()
+                    .map(|email| email.as_str().to_owned())
+                    .unwrap_or_default(),
             ),
             accounts: RwSignal::new(Vec::new()),
             activities: RwSignal::new(Vec::new()),
             regime: RwSignal::new(data.regime),
             micro: RwSignal::new(data.micro.clone()),
             birth_year: RwSignal::new(
-                data.person.birth_year.map(|year| year.to_string()).unwrap_or_default(),
+                data.person
+                    .birth_year
+                    .map(|year| year.to_string())
+                    .unwrap_or_default(),
             ),
             pension_joined: RwSignal::new(data.person.pension_joined),
-            pension_applied: RwSignal::new(data.person.pension_applied.map(Date::iso).unwrap_or_default()),
+            pension_applied: RwSignal::new(
+                data.person
+                    .pension_applied
+                    .map(Date::iso)
+                    .unwrap_or_default(),
+            ),
             residency: RwSignal::new(data.person.residency),
             resident: RwSignal::new(data.person.resident),
             registered: RwSignal::new(data.person.registered.map(Date::iso).unwrap_or_default()),
-            turnover_applied: RwSignal::new(data.person.turnover_applied.map(Date::iso).unwrap_or_default()),
+            turnover_applied: RwSignal::new(
+                data.person
+                    .turnover_applied
+                    .map(Date::iso)
+                    .unwrap_or_default(),
+            ),
             stops: RwSignal::new(Vec::new()),
             logo: RwSignal::new(LogoChoice::Keep),
             logo_problem: RwSignal::new(None),
@@ -812,8 +877,14 @@ impl Form {
             row.number.set(account.number().as_str().to_owned());
             row.bank.set(account.bank().as_str().to_owned());
             row.bank_latin.set(account.bank_latin().as_str().to_owned());
-            row.swift.set(account.swift().map(|swift| swift.as_str().to_owned()).unwrap_or_default());
-            row.correspondent.set(account.correspondent().as_str().to_owned());
+            row.swift.set(
+                account
+                    .swift()
+                    .map(|swift| swift.as_str().to_owned())
+                    .unwrap_or_default(),
+            );
+            row.correspondent
+                .set(account.correspondent().as_str().to_owned());
             row
         });
         form.accounts.set(accounts.collect());
@@ -825,7 +896,8 @@ impl Form {
         let stops = data.person.stops.iter().map(|stop| {
             let row = form.stop_row();
             row.from.set(stop.from().iso());
-            row.until.set(stop.until().map(Date::iso).unwrap_or_default());
+            row.until
+                .set(stop.until().map(Date::iso).unwrap_or_default());
             row
         });
         form.stops.set(stops.collect());
@@ -874,11 +946,16 @@ impl Form {
     /// об этом.
     fn handoff(&self, handed: Handoff) -> bool {
         if let Some(year) = handed.birth_year
-            && self.birth_year.with_untracked(|text| text.trim().is_empty())
+            && self
+                .birth_year
+                .with_untracked(|text| text.trim().is_empty())
         {
             self.birth_year.set(year.to_string());
         }
-        for (field, value) in [(self.pension_joined, handed.pension_joined), (self.resident, handed.resident)] {
+        for (field, value) in [
+            (self.pension_joined, handed.pension_joined),
+            (self.resident, handed.resident),
+        ] {
             if field.get_untracked().is_none() {
                 field.set(value);
             }
@@ -947,9 +1024,13 @@ impl Form {
         // Спрятанное поле не мешает сохранить: ошибки под ним не видно, а день
         // остаётся как был — что он значит, решает расчёт (`tax::annual`).
         let pension_day_shown = self.pension_joined.get_untracked() == Some(true)
-            && self.birth_year.with_untracked(|text| asks_pension(text, today));
+            && self
+                .birth_year
+                .with_untracked(|text| asks_pension(text, today));
         let pension_applied = if pension_day_shown {
-            optional(&self.pension_applied.get_untracked(), |text| past_day(text, today).ok_or(()))?
+            optional(&self.pension_applied.get_untracked(), |text| {
+                past_day(text, today).ok_or(())
+            })?
         } else {
             Date::from_iso(self.pension_applied.get_untracked().trim())
         };
@@ -960,7 +1041,9 @@ impl Form {
             today,
         );
         let turnover_applied = if applied_shown {
-            optional(&self.turnover_applied.get_untracked(), |text| past_day(text, today).ok_or(()))?
+            optional(&self.turnover_applied.get_untracked(), |text| {
+                past_day(text, today).ok_or(())
+            })?
         } else {
             Date::from_iso(self.turnover_applied.get_untracked().trim())
         };
@@ -1004,9 +1087,12 @@ impl Form {
 /// заявления пришёлся на этот (`deadlines::new_ie_due`). Давно работающему ИП
 /// поле только мешало бы: о заявлениях следующих лет оно не говорит.
 fn asks_applied(registered_text: &str, applied: &str, today: Option<Date>) -> bool {
-    let new_ie = registered(registered_text, today).zip(today).is_some_and(|(day, today)| {
-        day.year() == today.year() || deadlines::new_ie_due(day).is_some_and(|due| due.year() == today.year())
-    });
+    let new_ie = registered(registered_text, today)
+        .zip(today)
+        .is_some_and(|(day, today)| {
+            day.year() == today.year()
+                || deadlines::new_ie_due(day).is_some_and(|due| due.year() == today.year())
+        });
     !applied.trim().is_empty() || new_ie
 }
 
@@ -1033,9 +1119,15 @@ fn past_day(text: &str, today: Option<Date>) -> Option<Date> {
 impl AccountRow {
     /// Пустая строка счёта не сохраняется и ошибкой не считается.
     fn is_blank(&self) -> bool {
-        [self.number, self.bank, self.bank_latin, self.swift, self.correspondent]
-            .iter()
-            .all(|field| field.get_untracked().trim().is_empty())
+        [
+            self.number,
+            self.bank,
+            self.bank_latin,
+            self.swift,
+            self.correspondent,
+        ]
+        .iter()
+        .all(|field| field.get_untracked().trim().is_empty())
     }
 
     fn account(&self) -> Option<BankAccount> {
@@ -1111,7 +1203,8 @@ fn ProfileForm(
             form.accounts.set(vec![form.account_row(Currency::Amd)]);
         }
         if form.activities.with_untracked(Vec::is_empty) {
-            form.activities.set(vec![form.code_row(String::new(), None)]);
+            form.activities
+                .set(vec![form.code_row(String::new(), None)]);
         }
     }
     let close = move || {
@@ -1215,7 +1308,11 @@ fn ProfileForm(
 /// Сохранить профиль и логотип — одним действием: команды ядра
 /// и одна транзакция. Между чтением и записью — только расчёт ядра и запросы
 /// этой же транзакции (шапка `store/mod.rs`).
-async fn save(store: &Store, data: ProfileData, choice: &LogoChoice) -> Result<Profile, StoreError> {
+async fn save(
+    store: &Store,
+    data: ProfileData,
+    choice: &LogoChoice,
+) -> Result<Profile, StoreError> {
     let tx = store.write()?;
     let existing = Profile::current(tx.all::<Profile>().await?);
     let now = clock::now();
@@ -1244,8 +1341,9 @@ async fn save(store: &Store, data: ProfileData, choice: &LogoChoice) -> Result<P
             };
             Some(Logo::set(old, &profile, chosen.image.clone(), now))
         }
-        LogoChoice::Remove => live_logo(tx.get::<Logo>(profile.id()).await)?
-            .map(|logo| logo.remove(now)),
+        LogoChoice::Remove => {
+            live_logo(tx.get::<Logo>(profile.id()).await)?.map(|logo| logo.remove(now))
+        }
     };
     // Логотип лежит под идентификатором профиля, и его запись — всегда
     // правка: нового идентификатора, который мог бы совпасть с чужим, у неё
@@ -1274,7 +1372,9 @@ fn Requisites(
     let tried = form.tried;
     let tin_license = move || {
         let saved = saved_tin.clone()?;
-        let same = form.tin.with(|typed| Tin::parse(typed).is_ok_and(|tin| tin == saved));
+        let same = form
+            .tin
+            .with(|typed| Tin::parse(typed).is_ok_and(|tin| tin == saved));
         (!same && licenses.issued_to(&saved)).then(|| {
             let number = saved.as_str().to_owned();
             view! {
@@ -1351,13 +1451,21 @@ pub(super) async fn fitted(bytes: Vec<u8>, mime: &str) -> Result<Image, LogoProb
         match Image::new(bytes.clone()) {
             Ok(image) if PdfPicture::fits(&image) => return Ok(image),
             Ok(_) => {}
-            Err(ImageError::NotSupported) if !mime.starts_with("image/") => return Err(LogoProblem::NotSupported),
+            Err(ImageError::NotSupported) if !mime.starts_with("image/") => {
+                return Err(LogoProblem::NotSupported);
+            }
             Err(ImageError::NotSupported | ImageError::TooLarge) => {}
         }
     }
-    let smaller = image::logo(&bytes, mime, logo::MAX_BYTES).await.map_err(|_| {
-        if mime.starts_with("image/") { LogoProblem::Unreadable } else { LogoProblem::NotSupported }
-    })?;
+    let smaller = image::logo(&bytes, mime, logo::MAX_BYTES)
+        .await
+        .map_err(|_| {
+            if mime.starts_with("image/") {
+                LogoProblem::Unreadable
+            } else {
+                LogoProblem::NotSupported
+            }
+        })?;
     let smaller = smaller.ok_or(LogoProblem::TooLarge)?;
     Image::new(smaller).map_err(|_| LogoProblem::TooLarge)
 }
@@ -1433,12 +1541,17 @@ fn LogoField(lang: ReadSignal<Lang>, form: Form) -> impl IntoView {
 fn LogoPreview(lang: ReadSignal<Lang>, form: Form) -> impl IntoView {
     move || {
         let url = match form.logo.get() {
-            LogoChoice::Keep => form.saved_picture.get().map(|picture| picture.url().to_owned()),
+            LogoChoice::Keep => form
+                .saved_picture
+                .get()
+                .map(|picture| picture.url().to_owned()),
             LogoChoice::New(chosen) => Some(chosen.picture.url().to_owned()),
             LogoChoice::Remove => None,
         };
-        url.map(|url| view! {
-            <img class="logo" src=url alt=move || t(lang.get(), Key::ProfileLogo) />
+        url.map(|url| {
+            view! {
+                <img class="logo" src=url alt=move || t(lang.get(), Key::ProfileLogo) />
+            }
         })
     }
 }
@@ -1452,17 +1565,19 @@ fn LogoRemove(lang: ReadSignal<Lang>, form: Form) -> impl IntoView {
             LogoChoice::New(_) => true,
             LogoChoice::Remove => false,
         };
-        shown.then(|| view! {
-            <button
-                type="button"
-                class="secondary"
-                on:click=move |_| {
-                    form.logo_problem.set(None);
-                    form.logo.set(LogoChoice::Remove);
-                }
-            >
-                <span class="label">{tr(lang, Key::LogoRemove)}</span>
-            </button>
+        shown.then(|| {
+            view! {
+                <button
+                    type="button"
+                    class="secondary"
+                    on:click=move |_| {
+                        form.logo_problem.set(None);
+                        form.logo.set(LogoChoice::Remove);
+                    }
+                >
+                    <span class="label">{tr(lang, Key::LogoRemove)}</span>
+                </button>
+            }
         })
     }
 }
@@ -1471,7 +1586,10 @@ fn LogoRemove(lang: ReadSignal<Lang>, form: Form) -> impl IntoView {
 #[component]
 fn Accounts(lang: ReadSignal<Lang>, form: Form) -> impl IntoView {
     let tried = form.tried;
-    let full = move || form.accounts.with(|rows| rows.len() >= ProfileData::MAX_ACCOUNTS);
+    let full = move || {
+        form.accounts
+            .with(|rows| rows.len() >= ProfileData::MAX_ACCOUNTS)
+    };
     view! {
         <fieldset id=Part::Accounts.id()>
             <legend>{tr(lang, Key::ProfileAccounts)}</legend>
@@ -1586,7 +1704,10 @@ fn Activities(
     code_needed: bool,
 ) -> impl IntoView {
     let tried = form.tried;
-    let full = move || form.activities.with(|rows| rows.len() >= ProfileData::MAX_ACTIVITIES);
+    let full = move || {
+        form.activities
+            .with(|rows| rows.len() >= ProfileData::MAX_ACTIVITIES)
+    };
     view! {
         <fieldset id=Part::Activities.id()>
             <legend>{tr(lang, Key::ProfileActivities)}</legend>
@@ -1805,7 +1926,9 @@ fn PersonFields(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl
                 .zip(today)
                 .is_some_and(|(year, today)| annual::residence_matters(year, today))
     };
-    let state_pays_from = today.and_then(annual::state_pays_from_age).unwrap_or_default();
+    let state_pays_from = today
+        .and_then(annual::state_pays_from_age)
+        .unwrap_or_default();
     let full = move || form.stops.with(|rows| rows.len() >= ProfileData::MAX_STOPS);
     view! {
         <fieldset id=Part::Person.id()>

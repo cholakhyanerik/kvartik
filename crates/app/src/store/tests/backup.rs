@@ -4,10 +4,11 @@
 //! к файлу и обратно.
 
 use kvartik_core::format::backup::{
-    DeviceKey, Entry, FILE_KINDS, Files, Header, KDF_ITERATIONS, KINDS, Kind, SALT_BYTES, is_full, open,
+    DeviceKey, Entry, FILE_KINDS, Files, Header, KDF_ITERATIONS, KINDS, Kind, SALT_BYTES, is_full,
+    open,
 };
-use kvartik_core::model::office::Ip;
 use kvartik_core::i18n::Lang;
+use kvartik_core::model::office::Ip;
 use kvartik_core::model::profile::{Profile, ProfileData};
 use kvartik_core::model::text::Line;
 use kvartik_core::model::tin::Tin;
@@ -18,10 +19,12 @@ use super::*;
 use crate::platform::crypto::{self, CryptoError, Key};
 use crate::platform::file::{self as files, Download, FileError};
 use crate::store::backup::{
-    Failure, Merged, OtherIe, Restored, Sealing, probe::{Made, make}, restore, restore_all as restore_by_ip, unlock,
+    Failure, Merged, OtherIe, Restored, Sealing,
+    probe::{Made, make},
+    restore, restore_all as restore_by_ip, unlock,
 };
-use crate::store::office::{OFFICE_DB, list as office_list};
 use crate::store::device::Device;
+use crate::store::office::{OFFICE_DB, list as office_list};
 
 /// Виды записей проб — вместо `KINDS` программы, в которой их пока нет.
 const KINDS_UNDER_TEST: &[Kind] = &[Kind::of::<Note>(), Kind::of::<Tag>()];
@@ -84,7 +87,11 @@ async fn backup_of(store: &Store, salt: &[u8]) -> String {
 
 /// Восстановить, как окно до ответа человека: в пробах без профилей
 /// и в образцах в пустую базу сверка ИП вопроса не задаёт.
-async fn restore_all(store: &Store, kinds: &[Kind], entries: &[Entry]) -> Result<Restored, Failure> {
+async fn restore_all(
+    store: &Store,
+    kinds: &[Kind],
+    entries: &[Entry],
+) -> Result<Restored, Failure> {
     match restore(store, kinds, entries, OtherIe::Ask).await? {
         Merged::Done(restored) => Ok(restored),
         other => panic!("вопрос о другом ИП там, где сравнивать не с чем: {other:?}"),
@@ -181,9 +188,18 @@ async fn backup_carries_the_whole_base() {
     let store = source.open(DB_VERSION).await.expect("база открыта");
     let (first, second) = (note("первая ֏"), note("вторая"));
     let deleted = Tag {
-        meta: meta(RecordId::random(), 1_760_000_000_500, Some(1_760_000_000_500)),
+        meta: meta(
+            RecordId::random(),
+            1_760_000_000_500,
+            Some(1_760_000_000_500),
+        ),
     };
-    insert_all(&store, &[first.clone(), second.clone()], std::slice::from_ref(&deleted)).await;
+    insert_all(
+        &store,
+        &[first.clone(), second.clone()],
+        std::slice::from_ref(&deleted),
+    )
+    .await;
     let salt = crypto::random(SALT_BYTES).expect("соль");
     let file = backup_of(&store, &salt).await;
     drop(store);
@@ -226,7 +242,10 @@ async fn backup_carries_the_whole_base() {
     let again = restore_all(&store, KINDS_UNDER_TEST, &entries)
         .await
         .expect("восстановлено снова");
-    assert_eq!((again.added, again.updated, again.unchanged, again.oldest), (0, 0, 3, None));
+    assert_eq!(
+        (again.added, again.updated, again.unchanged, again.oldest),
+        (0, 0, 3, None)
+    );
 
     drop((tx, store));
     target.delete().await;
@@ -253,11 +272,25 @@ async fn a_backup_counts_its_ledger_files() {
     let mut writes = Writes::default();
     writes.insert(&kept);
     writes.insert(&removed);
-    store.write().expect("транзакция").commit(writes).await.expect("записано");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
     let salt = crypto::random(SALT_BYTES).expect("соль");
     let key = key_for(PASSWORD, &salt).await;
-    let made = make_with(&store, KINDS, &key, &salt).await.expect("копия собрана");
-    assert_eq!(made.files, Files { bytes: 5_000, removed: 2_000 }, "файлы книги в копии");
+    let made = make_with(&store, KINDS, &key, &salt)
+        .await
+        .expect("копия собрана");
+    assert_eq!(
+        made.files,
+        Files {
+            bytes: 5_000,
+            removed: 2_000
+        },
+        "файлы книги в копии"
+    );
     drop(store);
     probe.delete().await;
 }
@@ -332,8 +365,16 @@ async fn restore_keeps_the_later_record() {
         .expect("есть");
     let moments = kvartik_core::format::fields::Moments::of(&kept.meta).expect("моменты годятся");
     assert_eq!(
-        (kept.text.as_str(), kept.meta.modified(), moments.changed("text")),
-        (changed_later.text.as_str(), changed_later.meta.modified(), changed_later.meta.modified())
+        (
+            kept.text.as_str(),
+            kept.meta.modified(),
+            moments.changed("text")
+        ),
+        (
+            changed_later.text.as_str(),
+            changed_later.meta.modified(),
+            changed_later.meta.modified()
+        )
     );
     assert_eq!(
         tx.get::<Note>(local_only.meta.id()).await,
@@ -485,10 +526,20 @@ fn device_remembers_backups() {
     // Размер последней копии и файлов книги в ней (задача 64) и в скольких
     // она файлах (задача 117): что записано, то и читается, запись 0.0.168 без
     // числа файлов — один файл, а испорченная — «нет», а не нули.
-    let files = Files { bytes: 7_000_000, removed: 1_500 };
+    let files = Files {
+        bytes: 7_000_000,
+        removed: 1_500,
+    };
     assert!(device.set_last_size(9_000_000, files, 1));
     assert_eq!(device.last_size(), Some((9_000_000, files, 1)));
-    assert_eq!(storage.get_item(&format!("{prefix}last_size")).ok().flatten().as_deref(), Some("9000000 7000000 1500"));
+    assert_eq!(
+        storage
+            .get_item(&format!("{prefix}last_size"))
+            .ok()
+            .flatten()
+            .as_deref(),
+        Some("9000000 7000000 1500")
+    );
     assert!(device.set_last_size(190_000_000, files, 2));
     assert_eq!(device.last_size(), Some((190_000_000, files, 2)));
     for spoiled in [
@@ -500,7 +551,9 @@ fn device_remembers_backups() {
         "много 7000000 1500",
         "9000000 1500 7000000",
     ] {
-        storage.set_item(&format!("{prefix}last_size"), spoiled).expect("записано");
+        storage
+            .set_item(&format!("{prefix}last_size"), spoiled)
+            .expect("записано");
         assert_eq!(device.last_size(), None, "прочитано испорченное: {spoiled}");
     }
     assert!(device.forget_last_size());
@@ -517,7 +570,9 @@ fn device_remembers_backups() {
 async fn a_copy_over_the_limit_is_made_in_parts_and_each_part_lands_alone() {
     let probe = Probe::new();
     let store = probe.open(DB_VERSION).await.expect("база открыта");
-    let notes: Vec<Note> = (0..6).map(|n| note(&format!("запись {n} {}", "ы".repeat(400)))).collect();
+    let notes: Vec<Note> = (0..6)
+        .map(|n| note(&format!("запись {n} {}", "ы".repeat(400))))
+        .collect();
     insert_all(&store, &notes, &[]).await;
     let salt = crypto::random(SALT_BYTES).expect("соль");
     let key = key_for(PASSWORD, &salt).await;
@@ -529,7 +584,9 @@ async fn a_copy_over_the_limit_is_made_in_parts_and_each_part_lands_alone() {
         iterations: KDF_ITERATIONS,
         limit: 2_000,
     };
-    let made = make(&store, KINDS_UNDER_TEST, &sealing).await.expect("копия сделана");
+    let made = make(&store, KINDS_UNDER_TEST, &sealing)
+        .await
+        .expect("копия сделана");
     drop(store);
     probe.delete().await;
     let mut wrong = Vec::new();
@@ -539,17 +596,32 @@ async fn a_copy_over_the_limit_is_made_in_parts_and_each_part_lands_alone() {
     if made.records != notes.len() {
         wrong.push(format!("записей — {}", made.records));
     }
-    if made.size() != made.sheets.iter().map(|sheet| sheet.text.len() as u64).sum::<u64>() {
+    if made.size()
+        != made
+            .sheets
+            .iter()
+            .map(|sheet| sheet.text.len() as u64)
+            .sum::<u64>()
+    {
         wrong.push("размер копии — не сумма частей".to_owned());
     }
     let of = made.sheets.len();
     let copy = made.sheets[0].part.map(|part| part.copy());
-    let sealed: Vec<_> = made.sheets.iter().map(|sheet| open(&sheet.text).expect("часть открывается")).collect();
+    let sealed: Vec<_> = made
+        .sheets
+        .iter()
+        .map(|sheet| open(&sheet.text).expect("часть открывается"))
+        .collect();
     for (index, (sheet, sealed)) in made.sheets.iter().zip(&sealed).enumerate() {
         let part = sealed.header().part();
         if part != sheet.part
-            || part.map(|part| (usize::from(part.number()), usize::from(part.of()), Some(part.copy())))
-                != Some((index + 1, of, copy))
+            || part.map(|part| {
+                (
+                    usize::from(part.number()),
+                    usize::from(part.of()),
+                    Some(part.copy()),
+                )
+            }) != Some((index + 1, of, copy))
         {
             wrong.push(format!("часть {}: {part:?}", index + 1));
         }
@@ -568,13 +640,26 @@ async fn a_copy_over_the_limit_is_made_in_parts_and_each_part_lands_alone() {
             wrong.push(format!("часть {} не легла: {failure:?}", index + 1));
         }
         if index + 1 == of {
-            let landed = store.read().expect("чтение").list::<Note>().await.expect("записи").records.len();
+            let landed = store
+                .read()
+                .expect("чтение")
+                .list::<Note>()
+                .await
+                .expect("записи")
+                .records
+                .len();
             if landed == 0 || landed == notes.len() {
                 wrong.push(format!("после последней части записей {landed}"));
             }
         }
     }
-    let stored = store.read().expect("чтение").list::<Note>().await.expect("записи").records;
+    let stored = store
+        .read()
+        .expect("чтение")
+        .list::<Note>()
+        .await
+        .expect("записи")
+        .records;
     let mut ids: Vec<_> = stored.iter().map(|note| note.meta().id()).collect();
     let mut expected: Vec<_> = notes.iter().map(|note| note.meta().id()).collect();
     ids.sort_unstable();
@@ -698,21 +783,29 @@ async fn backup_of_another_ie_asks_first() {
     };
     let mut wrong = Vec::new();
     match restore(&store, KINDS, &annas, OtherIe::Ask).await {
-        Ok(Merged::Other { ours: Some(ours), theirs })
-            if ours.name(Lang::En) == "IE Aram Petrosyan"
-                && theirs.name(Lang::En) == "IE Anna Hakobyan"
-                && theirs.tin().map(Tin::as_str) == Some("87654321") => {}
+        Ok(Merged::Other {
+            ours: Some(ours),
+            theirs,
+        }) if ours.name(Lang::En) == "IE Aram Petrosyan"
+            && theirs.name(Lang::En) == "IE Anna Hakobyan"
+            && theirs.tin().map(Tin::as_str) == Some("87654321") => {}
         other => wrong.push(format!("копия другого ИП: {other:?}")),
     }
     if profiles(&store).await != Ok(1) {
-        wrong.push(format!("после вопроса профилей в базе {:?}, а не 1", profiles(&store).await));
+        wrong.push(format!(
+            "после вопроса профилей в базе {:?}, а не 1",
+            profiles(&store).await
+        ));
     }
     match restore(&store, KINDS, &annas, OtherIe::Merge).await {
         Ok(Merged::Done(restored)) if restored.added == 1 => {}
         other => wrong.push(format!("ответ «слить»: {other:?}")),
     }
     if profiles(&store).await != Ok(2) {
-        wrong.push(format!("после «слить» профилей {:?}, а не 2", profiles(&store).await));
+        wrong.push(format!(
+            "после «слить» профилей {:?}, а не 2",
+            profiles(&store).await
+        ));
     }
     match restore(&store, KINDS, &arams, OtherIe::Ask).await {
         Ok(Merged::Done(restored)) if restored.added == 1 => {}
@@ -729,19 +822,29 @@ async fn backup_of_another_ie_asks_first() {
     let profile_key = key(Profile::KIND, aram.id());
     put_raw(&store, &profile_key, "не запись").await;
     match restore(&store, KINDS, &annas, OtherIe::Ask).await {
-        Ok(Merged::Other { ours: None, theirs }) if theirs.name(Lang::En) == "IE Anna Hakobyan" => {}
+        Ok(Merged::Other { ours: None, theirs }) if theirs.name(Lang::En) == "IE Anna Hakobyan" => {
+        }
         other => wrong.push(format!("профиль базы не читается: {other:?}")),
     }
-    if get_raw(&store, &key(Profile::KIND, anna.id())).await.is_some() {
+    if get_raw(&store, &key(Profile::KIND, anna.id()))
+        .await
+        .is_some()
+    {
         wrong.push("после вопроса при нечитаемом профиле копия записана".to_owned());
     }
-    let newer = format!(r#"{{"format_version":{},"record":{{"wings":2}}}}"#, FORMAT_VERSION + 1);
+    let newer = format!(
+        r#"{{"format_version":{},"record":{{"wings":2}}}}"#,
+        FORMAT_VERSION + 1
+    );
     put_raw(&store, &profile_key, &newer).await;
     match restore(&store, KINDS, &annas, OtherIe::Ask).await {
         Err(Failure::Store(StoreError::Newer)) => {}
         other => wrong.push(format!("профиль базы новее программы: {other:?}")),
     }
-    if get_raw(&store, &key(Profile::KIND, anna.id())).await.is_some() {
+    if get_raw(&store, &key(Profile::KIND, anna.id()))
+        .await
+        .is_some()
+    {
         wrong.push("при профиле новее программы копия записана".to_owned());
     }
     drop(store);
@@ -804,11 +907,29 @@ async fn every_released_backup_restores() {
 async fn by_ip(entries: &[Entry], records: usize) -> Result<(), String> {
     delete_database(DB_NAME).await;
     delete_database(OFFICE_DB).await;
-    let open = Store::open_base(DB_NAME, |_| {}).await.map_err(|e| format!("{e:?}"))?;
-    let office = Store::open_office(|_| {}).await.map_err(|e| format!("{e:?}"))?;
-    let listed = entries.iter().filter(|entry| entry.kind() == Ip::KIND).count();
-    let outcome = restore_by_ip(&open, DB_NAME, &office, entries.to_vec(), None, Some(DB_NAME)).await;
-    let ips = office_list(&office).await.map(|listed| listed.records).unwrap_or_default();
+    let open = Store::open_base(DB_NAME, |_| {})
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let office = Store::open_office(|_| {})
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let listed = entries
+        .iter()
+        .filter(|entry| entry.kind() == Ip::KIND)
+        .count();
+    let outcome = restore_by_ip(
+        &open,
+        DB_NAME,
+        &office,
+        entries.to_vec(),
+        None,
+        Some(DB_NAME),
+    )
+    .await;
+    let ips = office_list(&office)
+        .await
+        .map(|listed| listed.records)
+        .unwrap_or_default();
     drop((open, office));
     for ip in &ips {
         delete_database(ip.base()).await;
@@ -817,6 +938,10 @@ async fn by_ip(entries: &[Entry], records: usize) -> Result<(), String> {
     delete_database(DB_NAME).await;
     match outcome {
         Ok(done) if done.restored.added + listed == records && ips.len() == listed => Ok(()),
-        other => Err(format!("ИП {}, восстановление {:?}", ips.len(), other.map(|done| done.restored))),
+        other => Err(format!(
+            "ИП {}, восстановление {:?}",
+            ips.len(),
+            other.map(|done| done.restored)
+        )),
     }
 }

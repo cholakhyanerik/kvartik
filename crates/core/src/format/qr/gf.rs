@@ -44,13 +44,21 @@ fn log(value: u8) -> usize {
 
 /// Произведение в поле.
 pub(super) fn mul(a: u8, b: u8) -> u8 {
-    if a == 0 || b == 0 { 0 } else { TABLES.0[log(a) + log(b)] }
+    if a == 0 || b == 0 {
+        0
+    } else {
+        TABLES.0[log(a) + log(b)]
+    }
 }
 
 /// Частное в поле; делитель не ноль.
 fn div(a: u8, b: u8) -> u8 {
     debug_assert_ne!(b, 0, "деление на ноль в поле");
-    if a == 0 { 0 } else { TABLES.0[log(a) + 255 - log(b)] }
+    if a == 0 {
+        0
+    } else {
+        TABLES.0[log(a) + 255 - log(b)]
+    }
 }
 
 /// Делитель кода степени `degree` — коэффициенты от старшего, без ведущей

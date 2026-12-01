@@ -11,7 +11,9 @@ use crate::i18n::Lang;
 use crate::model::client::{Client, ClientData};
 use crate::model::country::Country;
 use crate::model::date::Date;
-use crate::model::document::{DocKind, Document, DocumentData, Item, Payment, Settlement, SettlementKind};
+use crate::model::document::{
+    DocKind, Document, DocumentData, Item, Payment, Settlement, SettlementKind,
+};
 use crate::model::money::Currency;
 use crate::model::profile::ProfileData;
 use crate::model::record::RecordMeta;
@@ -94,7 +96,11 @@ fn moments<T: Stored>(record: &T) -> Moments {
 
 /// Слить запись `incoming` с записью базы `stored` (тем же, что у копии):
 /// что легло бы в базу — и сколько добавлено, заменено, оставлено.
-fn merged<T: Stored>(kinds: &[Kind], stored: &T, incoming: &T) -> (Option<T>, (usize, usize, usize)) {
+fn merged<T: Stored>(
+    kinds: &[Kind],
+    stored: &T,
+    incoming: &T,
+) -> (Option<T>, (usize, usize, usize)) {
     let id = stored.meta().id().to_string();
     let incoming_text = encode(incoming);
     let entries: Vec<Entry> = backup::collect(
@@ -119,7 +125,10 @@ fn merged<T: Stored>(kinds: &[Kind], stored: &T, incoming: &T) -> (Option<T>, (u
         }],
     )
     .expect("слито");
-    let written = merge.writes().next().map(|entry| decode(&entry.stored()).expect("слитое читается"));
+    let written = merge
+        .writes()
+        .next()
+        .map(|entry| decode(&entry.stored()).expect("слитое читается"));
     (written, (merge.added(), merge.updated(), merge.unchanged()))
 }
 
@@ -172,11 +181,22 @@ fn a_change_marks_only_its_fields() {
     let rated = stamped(&paid, &rated(&paid, 3_850_000, 4_000));
     let names: Vec<String> = moments(&rated).fields().keys().cloned().collect();
     assert_eq!(names, ["data", "payments"]);
-    assert_eq!(moments(&rated).changed("payments"), at(3_000), "прежний момент остался");
-    assert_eq!(moments(&rated).changed("data"), at(4_000), "курс — в поле `data` с валютой и строками");
+    assert_eq!(
+        moments(&rated).changed("payments"),
+        at(3_000),
+        "прежний момент остался"
+    );
+    assert_eq!(
+        moments(&rated).changed("data"),
+        at(4_000),
+        "курс — в поле `data` с валютой и строками"
+    );
 
     let draft = Document::create(data(&client(), "Draft"), at(1_000)).expect("черновик");
-    let deleted = stamped(&draft, &draft.delete(at(5_000)).expect("удаляется").expect("удалён"));
+    let deleted = stamped(
+        &draft,
+        &draft.delete(at(5_000)).expect("удаляется").expect("удалён"),
+    );
     let names: Vec<String> = moments(&deleted).fields().keys().cloned().collect();
     assert_eq!(names, [DELETED]);
 
@@ -199,10 +219,17 @@ fn two_devices_keep_both_changes() {
     let on_computer = on_computer.expect("слитое легло");
     assert_eq!(counts, (0, 1, 0));
     assert_eq!(on_computer.payments().len(), 1, "оплата телефона пропала");
-    assert!(on_computer.settlement().is_some(), "отметка компьютера пропала");
+    assert!(
+        on_computer.settlement().is_some(),
+        "отметка компьютера пропала"
+    );
 
     let (on_phone, _) = merged(KINDS, &phone, &computer);
-    assert_eq!(on_phone.as_ref(), Some(&on_computer), "устройства разошлись");
+    assert_eq!(
+        on_phone.as_ref(),
+        Some(&on_computer),
+        "устройства разошлись"
+    );
     assert_eq!(on_computer.meta().modified(), at(4_000));
     assert_eq!(moments(&on_computer).changed("payments"), at(3_000));
     assert_eq!(moments(&on_computer).changed("settlement"), at(4_000));
@@ -222,7 +249,10 @@ fn the_later_change_of_one_field_wins() {
     let phone = stamped(&start, &rated(&start, 3_850_000, 3_000));
     let computer = stamped(&start, &rated(&start, 3_870_000, 4_000));
     let mut wrong = Vec::new();
-    for (name, stored, incoming) in [("на компьютер", &computer, &phone), ("на телефон", &phone, &computer)] {
+    for (name, stored, incoming) in [
+        ("на компьютер", &computer, &phone),
+        ("на телефон", &phone, &computer),
+    ] {
         let (written, _) = merged(KINDS, stored, incoming);
         let result = written.unwrap_or_else(|| stored.clone());
         if result.data().rate.map(|rate| rate.per_unit_e4()) != Some(3_870_000) {
@@ -238,14 +268,24 @@ fn the_later_change_of_one_field_wins() {
 fn deleted_on_one_and_changed_on_the_other_stays_deleted_with_the_change() {
     let client = client();
     let draft = Document::create(data(&client, "Draft"), at(1_000)).expect("черновик");
-    let phone = stamped(&draft, &draft.delete(at(3_000)).expect("удаляется").expect("удалён"));
-    let edited = draft.edit(data(&client, "Edited"), at(4_000)).expect("правится").expect("изменён");
+    let phone = stamped(
+        &draft,
+        &draft.delete(at(3_000)).expect("удаляется").expect("удалён"),
+    );
+    let edited = draft
+        .edit(data(&client, "Edited"), at(4_000))
+        .expect("правится")
+        .expect("изменён");
     let computer = stamped(&draft, &edited);
     for (stored, incoming) in [(&computer, &phone), (&phone, &computer)] {
         let (written, _) = merged(KINDS, stored, incoming);
         let result = written.unwrap_or_else(|| stored.clone());
         assert_eq!(result.meta().deleted(), Some(at(3_000)), "удаление пропало");
-        assert_eq!(result.data().items[0].text, line("Edited"), "правка пропала");
+        assert_eq!(
+            result.data().items[0].text,
+            line("Edited"),
+            "правка пропала"
+        );
     }
 }
 
@@ -260,7 +300,11 @@ fn records_without_moments_merge_whole() {
 
     let (written, counts) = merged(KINDS, &phone, &computer);
     assert_eq!(counts, (0, 1, 0));
-    assert_eq!(written.as_ref(), Some(&computer), "легла не поздняя целиком");
+    assert_eq!(
+        written.as_ref(),
+        Some(&computer),
+        "легла не поздняя целиком"
+    );
     let (written, counts) = merged(KINDS, &computer, &phone);
     assert_eq!((written, counts), (None, (0, 0, 1)));
 }
@@ -325,7 +369,11 @@ fn a_merge_the_kind_refuses_falls_back_to_the_whole_record() {
     let phone = change(PairData { a: 1, b: 0 }, 3_000);
     let computer = change(PairData { a: 0, b: 1 }, 4_000);
     let (written, _) = merged(PAIRS, &phone, &computer);
-    assert_eq!(written.map(|pair| pair.data), Some(PairData { a: 0, b: 1 }), "легла не поздняя целиком");
+    assert_eq!(
+        written.map(|pair| pair.data),
+        Some(PairData { a: 0, b: 1 }),
+        "легла не поздняя целиком"
+    );
     let (written, counts) = merged(PAIRS, &computer, &phone);
     assert_eq!((written, counts), (None, (0, 0, 1)));
 }
@@ -346,7 +394,10 @@ fn every_field_fits_under_the_limit() {
             wrong.push(format!("{name}: {count}"));
         }
     }
-    assert!(wrong.is_empty(), "полей больше предела {MAX_FIELDS}: {wrong:?}");
+    assert!(
+        wrong.is_empty(),
+        "полей больше предела {MAX_FIELDS}: {wrong:?}"
+    );
 }
 
 /// Поля слияния — поля верхнего уровня, `data` одним полем и отдельно — поля
@@ -357,14 +408,32 @@ fn every_field_fits_under_the_limit() {
 fn units_are_top_fields_data_and_its_fields_apart() {
     let document = encode(&rated(&issued(), 3_850_000, 3_000));
     let (_, record) = split_raw(&document).expect("конверт");
-    let units = grouped(Document::KIND, &Record::parse(record.get()).expect("поля").units());
+    let units = grouped(
+        Document::KIND,
+        &Record::parse(record.get()).expect("поля").units(),
+    );
     let names: Vec<&str> = units.keys().map(String::as_str).collect();
     assert_eq!(
         names,
-        ["annulled", "data", "data.activity", "data.income_kind", "issued", "payments", "settlement", "signed"]
+        [
+            "annulled",
+            "data",
+            "data.activity",
+            "data.income_kind",
+            "issued",
+            "payments",
+            "settlement",
+            "signed"
+        ]
     );
-    let other = grouped("closing", &Record::parse(record.get()).expect("поля").units());
-    assert!(other.contains_key("data") && !other.keys().any(|name| name.starts_with("data.")), "вид без строки в таблице");
+    let other = grouped(
+        "closing",
+        &Record::parse(record.get()).expect("поля").units(),
+    );
+    assert!(
+        other.contains_key("data") && !other.keys().any(|name| name.starts_with("data.")),
+        "вид без строки в таблице"
+    );
     let mut unknown = Vec::new();
     for (kind, fields) in APART {
         if !KINDS.iter().any(|known| known.name() == *kind) {
@@ -391,7 +460,10 @@ fn broken_moments_are_refused_by_the_backup() {
             r#"{{"format_version":{FORMAT_VERSION},"record":{{"meta":{{"id":"{id}","modified":1000,"deleted":null,"edits":{edits}}},"data":{{"a":0,"b":0}}}}}}"#
         )
     };
-    let many = (0..=MAX_FIELDS).map(|i| format!(r#""f{i}":900"#)).collect::<Vec<_>>().join(",");
+    let many = (0..=MAX_FIELDS)
+        .map(|i| format!(r#""f{i}":900"#))
+        .collect::<Vec<_>>()
+        .join(",");
     let rejected = [
         r#"{"since":500,"fields":{"payments":1001}}"#.to_owned(),
         r#"{"since":500,"fields":{"payments":499}}"#.to_owned(),
@@ -400,7 +472,10 @@ fn broken_moments_are_refused_by_the_backup() {
         r#"{"since":500,"fields":{"Payments":900}}"#.to_owned(),
         r#"{"since":500,"fields":{"":900}}"#.to_owned(),
         r#"{"since":500,"fields":{"data rate":900}}"#.to_owned(),
-        format!(r#"{{"since":500,"fields":{{"{}":900}}}}"#, "a".repeat(MAX_FIELD_NAME + 1)),
+        format!(
+            r#"{{"since":500,"fields":{{"{}":900}}}}"#,
+            "a".repeat(MAX_FIELD_NAME + 1)
+        ),
         format!(r#"{{"since":500,"fields":{{{many}}}}}"#),
         r#"{"since":500,"extra":1}"#.to_owned(),
         r#"[500]"#.to_owned(),
@@ -412,13 +487,29 @@ fn broken_moments_are_refused_by_the_backup() {
         if decode::<Pair>(&text).is_err() {
             wrong.push(format!("общие поля не прочли {edits}"));
         }
-        let collected = backup::collect(PAIRS, [Raw { kind: Pair::KIND, id, text: Some(&text) }]).expect("собрано");
+        let collected = backup::collect(
+            PAIRS,
+            [Raw {
+                kind: Pair::KIND,
+                id,
+                text: Some(&text),
+            }],
+        )
+        .expect("собрано");
         if collected.unreadable().is_empty() {
             wrong.push(format!("копия взяла {edits}"));
         }
     }
     let good = pair(r#"{"since":500,"fields":{"data.a":900}}"#);
-    let collected = backup::collect(PAIRS, [Raw { kind: Pair::KIND, id, text: Some(&good) }]).expect("собрано");
+    let collected = backup::collect(
+        PAIRS,
+        [Raw {
+            kind: Pair::KIND,
+            id,
+            text: Some(&good),
+        }],
+    )
+    .expect("собрано");
     if collected.entries().len() != 1 {
         wrong.push("годные моменты не взяты".to_owned());
     }
@@ -437,11 +528,26 @@ fn currency_and_prices_of_a_draft_merge_together() {
     let mut drams = data(&client, "Consulting");
     drams.currency = Currency::Amd;
     drams.items[0].price = 39_000_000;
-    let computer = stamped(&draft, &draft.edit(drams, at(2_000)).expect("правится").expect("изменён"));
+    let computer = stamped(
+        &draft,
+        &draft
+            .edit(drams, at(2_000))
+            .expect("правится")
+            .expect("изменён"),
+    );
     let retext = data(&client, "Consulting, November");
-    let phone = stamped(&draft, &draft.edit(retext, at(2_500)).expect("правится").expect("изменён"));
+    let phone = stamped(
+        &draft,
+        &draft
+            .edit(retext, at(2_500))
+            .expect("правится")
+            .expect("изменён"),
+    );
     let mut wrong = Vec::new();
-    for (name, stored, incoming) in [("на компьютер", &computer, &phone), ("на телефон", &phone, &computer)] {
+    for (name, stored, incoming) in [
+        ("на компьютер", &computer, &phone),
+        ("на телефон", &phone, &computer),
+    ] {
         let (written, _) = merged(KINDS, stored, incoming);
         let result = written.unwrap_or_else(|| stored.clone());
         let pair = (result.data().currency, result.data().items[0].price);
@@ -449,7 +555,10 @@ fn currency_and_prices_of_a_draft_merge_together() {
             wrong.push(format!("{name}: {pair:?}"));
         }
     }
-    assert!(wrong.is_empty(), "валюта одного устройства с ценой другого: {wrong:?}");
+    assert!(
+        wrong.is_empty(),
+        "валюта одного устройства с ценой другого: {wrong:?}"
+    );
 }
 
 /// Два выпуска одного черновика на двух устройствах (ревью 0.0.171) — целиком
@@ -461,15 +570,25 @@ fn two_issues_of_one_draft_are_not_mixed() {
     let mut profile = ProfileData::default();
     profile.name.en = line("IE Aram Petrosyan");
     let draft = Document::create(data(&client, "Consulting"), at(1_000)).expect("черновик");
-    let edited = stamped(&draft, &draft.edit(data(&client, "Edited"), at(1_500)).expect("правится").expect("изменён"));
+    let edited = stamped(
+        &draft,
+        &draft
+            .edit(data(&client, "Edited"), at(1_500))
+            .expect("правится")
+            .expect("изменён"),
+    );
     let phone = stamped(
         &edited,
-        &edited.issue(&[], 0, Some(&profile), Some(None), &client, at(1_800)).expect("выпущен"),
+        &edited
+            .issue(&[], 0, Some(&profile), Some(None), &client, at(1_800))
+            .expect("выпущен"),
     );
     profile.name.en = line("IE Aram Petrosyan, Yerevan");
     let computer = stamped(
         &draft,
-        &draft.issue(&[], 0, Some(&profile), Some(None), &client, at(2_000)).expect("выпущен"),
+        &draft
+            .issue(&[], 0, Some(&profile), Some(None), &client, at(2_000))
+            .expect("выпущен"),
     );
     for (stored, incoming) in [(&computer, &phone), (&phone, &computer)] {
         let (written, _) = merged(KINDS, stored, incoming);
@@ -496,13 +615,26 @@ fn a_moved_repeat_merges_whole() {
         .expect("черновик")
         .issue(&[], 0, Some(&profile), Some(None), &client, at(1_100))
         .expect("выпущен");
-    let started = Recurring::start(None, &source, day(9, 1), at(1_200)).expect("годится").expect("новый");
+    let started = Recurring::start(None, &source, day(9, 1), at(1_200))
+        .expect("годится")
+        .expect("новый");
     let stopped = stamped(&started, &started.stop(at(1_300)).expect("остановлен"));
-    let restarted = Recurring::start(Some(&stopped), &source, day(9, 1), at(1_400)).expect("годится").expect("снова");
+    let restarted = Recurring::start(Some(&stopped), &source, day(9, 1), at(1_400))
+        .expect("годится")
+        .expect("снова");
     let restarted = stamped(&stopped, &restarted);
     assert!(restarted.meta().edits().is_some(), "у повтора есть моменты");
-    let (moved, _) = restarted.generate(&source, true, day(10, 13), at(2_000)).expect("пора");
-    assert!(moved.meta().edits().is_none(), "сдвиг оставил прежние моменты");
+    let (moved, _) = restarted
+        .generate(&source, true, day(10, 13), at(2_000))
+        .expect("пора");
+    assert!(
+        moved.meta().edits().is_none(),
+        "сдвиг оставил прежние моменты"
+    );
     let (on_phone, _) = merged(KINDS, &restarted, &moved);
-    assert_eq!(on_phone.map(|recurring| recurring.data().next), Some(moved.data().next), "телефон не взял сдвиг");
+    assert_eq!(
+        on_phone.map(|recurring| recurring.data().next),
+        Some(moved.data().next),
+        "телефон не взял сдвиг"
+    );
 }

@@ -56,7 +56,8 @@ impl ShareStub {
                 }
             }
         });
-        Reflect::set(&navigator, &"canShare".into(), can_share.as_ref()).expect("canShare подменён");
+        Reflect::set(&navigator, &"canShare".into(), can_share.as_ref())
+            .expect("canShare подменён");
         Reflect::set(&navigator, &"share".into(), share.as_ref()).expect("share подменён");
         Self {
             can,
@@ -83,7 +84,12 @@ impl ShareStub {
         let files = Reflect::get(data, &"files".into())
             .ok()
             .and_then(|files| files.dyn_into::<Array>().ok())
-            .map(|files| files.iter().filter_map(|file| file.dyn_into().ok()).collect())
+            .map(|files| {
+                files
+                    .iter()
+                    .filter_map(|file| file.dyn_into().ok())
+                    .collect()
+            })
             .unwrap_or_default();
         Some((keys, files))
     }
@@ -92,7 +98,10 @@ impl ShareStub {
     /// по ним окно узнаёт iPhone и iPad (`platform::pwa::apple_touch`).
     pub(super) fn pretend_iphone(&self) {
         let navigator = web_sys::window().expect("есть окно").navigator();
-        for (name, value) in [("standalone", JsValue::FALSE), ("maxTouchPoints", JsValue::from(5))] {
+        for (name, value) in [
+            ("standalone", JsValue::FALSE),
+            ("maxTouchPoints", JsValue::from(5)),
+        ] {
             let descriptor = Object::new();
             Reflect::set(&descriptor, &"value".into(), &value).expect("значение");
             Reflect::set(&descriptor, &"configurable".into(), &JsValue::TRUE).expect("удаляемо");
@@ -114,7 +123,8 @@ impl Drop for ShareStub {
 
 /// Убрать с устройства язык, пароль копий и день последней копии.
 fn forget_device() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         for name in ["kvartik.lang", "kvartik.backup_key", "kvartik.last_backup"] {
             let _ = storage.remove_item(name);
@@ -166,7 +176,10 @@ async fn backup_goes_to_the_share_menu_on_iphone_only() {
         }
         None => wrong.push("нет «Сделать копию»".to_owned()),
     }
-    let ready = t(lang, Key::BackupReady).split("{}").next().unwrap_or_default();
+    let ready = t(lang, Key::BackupReady)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, ready).await {
         wrong.push("копия не собралась".to_owned());
     }
@@ -191,7 +204,10 @@ async fn backup_goes_to_the_share_menu_on_iphone_only() {
             send.click();
             // Ни одного `await` после нажатия: меню открыто в нём самом.
             if sharing.calls() != 1 {
-                wrong.push(format!("в самом нажатии share позван {} раз", sharing.calls()));
+                wrong.push(format!(
+                    "в самом нажатии share позван {} раз",
+                    sharing.calls()
+                ));
             }
         }
         None => wrong.push("на iPhone у копии нет «Отправить»".to_owned()),

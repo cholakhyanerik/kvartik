@@ -118,16 +118,36 @@ pub fn xlsx(sheets: &[Sheet]) -> Vec<u8> {
     );
 
     let worksheets: Vec<String> = sheets.iter().map(worksheet).collect();
-    let names: Vec<String> = (1..=count).map(|n| format!("xl/worksheets/sheet{n}.xml")).collect();
+    let names: Vec<String> = (1..=count)
+        .map(|n| format!("xl/worksheets/sheet{n}.xml"))
+        .collect();
     let mut entries = vec![
-        Entry { name: "[Content_Types].xml", bytes: types.as_bytes() },
-        Entry { name: "_rels/.rels", bytes: RELS.as_bytes() },
-        Entry { name: "xl/workbook.xml", bytes: workbook.as_bytes() },
-        Entry { name: "xl/_rels/workbook.xml.rels", bytes: workbook_rels.as_bytes() },
-        Entry { name: "xl/styles.xml", bytes: STYLES.as_bytes() },
+        Entry {
+            name: "[Content_Types].xml",
+            bytes: types.as_bytes(),
+        },
+        Entry {
+            name: "_rels/.rels",
+            bytes: RELS.as_bytes(),
+        },
+        Entry {
+            name: "xl/workbook.xml",
+            bytes: workbook.as_bytes(),
+        },
+        Entry {
+            name: "xl/_rels/workbook.xml.rels",
+            bytes: workbook_rels.as_bytes(),
+        },
+        Entry {
+            name: "xl/styles.xml",
+            bytes: STYLES.as_bytes(),
+        },
     ];
     for (name, sheet) in names.iter().zip(&worksheets) {
-        entries.push(Entry { name, bytes: sheet.as_bytes() });
+        entries.push(Entry {
+            name,
+            bytes: sheet.as_bytes(),
+        });
     }
     zip::stored(&entries)
 }
@@ -157,10 +177,18 @@ fn worksheet(sheet: &Sheet) -> String {
         // Ширина — в знаках шрифта по умолчанию (§18.3.1.13), с запасом на
         // поля ячейки; слишком длинное Excel переносит сам.
         let width = widest.clamp(8, 60) + 2;
-        let _ = write!(out, r#"<col min="{n}" max="{n}" width="{width}" customWidth="1"/>"#, n = at + 1);
+        let _ = write!(
+            out,
+            r#"<col min="{n}" max="{n}" width="{width}" customWidth="1"/>"#,
+            n = at + 1
+        );
     }
     out.push_str("</cols><sheetData>");
-    let header: Vec<Cell> = sheet.columns.iter().map(|title| Cell::Text(title.clone())).collect();
+    let header: Vec<Cell> = sheet
+        .columns
+        .iter()
+        .map(|title| Cell::Text(title.clone()))
+        .collect();
     row(&mut out, 1, &header, true);
     for (at, cells) in sheet.rows.iter().enumerate() {
         row(&mut out, at + 2, cells, false);
@@ -192,7 +220,11 @@ fn row(out: &mut String, n: usize, cells: &[Cell], header: bool) {
                 );
             }
             Cell::Date(day) => {
-                let _ = write!(out, r#"<c r="{reference}" s="{DATE}"><v>{}</v></c>"#, serial(*day));
+                let _ = write!(
+                    out,
+                    r#"<c r="{reference}" s="{DATE}"><v>{}</v></c>"#,
+                    serial(*day)
+                );
             }
             Cell::Number { minor, places } => {
                 let style = match places {
@@ -251,7 +283,11 @@ pub(super) fn sheet_name(name: &str) -> String {
         .take(31)
         .collect();
     let trimmed = cleaned.trim();
-    if trimmed.is_empty() { "1".to_owned() } else { trimmed.to_owned() }
+    if trimmed.is_empty() {
+        "1".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 /// Не длиннее 32 767 знаков — предел ячейки Excel; длинное режется, а не
@@ -298,7 +334,10 @@ pub(super) fn cell_text(text: &str) -> String {
 
 /// Начинается ли `rest` с записи `_xHHHH_`.
 fn excel_code(rest: &[u8]) -> bool {
-    rest.len() >= 7 && rest[1] == b'x' && rest[2..6].iter().all(u8::is_ascii_hexdigit) && rest[6] == b'_'
+    rest.len() >= 7
+        && rest[1] == b'x'
+        && rest[2..6].iter().all(u8::is_ascii_hexdigit)
+        && rest[6] == b'_'
 }
 
 fn push_escaped(out: &mut String, c: char) {

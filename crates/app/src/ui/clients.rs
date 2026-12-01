@@ -344,12 +344,23 @@ fn ClientList(ctx: Ctx) -> impl IntoView {
     // меняется одно из них (Правило 1).
     let shown = Memo::new(move |_| {
         let query = query.get();
-        clients.with(|list, _| Client::find(list, &query).into_iter().cloned().collect::<Vec<_>>())
+        clients.with(|list, _| {
+            Client::find(list, &query)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
     });
     let deleted = Memo::new(move |_| {
-        clients.with(|list, _| Client::deleted(list).into_iter().cloned().collect::<Vec<_>>())
+        clients.with(|list, _| {
+            Client::deleted(list)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
     });
-    let alive = Memo::new(move |_| clients.with(|list, _| list.iter().filter(|c| !c.is_deleted()).count()));
+    let alive =
+        Memo::new(move |_| clients.with(|list, _| list.iter().filter(|c| !c.is_deleted()).count()));
     let unreadable = Memo::new(move |_| clients.with(|_, unreadable| unreadable));
 
     view! {
@@ -539,7 +550,8 @@ impl Fact {
             Self::Text(text) => view! { <span>{text}</span> }.into_any(),
             Self::Number(template, number) => {
                 let (before, after) = template.split_once("{}").unwrap_or((template, ""));
-                view! { <span>{before}<span class="tax-number">{number}</span>{after}</span> }.into_any()
+                view! { <span>{before}<span class="tax-number">{number}</span>{after}</span> }
+                    .into_any()
             }
         }
     }
@@ -553,10 +565,16 @@ fn facts(lang: Lang, data: &ClientData) -> Vec<Fact> {
         facts.push(Fact::Text(country.name(lang).to_owned()));
     }
     if let Some(tin) = &data.tin {
-        facts.push(Fact::Number(t(lang, Key::TinShort), tin.as_str().to_owned()));
+        facts.push(Fact::Number(
+            t(lang, Key::TinShort),
+            tin.as_str().to_owned(),
+        ));
     }
     if !data.tax_id.is_empty() {
-        facts.push(Fact::Number(t(lang, Key::TaxIdShort), data.tax_id.as_str().to_owned()));
+        facts.push(Fact::Number(
+            t(lang, Key::TaxIdShort),
+            data.tax_id.as_str().to_owned(),
+        ));
     }
     if let Some(currency) = data.currency {
         facts.push(Fact::Text(currency_code(currency).to_owned()));
@@ -622,13 +640,19 @@ impl Form {
         Self {
             name: RwSignal::new(data.map(|d| d.name.as_str().to_owned()).unwrap_or_default()),
             country: RwSignal::new(data.and_then(|d| d.country)),
-            address: RwSignal::new(data.map(|d| d.address.as_str().to_owned()).unwrap_or_default()),
+            address: RwSignal::new(
+                data.map(|d| d.address.as_str().to_owned())
+                    .unwrap_or_default(),
+            ),
             tin: RwSignal::new(
                 data.and_then(|d| d.tin.as_ref())
                     .map(|tin| tin.as_str().to_owned())
                     .unwrap_or_default(),
             ),
-            tax_id: RwSignal::new(data.map(|d| d.tax_id.as_str().to_owned()).unwrap_or_default()),
+            tax_id: RwSignal::new(
+                data.map(|d| d.tax_id.as_str().to_owned())
+                    .unwrap_or_default(),
+            ),
             currency: RwSignal::new(data.and_then(|d| d.currency)),
             doc_lang: RwSignal::new(data.and_then(|d| d.lang)),
             days: RwSignal::new(
@@ -678,7 +702,9 @@ impl Form {
     /// Налоговый номер своей страны — у фирмы любой другой выбранной
     /// страны. Пока страна не выбрана, не спрашивается ни он, ни ՀՎՀՀ.
     fn asks_tax_id(&self) -> bool {
-        self.country.get().is_some_and(|country| country != Country::ARMENIA)
+        self.country
+            .get()
+            .is_some_and(|country| country != Country::ARMENIA)
     }
 
     /// Данные клиента из полей; `None` — где-то ошибка, и её видно у поля.

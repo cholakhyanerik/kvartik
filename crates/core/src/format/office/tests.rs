@@ -49,7 +49,7 @@ fn entry<T: Stored + serde::Serialize>(kinds: &[crate::format::backup::Kind], re
     )
     .expect("собрано")
     .entries()[0]
-    .clone()
+        .clone()
 }
 
 /// Копия всех ИП: записи конторы и профиль каждого ИП с меткой его базы.
@@ -102,7 +102,9 @@ fn incoming_ips_find_their_bases() {
     let mut vahe_here = Ip::new(today(), at(2_000));
     let mut vahe_copy = vahe.data().clone();
     vahe_copy.name.en = Line::new("IE Vahe").expect("годное имя");
-    let vahe_other = Profile::save(None, vahe_copy, at(1_500)).expect("годный").expect("новый");
+    let vahe_other = Profile::save(None, vahe_copy, at(1_500))
+        .expect("годный")
+        .expect("новый");
     vahe_here.copy_profile(&vahe_other, at(2_000));
     let vahe_there = ip_of(Some(&vahe), 2_500);
     // Первый ИП другого устройства — там он в `kvartik`.
@@ -118,7 +120,11 @@ fn incoming_ips_find_their_bases() {
     let route = route(incoming, &local, None).expect("маршрут есть");
     let mut wrong = Vec::new();
     for (who, profile, expected) in [
-        ("та же запись", &aram_renamed, (aram_here.base().to_owned(), false)),
+        (
+            "та же запись",
+            &aram_renamed,
+            (aram_here.base().to_owned(), false),
+        ),
         ("тот же профиль", &anna, (FIRST_BASE.to_owned(), false)),
         ("тот же ՀՎՀՀ", &vahe, (vahe_here.base().to_owned(), false)),
         (
@@ -139,15 +145,26 @@ fn incoming_ips_find_their_bases() {
         .collect();
     let expected = vec![
         (aram_here.base().to_owned(), "IE Aram P.".to_owned()),
-        (format!("kvartik-ip-{}", lilit_there.id()), "IE Lilit Avagyan".to_owned()),
+        (
+            format!("kvartik-ip-{}", lilit_there.id()),
+            "IE Lilit Avagyan".to_owned(),
+        ),
     ];
     if written != expected {
         wrong.push(format!("в список: {written:?}, а ждали {expected:?}"));
     }
-    if route.bases.iter().any(|landing| landing.entries.iter().any(|entry| entry.kind() == Ip::KIND)) {
+    if route
+        .bases
+        .iter()
+        .any(|landing| landing.entries.iter().any(|entry| entry.kind() == Ip::KIND))
+    {
         wrong.push("запись конторы легла в базу ИП".to_owned());
     }
-    if route.bases.iter().any(|landing| landing.entries.iter().any(|entry| entry.base().is_some())) {
+    if route
+        .bases
+        .iter()
+        .any(|landing| landing.entries.iter().any(|entry| entry.base().is_some()))
+    {
         wrong.push("запись легла в базу с меткой копии".to_owned());
     }
     if route.bases.len() != 4 {
@@ -160,7 +177,9 @@ fn incoming_ips_find_their_bases() {
 /// которые уже здесь, к пределу не прибавляются.
 #[test]
 fn too_many_ips_are_refused() {
-    let local: Vec<Ip> = (0..MAX_IPS as i64).map(|n| ip_of(None, 1_000 + n)).collect();
+    let local: Vec<Ip> = (0..MAX_IPS as i64)
+        .map(|n| ip_of(None, 1_000 + n))
+        .collect();
     let anna = profile("IE Anna Hakobyan", Some("87654321"), 1_000);
     let known = Ip::arrived(&local[3]);
     let known_profile = profile("IE Known", None, 1_000);
@@ -204,15 +223,30 @@ fn a_spare_empty_base_takes_the_earliest_newcomer() {
     later.copy_profile(&aram, at(2_000));
     let mut earlier = Ip::new(Date::new(2026, 11, 1).expect("дата"), at(3_000));
     earlier.copy_profile(&anna, at(3_000));
-    let spared = route(full_backup(&[(&later, &aram), (&earlier, &anna)]), &[], Some(FIRST_BASE)).expect("маршрут");
+    let spared = route(
+        full_backup(&[(&later, &aram), (&earlier, &anna)]),
+        &[],
+        Some(FIRST_BASE),
+    )
+    .expect("маршрут");
     let mut wrong = Vec::new();
     if landed(&spared, &anna) != Some((FIRST_BASE.to_owned(), false)) {
-        wrong.push(format!("ранний — не в свободную базу: {:?}", landed(&spared, &anna)));
+        wrong.push(format!(
+            "ранний — не в свободную базу: {:?}",
+            landed(&spared, &anna)
+        ));
     }
     if landed(&spared, &aram) != Some((format!("kvartik-ip-{}", later.id()), true)) {
-        wrong.push(format!("поздний — не в свою новую: {:?}", landed(&spared, &aram)));
+        wrong.push(format!(
+            "поздний — не в свою новую: {:?}",
+            landed(&spared, &aram)
+        ));
     }
-    let written: Vec<(RecordId, String)> = spared.office.iter().map(|ip| (ip.id(), ip.base().to_owned())).collect();
+    let written: Vec<(RecordId, String)> = spared
+        .office
+        .iter()
+        .map(|ip| (ip.id(), ip.base().to_owned()))
+        .collect();
     let expected = vec![
         (later.id(), format!("kvartik-ip-{}", later.id())),
         (earlier.id(), FIRST_BASE.to_owned()),
@@ -238,9 +272,17 @@ fn a_spare_base_named_after_an_ip_goes_to_that_ip() {
     let mut earlier = Ip::new(Date::new(2026, 11, 1).expect("дата"), at(3_000));
     earlier.copy_profile(&anna, at(3_000));
     let spare = format!("kvartik-ip-{}", own.id());
-    let spared = route(full_backup(&[(&own, &aram), (&earlier, &anna)]), &[], Some(&spare)).expect("маршрут");
+    let spared = route(
+        full_backup(&[(&own, &aram), (&earlier, &anna)]),
+        &[],
+        Some(&spare),
+    )
+    .expect("маршрут");
     assert_eq!(landed(&spared, &aram), Some((spare.clone(), false)));
-    assert_eq!(landed(&spared, &anna), Some((format!("kvartik-ip-{}", earlier.id()), true)));
+    assert_eq!(
+        landed(&spared, &anna),
+        Some((format!("kvartik-ip-{}", earlier.id()), true))
+    );
 }
 
 /// Свободная `kvartik` достаётся ИП, у которого на устройстве копии база
@@ -251,12 +293,24 @@ fn a_spare_base_named_after_an_ip_goes_to_that_ip() {
 fn a_spare_first_base_goes_to_the_first_ip_of_the_source() {
     let aram = profile("IE Aram Petrosyan", Some("12345678"), 1_000);
     let anna = profile("IE Anna Hakobyan", Some("87654321"), 1_000);
-    let first = Ip::first(Some(&aram), Date::new(2026, 11, 6).expect("дата"), at(2_000));
+    let first = Ip::first(
+        Some(&aram),
+        Date::new(2026, 11, 6).expect("дата"),
+        at(2_000),
+    );
     let mut earlier = Ip::new(Date::new(2026, 11, 1).expect("дата"), at(3_000));
     earlier.copy_profile(&anna, at(3_000));
-    let spared = route(full_backup(&[(&earlier, &anna), (&first, &aram)]), &[], Some(FIRST_BASE)).expect("маршрут");
+    let spared = route(
+        full_backup(&[(&earlier, &anna), (&first, &aram)]),
+        &[],
+        Some(FIRST_BASE),
+    )
+    .expect("маршрут");
     assert_eq!(landed(&spared, &aram), Some((FIRST_BASE.to_owned(), false)));
-    assert_eq!(landed(&spared, &anna), Some((format!("kvartik-ip-{}", earlier.id()), true)));
+    assert_eq!(
+        landed(&spared, &anna),
+        Some((format!("kvartik-ip-{}", earlier.id()), true))
+    );
 }
 
 /// Тот же ИП дважды в источнике (по профилю — в одну базу здесь) с одной
@@ -273,7 +327,9 @@ fn one_record_of_two_ips_in_one_base_is_the_later_one() {
     twin_b.copy_profile(&aram, at(3_000));
     let mut edited = aram.data().clone();
     edited.name.en = Line::new("IE Aram P.").expect("годное имя");
-    let later = Profile::save(Some(aram.clone()), edited, at(5_000)).expect("годный").expect("правка");
+    let later = Profile::save(Some(aram.clone()), edited, at(5_000))
+        .expect("годный")
+        .expect("правка");
     // В файле сначала поздняя версия, потом ранняя: последней в файле лежит
     // ранняя.
     let mut incoming = full_backup(&[(&twin_a, &later)]);
@@ -299,14 +355,22 @@ fn pro_keys_go_to_the_office() {
     let day = |month, day| Date::new(2026, month, day).expect("дата");
     let key = |until| {
         let tin = Tin::parse("07654321").expect("годный ՀՎՀՀ");
-        crate::license::Key::signed(tin, crate::license::Plan::Pro, day(11, 1), until, Some(30), [0; 64])
-            .expect("ключ Pro")
+        crate::license::Key::signed(
+            tin,
+            crate::license::Plan::Pro,
+            day(11, 1),
+            until,
+            Some(30),
+            [0; 64],
+        )
+        .expect("ключ Pro")
     };
     let first = OfficeLicense::enter(key(day(12, 31)), &[], at(3_000)).expect("ключ Pro");
     let second = OfficeLicense::enter(key(day(12, 30)), &[], at(3_000)).expect("ключ Pro");
     // Та же запись, изменённая позже, — в файле раньше прежней.
     let later: OfficeLicense =
-        crate::format::decode(&encode(&first).replace(r#""modified":3000"#, r#""modified":4000"#)).expect("читается");
+        crate::format::decode(&encode(&first).replace(r#""modified":3000"#, r#""modified":4000"#))
+            .expect("читается");
     let mut incoming = full_backup(&[(&ip, &aram)]);
     incoming.push(entry(OFFICE_KINDS, &later));
     incoming.push(entry(OFFICE_KINDS, &first));
@@ -318,7 +382,12 @@ fn pro_keys_go_to_the_office() {
         .iter()
         .map(|entry| (entry.meta().id(), entry.meta().modified(), entry.base()))
         .collect();
-    if keys != [(first.id(), at(4_000), None), (second.id(), at(3_000), None)] {
+    if keys
+        != [
+            (first.id(), at(4_000), None),
+            (second.id(), at(3_000), None),
+        ]
+    {
         wrong.push(format!("ключи конторы: {keys:?}"));
     }
     let in_bases: Vec<&str> = routed
@@ -346,10 +415,19 @@ fn too_many_pro_keys_are_refused() {
     let backup = |count: usize| {
         let mut incoming = full_backup(&[(&ip, &aram)]);
         for n in 0..count {
-            let until = issued.add_days(i32::try_from(n).expect("число")).expect("дата");
+            let until = issued
+                .add_days(i32::try_from(n).expect("число"))
+                .expect("дата");
             let tin = Tin::parse("07654321").expect("годный ՀՎՀՀ");
-            let key = crate::license::Key::signed(tin, crate::license::Plan::Pro, issued, until, Some(30), [0; 64])
-                .expect("ключ Pro");
+            let key = crate::license::Key::signed(
+                tin,
+                crate::license::Plan::Pro,
+                issued,
+                until,
+                Some(30),
+                [0; 64],
+            )
+            .expect("ключ Pro");
             let license = OfficeLicense::enter(key, &[], at(3_000)).expect("ключ Pro");
             incoming.push(entry(OFFICE_KINDS, &license));
         }
@@ -374,10 +452,19 @@ fn too_many_keys_of_one_ie_are_refused() {
     let backup = |count: usize| {
         let mut incoming = full_backup(&[(&ip, &aram)]);
         for n in 0..count {
-            let until = issued.add_days(i32::try_from(n).expect("число")).expect("дата");
+            let until = issued
+                .add_days(i32::try_from(n).expect("число"))
+                .expect("дата");
             let tin = Tin::parse("12345678").expect("годный ՀՎՀՀ");
-            let key = crate::license::Key::signed(tin, crate::license::Plan::Standard, issued, until, None, [0; 64])
-                .expect("ключ");
+            let key = crate::license::Key::signed(
+                tin,
+                crate::license::Plan::Standard,
+                issued,
+                until,
+                None,
+                [0; 64],
+            )
+            .expect("ключ");
             let license = License::enter(key, &[], at(3_000)).expect("ключ");
             incoming.push(entry(KINDS, &license).in_base(ip.id()));
         }
@@ -408,7 +495,9 @@ fn a_single_backup_is_found_on_the_list() {
     // Тот же ՀՎՀՀ, профиль заведён заново.
     let mut anna_again = anna.data().clone();
     anna_again.name.en = Line::new("IE Anna").expect("годное имя");
-    let anna_other = Profile::save(None, anna_again, at(1_500)).expect("годный").expect("новый");
+    let anna_other = Profile::save(None, anna_again, at(1_500))
+        .expect("годный")
+        .expect("новый");
     let mut by_tin = Ip::new(Date::new(2026, 11, 2).expect("дата"), at(2_000));
     by_tin.copy_profile(&anna_other, at(2_000));
     let local = [by_profile.clone(), by_tin.clone()];
@@ -443,7 +532,10 @@ fn a_single_backup_names_its_new_ip() {
     let mut wrong = Vec::new();
     match super::profile(&copy).expect("читается") {
         Some(found) if found.id() == later.id() => {}
-        found => wrong.push(format!("не изменённый последним: {:?}", found.map(|found| found.id()))),
+        found => wrong.push(format!(
+            "не изменённый последним: {:?}",
+            found.map(|found| found.id())
+        )),
     }
     if super::profile(&[]).expect("читается").is_some() {
         wrong.push("профиль у копии без профиля".to_owned());
@@ -452,8 +544,15 @@ fn a_single_backup_names_its_new_ip() {
     if let Some(found) = super::profile(&copy).expect("читается") {
         new.copy_profile(&found, at(3_000));
     }
-    if new.name(Lang::En) != "IE Vahe Sargsyan" || listed(&copy, std::slice::from_ref(&new)).expect("читается").is_none() {
-        wrong.push(format!("новый ИП без имени или не узнан: {:?}", new.name(Lang::En)));
+    if new.name(Lang::En) != "IE Vahe Sargsyan"
+        || listed(&copy, std::slice::from_ref(&new))
+            .expect("читается")
+            .is_none()
+    {
+        wrong.push(format!(
+            "новый ИП без имени или не узнан: {:?}",
+            new.name(Lang::En)
+        ));
     }
     assert!(wrong.is_empty(), "профиль копии одного ИП: {wrong:#?}");
 }

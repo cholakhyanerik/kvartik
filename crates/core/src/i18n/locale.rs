@@ -219,9 +219,24 @@ pub fn day_long(lang: Lang, day: Date) -> String {
     let month = usize::from(day.month() - 1);
     let weekday = usize::from(day.weekday() - 1);
     match lang {
-        Lang::Am => format!("{} {}, {}", HY_MONTHS[month], day.day(), HY_WEEKDAYS[weekday]),
-        Lang::Ru => format!("{}, {} {}", RU_WEEKDAYS[weekday], day.day(), RU_MONTHS[month]),
-        Lang::En => format!("{}, {} {}", EN_WEEKDAYS[weekday], EN_MONTHS_LONG[month], day.day()),
+        Lang::Am => format!(
+            "{} {}, {}",
+            HY_MONTHS[month],
+            day.day(),
+            HY_WEEKDAYS[weekday]
+        ),
+        Lang::Ru => format!(
+            "{}, {} {}",
+            RU_WEEKDAYS[weekday],
+            day.day(),
+            RU_MONTHS[month]
+        ),
+        Lang::En => format!(
+            "{}, {} {}",
+            EN_WEEKDAYS[weekday],
+            EN_MONTHS_LONG[month],
+            day.day()
+        ),
     }
 }
 
@@ -338,8 +353,18 @@ const HY_MONTHS_ALONE: [&str; 12] = [
 
 /// Месяцы CLDR `ru`, `stand-alone` `wide` — в именительном падеже.
 const RU_MONTHS_ALONE: [&str; 12] = [
-    "январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь",
-    "октябрь", "ноябрь", "декабрь",
+    "январь",
+    "февраль",
+    "март",
+    "апрель",
+    "май",
+    "июнь",
+    "июль",
+    "август",
+    "сентябрь",
+    "октябрь",
+    "ноябрь",
+    "декабрь",
 ];
 
 /// Месяцы CLDR `hy`, `format` `wide` — в родительном падеже: «հոկտեմբերի
@@ -361,8 +386,18 @@ const HY_MONTHS: [&str; 12] = [
 
 /// Месяцы CLDR `ru`, `format` `wide` — в родительном падеже: «14 октября».
 const RU_MONTHS: [&str; 12] = [
-    "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября",
-    "октября", "ноября", "декабря",
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря",
 ];
 
 /// Месяцы CLDR `en`, `wide`.
@@ -1026,22 +1061,52 @@ mod tests {
             (
                 Lang::Am,
                 [
-                    "հունվար", "փետրվար", "մարտ", "ապրիլ", "մայիս", "հունիս", "հուլիս",
-                    "օգոստոս", "սեպտեմբեր", "հոկտեմբեր", "նոյեմբեր", "դեկտեմբեր",
+                    "հունվար",
+                    "փետրվար",
+                    "մարտ",
+                    "ապրիլ",
+                    "մայիս",
+                    "հունիս",
+                    "հուլիս",
+                    "օգոստոս",
+                    "սեպտեմբեր",
+                    "հոկտեմբեր",
+                    "նոյեմբեր",
+                    "դեկտեմբեր",
                 ],
             ),
             (
                 Lang::Ru,
                 [
-                    "январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август",
-                    "сентябрь", "октябрь", "ноябрь", "декабрь",
+                    "январь",
+                    "февраль",
+                    "март",
+                    "апрель",
+                    "май",
+                    "июнь",
+                    "июль",
+                    "август",
+                    "сентябрь",
+                    "октябрь",
+                    "ноябрь",
+                    "декабрь",
                 ],
             ),
             (
                 Lang::En,
                 [
-                    "January", "February", "March", "April", "May", "June", "July", "August",
-                    "September", "October", "November", "December",
+                    "January",
+                    "February",
+                    "March",
+                    "April",
+                    "May",
+                    "June",
+                    "July",
+                    "August",
+                    "September",
+                    "October",
+                    "November",
+                    "December",
                 ],
             ),
         ];
@@ -1298,13 +1363,37 @@ mod tests {
     #[test]
     fn lumas_and_percents_follow_each_language() {
         let cases = [
-            (Lang::Ru, lumas(Lang::Ru, Lumas::new(1_809_650)), "18\u{A0}096,50\u{A0}֏"),
-            (Lang::Am, lumas(Lang::Am, Lumas::new(1_809_650)), "18\u{A0}096,50\u{A0}֏"),
-            (Lang::En, lumas(Lang::En, Lumas::new(1_809_650)), "AMD\u{A0}18,096.50"),
-            (Lang::Ru, lumas(Lang::Ru, Lumas::new(36_193_000)), "361\u{A0}930\u{A0}֏"),
-            (Lang::En, lumas(Lang::En, Lumas::new(36_193_000)), "AMD\u{A0}361,930"),
+            (
+                Lang::Ru,
+                lumas(Lang::Ru, Lumas::new(1_809_650)),
+                "18\u{A0}096,50\u{A0}֏",
+            ),
+            (
+                Lang::Am,
+                lumas(Lang::Am, Lumas::new(1_809_650)),
+                "18\u{A0}096,50\u{A0}֏",
+            ),
+            (
+                Lang::En,
+                lumas(Lang::En, Lumas::new(1_809_650)),
+                "AMD\u{A0}18,096.50",
+            ),
+            (
+                Lang::Ru,
+                lumas(Lang::Ru, Lumas::new(36_193_000)),
+                "361\u{A0}930\u{A0}֏",
+            ),
+            (
+                Lang::En,
+                lumas(Lang::En, Lumas::new(36_193_000)),
+                "AMD\u{A0}361,930",
+            ),
             (Lang::Am, lumas(Lang::Am, Lumas::new(362)), "3,62\u{A0}֏"),
-            (Lang::En, lumas(Lang::En, Lumas::new(-362)), "-AMD\u{A0}3.62"),
+            (
+                Lang::En,
+                lumas(Lang::En, Lumas::new(-362)),
+                "-AMD\u{A0}3.62",
+            ),
             (Lang::Ru, percent(Lang::Ru, 1_000), "10\u{A0}%"),
             (Lang::Ru, percent(Lang::Ru, 450), "4,5\u{A0}%"),
             (Lang::Am, percent(Lang::Am, 450), "4,5%"),

@@ -18,7 +18,9 @@
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
 use kvartik_core::model::date::Date;
 use kvartik_core::tax::calendar;
-use kvartik_core::tax::deadlines::{self, AHEAD_DAYS, Applying, Deadline, Kind, Reminder, When, what};
+use kvartik_core::tax::deadlines::{
+    self, AHEAD_DAYS, Applying, Deadline, Kind, Reminder, When, what,
+};
 use leptos::ev::MouseEvent;
 use leptos::html::A;
 use leptos::prelude::*;
@@ -75,10 +77,13 @@ pub(super) fn when(lang: Lang, when: When, day: Date) -> String {
 const fn place(kind: Kind) -> Screen {
     match kind {
         Kind::Turnover(_) => Screen::Tax,
-        Kind::Annual(_) | Kind::MicroAnnual(_) | Kind::HealthYear(_) | Kind::HealthMonth { .. } => Screen::Annual,
-        Kind::Application(_) | Kind::MicroApplication(_) | Kind::MicroReport(_) | Kind::Declaration(_) => {
-            Screen::Deadlines
+        Kind::Annual(_) | Kind::MicroAnnual(_) | Kind::HealthYear(_) | Kind::HealthMonth { .. } => {
+            Screen::Annual
         }
+        Kind::Application(_)
+        | Kind::MicroApplication(_)
+        | Kind::MicroReport(_)
+        | Kind::Declaration(_) => Screen::Deadlines,
     }
 }
 
@@ -143,13 +148,18 @@ pub fn ApplicationCard(ctx: tax::Ctx) -> impl IntoView {
     ctx.sources.watch(ctx.base);
     let found = Memo::new(move |_| {
         let today = ctx.today?;
-        ctx.sources.with_books(|books| deadlines::applying(books, today)).flatten()
+        ctx.sources
+            .with_books(|books| deadlines::applying(books, today))
+            .flatten()
     });
     let today = ctx.today;
     let day = RwSignal::new(today.map(Date::iso).unwrap_or_default());
     let filled = day.get_untracked();
-    ctx.forms.hold_while(move || day.with(|text| *text != filled));
-    let chosen = move || Date::from_iso(day.get().trim()).filter(|day| today.is_none_or(|today| *day <= today));
+    ctx.forms
+        .hold_while(move || day.with(|text| *text != filled));
+    let chosen = move || {
+        Date::from_iso(day.get().trim()).filter(|day| today.is_none_or(|today| *day <= today))
+    };
     let tried = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let failure = RwSignal::new(None::<StoreError>);
@@ -185,7 +195,9 @@ pub fn ApplicationCard(ctx: tax::Ctx) -> impl IntoView {
     };
     let field_problem = move || {
         day.with(|text| Date::from_iso(text.trim()))
-            .map_or(Some(Key::DocDateMissing), |_| chosen().is_none().then_some(Key::TurnoverAppliedInvalid))
+            .map_or(Some(Key::DocDateMissing), |_| {
+                chosen().is_none().then_some(Key::TurnoverAppliedInvalid)
+            })
     };
     view! {
         {move || done.get().map(|value| view! {
@@ -238,7 +250,11 @@ pub fn DeadlinesEntry(ctx: tax::Ctx) -> impl IntoView {
         let today = ctx.today?;
         let until = today.add_days(AHEAD_DAYS)?;
         ctx.sources
-            .with_books(|books| deadlines::between(books, today, until).into_iter().find(|deadline| !deadline.done))
+            .with_books(|books| {
+                deadlines::between(books, today, until)
+                    .into_iter()
+                    .find(|deadline| !deadline.done)
+            })
             .flatten()
     });
     view! {
@@ -266,7 +282,12 @@ pub fn DeadlinesEntry(ctx: tax::Ctx) -> impl IntoView {
 /// строкой под днём, а не справа: на телефоне колонка справа сжала бы
 /// слова срока в узкий столбец (глазной прогон задачи 21).
 #[component]
-fn Row(lang: ReadSignal<Lang>, deadline: Deadline, soon: Option<(When, Date)>, today: Option<Date>) -> impl IntoView {
+fn Row(
+    lang: ReadSignal<Lang>,
+    deadline: Deadline,
+    soon: Option<(When, Date)>,
+    today: Option<Date>,
+) -> impl IntoView {
     let soon = soon.filter(|_| !deadline.done);
     view! {
         <li class="deadline">
@@ -344,19 +365,20 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
             // Близость — к тому дню, к которому напоминает и главный экран
             // (`deadlines::remind_day`): у первого взноса медстраховки — до
             // 20 января, а не до самого срока.
-            let ahead: Vec<(Deadline, Option<(When, Date)>)> = deadlines::between(books, today, until)
-                .into_iter()
-                .map(|deadline| {
-                    let day = deadlines::remind_day(&deadline, today);
-                    let soon = match day.days_since(today) {
-                        0 => Some(When::Today),
-                        1 => Some(When::Tomorrow),
-                        days if days <= deadlines::REMIND_DAYS => Some(When::In(days)),
-                        _ => None,
-                    };
-                    (deadline, soon.map(|soon| (soon, day)))
-                })
-                .collect();
+            let ahead: Vec<(Deadline, Option<(When, Date)>)> =
+                deadlines::between(books, today, until)
+                    .into_iter()
+                    .map(|deadline| {
+                        let day = deadlines::remind_day(&deadline, today);
+                        let soon = match day.days_since(today) {
+                            0 => Some(When::Today),
+                            1 => Some(When::Tomorrow),
+                            days if days <= deadlines::REMIND_DAYS => Some(When::In(days)),
+                            _ => None,
+                        };
+                        (deadline, soon.map(|soon| (soon, day)))
+                    })
+                    .collect();
             (gaps, overdue, ahead)
         })
     });
@@ -430,7 +452,10 @@ fn Calendar(ctx: tax::Ctx, mine: Signal<bool>) -> impl IntoView {
         let lang = lang.get_untracked();
         let made = ctx
             .today
-            .and_then(|today| ctx.sources.with_books(|books| calendar::personal(books, today, lang, &page)))
+            .and_then(|today| {
+                ctx.sources
+                    .with_books(|books| calendar::personal(books, today, lang, &page))
+            })
             .flatten()
             .and_then(|text| Download::bytes(text.as_bytes(), FILE_NAME, MIME));
         match (made, link.get_untracked()) {
@@ -454,7 +479,12 @@ fn Calendar(ctx: tax::Ctx, mine: Signal<bool>) -> impl IntoView {
                 .map(|origin| format!("{origin}/{}", calendar::path(lang.get())))
         })
     };
-    let subscribe = move || shared().map(|url| url.replacen("https://", "webcal://", 1).replacen("http://", "webcal://", 1));
+    let subscribe = move || {
+        shared().map(|url| {
+            url.replacen("https://", "webcal://", 1)
+                .replacen("http://", "webcal://", 1)
+        })
+    };
     // Ссылку `webcal:` на Windows открывает Outlook, а он, по жалобам людей,
     // переписывает её в `http://` (Smartsheet, Mozilla bug 429061; поиск
     // 2026-11-21): в чужом Wi-Fi ответ подменят, и в календаре встанут
@@ -470,7 +500,9 @@ fn Calendar(ctx: tax::Ctx, mine: Signal<bool>) -> impl IntoView {
     let copied = RwSignal::new(None::<bool>);
     let copy = move |_| {
         let Some(url) = origin.with_value(|origin| {
-            origin.as_ref().map(|origin| format!("{origin}/{}", calendar::path(lang.get_untracked())))
+            origin
+                .as_ref()
+                .map(|origin| format!("{origin}/{}", calendar::path(lang.get_untracked())))
         }) else {
             return;
         };

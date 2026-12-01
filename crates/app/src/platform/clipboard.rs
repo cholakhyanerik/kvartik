@@ -100,7 +100,9 @@ pub fn paste_way() -> Paste {
         return Paste::Keyboard;
     }
     Paste::Keys {
-        mac: read("platform").as_string().is_some_and(|platform| platform == "macOS"),
+        mac: read("platform")
+            .as_string()
+            .is_some_and(|platform| platform == "macOS"),
     }
 }
 

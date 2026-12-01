@@ -21,7 +21,11 @@ pub(in crate::ui) struct AutoView {
 /// больше одного (задача 38): нужна она редко, и главному wasm её строки
 /// ни к чему (Правило 1).
 pub(in crate::ui) fn auto_view(view: AutoView) -> AnyView {
-    let AutoView { lang, backups, forms } = view;
+    let AutoView {
+        lang,
+        backups,
+        forms,
+    } = view;
     view! {
         <AutoSection lang backups forms />
         {move || backups.office().is_some_and(|office| office.several()).then(|| view! {
@@ -45,16 +49,18 @@ pub(in crate::ui) fn AutoCards(lang: ReadSignal<Lang>, backups: Backups) -> impl
     let check = Memo::new(move |_| backups.check_due());
     move || {
         if ask.get() {
-            Some(view! {
-                <div class="notice due" role="status">
-                    {icon(Icon::Shield)}
-                    <p class="reminder">{tr(lang, Key::AutoAsk)}</p>
-                    <button type="button" on:click=move |_| backups.allow()>
-                        <span class="label">{tr(lang, Key::AutoAllow)}</span>
-                    </button>
-                </div>
-            }
-            .into_any())
+            Some(
+                view! {
+                    <div class="notice due" role="status">
+                        {icon(Icon::Shield)}
+                        <p class="reminder">{tr(lang, Key::AutoAsk)}</p>
+                        <button type="button" on:click=move |_| backups.allow()>
+                            <span class="label">{tr(lang, Key::AutoAllow)}</span>
+                        </button>
+                    </div>
+                }
+                .into_any(),
+            )
         } else if check.get() {
             Some(view! {
                 <div class="notice due" role="status">
@@ -200,7 +206,9 @@ pub(super) fn AutoSection(lang: ReadSignal<Lang>, backups: Backups, forms: Forms
         let Some(folder) = backups.handles(|handles| handles.folder.clone()) else {
             return;
         };
-        let name = auto.with_untracked(|auto| auto.folder.clone()).unwrap_or_else(|| folder.name());
+        let name = auto
+            .with_untracked(|auto| auto.folder.clone())
+            .unwrap_or_else(|| folder.name());
         chosen_name.set(Some(name.clone()));
         chosen.set_value(Some((folder, Some(name))));
     };
@@ -453,7 +461,8 @@ struct Held {
 
 impl stored::Sink for Held {
     fn put(&mut self, sheet: stored::Sheet) -> stored::Handing<'_> {
-        self.files.push((backup::part_file_name(&self.name, sheet.part), sheet.file));
+        self.files
+            .push((backup::part_file_name(&self.name, sheet.part), sheet.file));
         Box::pin(std::future::ready(Ok(())))
     }
 
@@ -481,7 +490,10 @@ pub(super) async fn write_file(backups: Backups) -> Result<Option<Wrote>, Hitch>
     let device = Device::new();
     // Пароль копий сменили, а автокопию включали под прежним: под ним она
     // больше не пишет, пока новый не введут.
-    if device.backup_key().is_some_and(|current| current != saved.device) {
+    if device
+        .backup_key()
+        .is_some_and(|current| current != saved.device)
+    {
         return Err(Hitch::PasswordChanged);
     }
     match folders::permission(&saved.folder).await {
@@ -586,7 +598,10 @@ pub(super) async fn write_file(backups: Backups) -> Result<Option<Wrote>, Hitch>
 ///
 /// Брошенные временные (вкладку закрыли) следующая копия дня пишет заново
 /// под теми же именами, а прошлых дней убирает `autobackup::leftover`.
-async fn lay(folder: &FileSystemDirectoryHandle, files: &[(String, web_sys::File)]) -> Result<(), FolderError> {
+async fn lay(
+    folder: &FileSystemDirectoryHandle,
+    files: &[(String, web_sys::File)],
+) -> Result<(), FolderError> {
     if files.len() < 2 || !folders::renames() {
         return put_each(folder, files).await;
     }
@@ -613,7 +628,10 @@ async fn lay(folder: &FileSystemDirectoryHandle, files: &[(String, web_sys::File
         if probe::cut_move() {
             return Err(FolderError::Failed);
         }
-        if rename(folder, &autobackup::writing_name(name), name).await.is_err() {
+        if rename(folder, &autobackup::writing_name(name), name)
+            .await
+            .is_err()
+        {
             for (name, file) in &files[at..] {
                 put(folder, name, file).await?;
                 let _ = folders::remove(folder, &autobackup::writing_name(name)).await;
@@ -625,7 +643,10 @@ async fn lay(folder: &FileSystemDirectoryHandle, files: &[(String, web_sys::File
 }
 
 /// Файлы — под своими именами, по одному.
-async fn put_each(folder: &FileSystemDirectoryHandle, files: &[(String, web_sys::File)]) -> Result<(), FolderError> {
+async fn put_each(
+    folder: &FileSystemDirectoryHandle,
+    files: &[(String, web_sys::File)],
+) -> Result<(), FolderError> {
     for (name, file) in files {
         #[cfg(test)]
         if probe::cut() {
@@ -637,7 +658,11 @@ async fn put_each(folder: &FileSystemDirectoryHandle, files: &[(String, web_sys:
 }
 
 /// Записать файл в папку — или в тесте ответить, что места нет.
-async fn put(folder: &FileSystemDirectoryHandle, name: &str, file: &web_sys::File) -> Result<(), FolderError> {
+async fn put(
+    folder: &FileSystemDirectoryHandle,
+    name: &str,
+    file: &web_sys::File,
+) -> Result<(), FolderError> {
     #[cfg(test)]
     if probe::full() {
         return Err(FolderError::Full);
@@ -646,7 +671,11 @@ async fn put(folder: &FileSystemDirectoryHandle, name: &str, file: &web_sys::Fil
 }
 
 /// Переименовать файл папки — или в тесте отказать, как браузер без `move`.
-async fn rename(folder: &FileSystemDirectoryHandle, from: &str, to: &str) -> Result<(), FolderError> {
+async fn rename(
+    folder: &FileSystemDirectoryHandle,
+    from: &str,
+    to: &str,
+) -> Result<(), FolderError> {
     #[cfg(test)]
     if probe::NO_MOVE.with(std::cell::Cell::get) {
         return Err(FolderError::Failed);

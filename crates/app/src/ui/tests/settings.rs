@@ -21,7 +21,9 @@ fn forget() {
     device.clear_colors();
     look::paint(None);
     look::show_cursor(false);
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.lang");
     }
     set_hash("");
@@ -59,8 +61,12 @@ async fn element(host: &HtmlElement, selector: &str) -> Option<HtmlElement> {
 /// Поле цвета строки `pick` — по порядку строк экрана.
 fn color_field(host: &HtmlElement, pick: Pick) -> Option<HtmlInputElement> {
     let at = Pick::ALL.iter().position(|&own| own == pick)?;
-    let fields = host.query_selector_all("#settings input[type=color]").ok()?;
-    fields.item(u32::try_from(at).ok()?).map(JsCast::unchecked_into)
+    let fields = host
+        .query_selector_all("#settings input[type=color]")
+        .ok()?;
+    fields
+        .item(u32::try_from(at).ok()?)
+        .map(JsCast::unchecked_into)
 }
 
 /// Выбрать цвет, как человек: поле получает значение, а окно — `input`.
@@ -156,7 +162,10 @@ async fn own_colors_paint_the_window_and_stay() {
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/settings");
     let mut wrong = Vec::new();
-    if element(&host, "#settings input[type=color]").await.is_none() {
+    if element(&host, "#settings input[type=color]")
+        .await
+        .is_none()
+    {
         drop(mounted);
         host.remove();
         forget();
@@ -168,13 +177,22 @@ async fn own_colors_paint_the_window_and_stay() {
     choose(&field(Pick::Background), NAVY);
     sleep(50).await;
     if root_property("--surface") != navy {
-        wrong.push(format!("фон на странице — «{}»", root_property("--surface")));
+        wrong.push(format!(
+            "фон на странице — «{}»",
+            root_property("--surface")
+        ));
     }
     if root_property("color-scheme") != "dark" {
-        wrong.push(format!("тема под тёмный фон — «{}»", root_property("color-scheme")));
+        wrong.push(format!(
+            "тема под тёмный фон — «{}»",
+            root_property("color-scheme")
+        ));
     }
     let remembered = Device::new().colors().and_then(|text| Record::parse(&text));
-    if remembered.as_ref().and_then(|record| record.choice.get(Pick::Background)).map(|color| color.hex())
+    if remembered
+        .as_ref()
+        .and_then(|record| record.choice.get(Pick::Background))
+        .map(|color| color.hex())
         != Some(navy.clone())
     {
         wrong.push(format!("устройство помнит {remembered:?}"));
@@ -185,7 +203,9 @@ async fn own_colors_paint_the_window_and_stay() {
         .ok()
         .flatten()
         .and_then(|row| row.text_content())
-        .is_some_and(|text| text.contains(t(lang, Key::ColorOwn)) && text.contains(t(lang, Key::ColorReset)))
+        .is_some_and(|text| {
+            text.contains(t(lang, Key::ColorOwn)) && text.contains(t(lang, Key::ColorReset))
+        })
     {
         wrong.push("у фона нет «Свой цвет» и «Сбросить»".to_owned());
     }
@@ -199,11 +219,16 @@ async fn own_colors_paint_the_window_and_stay() {
         .flatten()
         .and_then(|words| words.text_content())
         .unwrap_or_default();
-    if !low.starts_with("Текст на фоне читается плохо: контраст 1,") || !low.ends_with("а нужен хотя бы 4,5.") {
+    if !low.starts_with("Текст на фоне читается плохо: контраст 1,")
+        || !low.ends_with("а нужен хотя бы 4,5.")
+    {
         wrong.push(format!("о плохо читаемом тексте — «{low}»"));
     }
     if root_property("--text") != dusk {
-        wrong.push(format!("выбранный текст на странице — «{}»", root_property("--text")));
+        wrong.push(format!(
+            "выбранный текст на странице — «{}»",
+            root_property("--text")
+        ));
     }
     drop(mounted);
     host.remove();
@@ -212,7 +237,10 @@ async fn own_colors_paint_the_window_and_stay() {
     look::paint(None);
     let (host, mounted) = mount();
     if root_property("--surface") != navy {
-        wrong.push(format!("после нового открытия фон — «{}»", root_property("--surface")));
+        wrong.push(format!(
+            "после нового открытия фон — «{}»",
+            root_property("--surface")
+        ));
     }
     set_hash("#/settings");
     match element(&host, "#settings button.colors-reset").await {
@@ -222,7 +250,10 @@ async fn own_colors_paint_the_window_and_stay() {
             }
             sleep(50).await;
             if !root_property("--surface").is_empty() || !root_property("color-scheme").is_empty() {
-                wrong.push(format!("вернули цвета программы — на странице «{}»", root_property("--surface")));
+                wrong.push(format!(
+                    "вернули цвета программы — на странице «{}»",
+                    root_property("--surface")
+                ));
             }
             if Device::new().colors().is_some() {
                 wrong.push("вернули цвета программы — устройство помнит свои".to_owned());

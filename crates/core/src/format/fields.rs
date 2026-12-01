@@ -89,10 +89,24 @@ const META: &str = "meta";
 const APART: &[(&str, &[&str])] = &[
     (Document::KIND, &["activity", "income_kind"]),
     (Operation::KIND, &["paid", "attachments"]),
-    (Client::KIND, &["name", "address", "currency", "lang", "payment_days"]),
+    (
+        Client::KIND,
+        &["name", "address", "currency", "lang", "payment_days"],
+    ),
     (
         Profile::KIND,
-        &["name", "tin", "registration", "address", "phone", "email", "accounts", "regime", "micro", "person"],
+        &[
+            "name",
+            "tin",
+            "registration",
+            "address",
+            "phone",
+            "email",
+            "accounts",
+            "regime",
+            "micro",
+            "person",
+        ],
     ),
 ];
 
@@ -137,9 +151,9 @@ const MAX_FIELD_NAME: usize = 64;
 fn is_field_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_FIELD_NAME
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'.')
+        && name.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'.'
+        })
 }
 
 /// Моменты правки полей записи, как они лежат в данных: `{"since":…,
@@ -326,7 +340,9 @@ impl<'a> Record<'a> {
 
     /// `data` — объект ли.
     fn data_shape(&self) -> Option<bool> {
-        self.slots.iter().find_map(|(name, slot)| (name == DATA).then_some(matches!(slot, Slot::Data(_))))
+        self.slots
+            .iter()
+            .find_map(|(name, slot)| (name == DATA).then_some(matches!(slot, Slot::Data(_))))
     }
 }
 
@@ -369,7 +385,10 @@ pub fn stamp(kind: &str, previous: &str, next: &str) -> Option<String> {
     if old.id() != new.id() || new.modified() <= old.modified() {
         return None;
     }
-    let (was, is) = (grouped(kind, &before.units()), grouped(kind, &after.units()));
+    let (was, is) = (
+        grouped(kind, &before.units()),
+        grouped(kind, &after.units()),
+    );
     let Moments { since, mut fields } = Moments::of(&old).unwrap_or(Moments {
         since: old.modified(),
         fields: BTreeMap::new(),
@@ -396,13 +415,19 @@ pub fn stamp(kind: &str, previous: &str, next: &str) -> Option<String> {
 /// Запись из полей `record` с общими полями `meta`; `pick` подменяет значение
 /// поля (по имени для слияния): `Some(Some(…))` — другим, `Some(None)` —
 /// убрать поле, `None` — оставить.
-fn rebuild<'a>(record: &Record<'a>, meta: &RecordMeta, pick: impl Fn(&str, &'a str) -> Option<Option<&'a str>>) -> String {
+fn rebuild<'a>(
+    record: &Record<'a>,
+    meta: &RecordMeta,
+    pick: impl Fn(&str, &'a str) -> Option<Option<&'a str>>,
+) -> String {
     let meta = serde_json::to_string(meta).expect("общие поля в JSON не падают");
     let mut top = Vec::with_capacity(record.slots.len());
     for (name, slot) in &record.slots {
         let value = match slot {
             Slot::Meta(_) => Some(meta.clone()),
-            Slot::Value(raw) => pick(name, raw.get()).unwrap_or(Some(raw.get())).map(str::to_owned),
+            Slot::Value(raw) => pick(name, raw.get())
+                .unwrap_or(Some(raw.get()))
+                .map(str::to_owned),
             Slot::Data(fields) => Some(object(fields.iter().filter_map(|(inner, raw)| {
                 let unit = format!("{DATA}.{inner}");
                 pick(&unit, raw.get())
@@ -455,7 +480,11 @@ pub(super) fn merge<'a>(
             fields.insert(name.to_owned(), at);
         }
     }
-    let deleted = if take.contains(DELETED) { incoming_meta.deleted() } else { stored_meta.deleted() };
+    let deleted = if take.contains(DELETED) {
+        incoming_meta.deleted()
+    } else {
+        stored_meta.deleted()
+    };
     let modified: Timestamp = stored_meta.modified().max(incoming_meta.modified());
     let meta = Moments { since, fields }.put(&stored_meta.merged(modified, deleted))?;
     // Значение пути — у той стороны, чьё его поле слияния; у неё пути нет —
@@ -503,13 +532,20 @@ fn extend(text: &str, top: &[(String, String)], data: &[(String, String)]) -> Op
                 fields
                     .iter()
                     .map(|(inner, raw)| (inner.as_str(), raw.get().to_owned()))
-                    .chain(data.iter().map(|(inner, raw)| (inner.as_str(), raw.clone()))),
+                    .chain(
+                        data.iter()
+                            .map(|(inner, raw)| (inner.as_str(), raw.clone())),
+                    ),
             ),
         };
         slots.push((name.clone(), value));
     }
     slots.extend(top.iter().cloned());
-    Some(object(slots.iter().map(|(name, value)| (name.as_str(), value.clone()))))
+    Some(object(
+        slots
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.clone())),
+    ))
 }
 
 #[cfg(test)]

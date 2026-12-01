@@ -56,11 +56,14 @@ pub enum Shared {
 /// `None` — ничего не поделено.
 pub fn marked() -> Option<Shared> {
     let search = web_sys::window()?.location().search().ok()?;
-    search.trim_start_matches('?').split('&').find_map(|pair| match pair {
-        "share=text" => Some(Shared::Text),
-        "share=file" => Some(Shared::File),
-        _ => None,
-    })
+    search
+        .trim_start_matches('?')
+        .split('&')
+        .find_map(|pair| match pair {
+            "share=text" => Some(Shared::Text),
+            "share=file" => Some(Shared::File),
+            _ => None,
+        })
 }
 
 /// Снять метку из адреса: перезагрузка не возьмёт поделённое снова.
@@ -75,8 +78,15 @@ fn unmark() {
     let Ok(history) = Reflect::get(&window, &"history".into()) else {
         return;
     };
-    if let Ok(Ok(replace)) = Reflect::get(&history, &"replaceState".into()).map(JsCast::dyn_into::<Function>) {
-        let _ = replace.call3(&history, &JsValue::NULL, &"".into(), &format!("{path}{hash}").into());
+    if let Ok(Ok(replace)) =
+        Reflect::get(&history, &"replaceState".into()).map(JsCast::dyn_into::<Function>)
+    {
+        let _ = replace.call3(
+            &history,
+            &JsValue::NULL,
+            &"".into(),
+            &format!("{path}{hash}").into(),
+        );
     }
 }
 
@@ -87,7 +97,12 @@ async fn found(key: &str) -> Option<Response> {
     let options = CacheQueryOptions::new();
     options.set_cache_name(CACHE);
     // Нет в кэше — `undefined`, а не ответ.
-    caches.match_with_str_and_options(key, &options).await.ok()?.dyn_into().ok()
+    caches
+        .match_with_str_and_options(key, &options)
+        .await
+        .ok()?
+        .dyn_into()
+        .ok()
 }
 
 /// Стереть кэш поделённого — всё, что в нём, разом.
@@ -147,7 +162,12 @@ async fn file(body: &str, name: &str) -> Option<File> {
     .unwrap_or_else(|| "kvartik.json".to_owned());
     // `Response.blob()` — через `Reflect`, обещание — по его `then`, а не
     // `instanceof Promise`: та привязка легла бы импортом в главный wasm.
-    let blob = Reflect::get(&body, &"blob".into()).ok()?.dyn_into::<Function>().ok()?.call0(&body).ok()?;
+    let blob = Reflect::get(&body, &"blob".into())
+        .ok()?
+        .dyn_into::<Function>()
+        .ok()?
+        .call0(&body)
+        .ok()?;
     if !Reflect::get(&blob, &"then".into()).ok()?.is_function() {
         return None;
     }

@@ -44,7 +44,9 @@ impl Channel {
             }
         });
         // Обработчик `onmessage` сам открывает порт (по спецификации HTML).
-        channel.port1().set_onmessage(Some(on_message.as_ref().unchecked_ref()));
+        channel
+            .port1()
+            .set_onmessage(Some(on_message.as_ref().unchecked_ref()));
         Some(Self {
             channel,
             waiting,

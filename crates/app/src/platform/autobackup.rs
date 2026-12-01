@@ -70,8 +70,9 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
-    Blob, DomException, FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetDirectoryOptions,
-    FileSystemGetFileOptions, FileSystemHandle, FileSystemHandleKind, FileSystemWritableFileStream,
+    Blob, DomException, FileSystemDirectoryHandle, FileSystemFileHandle,
+    FileSystemGetDirectoryOptions, FileSystemGetFileOptions, FileSystemHandle,
+    FileSystemHandleKind, FileSystemWritableFileStream,
 };
 
 #[wasm_bindgen]
@@ -127,7 +128,12 @@ pub async fn alone<T: 'static>(name: &str, work: impl Future<Output = T> + 'stat
     let work: Rc<RefCell<Option<Work<T>>>> = Rc::new(RefCell::new(Some(Box::pin(work))));
     let done: Rc<RefCell<Option<T>>> = Rc::new(RefCell::new(None));
     let locks = web_sys::window()
-        .map(|window| window.navigator().unchecked_into::<Locking>().lock_manager())
+        .map(|window| {
+            window
+                .navigator()
+                .unchecked_into::<Locking>()
+                .lock_manager()
+        })
         .filter(|locks| !locks.is_undefined() && !locks.is_null());
     if let Some(locks) = locks {
         let (taken, filled) = (Rc::clone(&work), Rc::clone(&done));
@@ -141,7 +147,10 @@ pub async fn alone<T: 'static>(name: &str, work: impl Future<Output = T> + 'stat
                 Ok(JsValue::UNDEFINED)
             })
         });
-        match locks.unchecked_into::<Locks>().request(name, callback.unchecked_ref()) {
+        match locks
+            .unchecked_into::<Locks>()
+            .request(name, callback.unchecked_ref())
+        {
             Ok(promise) => {
                 if let Err(error) = promise.await {
                     log("locks.request", &error);
@@ -223,8 +232,9 @@ pub enum FolderError {
 /// Есть ли здесь автокопия: выбор папки есть, и это не Android (шапка
 /// модуля).
 pub fn available() -> bool {
-    let picker = web_sys::window()
-        .is_some_and(|window| Reflect::has(&window, &"showDirectoryPicker".into()).unwrap_or(false));
+    let picker = web_sys::window().is_some_and(|window| {
+        Reflect::has(&window, &"showDirectoryPicker".into()).unwrap_or(false)
+    });
     picker && !super::pwa::android()
 }
 
@@ -250,13 +260,16 @@ pub fn pick() -> impl Future<Output = Result<FileSystemDirectoryHandle, PickErro
 /// п. 20): только чтение — браузер спрашивает «просмотреть файлы», а не
 /// «править». Выбор открывается на папке автокопии: `id` тот же. Зовётся,
 /// как [`pick`], в самом обработчике нажатия.
-pub fn pick_to_read() -> impl Future<Output = Result<FileSystemDirectoryHandle, PickError>> + 'static {
+pub fn pick_to_read() -> impl Future<Output = Result<FileSystemDirectoryHandle, PickError>> + 'static
+{
     let options = Object::new();
     let _ = Reflect::set(&options, &"mode".into(), &"read".into());
     pick_with(options)
 }
 
-fn pick_with(options: Object) -> impl Future<Output = Result<FileSystemDirectoryHandle, PickError>> + 'static {
+fn pick_with(
+    options: Object,
+) -> impl Future<Output = Result<FileSystemDirectoryHandle, PickError>> + 'static {
     let _ = Reflect::set(&options, &"id".into(), &"kvartik-autobackup".into());
     let _ = Reflect::set(&options, &"startIn".into(), &"documents".into());
     let started = web_sys::window()
@@ -284,7 +297,9 @@ fn pick_failure(error: &JsValue) -> PickError {
 
 /// Что разрешено с папкой сейчас — без вопроса человеку.
 pub async fn permission(folder: &FileSystemDirectoryHandle) -> Permission {
-    let started = folder.unchecked_ref::<Permitting>().query_permission(&readwrite());
+    let started = folder
+        .unchecked_ref::<Permitting>()
+        .query_permission(&readwrite());
     answer(started.map_err(|error| log("queryPermission", &error)).ok()).await
 }
 
@@ -293,8 +308,14 @@ pub async fn permission(folder: &FileSystemDirectoryHandle) -> Permission {
 /// Зовётся прямо в обработчике нажатия, до первого `await`: вопрос
 /// задаётся только от свежего нажатия человека.
 pub fn ask(folder: &FileSystemDirectoryHandle) -> impl Future<Output = Permission> + use<> {
-    let started = folder.unchecked_ref::<Permitting>().request_permission(&readwrite());
-    answer(started.map_err(|error| log("requestPermission", &error)).ok())
+    let started = folder
+        .unchecked_ref::<Permitting>()
+        .request_permission(&readwrite());
+    answer(
+        started
+            .map_err(|error| log("requestPermission", &error))
+            .ok(),
+    )
 }
 
 async fn answer(started: Option<Promise>) -> Permission {
@@ -316,21 +337,36 @@ async fn answer(started: Option<Promise>) -> Permission {
 /// а не выбранную: та может быть корнем облака человека, а ручка, лежащая
 /// в базе устройства, открыла бы любому коду сайта всё, что под ней
 /// (ревью задачи 29, Правило 13).
-pub async fn subfolder(folder: &FileSystemDirectoryHandle, name: &str) -> Result<FileSystemDirectoryHandle, FolderError> {
+pub async fn subfolder(
+    folder: &FileSystemDirectoryHandle,
+    name: &str,
+) -> Result<FileSystemDirectoryHandle, FolderError> {
     let options = FileSystemGetDirectoryOptions::new();
     options.set_create(true);
-    settle("getDirectoryHandle", folder.get_directory_handle_with_options(name, &options)).await
+    settle(
+        "getDirectoryHandle",
+        folder.get_directory_handle_with_options(name, &options),
+    )
+    .await
 }
 
 /// Записать файл `name` с байтами `bytes` в папку целиком ([`write_file`]).
 #[cfg(all(test, target_arch = "wasm32"))]
-pub async fn write(folder: &FileSystemDirectoryHandle, name: &str, bytes: &[u8]) -> Result<(), FolderError> {
+pub async fn write(
+    folder: &FileSystemDirectoryHandle,
+    name: &str,
+    bytes: &[u8],
+) -> Result<(), FolderError> {
     write_data(folder, name, &Uint8Array::from(bytes)).await
 }
 
 /// Записать в папку файл `name` с содержимым файла браузера `data` — части
 /// копии, сложенной кусками (задача 122): её байты не возвращаются в wasm.
-pub async fn write_file(folder: &FileSystemDirectoryHandle, name: &str, data: &Blob) -> Result<(), FolderError> {
+pub async fn write_file(
+    folder: &FileSystemDirectoryHandle,
+    name: &str,
+    data: &Blob,
+) -> Result<(), FolderError> {
     // `write` принимает и `Blob` (WHATWG File System, «write()»: BufferSource,
     // Blob, строка), а привязка web-sys у него — по виду данных. Своя для
     // `Blob` легла бы новым импортом в главный wasm (CLAUDE.md, Правило 6,
@@ -347,11 +383,20 @@ pub async fn write_file(folder: &FileSystemDirectoryHandle, name: &str, data: &B
 /// `close`: Chrome закрывает временный файл после каждого `write`, и между
 /// ними его успевает занять синхронизатор облака или антивирус (Chromium
 /// issue 40729876, открыт).
-async fn write_data(folder: &FileSystemDirectoryHandle, name: &str, data: &Uint8Array) -> Result<(), FolderError> {
+async fn write_data(
+    folder: &FileSystemDirectoryHandle,
+    name: &str,
+    data: &Uint8Array,
+) -> Result<(), FolderError> {
     let options = FileSystemGetFileOptions::new();
     options.set_create(true);
-    let file: FileSystemFileHandle = settle("getFileHandle", folder.get_file_handle_with_options(name, &options)).await?;
-    let stream: FileSystemWritableFileStream = settle("createWritable", file.create_writable()).await?;
+    let file: FileSystemFileHandle = settle(
+        "getFileHandle",
+        folder.get_file_handle_with_options(name, &options),
+    )
+    .await?;
+    let stream: FileSystemWritableFileStream =
+        settle("createWritable", file.create_writable()).await?;
     let written = match stream.write_with_js_u8_array(data) {
         Ok(promise) => settle::<JsValue>("write", promise).await.map(drop),
         Err(error) => Err(failure("write", &error)),
@@ -367,7 +412,10 @@ async fn write_data(folder: &FileSystemDirectoryHandle, name: &str, data: &Uint8
 
 /// Имена файлов папки, которые начинаются с `prefix`. Остальные не
 /// собираются: папкой может быть и корень облака с тысячами файлов.
-pub async fn names(folder: &FileSystemDirectoryHandle, prefix: &str) -> Result<Vec<String>, FolderError> {
+pub async fn names(
+    folder: &FileSystemDirectoryHandle,
+    prefix: &str,
+) -> Result<Vec<String>, FolderError> {
     let entries: AsyncIterator = folder.values();
     let mut names = Vec::new();
     loop {
@@ -400,10 +448,26 @@ pub async fn names(folder: &FileSystemDirectoryHandle, prefix: &str) -> Result<V
 /// и `lastModified` ([`modified`]) — через `Reflect`: своя привязка `web-sys`
 /// прибавила бы импорт главному wasm, хотя зовёт её только часть копии
 /// (Правило 6, «Импорт JS — в главном wasm»).
-pub async fn existing_subfolder(folder: &FileSystemDirectoryHandle, child: &str) -> Result<Option<FileSystemDirectoryHandle>, FolderError> {
-    match folder.get_directory_handle_with_options(child, &FileSystemGetDirectoryOptions::new()).await {
-        Ok(found) => found.dyn_into().map(Some).map_err(|value| failure("getDirectoryHandle", &value)),
-        Err(error) if matches!(name(&error).as_deref(), Some("NotFoundError" | "TypeMismatchError")) => Ok(None),
+pub async fn existing_subfolder(
+    folder: &FileSystemDirectoryHandle,
+    child: &str,
+) -> Result<Option<FileSystemDirectoryHandle>, FolderError> {
+    match folder
+        .get_directory_handle_with_options(child, &FileSystemGetDirectoryOptions::new())
+        .await
+    {
+        Ok(found) => found
+            .dyn_into()
+            .map(Some)
+            .map_err(|value| failure("getDirectoryHandle", &value)),
+        Err(error)
+            if matches!(
+                name(&error).as_deref(),
+                Some("NotFoundError" | "TypeMismatchError")
+            ) =>
+        {
+            Ok(None)
+        }
         Err(error) => Err(failure("getDirectoryHandle", &error)),
     }
 }
@@ -411,12 +475,20 @@ pub async fn existing_subfolder(folder: &FileSystemDirectoryHandle, child: &str)
 /// Файлы папки, чьё имя начинается с `prefix`, — `File` браузера: имя
 /// и момент изменения сразу, а байты — когда их прочитают, по одному
 /// (`platform::file::read`).
-pub async fn files(folder: &FileSystemDirectoryHandle, prefix: &str) -> Result<Vec<web_sys::File>, FolderError> {
+pub async fn files(
+    folder: &FileSystemDirectoryHandle,
+    prefix: &str,
+) -> Result<Vec<web_sys::File>, FolderError> {
     let options = FileSystemGetFileOptions::new();
     let mut found = Vec::new();
     for file in names(folder, prefix).await? {
-        let handle: FileSystemFileHandle = settle("getFileHandle", folder.get_file_handle_with_options(&file, &options)).await?;
-        let get = Reflect::get(&handle, &"getFile".into()).map_err(|error| failure("getFile", &error))?;
+        let handle: FileSystemFileHandle = settle(
+            "getFileHandle",
+            folder.get_file_handle_with_options(&file, &options),
+        )
+        .await?;
+        let get =
+            Reflect::get(&handle, &"getFile".into()).map_err(|error| failure("getFile", &error))?;
         let started = get
             .unchecked_into::<js_sys::Function>()
             .call0(&handle)
@@ -455,9 +527,16 @@ pub fn renames() -> bool {
 /// ([`files`]): привязки `move` в web-sys 0.3.107 нет, а своя легла бы
 /// импортом в главный wasm (Правило 6, «Импорт JS — в главном wasm»); `call2`
 /// у окна уже есть. Нет `move` у браузера — отказ, как любой другой.
-pub async fn rename(folder: &FileSystemDirectoryHandle, from: &str, to: &str) -> Result<(), FolderError> {
-    let handle: FileSystemFileHandle =
-        settle("getFileHandle", folder.get_file_handle_with_options(from, &FileSystemGetFileOptions::new())).await?;
+pub async fn rename(
+    folder: &FileSystemDirectoryHandle,
+    from: &str,
+    to: &str,
+) -> Result<(), FolderError> {
+    let handle: FileSystemFileHandle = settle(
+        "getFileHandle",
+        folder.get_file_handle_with_options(from, &FileSystemGetFileOptions::new()),
+    )
+    .await?;
     let call = Reflect::get(&handle, &"move".into()).map_err(|error| failure("move", &error))?;
     if !call.is_function() {
         return Err(failure("move", &call));
@@ -467,7 +546,9 @@ pub async fn rename(folder: &FileSystemDirectoryHandle, from: &str, to: &str) ->
         .call2(&handle, folder, &to.into())
         .map_err(|error| failure("move", &error))?;
     // Обещание исполняется без значения.
-    settle::<JsValue>("move", started.unchecked_into()).await.map(drop)
+    settle::<JsValue>("move", started.unchecked_into())
+        .await
+        .map(drop)
 }
 
 /// Убрать файл `file` из папки. Его уже нет — тоже хорошо, и не повод для
@@ -504,5 +585,8 @@ fn name(error: &JsValue) -> Option<String> {
 }
 
 fn log(context: &str, error: &JsValue) {
-    web_sys::console::error_2(&format!("Kvartik, папка автокопии ({context}):").into(), error);
+    web_sys::console::error_2(
+        &format!("Kvartik, папка автокопии ({context}):").into(),
+        error,
+    );
 }

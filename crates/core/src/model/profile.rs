@@ -377,10 +377,18 @@ impl ProfileData {
         if !fits {
             return Err(ProfileError::TooMany);
         }
-        if self.kinds.keys().any(|code| !self.activities.contains(code)) {
+        if self
+            .kinds
+            .keys()
+            .any(|code| !self.activities.contains(code))
+        {
             return Err(ProfileError::StrayKind);
         }
-        if self.micro.iter().any(|year| !(Date::MIN_YEAR..=Date::MAX_YEAR).contains(year)) {
+        if self
+            .micro
+            .iter()
+            .any(|year| !(Date::MIN_YEAR..=Date::MAX_YEAR).contains(year))
+        {
             return Err(ProfileError::StrayYear);
         }
         Ok(())
@@ -426,8 +434,12 @@ impl<'de> Deserialize<'de> for ProfileData {
         };
         data.check().map_err(|error| match error {
             ProfileError::TooMany => de::Error::custom("список в профиле длиннее предела"),
-            ProfileError::StrayKind => de::Error::custom("строка налога у кода, которого в профиле нет"),
-            ProfileError::StrayYear => de::Error::custom("год микропредпринимательства вне календаря"),
+            ProfileError::StrayKind => {
+                de::Error::custom("строка налога у кода, которого в профиле нет")
+            }
+            ProfileError::StrayYear => {
+                de::Error::custom("год микропредпринимательства вне календаря")
+            }
         })?;
         Ok(data)
     }

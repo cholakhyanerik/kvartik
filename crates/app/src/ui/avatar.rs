@@ -47,10 +47,9 @@ fn legal_form(word: &str) -> bool {
 /// он один и тот же от запуска к запуску, а соседние клиенты обычно разных
 /// цветов.
 pub fn tone(id: RecordId) -> u8 {
-    let sum = id
-        .to_string()
-        .bytes()
-        .fold(0_u32, |sum, byte| sum.wrapping_mul(31).wrapping_add(u32::from(byte)));
+    let sum = id.to_string().bytes().fold(0_u32, |sum, byte| {
+        sum.wrapping_mul(31).wrapping_add(u32::from(byte))
+    });
     (sum % 4) as u8 + 1
 }
 

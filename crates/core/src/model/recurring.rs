@@ -155,7 +155,8 @@ impl Recurring {
             if data.date > today {
                 break;
             }
-            let (Ok(draft), Some(after)) = (Document::create(data, now), next.checked_add(1)) else {
+            let (Ok(draft), Some(after)) = (Document::create(data, now), next.checked_add(1))
+            else {
                 break;
             };
             drafts.push(draft);

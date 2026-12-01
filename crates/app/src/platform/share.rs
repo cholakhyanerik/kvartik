@@ -138,11 +138,9 @@ pub fn share_text(text: &str) -> impl Future<Output = Result<(), ShareError>> + 
 /// Меню с этими данными: вызов — сразу, ждать — ответа. Данные — по
 /// значению: будущее с заимствованием держало бы их и после вызова.
 fn open(data: Object) -> impl Future<Output = Result<(), ShareError>> + 'static {
-    let started = navigator().ok_or(ShareError::Failed).and_then(|navigator| {
-        navigator
-            .share(&data)
-            .map_err(|error| failure(&error))
-    });
+    let started = navigator()
+        .ok_or(ShareError::Failed)
+        .and_then(|navigator| navigator.share(&data).map_err(|error| failure(&error)));
     async move {
         match started?.await {
             Ok(_) => Ok(()),

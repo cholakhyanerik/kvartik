@@ -40,7 +40,12 @@ fn entry(flow: Flow, date: Date, drams: i64) -> Operation {
             paid: None,
             amount: Money::new(drams, Currency::Amd),
             rate: None,
-            text: Line::new(if expense { "Аренда" } else { "Дизайн сайта" }).expect("текст"),
+            text: Line::new(if expense {
+                "Аренда"
+            } else {
+                "Дизайн сайта"
+            })
+            .expect("текст"),
             client: None,
             supplier: Line::default(),
             proof: expense.then_some(Proof::SettlementInvoice),
@@ -88,7 +93,9 @@ pub(super) fn unstub_clipboard() {
 /// Что окно положило в буфер последним; `None` — ничего.
 pub(super) fn copied() -> Option<String> {
     let window = web_sys::window()?;
-    Reflect::get(window.as_ref(), &COPIED.into()).ok()?.as_string()
+    Reflect::get(window.as_ref(), &COPIED.into())
+        .ok()?
+        .as_string()
 }
 
 /// Текст того, что нашёл `selector`; не нашёл — пусто.
@@ -167,7 +174,9 @@ async fn the_numbers_follow_the_form() {
     let previous = today.quarter().previous().expect("прошлый квартал есть");
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     writes.insert(&entry(Flow::Income, previous.first_day(), 1_000_000));
@@ -207,14 +216,22 @@ async fn the_numbers_follow_the_form() {
         }
     }
     for number in ["9.4.1", "9.4.2"] {
-        if !field(&host, number).is_some_and(|text| text.contains(t(lang, Key::ReportSplitYourself))) {
+        if !field(&host, number)
+            .is_some_and(|text| text.contains(t(lang, Key::ReportSplitYourself)))
+        {
             wrong.push(format!("у {number} не сказано «разделите сами»"));
         }
     }
     for heading in [
         fill(t(lang, Key::ReportHeading), &["9", t(lang, Key::KindOther)]),
-        fill(t(lang, Key::ReportHeading), &["21", t(lang, Key::KindOther)]),
-        fill(t(lang, Key::ReportHeading), &["22", t(lang, Key::ReportTotal)]),
+        fill(
+            t(lang, Key::ReportHeading),
+            &["21", t(lang, Key::KindOther)],
+        ),
+        fill(
+            t(lang, Key::ReportHeading),
+            &["22", t(lang, Key::ReportTotal)],
+        ),
         t(lang, Key::ReportCrossed).to_owned(),
         t(lang, Key::ReportAuto).to_owned(),
     ] {
@@ -225,7 +242,10 @@ async fn the_numbers_follow_the_form() {
 
     let copy = fill(
         t(lang, Key::ReportCopyField),
-        &[&fill(t(lang, Key::ReportHeading), &["9.10", t(lang, Key::ReportTax)])],
+        &[&fill(
+            t(lang, Key::ReportHeading),
+            &["9.10", t(lang, Key::ReportTax)],
+        )],
     );
     stub_clipboard(false);
     match labelled(&host, &copy) {
@@ -267,7 +287,11 @@ async fn the_numbers_follow_the_form() {
     }
     sleep(200).await;
     let all = copied().unwrap_or_default();
-    for line in ["9.10 Налог к уплате: 45000", "9.4.1 Прямые расходы: разделите сами", "22 Налог [Գ]: 45000"] {
+    for line in [
+        "9.10 Налог к уплате: 45000",
+        "9.4.1 Прямые расходы: разделите сами",
+        "22 Налог [Գ]: 45000",
+    ] {
         if !all.lines().any(|own| own == line) {
             wrong.push(format!("в тексте «Скопировать всё» нет «{line}»"));
         }

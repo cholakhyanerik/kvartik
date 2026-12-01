@@ -96,8 +96,10 @@ impl Form {
                 .map(|item| {
                     let row = form.row();
                     row.text.set(item.text.as_str().to_owned());
-                    row.quantity.set(i18n::decimal(window, item.quantity_e3, QUANTITY_DIGITS));
-                    row.price.set(i18n::amount(window, Money::new(item.price, data.currency)));
+                    row.quantity
+                        .set(i18n::decimal(window, item.quantity_e3, QUANTITY_DIGITS));
+                    row.price
+                        .set(i18n::amount(window, Money::new(item.price, data.currency)));
                     row
                 })
                 .collect(),
@@ -112,7 +114,8 @@ impl Form {
     /// сделано» и «сумма»).
     fn fresh_row(&self, window: Lang) -> ItemRow {
         let row = self.row();
-        row.quantity.set(i18n::decimal(window, 1_000, QUANTITY_DIGITS));
+        row.quantity
+            .set(i18n::decimal(window, 1_000, QUANTITY_DIGITS));
         row
     }
 
@@ -203,8 +206,12 @@ impl ItemRow {
     fn item(&self, window: Lang, currency: Currency) -> Option<Item> {
         let item = Item {
             text: Line::new(&self.text.get_untracked()).ok()?,
-            quantity_e3: i18n::parse_decimal(window, &self.quantity.get_untracked(), QUANTITY_DIGITS)
-                .ok()?,
+            quantity_e3: i18n::parse_decimal(
+                window,
+                &self.quantity.get_untracked(),
+                QUANTITY_DIGITS,
+            )
+            .ok()?,
             price: i18n::parse_money(window, &self.price.get_untracked(), currency)
                 .ok()?
                 .minor(),
@@ -257,7 +264,6 @@ pub(in crate::ui) fn shown_problem(
     }
 }
 
-
 /// Форма документа. Новый — по шагам (дизайн «Kvartik Design»): кому, что
 /// сделано, проверить и выпустить. Правка черновика и акт по счёту — одной
 /// формой со всеми полями: там всё уже заполнено.
@@ -288,8 +294,14 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
     // (задача 19).
     let activities = Memo::new(move |_| ctx.profiles.activities());
     let needed = Memo::new(move |_| {
-        let day = form.service_date.with(|text| Date::from_iso(text)).or(ctx.today);
-        day.is_some_and(|day| ctx.profiles.with(|profile| turnover::activity_needed(profile, day)))
+        let day = form
+            .service_date
+            .with(|text| Date::from_iso(text))
+            .or(ctx.today);
+        day.is_some_and(|day| {
+            ctx.profiles
+                .with(|profile| turnover::activity_needed(profile, day))
+        })
     });
     let required = Memo::new(move |_| needed.get() && form.income_kind.get().is_none());
     // Выпуск — по сроку лицензии (задача 25): кончился — вместо
@@ -299,13 +311,21 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
     ctx.licenses.watch(ctx.base, ctx.profiles);
     let access = Memo::new(move |_| ctx.licenses.access(ctx.profiles));
     let issued = Memo::new(move |_| documents.ready().then(|| documents.issued().0));
-    let locked = Memo::new(move |_| license::issue_locked(ctx.licenses, access.get(), issued.get(), ctx.today));
-    let free = Memo::new(move |_| license::issue_free(ctx.licenses, access.get(), issued.get(), ctx.today));
+    let locked = Memo::new(move |_| {
+        license::issue_locked(ctx.licenses, access.get(), issued.get(), ctx.today)
+    });
+    let free = Memo::new(move |_| {
+        license::issue_free(ctx.licenses, access.get(), issued.get(), ctx.today)
+    });
     // На этом устройстве выпуск этого ИП выключен (задачи 41 и 116): номера
     // выдаёт другое, а черновик туда перенесёт копия. Тогда о сроке — ни
     // слова: выпускать будут там. Пока база не открыта, выпускать нечем.
     let elsewhere = Memo::new(move |_| {
-        ctx.base.is_open() && ctx.base.get().is_some_and(|store| crate::ui::settings::issue_elsewhere(store.name()))
+        ctx.base.is_open()
+            && ctx
+                .base
+                .get()
+                .is_some_and(|store| crate::ui::settings::issue_elsewhere(store.name()))
     });
     let blocked = Memo::new(move |_| elsewhere.get() || locked.get().is_some());
     // Выбранный клиент — из живых.
@@ -340,8 +360,9 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
         _ => {
             let window = lang.get_untracked();
             form.currency.get_untracked().is_some_and(|currency| {
-                form.items
-                    .with_untracked(|rows| rows.iter().all(|row| row.item(window, currency).is_some()))
+                form.items.with_untracked(|rows| {
+                    rows.iter().all(|row| row.item(window, currency).is_some())
+                })
             })
         }
     };
@@ -359,8 +380,14 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
     let submit = move |issue: bool| {
         // Выпуск выключен — и в другой вкладке тоже: запись устройства
         // читается заново (ревью задачи 41).
-        let elsewhere_now = || ctx.base.get().is_some_and(|store| crate::ui::settings::issue_elsewhere_now(store.name()));
-        if form.busy.get_untracked() || (issue && (locked.get_untracked().is_some() || elsewhere_now())) {
+        let elsewhere_now = || {
+            ctx.base
+                .get()
+                .is_some_and(|store| crate::ui::settings::issue_elsewhere_now(store.name()))
+        };
+        if form.busy.get_untracked()
+            || (issue && (locked.get_untracked().is_some() || elsewhere_now()))
+        {
             return;
         }
         form.tried.set(true);
@@ -378,7 +405,9 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
         // их число `save` сверит в транзакции выпуска. Пока ключи читаются
         // или часы без даты, выпуск не запирается — как и замок формы.
         let keyless = ctx.licenses.ready()
-            && ctx.today.is_some_and(|today| !access.get_untracked().runs(today));
+            && ctx
+                .today
+                .is_some_and(|today| !access.get_untracked().runs(today));
         form.busy.set(true);
         leptos::task::spawn_local(async move {
             let outcome = save(&store, id, data, issue, keyless).await;
@@ -496,10 +525,18 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
     let in_drams = move || {
         let lang = lang.get();
         let date = form.service_date.with(|text| Date::from_iso(text));
-        form.rate.with(|rate| equivalent(lang, total_money(lang), rate, date))
+        form.rate
+            .with(|rate| equivalent(lang, total_money(lang), rate, date))
     };
-    let foreign = move || form.currency.get().is_some_and(|currency| currency != Currency::Amd);
-    let full = move || form.items.with(|rows| rows.len() >= DocumentData::MAX_ITEMS);
+    let foreign = move || {
+        form.currency
+            .get()
+            .is_some_and(|currency| currency != Currency::Amd)
+    };
+    let full = move || {
+        form.items
+            .with(|rows| rows.len() >= DocumentData::MAX_ITEMS)
+    };
     // Акт по счёту (задача 84): сколько выпущено действующими актами этого
     // счёта, их число и сумма самого счёта — форма говорит, что этот акт
     // следующий этап, и сразу, а не при выпуске, — что он больше остатка.
@@ -558,7 +595,11 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                 return;
             };
             let currency = form.currency.get_untracked();
-            retype(form.rate, |text| i18n::parse_rate(before, text), |rate| i18n::rate(now, rate));
+            retype(
+                form.rate,
+                |text| i18n::parse_rate(before, text),
+                |rate| i18n::rate(now, rate),
+            );
             for row in form.items.get_untracked() {
                 retype(
                     row.quantity,
@@ -1037,7 +1078,12 @@ pub(super) fn line_total(lang: Lang, row: ItemRow, currency: Currency) -> Option
 
 /// Поле даты: подпись, `<input type="date">` и ошибка, если даты нет.
 #[component]
-pub(in crate::ui) fn DateField(lang: ReadSignal<Lang>, label: Key, value: RwSignal<String>, tried: RwSignal<bool>) -> impl IntoView {
+pub(in crate::ui) fn DateField(
+    lang: ReadSignal<Lang>,
+    label: Key,
+    value: RwSignal<String>,
+    tried: RwSignal<bool>,
+) -> impl IntoView {
     view! {
         <label>
             {tr(lang, label)}
@@ -1081,7 +1127,9 @@ pub(in crate::ui) async fn save(
     let mut writes = Writes::default();
     let document = if issue {
         let listed = tx.list::<Document>().await?;
-        if keyless && kvartik_core::license::free_left(kvartik_core::license::issued(&listed.records)) == 0 {
+        if keyless
+            && kvartik_core::license::free_left(kvartik_core::license::issued(&listed.records)) == 0
+        {
             // Транзакция без записи кончается сама.
             return Err(Problem::KeyNeeded);
         }

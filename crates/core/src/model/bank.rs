@@ -215,7 +215,11 @@ fn check_sum(digits: &[u32]) -> u32 {
         .iter()
         .enumerate()
         .map(|(at, digit)| {
-            let product = if at.is_multiple_of(2) { digit * 2 } else { *digit };
+            let product = if at.is_multiple_of(2) {
+                digit * 2
+            } else {
+                *digit
+            };
             product / 10 + product % 10
         })
         .sum()
@@ -327,7 +331,14 @@ mod tests {
             ("DEUTDEFF500", "DEUTDEFF500"),
         ];
         let rejected = [
-            "", "ARMIAM2", "ARMIAM222", "ARMIAM22XX", "ARMI1M22", "ARMIA222", "ԱՐՄԻԱՄ22", "ARMIAM2_",
+            "",
+            "ARMIAM2",
+            "ARMIAM222",
+            "ARMIAM22XX",
+            "ARMI1M22",
+            "ARMIA222",
+            "ԱՐՄԻԱՄ22",
+            "ARMIAM2_",
             "ARMIAM22XXXX",
         ];
         let mut wrong = Vec::new();
@@ -405,7 +416,11 @@ mod tests {
                     typo.swap(at, at + 1);
                     let number: String = typo.into_iter().collect();
                     if !BankAccount::mistyped(&number, armenian.as_ref()) {
-                        wrong.push(format!("«{number}»: перестановка {} и {} не замечена", at + 1, at + 2));
+                        wrong.push(format!(
+                            "«{number}»: перестановка {} и {} не замечена",
+                            at + 1,
+                            at + 2
+                        ));
                     }
                 }
             }
@@ -437,7 +452,13 @@ mod tests {
         }
         let countries: Vec<_> = [armenian, foreign, Swift::parse("COBADEFFXXX").ok()]
             .iter()
-            .map(|swift| swift.as_ref().map(Swift::country).unwrap_or_default().to_owned())
+            .map(|swift| {
+                swift
+                    .as_ref()
+                    .map(Swift::country)
+                    .unwrap_or_default()
+                    .to_owned()
+            })
             .collect();
         if countries != ["AM", "US", "DE"] {
             wrong.push(format!("страны SWIFT: {countries:?}"));
@@ -480,8 +501,12 @@ mod tests {
         ];
         let wrong: Vec<String> = cases
             .iter()
-            .filter(|(accounts, currency, expected)| payable_abroad(accounts, *currency) != *expected)
-            .map(|(accounts, currency, expected)| format!("{currency:?} при {} счетах: не {expected}", accounts.len()))
+            .filter(|(accounts, currency, expected)| {
+                payable_abroad(accounts, *currency) != *expected
+            })
+            .map(|(accounts, currency, expected)| {
+                format!("{currency:?} при {} счетах: не {expected}", accounts.len())
+            })
             .collect();
         assert!(wrong.is_empty(), "{wrong:#?}");
     }

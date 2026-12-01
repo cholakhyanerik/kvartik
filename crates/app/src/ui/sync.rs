@@ -51,12 +51,14 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use kvartik_core::format::Stored;
-use kvartik_core::format::backup::{self, DeviceKey, IV_BYTES, KDF_ITERATIONS, KINDS, Owner, Tally};
+use kvartik_core::format::backup::{
+    self, DeviceKey, IV_BYTES, KDF_ITERATIONS, KINDS, Owner, Tally,
+};
 use kvartik_core::format::office as office_route;
 use kvartik_core::format::qr::{self, Gray};
 use kvartik_core::format::sync::{
-    self, Acked, CodeError, Collector, Continuity, Echo, FrameError, MAX_CODE_BYTES, MAX_SERIES_BYTES, Payload, Receipt,
-    Sealed, Series, Took,
+    self, Acked, CodeError, Collector, Continuity, Echo, FrameError, MAX_CODE_BYTES,
+    MAX_SERIES_BYTES, Payload, Receipt, Sealed, Series, Took,
 };
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::date::Date;
@@ -65,28 +67,30 @@ use kvartik_core::model::record::Timestamp;
 use leptos::ev::{KeyboardEvent, MouseEvent, SubmitEvent};
 use leptos::prelude::*;
 
-use super::backup::{Backups, IssuerAsk, Problem, counted, key_for, restored_words, tally_words, who};
-use super::settings::IssuerChoice;
+use super::backup::{
+    Backups, IssuerAsk, Problem, counted, key_for, restored_words, tally_words, who,
+};
 use super::form::Forms;
 use super::icon::{Icon, icon};
 use super::office::Office;
 use super::password::{PasswordInput, PasswordLogin, PasswordShow, conceal};
 use super::route::{Router, Screen};
+use super::settings::IssuerChoice;
 use super::split::{screen, split};
 use super::storage::Storage;
 use super::{Base, tr};
+use crate::platform::awake as platform_awake;
 use crate::platform::camera::{Camera, CameraError};
+use crate::platform::clipboard::Paste;
 use crate::platform::crypto::{self, CryptoError};
 use crate::platform::share::{self, ShareError};
-use crate::platform::awake as platform_awake;
-use crate::platform::clipboard::Paste;
 use crate::platform::shared::{self, Shared};
 use crate::platform::{clipboard, clock};
 use crate::store::backup::{self as stored, Merged, OtherIe, Restored};
 use crate::store::device::Device;
 use crate::store::office::{OFFICE_DB, list as office_list};
-use crate::store::{Store, StoreError};
 use crate::store::sync::{self as stored_sync, Sealing, Unmade, Unread};
+use crate::store::{Store, StoreError};
 
 /// Что нужно экрану из окна: через границу части — одним значением.
 #[derive(Clone, Copy)]
@@ -200,7 +204,12 @@ fn carrying() -> bool {
 /// виду (`seen`).
 #[component]
 fn Ways(ctx: Ctx) -> impl IntoView {
-    let Ctx { lang, backups, router, .. } = ctx;
+    let Ctx {
+        lang,
+        backups,
+        router,
+        ..
+    } = ctx;
     let empty = !untrack(|| backups.has_data());
     let carry = !empty && carrying();
     // Код, поделённый из мессенджера (задача 124, часть D), — сразу «Принять
@@ -213,7 +222,9 @@ fn Ways(ctx: Ctx) -> impl IntoView {
     } else {
         None
     });
-    let seen = move |path: Way| Signal::derive(move || router.shows(Screen::Sync) && way.get() == Some(path));
+    let seen = move |path: Way| {
+        Signal::derive(move || router.shows(Screen::Sync) && way.get() == Some(path))
+    };
     // «Мои устройства» перечитываются после обмена (задача 124, часть E).
     provide_context(DevicesTick(RwSignal::new(0)));
     view! {
@@ -253,11 +264,18 @@ fn Ways(ctx: Ctx) -> impl IntoView {
 /// E): заданное человеком — или по платформе: iPhone, iPad, Mac, Android,
 /// «Компьютер».
 fn my_name(lang: Lang) -> String {
-    if let Some(name) = Device::new().device_name().as_deref().and_then(sync::device_name) {
+    if let Some(name) = Device::new()
+        .device_name()
+        .as_deref()
+        .and_then(sync::device_name)
+    {
         return name;
     }
     let navigator = web_sys::window().map(|window| window.navigator());
-    let agent = navigator.as_ref().and_then(|navigator| navigator.user_agent().ok()).unwrap_or_default();
+    let agent = navigator
+        .as_ref()
+        .and_then(|navigator| navigator.user_agent().ok())
+        .unwrap_or_default();
     let touch = navigator.is_some_and(|navigator| navigator.max_touch_points() > 0);
     let key = if agent.contains("iPad") || (agent.contains("Macintosh") && touch) {
         Key::SyncDeviceIpad
@@ -284,7 +302,9 @@ fn issues_here() -> bool {
 /// выпускает одних ИП здесь, других там: о нём слова звучали бы на каждом
 /// обмене, а выбрать «это устройство» без вопроса не даёт `IssuerChoice`.
 fn both_issue(ctx: Ctx, theirs: Option<bool>) -> bool {
-    theirs == Some(true) && !ctx.office.several() && !super::settings::issue_elsewhere_untracked(&ctx.office.open_name())
+    theirs == Some(true)
+        && !ctx.office.several()
+        && !super::settings::issue_elsewhere_untracked(&ctx.office.open_name())
 }
 
 /// Был обмен с устройством `id`: запомнить его имя и выпуск (`sync::Peers`).
@@ -332,7 +352,10 @@ fn Devices(ctx: Ctx) -> impl IntoView {
             .get()
             .into_iter()
             .map(|peer| {
-                let title = peer.name.clone().unwrap_or_else(|| t(lang_now, Key::SyncDeviceNameless).to_owned());
+                let title = peer
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| t(lang_now, Key::SyncDeviceNameless).to_owned());
                 let meta = move || {
                     let lang = lang.get();
                     let mut words = clock::local_date(peer.last)
@@ -383,7 +406,13 @@ fn Devices(ctx: Ctx) -> impl IntoView {
 
 /// Плитка пути — карточкой выбора, как «Где зарегистрирован клиент».
 #[component]
-fn WayChoice(lang: ReadSignal<Lang>, way: RwSignal<Option<Way>>, path: Way, label: Key, hint: Key) -> impl IntoView {
+fn WayChoice(
+    lang: ReadSignal<Lang>,
+    way: RwSignal<Option<Way>>,
+    path: Way,
+    label: Key,
+    hint: Key,
+) -> impl IntoView {
     view! {
         <label class="choice-card" data-tilt="">
             <input
@@ -444,9 +473,10 @@ impl Say {
             Self::MissingIp(name) => fill(t(lang, Key::SyncMissingIp), &[name]),
             Self::OtherIe(both) => {
                 let (ours, theirs) = &**both;
-                let ours = ours
-                    .as_ref()
-                    .map_or_else(|| t(lang, Key::BackupOtherIeUnreadable).to_owned(), |ours| who(lang, ours));
+                let ours = ours.as_ref().map_or_else(
+                    || t(lang, Key::BackupOtherIeUnreadable).to_owned(),
+                    |ours| who(lang, ours),
+                );
                 format!(
                     "{} {} {}",
                     t(lang, Key::SyncOtherIe),
@@ -520,7 +550,8 @@ thread_local! {
 
 #[cfg(test)]
 fn files_fit(bytes: usize) -> bool {
-    FITS.with(std::cell::Cell::get).unwrap_or_else(|| sync::files_fit(bytes))
+    FITS.with(std::cell::Cell::get)
+        .unwrap_or_else(|| sync::files_fit(bytes))
 }
 
 /// Где передача.
@@ -576,7 +607,9 @@ impl Circle {
             return path.clone();
         }
         let esi = u16::try_from(step % (usize::from(u16::MAX) + 1)).unwrap_or_default();
-        sync::qr_code(&self.code, self.id, esi).map(|code| qr_path(&code)).unwrap_or_default()
+        sync::qr_code(&self.code, self.id, esi)
+            .map(|code| qr_path(&code))
+            .unwrap_or_default()
     }
 }
 
@@ -636,30 +669,55 @@ fn Send(ctx: Ctx, seen: Signal<bool>, carry: bool) -> impl IntoView {
     // устройствах разом (задача 116).
     let several = Device::new().office();
     let everyone = RwSignal::new(several);
-    let key_of = move |everyone: bool| if everyone { OFFICE_DB.to_owned() } else { office.open_name() };
+    let key_of = move |everyone: bool| {
+        if everyone {
+            OFFICE_DB.to_owned()
+        } else {
+            office.open_name()
+        }
+    };
     // День по умолчанию (`sync::default_day`): по нему строка над «Настроить»
     // говорит «новое с прошлой передачи», а не просто день (задача 124).
     let usual = RwSignal::new(default_day(&key_of(several)));
     let first = usual.get_untracked();
     let all = RwSignal::new(first.is_none());
-    let day = RwSignal::new(first.or_else(clock::today).map(Date::iso).unwrap_or_default());
+    let day = RwSignal::new(
+        first
+            .or_else(clock::today)
+            .map(Date::iso)
+            .unwrap_or_default(),
+    );
     // Сменили, чьи изменения, — день по умолчанию того кода.
     let whose = move |chosen: bool| {
         everyone.set(chosen);
         let next = default_day(&key_of(chosen));
         usual.set(next);
         all.set(next.is_none());
-        day.set(next.or_else(clock::today).map(Date::iso).unwrap_or_default());
+        day.set(
+            next.or_else(clock::today)
+                .map(Date::iso)
+                .unwrap_or_default(),
+        );
     };
     // Что войдёт в код — одной строкой (задача 124): день и «все записи»
     // нужны редко и свёрнуты под «Настроить».
     let what = move || {
         let lang = lang.get();
         if all.get() {
-            return t(lang, if usual.get().is_none() { Key::SyncWhatFirst } else { Key::SyncWhatAll }).to_owned();
+            return t(
+                lang,
+                if usual.get().is_none() {
+                    Key::SyncWhatFirst
+                } else {
+                    Key::SyncWhatAll
+                },
+            )
+            .to_owned();
         }
         match Date::from_iso(&day.get()) {
-            Some(chosen) if Some(chosen) == usual.get() => fill(t(lang, Key::SyncWhatNew), &[&i18n::date(lang, chosen)]),
+            Some(chosen) if Some(chosen) == usual.get() => {
+                fill(t(lang, Key::SyncWhatNew), &[&i18n::date(lang, chosen)])
+            }
             Some(chosen) => fill(t(lang, Key::SyncWhatDay), &[&i18n::date(lang, chosen)]),
             None => t(lang, Key::SyncDayMissing).to_owned(),
         }
@@ -701,7 +759,14 @@ fn Send(ctx: Ctx, seen: Signal<bool>, carry: bool) -> impl IntoView {
         let (typed, again) = (password.get_untracked(), repeat.get_untracked());
         sending.set(Sending::Busy);
         leptos::task::spawn_local(async move {
-            let outcome = make(ctx, &typed, fresh.then_some(again.as_str()), since, everyone.get_untracked()).await;
+            let outcome = make(
+                ctx,
+                &typed,
+                fresh.then_some(again.as_str()),
+                since,
+                everyone.get_untracked(),
+            )
+            .await;
             if outcome.is_ok() {
                 password.set(String::new());
                 repeat.set(String::new());
@@ -838,7 +903,13 @@ struct CodeLock {
 /// с дня `since` — в код (`everyone` — всех ИП), код — в QR-коды и куски
 /// текста. Сделанный код сдвигает ряд изменений отсюда: день следующего
 /// кода по умолчанию — день этого.
-async fn make(ctx: Ctx, typed: &str, repeat: Option<&str>, since: Option<Date>, everyone: bool) -> Result<Shown, Say> {
+async fn make(
+    ctx: Ctx,
+    typed: &str,
+    repeat: Option<&str>,
+    since: Option<Date>,
+    everyone: bool,
+) -> Result<Shown, Say> {
     let (key, device_key, fresh) = key_for(ctx.backups, typed, repeat).await?;
     let lock = CodeLock {
         key: Rc::new(key),
@@ -862,9 +933,11 @@ async fn make(ctx: Ctx, typed: &str, repeat: Option<&str>, since: Option<Date>, 
     // Записи, легшие сюда копией или кодом, код взял, если начат не позже
     // самой ранней: дальше по умолчанию — день этого кода. Начат позже —
     // человек выбрал день сам, и они ждут следующего.
-    let taken = shown
-        .since_at
-        .is_none_or(|since| device.sync_arrived(&shown.base).is_none_or(|arrived| since <= arrived));
+    let taken = shown.since_at.is_none_or(|since| {
+        device
+            .sync_arrived(&shown.base)
+            .is_none_or(|arrived| since <= arrived)
+    });
     if taken {
         device.clear_sync_arrived(&shown.base);
     }
@@ -892,13 +965,20 @@ struct Unsent {
 /// которые здесь те же, что пришли принятым кодом (`echo`), в нём нет: день
 /// берёт и правки того устройства после него, а они у него уже есть
 /// (решение человека 2026-11-25). Остались одни они — «передавать нечего».
-async fn make_back(ctx: Ctx, lock: &CodeLock, unsent: Unsent, echo: &Echo, everyone: bool) -> Result<Shown, Say> {
+async fn make_back(
+    ctx: Ctx,
+    lock: &CodeLock,
+    unsent: Unsent,
+    echo: &Echo,
+    everyone: bool,
+) -> Result<Shown, Say> {
     let (base, arrived) = if everyone {
         (OFFICE_DB.to_owned(), unsent.office)
     } else {
         (ctx.office.open_name(), unsent.open)
     };
-    let (shown, changed) = seal_code(ctx, lock, day_after(&base, arrived), everyone, Some(echo)).await?;
+    let (shown, changed) =
+        seal_code(ctx, lock, day_after(&base, arrived), everyone, Some(echo)).await?;
     if changed == 0 && shown.skipped == 0 {
         return Err(Say::Key(Key::SyncNothing));
     }
@@ -920,15 +1000,30 @@ async fn seal_code(
     // Контору не открыть — отказ, а не код одного открытого ИП молча: человек
     // считал бы, что в нём все.
     let office = if everyone {
-        Some(ctx.office.full().await.map_err(|error| Say::from(Problem::from(stored::Failure::from(error))))?.ok_or(Say::Key(Key::BackupFailed))?)
+        Some(
+            ctx.office
+                .full()
+                .await
+                .map_err(|error| Say::from(Problem::from(stored::Failure::from(error))))?
+                .ok_or(Say::Key(Key::BackupFailed))?,
+        )
     } else {
         None
     };
-    let base = if office.is_some() { OFFICE_DB.to_owned() } else { ctx.office.open_name() };
+    let base = if office.is_some() {
+        OFFICE_DB.to_owned()
+    } else {
+        ctx.office.open_name()
+    };
     let device = Device::new();
     let now = clock::now();
-    let header = sync::Header::new(env!("CARGO_PKG_VERSION"), now, device.sync_id(), since.map(sync::since_day))
-        .from_device(&my_name(ctx.lang.get_untracked()), issues_here());
+    let header = sync::Header::new(
+        env!("CARGO_PKG_VERSION"),
+        now,
+        device.sync_id(),
+        since.map(sync::since_day),
+    )
+    .from_device(&my_name(ctx.lang.get_untracked()), issues_here());
     let sealing = Sealing {
         header: &header,
         key: &lock.key,
@@ -937,7 +1032,9 @@ async fn seal_code(
         echo,
     };
     let made = match &office {
-        Some((office_store, open_name)) => stored_sync::make_all(&store, open_name, office_store, &sealing).await,
+        Some((office_store, open_name)) => {
+            stored_sync::make_all(&store, open_name, office_store, &sealing).await
+        }
         None => stored_sync::make(&store, &sealing).await,
     };
     let made = match made {
@@ -974,7 +1071,8 @@ fn awake_limit(count: usize) -> Duration {
     if let Some(limit) = AWAKE_LIMIT.with(std::cell::Cell::get) {
         return limit;
     }
-    (QR_STEP * u32::try_from(count.saturating_mul(3)).unwrap_or(u32::MAX)).max(Duration::from_secs(120))
+    (QR_STEP * u32::try_from(count.saturating_mul(3)).unwrap_or(u32::MAX))
+        .max(Duration::from_secs(120))
 }
 
 // Браузерный тест предела ждёт не две минуты, а долю секунды.
@@ -984,7 +1082,11 @@ thread_local! {
 }
 
 /// Следующий QR-код круга — через [`QR_STEP`], и снова, пока круг идёт.
-fn cycle(index: RwSignal<usize>, running: StoredValue<bool>, timer: StoredValue<Option<TimeoutHandle>>) {
+fn cycle(
+    index: RwSignal<usize>,
+    running: StoredValue<bool>,
+    timer: StoredValue<Option<TimeoutHandle>>,
+) {
     let handle = set_timeout_with_handle(
         move || {
             if running.try_get_value() == Some(true) {
@@ -1053,7 +1155,12 @@ fn CodeShown(
         }
         if on {
             platform_awake::hold();
-            let handle = set_timeout_with_handle(move || { tired.try_set(true); }, awake_limit(count));
+            let handle = set_timeout_with_handle(
+                move || {
+                    tired.try_set(true);
+                },
+                awake_limit(count),
+            );
             tired_timer.try_set_value(handle.ok());
         } else {
             tired_timer.try_set_value(None);
@@ -1084,7 +1191,13 @@ fn CodeShown(
     let caption = move || {
         let lang = lang.get();
         let at = index.get() % count.max(1) + 1;
-        fill(t(lang, Key::SyncQrCount), &[&i18n::integer(lang, at as i64), &i18n::integer(lang, count as i64)])
+        fill(
+            t(lang, Key::SyncQrCount),
+            &[
+                &i18n::integer(lang, at as i64),
+                &i18n::integer(lang, count as i64),
+            ],
+        )
     };
     let copied = RwSignal::new(None::<bool>);
     let share_failed = RwSignal::new(false);
@@ -1092,7 +1205,9 @@ fn CodeShown(
     let all_text = parts.join("\n\n");
     // «Отправить» — где меню «Поделиться» берёт текст (задача 124): код —
     // в мессенджер одним нажатием, без «Скопировать» и вставки там.
-    let shares = parts.first().is_some_and(|part| share::can_share_text(part));
+    let shares = parts
+        .first()
+        .is_some_and(|part| share::can_share_text(part));
     // QR-коды на весь экран (задача 124, п. 17): камера другого устройства
     // читает крупный код с метра, а в строке экрана телефона он мелкий. Круг
     // идёт и там — тот же индекс.
@@ -1278,9 +1393,14 @@ enum FilesState {
 /// и разрезать на части серии.
 async fn make_files(ctx: Ctx, shown: Rc<Shown>) -> Result<FilesShown, Say> {
     let store = ctx.base.get().ok_or(Say::Key(Key::BackupFailed))?;
-    let header = sync::Header::new(env!("CARGO_PKG_VERSION"), clock::now(), Device::new().sync_id(), shown.since_at)
-        .for_files()
-        .from_device(&my_name(ctx.lang.get_untracked()), issues_here());
+    let header = sync::Header::new(
+        env!("CARGO_PKG_VERSION"),
+        clock::now(),
+        Device::new().sync_id(),
+        shown.since_at,
+    )
+    .for_files()
+    .from_device(&my_name(ctx.lang.get_untracked()), issues_here());
     let sealing = Sealing {
         header: &header,
         key: &shown.key,
@@ -1329,7 +1449,10 @@ fn MadeWords(lang: ReadSignal<Lang>, shown: Rc<Shown>, skipped: Key) -> impl Int
     let summary = move || {
         let lang = lang.get();
         match since {
-            Some(day) => fill(t(lang, Key::SyncMadeSince), &[&i18n::date(lang, day), &tally_words(lang, tally)]),
+            Some(day) => fill(
+                t(lang, Key::SyncMadeSince),
+                &[&i18n::date(lang, day), &tally_words(lang, tally)],
+            ),
             None => fill(t(lang, Key::SyncMadeAll), &[&tally_words(lang, tally)]),
         }
     };
@@ -1342,7 +1465,10 @@ fn MadeWords(lang: ReadSignal<Lang>, shown: Rc<Shown>, skipped: Key) -> impl Int
         let seconds = (QR_STEP.as_millis() * codes as u128).div_ceil(1000);
         fill(
             t(lang, Key::SyncMadeQr),
-            &[&i18n::integer(lang, codes as i64), &i18n::integer(lang, i64::try_from(seconds).unwrap_or(i64::MAX))],
+            &[
+                &i18n::integer(lang, codes as i64),
+                &i18n::integer(lang, i64::try_from(seconds).unwrap_or(i64::MAX)),
+            ],
         )
     };
     view! {
@@ -1554,14 +1680,24 @@ enum Replying {
 /// и открывается его ключом, без пароля; его приём тоже ставит `accepted` —
 /// того кода, не открыв этот, не сделать.
 #[component]
-fn Reply(ctx: Ctx, seen: Signal<bool>, shown: Rc<Shown>, gap: Callback<Date>, accepted: RwSignal<bool>) -> impl IntoView {
+fn Reply(
+    ctx: Ctx,
+    seen: Signal<bool>,
+    shown: Rc<Shown>,
+    gap: Callback<Date>,
+    accepted: RwSignal<bool>,
+) -> impl IntoView {
     let lang = ctx.lang;
     let replying = RwSignal::new_local(Replying::Waiting);
     let collector = StoredValue::new_local(Collector::default());
     // Сколько кадров встречного кода собрано из скольких; у квитанции кадр один.
     let progress = RwSignal::new((0usize, 0usize));
     let key = StoredValue::new_local(Rc::clone(&shown.key));
-    let (created, base, since) = (shown.created, StoredValue::new(shown.base.clone()), shown.since);
+    let (created, base, since) = (
+        shown.created,
+        StoredValue::new(shown.base.clone()),
+        shown.since,
+    );
     let pasted = RwSignal::new(String::new());
     let paste_failed = RwSignal::new(false);
     let paste_hint = RwSignal::new(None::<Key>);
@@ -1587,22 +1723,26 @@ fn Reply(ctx: Ctx, seen: Signal<bool>, shown: Rc<Shown>, gap: Callback<Date>, ac
             let Some(key) = key.try_get_value() else {
                 return;
             };
-            replying.set(match accept(ctx, &sealed, Secret::Known(key), false).await {
-                Ok((took, _)) => {
-                    if !accepted.get_untracked() {
-                        accepted.set(true);
+            replying.set(
+                match accept(ctx, &sealed, Secret::Known(key), false).await {
+                    Ok((took, _)) => {
+                        if !accepted.get_untracked() {
+                            accepted.set(true);
+                        }
+                        if let Some(tick) = devices_tick {
+                            tick.0.try_update(|n| *n += 1);
+                        }
+                        pasted.set(String::new());
+                        Replying::Took(Rc::new(took))
                     }
-                    if let Some(tick) = devices_tick {
-                        tick.0.try_update(|n| *n += 1);
+                    // Свой код этого устройства — код, а не ответ на него.
+                    Err(Say::Key(Key::SyncOwn)) => Replying::Failed(Say::Key(Key::SyncIsCode)),
+                    Err(Say::Key(Key::SyncWrongPassword)) => {
+                        Replying::Failed(Say::Key(Key::SyncBackOther))
                     }
-                    pasted.set(String::new());
-                    Replying::Took(Rc::new(took))
-                }
-                // Свой код этого устройства — код, а не ответ на него.
-                Err(Say::Key(Key::SyncOwn)) => Replying::Failed(Say::Key(Key::SyncIsCode)),
-                Err(Say::Key(Key::SyncWrongPassword)) => Replying::Failed(Say::Key(Key::SyncBackOther)),
-                Err(say) => Replying::Failed(say),
-            });
+                    Err(say) => Replying::Failed(say),
+                },
+            );
         });
     };
     let read = move |bytes: Vec<u8>| {
@@ -1663,7 +1803,9 @@ fn Reply(ctx: Ctx, seen: Signal<bool>, shown: Rc<Shown>, gap: Callback<Date>, ac
     let take = move |found: Result<sync::Frame, FrameError>| {
         let frame = match found {
             Ok(frame) => frame,
-            Err(FrameError::Newer) => return replying.set(Replying::Failed(Say::Key(Key::SyncNewer))),
+            Err(FrameError::Newer) => {
+                return replying.set(Replying::Failed(Say::Key(Key::SyncNewer)));
+            }
             Err(FrameError::NotFrame) => return,
         };
         let (got, count, whole) = collector
@@ -1683,7 +1825,15 @@ fn Reply(ctx: Ctx, seen: Signal<bool>, shown: Rc<Shown>, gap: Callback<Date>, ac
     let got_words = move || {
         let (got, count) = progress.get();
         let lang = lang.get();
-        (count > 1).then(|| fill(t(lang, Key::SyncGot), &[&i18n::integer(lang, got as i64), &i18n::integer(lang, count as i64)]))
+        (count > 1).then(|| {
+            fill(
+                t(lang, Key::SyncGot),
+                &[
+                    &i18n::integer(lang, got as i64),
+                    &i18n::integer(lang, count as i64),
+                ],
+            )
+        })
     };
     // Квитанция из буфера — в самом нажатии ([`paste_into`]).
     let paste_now = move |_: MouseEvent| {
@@ -1840,7 +1990,8 @@ async fn receipt(
     continuity: Continuity,
     (name, issues): (&str, bool),
 ) -> Option<ShownReceipt> {
-    let receipt = Receipt::new(header, Device::new().sync_id(), continuity).from_device(name, issues);
+    let receipt =
+        Receipt::new(header, Device::new().sync_id(), continuity).from_device(name, issues);
     let iv = crypto::random(IV_BYTES).ok()?;
     let ciphertext = crypto::encrypt(key, &iv, receipt.plain()).await.ok()?;
     let sealed = sync::seal_receipt(&iv, &ciphertext);
@@ -1929,7 +2080,12 @@ fn Receive(ctx: Ctx, seen: Signal<bool>) -> impl IntoView {
     let shown = RwSignal::new(false);
     forms.hold_while(move || {
         password.with(|text| !text.is_empty())
-            || receiving.with(|state| matches!(state, Receiving::Busy | Receiving::Password(..) | Receiving::Scanning))
+            || receiving.with(|state| {
+                matches!(
+                    state,
+                    Receiving::Busy | Receiving::Password(..) | Receiving::Scanning
+                )
+            })
     });
     // Ушли с экрана или с пути — камера гаснет: сканер снимается.
     Effect::new(move |_| {
@@ -1964,9 +2120,13 @@ fn Receive(ctx: Ctx, seen: Signal<bool>) -> impl IntoView {
                 Ok((accepted, _)) => Receiving::Done(Rc::new(accepted)),
                 // Ключ прошлого кода не подошёл — спросить пароль, без слов
                 // о неверном: человек его ещё не вписывал.
-                Err(Say::Key(Key::SyncWrongPassword)) if known_key => Receiving::Password(sealed, None),
+                Err(Say::Key(Key::SyncWrongPassword)) if known_key => {
+                    Receiving::Password(sealed, None)
+                }
                 // Пароль не подошёл — спросить снова, а не снимать код заново.
-                Err(say @ Say::Key(Key::SyncWrongPassword)) => Receiving::Password(sealed, Some(say)),
+                Err(say @ Say::Key(Key::SyncWrongPassword)) => {
+                    Receiving::Password(sealed, Some(say))
+                }
                 Err(say) => Receiving::Failed(say),
             });
         });
@@ -2025,7 +2185,9 @@ fn Receive(ctx: Ctx, seen: Signal<bool>) -> impl IntoView {
                             });
                         }
                     }
-                    Some((Err(FrameError::Newer), ..)) => receiving.set(Receiving::Failed(Say::Key(Key::SyncNewer))),
+                    Some((Err(FrameError::Newer), ..)) => {
+                        receiving.set(Receiving::Failed(Say::Key(Key::SyncNewer)))
+                    }
                     Some((Err(FrameError::NotFrame), ..)) | None => {}
                 }
                 return;
@@ -2088,10 +2250,22 @@ fn Receive(ctx: Ctx, seen: Signal<bool>) -> impl IntoView {
         let lang = lang.get();
         let mut words = Vec::new();
         if parts > 0 {
-            words.push(fill(t(lang, Key::SyncFilesGot), &[&i18n::integer(lang, files as i64), &i18n::integer(lang, parts as i64)]));
+            words.push(fill(
+                t(lang, Key::SyncFilesGot),
+                &[
+                    &i18n::integer(lang, files as i64),
+                    &i18n::integer(lang, parts as i64),
+                ],
+            ));
         }
         if count > 0 {
-            words.push(fill(t(lang, Key::SyncGot), &[&i18n::integer(lang, got as i64), &i18n::integer(lang, count as i64)]));
+            words.push(fill(
+                t(lang, Key::SyncGot),
+                &[
+                    &i18n::integer(lang, got as i64),
+                    &i18n::integer(lang, count as i64),
+                ],
+            ));
         }
         (!words.is_empty()).then(|| words.join(" "))
     };
@@ -2185,7 +2359,9 @@ fn Receive(ctx: Ctx, seen: Signal<bool>) -> impl IntoView {
 fn AcceptedWords(lang: ReadSignal<Lang>, accepted: Rc<Accepted>) -> impl IntoView {
     let restored = accepted.restored;
     let (since, got) = (accepted.since, accepted.got);
-    let date = move |lang: Lang, day: Option<Date>| day.map(|day| i18n::date(lang, day)).unwrap_or_default();
+    let date = move |lang: Lang, day: Option<Date>| {
+        day.map(|day| i18n::date(lang, day)).unwrap_or_default()
+    };
     let flow = match accepted.continuity {
         Continuity::Whole => None,
         Continuity::First => since.map(|_| {
@@ -2268,7 +2444,14 @@ fn ReceiptShown(lang: ReadSignal<Lang>, receipt: ShownReceipt) -> impl IntoView 
 /// квитанцию (`Reply`). Квитанции на него нет: круг идёт, пока путь на виду.
 /// Больше предела — копией файлом: дня у встречного кода не выбрать.
 #[component]
-fn BackCode(ctx: Ctx, seen: Signal<bool>, lock: CodeLock, unsent: Unsent, echo: Rc<Echo>, everyone: bool) -> impl IntoView {
+fn BackCode(
+    ctx: Ctx,
+    seen: Signal<bool>,
+    lock: CodeLock,
+    unsent: Unsent,
+    echo: Rc<Echo>,
+    everyone: bool,
+) -> impl IntoView {
     let lang = ctx.lang;
     let back = RwSignal::new_local(Sending::Idle);
     let lock = StoredValue::new_local(lock);
@@ -2368,16 +2551,25 @@ fn code_problem(error: CodeError) -> Say {
 /// с принятым — ключ кода: код файлов того же пароля откроется им. `answer` —
 /// показать квитанцию в ответ; встречный код (задача 124, п. 14) принимают
 /// без неё: снять её там негде, и ряд встречного кода там не двигается.
-async fn accept(ctx: Ctx, sealed: &Sealed, secret: Secret, answer: bool) -> Result<(Accepted, Rc<crypto::Key>), Say> {
+async fn accept(
+    ctx: Ctx,
+    sealed: &Sealed,
+    secret: Secret,
+    answer: bool,
+) -> Result<(Accepted, Rc<crypto::Key>), Say> {
     let opened = match secret {
         Secret::Typed(typed) => stored_sync::unlock(sealed, &crypto::normalize(&typed))
             .await
             .map(|(code, key)| (code, Rc::new(key))),
-        Secret::Known(key) => stored_sync::unlock_with(sealed, &key).await.map(|code| (code, key)),
+        Secret::Known(key) => stored_sync::unlock_with(sealed, &key)
+            .await
+            .map(|code| (code, key)),
     };
     let (code, key) = match opened {
         Ok(opened) => opened,
-        Err(Unread::Crypto(CryptoError::WrongPassword)) => return Err(Say::Key(Key::SyncWrongPassword)),
+        Err(Unread::Crypto(CryptoError::WrongPassword)) => {
+            return Err(Say::Key(Key::SyncWrongPassword));
+        }
         Err(Unread::Crypto(error)) => return Err(Problem::from(error).into()),
         Err(Unread::Code(error)) => return Err(code_problem(error)),
     };
@@ -2392,7 +2584,8 @@ async fn accept(ctx: Ctx, sealed: &Sealed, secret: Secret, answer: bool) -> Resu
     // самого кода позже «сейчас» (Правило 6).
     let now = clock::now();
     let ahead = backup::ahead(code.entries(), now)
-        || header.created().unix_millis() > now.unix_millis().saturating_add(backup::CLOCK_SLACK_MILLIS);
+        || header.created().unix_millis()
+            > now.unix_millis().saturating_add(backup::CLOCK_SLACK_MILLIS);
     let had_office = device.office();
     // Какими записи пришли — до слияния: встречный код их не вернёт.
     let echo = Rc::new(Echo::of(code.entries()));
@@ -2403,16 +2596,35 @@ async fn accept(ctx: Ctx, sealed: &Sealed, secret: Secret, answer: bool) -> Resu
         office: device.sync_arrived(OFFICE_DB),
     };
     let (landed, fresh, base) = if everyone {
-        land_all(ctx, &store, code.into_entries(), header.since(), header.files()).await?
+        land_all(
+            ctx,
+            &store,
+            code.into_entries(),
+            header.since(),
+            header.files(),
+        )
+        .await?
     } else {
-        land_one(ctx, &store, code.into_entries(), header.since(), since, header.files()).await?
+        land_one(
+            ctx,
+            &store,
+            code.into_entries(),
+            header.since(),
+            since,
+            header.files(),
+        )
+        .await?
     };
     let mut received = device.sync_received(&base);
     // Код файлов ряд изменений не продолжает и не рвёт (задача 116): о нём
     // ни дыры, ни отметки, ни квитанции.
     let files = header.files();
     let got = (!files).then(|| received.until(header.device())).flatten();
-    let continuity = if files { Continuity::Whole } else { sync::continuity(header.since(), got) };
+    let continuity = if files {
+        Continuity::Whole
+    } else {
+        sync::continuity(header.since(), got)
+    };
     // Ряд цел — запомнить, до какого момента его часов от него принято;
     // с дырой — нет: следующий код с того же дня скажет о ней снова, пока
     // её не закроют.
@@ -2435,17 +2647,26 @@ async fn accept(ctx: Ctx, sealed: &Sealed, secret: Secret, answer: bool) -> Resu
     if device.backup_key().is_none()
         && !had_office
         && lock.iterations() >= KDF_ITERATIONS
-        && let Some(opened_with) = DeviceKey::new(lock.iterations(), lock.salt().to_vec(), key.check().to_vec())
+        && let Some(opened_with) = DeviceKey::new(
+            lock.iterations(),
+            lock.salt().to_vec(),
+            key.check().to_vec(),
+        )
     {
         ctx.backups.password_set(&opened_with);
         ctx.backups.password_entered();
     }
     let me = (my_name(ctx.lang.get_untracked()), issues_here());
-    let receipt = if files || !answer { None } else { receipt(&key, &header, continuity, (&me.0, me.1)).await };
+    let receipt = if files || !answer {
+        None
+    } else {
+        receipt(&key, &header, continuity, (&me.0, me.1)).await
+    };
     // Устройство кода — в «Мои устройства» (задача 124, часть E), и двое
     // выпускающих — словами.
     note_peer(header.device(), header.name(), header.issues());
-    let both = both_issue(ctx, header.issues()).then(|| header.name().unwrap_or_default().to_owned());
+    let both =
+        both_issue(ctx, header.issues()).then(|| header.name().unwrap_or_default().to_owned());
     Ok((
         Accepted {
             restored: landed,
@@ -2496,12 +2717,18 @@ async fn land_one(
             .map(|entry| entry.meta().id())
             .collect();
         let shared = match tx.all::<Profile>().await {
-            Ok(ours) => theirs.is_empty() && !fresh || ours.iter().any(|our| theirs.contains(&our.id())),
+            Ok(ours) => {
+                theirs.is_empty() && !fresh || ours.iter().any(|our| theirs.contains(&our.id()))
+            }
             Err(StoreError::Damaged) => true,
             Err(error) => return Err(failure(error)),
         };
         if !shared {
-            return Err(if files { Say::Key(Key::SyncFilesFirst) } else { Say::EmptyDelta(since) });
+            return Err(if files {
+                Say::Key(Key::SyncFilesFirst)
+            } else {
+                Say::EmptyDelta(since)
+            });
         }
     }
     drop(tx);
@@ -2509,12 +2736,17 @@ async fn land_one(
     // не класть (как у копии одного ИП).
     let base = ctx.office.open_name();
     if device.office() {
-        let office_store = ctx.office.store().await.map_err(|error| Say::from(Problem::from(stored::Failure::from(error))))?;
+        let office_store = ctx
+            .office
+            .store()
+            .await
+            .map_err(|error| Say::from(Problem::from(stored::Failure::from(error))))?;
         let listed = office_list(&office_store)
             .await
             .map_err(|error| Say::from(Problem::from(stored::Failure::from(error))))?
             .records;
-        let found = office_route::listed(&entries, &listed).map_err(|error| Say::from(Problem::from(stored::newer(error))))?;
+        let found = office_route::listed(&entries, &listed)
+            .map_err(|error| Say::from(Problem::from(stored::newer(error))))?;
         if let Some(ip) = found
             && ip.base() != base
         {
@@ -2553,16 +2785,27 @@ async fn land_all(
     files: bool,
 ) -> Result<(Restored, bool, String), Say> {
     let failure = |error: stored::Failure| Say::from(Problem::from(error));
-    let office_store = ctx.office.store().await.map_err(|error| failure(error.into()))?;
+    let office_store = ctx
+        .office
+        .store()
+        .await
+        .map_err(|error| failure(error.into()))?;
     let open_name = ctx.office.open_name();
-    let (first, spare) = super::backup::unlisted(&office_store, store, &open_name).await.map_err(failure)?;
+    let (first, spare) = super::backup::unlisted(&office_store, store, &open_name)
+        .await
+        .map_err(failure)?;
     // Код «с дня» и код файлов — только туда, где данные каждого его ИП уже
     // есть (`format::office::missing`; код файлов — следом за кодом изменений).
     if from.is_some() || files {
-        let mut local = office_list(&office_store).await.map_err(|error| failure(error.into()))?.records;
+        let mut local = office_list(&office_store)
+            .await
+            .map_err(|error| failure(error.into()))?
+            .records;
         local.extend(first.clone());
         let since = if files { None } else { from };
-        if let Some(ip) = office_route::missing(&entries, &local, since).map_err(|error| failure(stored::newer(error)))? {
+        if let Some(ip) = office_route::missing(&entries, &local, since)
+            .map_err(|error| failure(stored::newer(error)))?
+        {
             if files {
                 return Err(Say::Key(Key::SyncFilesFirst));
             }
@@ -2574,9 +2817,16 @@ async fn land_all(
             return Err(Say::MissingIp(name));
         }
     }
-    let done = stored::restore_all(store, &open_name, &office_store, entries, first, spare.as_deref())
-        .await
-        .map_err(failure)?;
+    let done = stored::restore_all(
+        store,
+        &open_name,
+        &office_store,
+        entries,
+        first,
+        spare.as_deref(),
+    )
+    .await
+    .map_err(failure)?;
     for (base, oldest) in &done.landed {
         super::backup::arrived(base, Some(*oldest));
     }
@@ -2644,7 +2894,12 @@ fn Scanner(view: ScanView) -> impl IntoView {
         camera.try_set_value(None);
     });
     // Разбор кадра — по кадру анимации, но не чаще `SCAN_EVERY_MILLIS`.
-    fn tick(camera: StoredValue<Option<Rc<Camera>>, LocalStorage>, alive: StoredValue<bool>, found: Callback<Vec<u8>>, last: f64) {
+    fn tick(
+        camera: StoredValue<Option<Rc<Camera>>, LocalStorage>,
+        alive: StoredValue<bool>,
+        found: Callback<Vec<u8>>,
+        last: f64,
+    ) {
         request_animation_frame(move || {
             if alive.try_get_value() != Some(true) {
                 return;

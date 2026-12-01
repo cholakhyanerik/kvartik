@@ -110,7 +110,11 @@ impl Probe {
 
     /// Сколько раз хранилище сказало, что действие записано.
     fn written(&self) -> usize {
-        self.events.borrow().iter().filter(|event| **event == Event::Written).count()
+        self.events
+            .borrow()
+            .iter()
+            .filter(|event| **event == Event::Written)
+            .count()
     }
 
     /// Удалить базу. Соединения к этому времени закрыты (`Store` брошен).
@@ -228,7 +232,11 @@ async fn an_edit_records_when_its_fields_changed() {
         }
     };
     write(first.clone()).await;
-    assert_eq!(get_raw(&store, &key).await, Some(format::encode(&first)), "новая — как есть");
+    assert_eq!(
+        get_raw(&store, &key).await,
+        Some(format::encode(&first)),
+        "новая — как есть"
+    );
 
     let renamed = Note {
         meta: meta(id, 1_760_000_002_000, None),
@@ -236,7 +244,13 @@ async fn an_edit_records_when_its_fields_changed() {
         ..first.clone()
     };
     write(renamed.clone()).await;
-    let stored = store.read().expect("чтение").get::<Note>(id).await.expect("читается").expect("есть");
+    let stored = store
+        .read()
+        .expect("чтение")
+        .get::<Note>(id)
+        .await
+        .expect("читается")
+        .expect("есть");
     let moments = Moments::of(&stored.meta).expect("моменты годятся");
     assert_eq!(moments.since(), at(1_760_000_000_000));
     assert_eq!(moments.changed("text"), at(1_760_000_002_000));
@@ -248,9 +262,19 @@ async fn an_edit_records_when_its_fields_changed() {
         ..renamed
     };
     write(repriced.clone()).await;
-    let stored = store.read().expect("чтение").get::<Note>(id).await.expect("читается").expect("есть");
+    let stored = store
+        .read()
+        .expect("чтение")
+        .get::<Note>(id)
+        .await
+        .expect("читается")
+        .expect("есть");
     let moments = Moments::of(&stored.meta).expect("моменты годятся");
-    assert_eq!(moments.changed("text"), at(1_760_000_002_000), "прежний момент остался");
+    assert_eq!(
+        moments.changed("text"),
+        at(1_760_000_002_000),
+        "прежний момент остался"
+    );
     assert_eq!(moments.changed("sum"), at(1_760_000_003_000));
 
     put_raw(&store, &key, "не JSON").await;
@@ -259,7 +283,11 @@ async fn an_edit_records_when_its_fields_changed() {
         ..first
     };
     write(over.clone()).await;
-    assert_eq!(get_raw(&store, &key).await, Some(format::encode(&over)), "поверх нечитаемой — как есть");
+    assert_eq!(
+        get_raw(&store, &key).await,
+        Some(format::encode(&over)),
+        "поверх нечитаемой — как есть"
+    );
 
     drop(store);
     probe.delete().await;
@@ -465,12 +493,19 @@ async fn list_skips_damaged_and_refuses_newer() {
         .list::<Note>()
         .await
         .expect("список читается");
-    let texts: BTreeSet<String> = listed.records.iter().map(|note| note.text.clone()).collect();
+    let texts: BTreeSet<String> = listed
+        .records
+        .iter()
+        .map(|note| note.text.clone())
+        .collect();
     assert_eq!(
         texts,
         BTreeSet::from(["первая".to_owned(), "вторая".to_owned()])
     );
-    assert_eq!(listed.unreadable, 1, "испорченная запись своего вида не посчитана");
+    assert_eq!(
+        listed.unreadable, 1,
+        "испорченная запись своего вида не посчитана"
+    );
 
     let newer = format!(
         r#"{{"format_version":{},"record":{{"wings":2}}}}"#,
@@ -576,14 +611,21 @@ async fn first_write_asks_for_persistence_once() {
             .expect("запись сохранена");
     }
     for _ in 0..100 {
-        if probe.events().iter().any(|event| matches!(event, Event::Persistence(_))) {
+        if probe
+            .events()
+            .iter()
+            .any(|event| matches!(event, Event::Persistence(_)))
+        {
             break;
         }
         sleep(20).await;
     }
     sleep(100).await;
     let events = probe.events();
-    let asked: Vec<&Event> = events.iter().filter(|event| **event != Event::Written).collect();
+    let asked: Vec<&Event> = events
+        .iter()
+        .filter(|event| **event != Event::Written)
+        .collect();
     assert!(
         matches!(asked.as_slice(), [Event::Persistence(_)]),
         "события: {events:?}"

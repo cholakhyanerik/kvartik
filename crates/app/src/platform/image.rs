@@ -100,7 +100,9 @@ pub async fn logo(bytes: &[u8], mime: &str, max: usize) -> Result<Option<Vec<u8>
     let png = draw(&bitmap, w, h, "", PNG).await;
     let fitted = match png {
         Ok(png) if png.len() <= max => Ok(Some(png)),
-        _ => draw(&bitmap, w, h, &paper(), JPEG).await.map(|jpeg| (jpeg.len() <= max).then_some(jpeg)),
+        _ => draw(&bitmap, w, h, &paper(), JPEG)
+            .await
+            .map(|jpeg| (jpeg.len() <= max).then_some(jpeg)),
     };
     bitmap.close();
     fitted
@@ -132,7 +134,13 @@ const PNG: Encoding = ("image/png", None);
 
 /// Нарисовать картинку размером `w`×`h` на фоне `background` (пусто — без
 /// фона) и отдать файлом `encoding`.
-async fn draw(bitmap: &ImageBitmap, w: u32, h: u32, background: &str, encoding: Encoding) -> Result<Vec<u8>, Unreadable> {
+async fn draw(
+    bitmap: &ImageBitmap,
+    w: u32,
+    h: u32,
+    background: &str,
+    encoding: Encoding,
+) -> Result<Vec<u8>, Unreadable> {
     let canvas = OffscreenCanvas::new(w, h).map_err(|error| log("OffscreenCanvas", &error))?;
     let context: OffscreenCanvasRenderingContext2d = canvas
         .get_context("2d")
@@ -208,7 +216,11 @@ mod tests {
         for byte in bytes {
             crc ^= u32::from(*byte);
             for _ in 0..8 {
-                crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
             }
         }
         !crc
@@ -216,7 +228,11 @@ mod tests {
 
     /// Кусок PNG: длина, вид, данные, CRC.
     fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-        out.extend_from_slice(&u32::try_from(data.len()).expect("кусок невелик").to_be_bytes());
+        out.extend_from_slice(
+            &u32::try_from(data.len())
+                .expect("кусок невелик")
+                .to_be_bytes(),
+        );
         let mut crc = kind.to_vec();
         crc.extend_from_slice(data);
         out.extend_from_slice(kind);
@@ -283,18 +299,29 @@ mod tests {
         let png = super::logo(&big, "image/png", usize::MAX).await;
         let png = match png {
             Ok(Some(png)) => png,
-            other => panic!("PNG не вышел: {:?}", other.map(|bytes| bytes.map(|b| b.len()))),
+            other => panic!(
+                "PNG не вышел: {:?}",
+                other.map(|bytes| bytes.map(|b| b.len()))
+            ),
         };
-        if !png.starts_with(&[0x89, b'P', b'N', b'G']) || png_size(&png) != Some((LOGO_SIDE, LOGO_SIDE * 3 / 4)) {
+        if !png.starts_with(&[0x89, b'P', b'N', b'G'])
+            || png_size(&png) != Some((LOGO_SIDE, LOGO_SIDE * 3 / 4))
+        {
             wrong.push(format!("PNG: {:?}, {} байтов", png_size(&png), png.len()));
         }
         match super::logo(&big, "image/png", png.len() - 1).await {
             Ok(Some(jpeg)) if jpeg.starts_with(&[0xFF, 0xD8, 0xFF]) && jpeg.len() < png.len() => {}
-            other => wrong.push(format!("JPEG вместо большого PNG: {:?}", other.map(|bytes| bytes.map(|b| b.len())))),
+            other => wrong.push(format!(
+                "JPEG вместо большого PNG: {:?}",
+                other.map(|bytes| bytes.map(|b| b.len()))
+            )),
         }
         match super::logo(&big, "image/png", 1).await {
             Ok(None) => {}
-            other => wrong.push(format!("в один байт: {:?}", other.map(|bytes| bytes.map(|b| b.len())))),
+            other => wrong.push(format!(
+                "в один байт: {:?}",
+                other.map(|bytes| bytes.map(|b| b.len()))
+            )),
         }
         assert!(wrong.is_empty(), "логотип: {wrong:#?}");
     }
@@ -324,6 +351,10 @@ mod tests {
         Reflect::set(&console, &"error".into(), &error).expect("console.error вернулся");
         Reflect::set(&console, &"warn".into(), &warn).expect("console.warn вернулся");
         assert!(read.is_err(), "текст разобран картинкой");
-        assert_eq!((errors.get(), warnings.get()), (0, 1), "ошибок и предупреждений в консоли");
+        assert_eq!(
+            (errors.get(), warnings.get()),
+            (0, 1),
+            "ошибок и предупреждений в консоли"
+        );
     }
 }

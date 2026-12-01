@@ -52,7 +52,9 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
             Document::by_date(list)
                 .into_iter()
                 .filter(|document| kind.is_none_or(|kind| document.data().kind == kind))
-                .filter(|document| !only || pending.with(|pending| pending.contains_key(&document.id())))
+                .filter(|document| {
+                    !only || pending.with(|pending| pending.contains_key(&document.id()))
+                })
                 .filter(|document| {
                     let lang = lang.get_untracked();
                     document.matches(&query, &client_label(lang, document, clients))
@@ -78,18 +80,28 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
         })
     });
     let deleted = Memo::new(move |_| {
-        documents.with(|list, _, _| Document::deleted(list).into_iter().cloned().collect::<Vec<_>>())
+        documents.with(|list, _, _| {
+            Document::deleted(list)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
     });
     let unreadable = Memo::new(move |_| documents.with(|_, _, unreadable| unreadable));
     // Номера, которые выдали два устройства порознь (задача 41): слияние
     // копий оставило оба документа.
-    let repeated = Memo::new(move |_| documents.with(|list, _, _| Document::repeated_numbers(list)));
+    let repeated =
+        Memo::new(move |_| documents.with(|list, _, _| Document::repeated_numbers(list)));
     let has_clients = Memo::new(move |_| !clients.alive().is_empty());
     // Год «этого» месяца — без года в заголовке: сегодня, а часы без даты —
     // год самого свежего документа.
     let this_year = move || {
         ctx.today.map(Date::year).unwrap_or_else(|| {
-            shown.with(|shown| shown.first().map_or(Date::MIN_YEAR, |d| d.data().date.year()))
+            shown.with(|shown| {
+                shown
+                    .first()
+                    .map_or(Date::MIN_YEAR, |d| d.data().date.year())
+            })
         })
     };
 
@@ -312,8 +324,17 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
 /// Открытый на компьютере — отмечен (`aria-current`) и подсвечен. В списке
 /// без расчётного документа (задача 23) вместо статуса — его срок.
 #[component]
-pub(super) fn DocEntry(ctx: Ctx, document: Document, pending: Memo<BTreeMap<RecordId, Option<Date>>>) -> impl IntoView {
-    let Ctx { lang, clients, router, .. } = ctx;
+pub(super) fn DocEntry(
+    ctx: Ctx,
+    document: Document,
+    pending: Memo<BTreeMap<RecordId, Option<Date>>>,
+) -> impl IntoView {
+    let Ctx {
+        lang,
+        clients,
+        router,
+        ..
+    } = ctx;
     let status = document.status(ctx.today_or(document.data().date));
     let (status_key, status_class) = status_look(status);
     let total = document.total().ok();
@@ -328,7 +349,11 @@ pub(super) fn DocEntry(ctx: Ctx, document: Document, pending: Memo<BTreeMap<Reco
     let label = document.clone();
     let settle = move || {
         let today = ctx.today?;
-        let due = ctx.documents.unsettled.get().then(|| pending.with(|map| map.get(&id).copied()))??;
+        let due = ctx
+            .documents
+            .unsettled
+            .get()
+            .then(|| pending.with(|map| map.get(&id).copied()))??;
         Some(settle_look(lang.get(), due, today))
     };
     view! {
@@ -370,7 +395,10 @@ pub(super) fn settle_look(lang: Lang, due: Option<Date>, today: Date) -> (String
     match due {
         Some(due) if due < today => (t(lang, Key::SettleLate).to_owned(), "status late"),
         Some(due) if due == today => (t(lang, Key::SettleToday).to_owned(), "status waiting"),
-        Some(due) => (fill(t(lang, Key::SettleBy), &[&i18n::date(lang, due)]), "status waiting"),
+        Some(due) => (
+            fill(t(lang, Key::SettleBy), &[&i18n::date(lang, due)]),
+            "status waiting",
+        ),
         None => (t(lang, Key::SettleNone).to_owned(), "status muted"),
     }
 }
@@ -379,7 +407,13 @@ pub(super) fn settle_look(lang: Lang, due: Option<Date>, today: Date) -> (String
 pub(super) fn documents_count(lang: Lang, count: usize) -> String {
     let n = count as u64;
     fill(
-        plural(lang, n, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+        plural(
+            lang,
+            n,
+            Key::DocumentsOne,
+            Key::DocumentsFew,
+            Key::DocumentsMany,
+        ),
         &[&i18n::integer(lang, count as i64)],
     )
 }
@@ -394,7 +428,9 @@ pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) 
     // списка нет: без сегодня не сказать, что просрочено.
     let today = clock::today();
     let ready = Memo::new(move |_| {
-        documents.state.with(|state| matches!(state, State::Ready { .. }))
+        documents
+            .state
+            .with(|state| matches!(state, State::Ready { .. }))
     });
     // Пересчитывается, только когда меняются документы (Правило 1).
     let awaiting = Memo::new(move |_| {
@@ -402,7 +438,10 @@ pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) 
             return Vec::new();
         };
         documents.with(|list, _, _| {
-            Document::awaiting(list, today).into_iter().cloned().collect::<Vec<_>>()
+            Document::awaiting(list, today)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
         })
     });
     view! {
@@ -430,7 +469,11 @@ pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) 
 /// напоминание о сроках: срок — запись файла правил, а его разбору в главном
 /// wasm не место (Правило 1).
 #[component]
-pub fn SettlementReminder(lang: ReadSignal<Lang>, documents: Documents, today: Option<Date>) -> impl IntoView {
+pub fn SettlementReminder(
+    lang: ReadSignal<Lang>,
+    documents: Documents,
+    today: Option<Date>,
+) -> impl IntoView {
     let count = Memo::new(move |_| match today {
         Some(today) => documents.with(|list, _, _| settlement::due_count(list, today)),
         None => 0,
@@ -463,7 +506,10 @@ pub(super) fn AwaitingRow(
     let today = today.unwrap_or(document.data().date);
     let (status_key, status_class) = status_look(document.status(today));
     let left = document.left().ok();
-    let number = document.number().map(|number| number.to_string()).unwrap_or_default();
+    let number = document
+        .number()
+        .map(|number| number.to_string())
+        .unwrap_or_default();
     let due = document.data().due;
     let href = Screen::Document(document.id()).href();
     view! {
@@ -493,7 +539,11 @@ pub(super) fn AwaitingRow(
 /// Сообщение о сделанном: с кнопкой «Вернуть» после аннулирования
 /// и «Восстановить» после удаления черновика.
 #[component]
-pub(super) fn NoticeLine(ctx: Ctx, busy: RwSignal<bool>, failure: RwSignal<Option<Problem>>) -> impl IntoView {
+pub(super) fn NoticeLine(
+    ctx: Ctx,
+    busy: RwSignal<bool>,
+    failure: RwSignal<Option<Problem>>,
+) -> impl IntoView {
     let Ctx { lang, notice, .. } = ctx;
     move || {
         notice.get().map(|shown| match shown {

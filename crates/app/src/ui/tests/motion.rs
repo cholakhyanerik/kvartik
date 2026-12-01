@@ -14,7 +14,9 @@ use crate::store::device::Device;
 /// Язык окна, запомненный тестом, — прочь: следующий тест открывается
 /// экраном первого запуска, как у нового человека.
 fn forget_lang() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.lang");
     }
 }
@@ -58,7 +60,13 @@ async fn quick_steps_end_on_the_last_screen() {
 }
 
 /// Событие указателя `kind` с местом `x`, `y`: мышь или палец (`pointer`).
-fn fire(target: &HtmlElement, kind: &str, pointer: &str, (x, y): (i32, i32), next: Option<&EventTarget>) {
+fn fire(
+    target: &HtmlElement,
+    kind: &str,
+    pointer: &str,
+    (x, y): (i32, i32),
+    next: Option<&EventTarget>,
+) {
     let init = PointerEventInit::new();
     init.set_bubbles(true);
     init.set_pointer_type(pointer);
@@ -106,7 +114,10 @@ async fn the_mouse_leaves_its_point_on_buttons() {
     }
     let rect = button.get_bounding_client_rect();
     // Вход у левого края, по середине высоты.
-    let at = ((rect.left() + 2.0) as i32, (rect.top() + rect.height() / 2.0) as i32);
+    let at = (
+        (rect.left() + 2.0) as i32,
+        (rect.top() + rect.height() / 2.0) as i32,
+    );
 
     fire(&button, "pointerover", "touch", at, None);
     let touched = property(&button, "--pointer-x");

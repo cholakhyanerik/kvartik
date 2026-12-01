@@ -99,7 +99,9 @@ fn parse(text: &str) -> (Vec<(String, String)>, Vec<Parsed>) {
     let mut event: Option<Parsed> = None;
     let mut alarm: Option<Vec<(String, String)>> = None;
     for line in unfold(text) {
-        let (name, value) = line.split_once(':').unwrap_or_else(|| panic!("строка без «:»: {line}"));
+        let (name, value) = line
+            .split_once(':')
+            .unwrap_or_else(|| panic!("строка без «:»: {line}"));
         let pair = (name.to_owned(), value.to_owned());
         match (line.as_str(), &mut event, &mut alarm) {
             ("BEGIN:VEVENT", None, _) => event = Some(Parsed::default()),
@@ -111,7 +113,10 @@ fn parse(text: &str) -> (Vec<(String, String)>, Vec<Parsed>) {
             (_, None, _) => head.push(pair),
         }
     }
-    assert!(event.is_none() && alarm.is_none(), "незакрытое событие или напоминание");
+    assert!(
+        event.is_none() && alarm.is_none(),
+        "незакрытое событие или напоминание"
+    );
     (head, events)
 }
 
@@ -147,12 +152,20 @@ fn long_lines_fold_between_characters() {
     let exact = format!("SUMMARY:{}", "a".repeat(LINE_OCTETS - "SUMMARY:".len()));
     let mut out = String::new();
     fold(&mut out, &exact);
-    assert_eq!(out, format!("{exact}\r\n"), "ровно 75 октетов не складывается");
+    assert_eq!(
+        out,
+        format!("{exact}\r\n"),
+        "ровно 75 октетов не складывается"
+    );
 
     let over = format!("{exact}b");
     let mut out = String::new();
     fold(&mut out, &over);
-    assert_eq!(out, format!("{exact}\r\n b\r\n"), "76-й октет — на продолжение");
+    assert_eq!(
+        out,
+        format!("{exact}\r\n b\r\n"),
+        "76-й октет — на продолжение"
+    );
 
     // Нечётный сдвиг: двухоктетные буквы после «S:» встали бы на границу
     // 75-го октета.
@@ -160,7 +173,11 @@ fn long_lines_fold_between_characters() {
     let mut out = String::new();
     fold(&mut out, &armenian);
     let mut wrong = Vec::new();
-    for line in out.strip_suffix("\r\n").expect("CRLF в конце").split("\r\n") {
+    for line in out
+        .strip_suffix("\r\n")
+        .expect("CRLF в конце")
+        .split("\r\n")
+    {
         if line.len() > LINE_OCTETS {
             wrong.push(format!("{} октетов: {line}", line.len()));
         }
@@ -219,9 +236,19 @@ fn the_public_calendar_is_sound() {
             wrong.push(format!("{lang:?}: {} октетов: {line}", line.len()));
         }
         let (head, events) = parse(&text);
-        let head_value = |name: &str| head.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
-        if head.first().map(|(key, value)| (key.as_str(), value.as_str())) != Some(("BEGIN", "VCALENDAR"))
-            || head.last().map(|(key, value)| (key.as_str(), value.as_str())) != Some(("END", "VCALENDAR"))
+        let head_value = |name: &str| {
+            head.iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        if head
+            .first()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            != Some(("BEGIN", "VCALENDAR"))
+            || head
+                .last()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                != Some(("END", "VCALENDAR"))
         {
             wrong.push(format!("{lang:?}: не VCALENDAR от начала до конца"));
         }
@@ -230,10 +257,16 @@ fn the_public_calendar_is_sound() {
         }
         let source = format!("https://kvartik.com/calendar/{}.ics", lang.code());
         if head_value("SOURCE;VALUE=URI") != Some(source.as_str()) {
-            wrong.push(format!("{lang:?}: SOURCE {:?}", head_value("SOURCE;VALUE=URI")));
+            wrong.push(format!(
+                "{lang:?}: SOURCE {:?}",
+                head_value("SOURCE;VALUE=URI")
+            ));
         }
         if events.len() < 20 {
-            wrong.push(format!("{lang:?}: событий {} — меньше двух лет сроков", events.len()));
+            wrong.push(format!(
+                "{lang:?}: событий {} — меньше двух лет сроков",
+                events.len()
+            ));
         }
         let mut uids = Vec::new();
         for event in &events {
@@ -251,7 +284,9 @@ fn the_public_calendar_is_sound() {
                         wrong.push(format!("{lang:?} {uid}: DTEND не следующий день"));
                     }
                 }
-                _ => wrong.push(format!("{lang:?} {uid}: день {start} вне {first:?}–{last:?}")),
+                _ => wrong.push(format!(
+                    "{lang:?} {uid}: день {start} вне {first:?}–{last:?}"
+                )),
             }
             if event.one("DTSTAMP") != stamp {
                 wrong.push(format!("{lang:?} {uid}: DTSTAMP {}", event.one("DTSTAMP")));
@@ -259,23 +294,34 @@ fn the_public_calendar_is_sound() {
             let summary = event.text("SUMMARY");
             let description = event.text("DESCRIPTION");
             if summary.is_empty() || !description.contains(APP_URL) {
-                wrong.push(format!("{lang:?} {uid}: без названия или ссылки на программу"));
+                wrong.push(format!(
+                    "{lang:?} {uid}: без названия или ссылки на программу"
+                ));
             }
             let triggers: Vec<&str> = event
                 .alarms
                 .iter()
-                .filter_map(|alarm| alarm.iter().find(|(key, _)| key == "TRIGGER").map(|(_, value)| value.as_str()))
+                .filter_map(|alarm| {
+                    alarm
+                        .iter()
+                        .find(|(key, _)| key == "TRIGGER")
+                        .map(|(_, value)| value.as_str())
+                })
                 .collect();
             let displays = event
                 .alarms
                 .iter()
                 .filter(|alarm| {
                     alarm.contains(&("ACTION".to_owned(), "DISPLAY".to_owned()))
-                        && alarm.iter().any(|(key, value)| key == "DESCRIPTION" && unescape(value) == Some(summary.clone()))
+                        && alarm.iter().any(|(key, value)| {
+                            key == "DESCRIPTION" && unescape(value) == Some(summary.clone())
+                        })
                 })
                 .count();
             if triggers != ["-P6DT15H", "-PT15H"] || displays != 2 {
-                wrong.push(format!("{lang:?} {uid}: напоминания {triggers:?}, показываемых с названием {displays}"));
+                wrong.push(format!(
+                    "{lang:?} {uid}: напоминания {triggers:?}, показываемых с названием {displays}"
+                ));
             }
             uids.push(uid);
         }
@@ -313,12 +359,15 @@ fn the_first_monthly_premium_has_its_safe_day() {
     match find("health-2027-01@kvartik.com") {
         Some(event)
             if event.one("DTSTART;VALUE=DATE") == "20270220"
-                && event
-                    .text("DESCRIPTION")
-                    .contains(&format!("Надёжнее заплатить в январе, до 20.01.2027\n{paid}\n{annual}")) => {}
+                && event.text("DESCRIPTION").contains(&format!(
+                    "Надёжнее заплатить в январе, до 20.01.2027\n{paid}\n{annual}"
+                )) => {}
         other => wrong.push(format!(
             "срок взноса за январь: {:?}",
-            other.map(|event| (event.one("DTSTART;VALUE=DATE").to_owned(), event.text("DESCRIPTION")))
+            other.map(|event| (
+                event.one("DTSTART;VALUE=DATE").to_owned(),
+                event.text("DESCRIPTION")
+            ))
         )),
     }
     let about = "По прочтению Kvartik срок взноса\u{a0}— 20.02.2027, но закон не говорит, за какой месяц каждый платёж, \
@@ -326,12 +375,19 @@ fn the_first_monthly_premium_has_its_safe_day() {
     match find("health-2027-01-safe@kvartik.com") {
         Some(event)
             if event.one("DTSTART;VALUE=DATE") == "20270120"
-                && event.text("SUMMARY") == "Взнос медстраховки за январь 2027\u{a0}г.\u{a0}— надёжнее заплатить до этого дня"
-                && event.text("DESCRIPTION").starts_with(&format!("{about}\n{annual}"))
+                && event.text("SUMMARY")
+                    == "Взнос медстраховки за январь 2027\u{a0}г.\u{a0}— надёжнее заплатить до этого дня"
+                && event
+                    .text("DESCRIPTION")
+                    .starts_with(&format!("{about}\n{annual}"))
                 && event.text("DESCRIPTION").contains(APP_URL) => {}
         other => wrong.push(format!(
             "январь, день с безопасной стороны: {:?}",
-            other.map(|event| (event.one("DTSTART;VALUE=DATE").to_owned(), event.text("SUMMARY"), event.text("DESCRIPTION")))
+            other.map(|event| (
+                event.one("DTSTART;VALUE=DATE").to_owned(),
+                event.text("SUMMARY"),
+                event.text("DESCRIPTION")
+            ))
         )),
     }
     let profile = programmer();
@@ -353,8 +409,14 @@ fn the_first_monthly_premium_has_its_safe_day() {
     };
     let before = starts(day(2026, 11, 26));
     let expected = [
-        ("mine-health-2027-01-safe@kvartik.com".to_owned(), "20270120".to_owned()),
-        ("mine-health-2027-01@kvartik.com".to_owned(), "20270220".to_owned()),
+        (
+            "mine-health-2027-01-safe@kvartik.com".to_owned(),
+            "20270120".to_owned(),
+        ),
+        (
+            "mine-health-2027-01@kvartik.com".to_owned(),
+            "20270220".to_owned(),
+        ),
     ];
     if before != expected {
         wrong.push(format!("личный 26.11.2026: {before:?}"));
@@ -458,14 +520,31 @@ fn the_personal_calendar_has_my_amounts() {
     let today = day(2026, 10, 5);
     let events = personal_events(books, today);
     let find = |uid: &str| events.iter().find(|(id, _, _)| id == uid);
-    let sum = |digits: &str| format!("К уплате: {}{NBSP}֏{NBSP}— по данным Kvartik на 05.10.2026.", digits.replace(' ', &NBSP.to_string()));
+    let sum = |digits: &str| {
+        format!(
+            "К уплате: {}{NBSP}֏{NBSP}— по данным Kvartik на 05.10.2026.",
+            digits.replace(' ', &NBSP.to_string())
+        )
+    };
     let mut wrong = Vec::new();
     for (uid, start, expected) in [
-        ("mine-turnover-2026-q3@kvartik.com", "20261020", Some(sum("43 219"))),
+        (
+            "mine-turnover-2026-q3@kvartik.com",
+            "20261020",
+            Some(sum("43 219")),
+        ),
         ("mine-turnover-2026-q4@kvartik.com", "20270120", None),
-        ("mine-annual-2026@kvartik.com", "20270420", Some(sum("132 000"))),
+        (
+            "mine-annual-2026@kvartik.com",
+            "20270420",
+            Some(sum("132 000")),
+        ),
         // Взнос за январь — по прочтению Kvartik, без переноса с субботы.
-        ("mine-health-2027-01@kvartik.com", "20270220", Some(sum("10 800"))),
+        (
+            "mine-health-2027-01@kvartik.com",
+            "20270220",
+            Some(sum("10 800")),
+        ),
         ("mine-application-2027@kvartik.com", "20270222", None),
     ] {
         match find(uid) {
@@ -473,23 +552,36 @@ fn the_personal_calendar_has_my_amounts() {
                 let first = description.lines().next().unwrap_or_default();
                 let amount = first.starts_with("К уплате").then(|| first.to_owned());
                 if got_start != start || amount != expected {
-                    wrong.push(format!("{uid}: {got_start}, {amount:?} вместо {start}, {expected:?}"));
+                    wrong.push(format!(
+                        "{uid}: {got_start}, {amount:?} вместо {start}, {expected:?}"
+                    ));
                 }
-                if !description.ends_with("Подробности\u{A0}— в Kvartik: https://kvartik.com/app/") {
+                if !description.ends_with("Подробности\u{A0}— в Kvartik: https://kvartik.com/app/")
+                {
                     wrong.push(format!("{uid}: без ссылки на программу: {description}"));
                 }
                 // День зачисления на единый счёт — у налога, а не у взноса
                 // медстраховки и не у заявления.
                 let tax = uid.contains("turnover") || uid.contains("annual");
-                if description.contains("Налог считается заплаченным") != tax {
-                    wrong.push(format!("{uid}: слова о дне зачисления {}", if tax { "пропали" } else { "лишние" }));
+                if description.contains("Налог считается заплаченным") != tax
+                {
+                    wrong.push(format!(
+                        "{uid}: слова о дне зачисления {}",
+                        if tax {
+                            "пропали"
+                        } else {
+                            "лишние"
+                        }
+                    ));
                 }
             }
             None => wrong.push(format!("{uid}: нет события")),
         }
     }
     match find("mine-declaration-2025@kvartik.com") {
-        Some((_, start, description)) if start == "20261102" && description.contains("Перенесено с 01.11.2026") => {}
+        Some((_, start, description))
+            if start == "20261102" && description.contains("Перенесено с 01.11.2026") => {
+        }
         other => wrong.push(format!("декларация за 2025 год: {other:?}")),
     }
     if events.iter().any(|(uid, _, _)| !uid.starts_with("mine-")) {
@@ -497,7 +589,10 @@ fn the_personal_calendar_has_my_amounts() {
     }
 
     let tax = turnover::quarter(books, quarter(2026, 3));
-    let closed = [Closing::close(&tax, today, Timestamp::from_unix_millis(1_760_000_000_000)).expect("квартал закрывается")];
+    let closed = [
+        Closing::close(&tax, today, Timestamp::from_unix_millis(1_760_000_000_000))
+            .expect("квартал закрывается"),
+    ];
     let closed_books = Books {
         closings: &closed,
         openings: &[],
@@ -538,13 +633,20 @@ fn the_personal_calendar_says_what_it_cannot_count() {
         .find(|(key, _)| key == "DESCRIPTION")
         .and_then(|(_, value)| unescape(value))
         .unwrap_or_default();
-    if !about.contains(t(Lang::Ru, Key::DeadlinesNeedResidency)) || !about.contains("Сверьте с бухгалтером") {
+    if !about.contains(t(Lang::Ru, Key::DeadlinesNeedResidency))
+        || !about.contains("Сверьте с бухгалтером")
+    {
         wrong.push(format!("описание календаря: {about}"));
     }
-    match events.iter().find(|event| event.one("UID") == "mine-turnover-2026-q3@kvartik.com") {
+    match events
+        .iter()
+        .find(|event| event.one("UID") == "mine-turnover-2026-q3@kvartik.com")
+    {
         Some(event) => {
             let description = event.text("DESCRIPTION");
-            if description.contains("К уплате") || !description.contains(t(Lang::Ru, Key::TaxPartial)) {
+            if description.contains("К уплате")
+                || !description.contains(t(Lang::Ru, Key::TaxPartial))
+            {
                 wrong.push(format!("квартал без строк: {description}"));
             }
         }
@@ -560,8 +662,20 @@ fn the_personal_calendar_says_what_it_cannot_count() {
     }
 
     let rated = [income(day(2026, 8, 15), 1_000_000)];
-    let counted = personal(Books { operations: &rated, ..books }, day(2026, 10, 5), Lang::Ru, APP_URL).expect("сроки есть");
-    if !counted.replace("\r\n ", "").contains("К уплате: 10\u{A0}000\u{A0}֏") {
+    let counted = personal(
+        Books {
+            operations: &rated,
+            ..books
+        },
+        day(2026, 10, 5),
+        Lang::Ru,
+        APP_URL,
+    )
+    .expect("сроки есть");
+    if !counted
+        .replace("\r\n ", "")
+        .contains("К уплате: 10\u{A0}000\u{A0}֏")
+    {
         wrong.push("квартал с курсом — без суммы".to_owned());
     }
     assert!(wrong.is_empty(), "чего не знает календарь: {wrong:#?}");
@@ -589,8 +703,17 @@ fn the_personal_calendar_has_the_micro_stamp_duty() {
     let today = day(2026, 10, 5);
     let mut wrong = Vec::new();
     for (unreadable, partial) in [(0, false), (1, true)] {
-        let events = personal_events(Books { unreadable, ..books }, today);
-        match events.iter().find(|(uid, _, _)| uid == "mine-micro-annual-2026@kvartik.com") {
+        let events = personal_events(
+            Books {
+                unreadable,
+                ..books
+            },
+            today,
+        );
+        match events
+            .iter()
+            .find(|(uid, _, _)| uid == "mine-micro-annual-2026@kvartik.com")
+        {
             Some((_, start, description)) => {
                 let first = description.lines().next().unwrap_or_default();
                 if start != "20270420" || !first.contains("12\u{A0}000\u{A0}֏") {
@@ -600,13 +723,23 @@ fn the_personal_calendar_has_the_micro_stamp_duty() {
                     wrong.push(format!("нечитаемых {unreadable}: {description}"));
                 }
             }
-            None => wrong.push(format!("нечитаемых {unreadable}: нет события сбора: {events:?}")),
+            None => wrong.push(format!(
+                "нечитаемых {unreadable}: нет события сбора: {events:?}"
+            )),
         }
-        if events.iter().any(|(uid, _, _)| uid == "mine-annual-2026@kvartik.com") {
-            wrong.push(format!("нечитаемых {unreadable}: годовые платежи налога с оборота"));
+        if events
+            .iter()
+            .any(|(uid, _, _)| uid == "mine-annual-2026@kvartik.com")
+        {
+            wrong.push(format!(
+                "нечитаемых {unreadable}: годовые платежи налога с оборота"
+            ));
         }
     }
-    assert!(wrong.is_empty(), "сбор микропредприятия в календаре: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "сбор микропредприятия в календаре: {wrong:#?}"
+    );
 }
 
 /// Файлы для глаз и для импорта в календарь телефона: общий календарь на
@@ -631,7 +764,11 @@ fn look_ics() {
         unreadable: 0,
     };
     for lang in Lang::ALL {
-        fs::write(dir.join(format!("public-{}.ics", lang.code())), public(lang)).expect("запись");
+        fs::write(
+            dir.join(format!("public-{}.ics", lang.code())),
+            public(lang),
+        )
+        .expect("запись");
         let mine = personal(books, day(2026, 10, 5), lang, APP_URL).expect("сроки есть");
         fs::write(dir.join(format!("mine-{}.ics", lang.code())), mine).expect("запись");
     }

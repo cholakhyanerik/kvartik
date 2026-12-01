@@ -25,7 +25,9 @@ fn tin(text: &str) -> Tin {
 /// Ключ, подписанный парой проб, — так его подписал бы `kvartik-keygen`.
 fn key(on: &str, plan: Plan, issued: Date, until: Date) -> Key {
     let tin = tin(on);
-    let signature = signer().sign(&Key::message(&tin, plan, issued, until, None)).to_bytes();
+    let signature = signer()
+        .sign(&Key::message(&tin, plan, issued, until, None))
+        .to_bytes();
     Key::signed(tin, plan, issued, until, None, signature).expect("срок не раньше выпуска")
 }
 
@@ -39,7 +41,12 @@ fn pro(on: &str, issued: Date, until: Date, seats: u8) -> Key {
 }
 
 fn standard() -> Key {
-    key("00054321", Plan::Standard, day(2026, 10, 27), day(2027, 10, 31))
+    key(
+        "00054321",
+        Plan::Standard,
+        day(2026, 10, 27),
+        day(2027, 10, 31),
+    )
 }
 
 /// Открытый ключ автора — точка кривой, и не слабая: ключ из нулей или
@@ -49,7 +56,10 @@ fn standard() -> Key {
 #[test]
 fn the_author_key_is_a_real_point() {
     let public = VerifyingKey::from_bytes(&PUBLIC_KEY);
-    assert!(public.is_ok_and(|public| !public.is_weak()), "PUBLIC_KEY — не открытый ключ Ed25519");
+    assert!(
+        public.is_ok_and(|public| !public.is_weak()),
+        "PUBLIC_KEY — не открытый ключ Ed25519"
+    );
     assert_ne!(PUBLIC_KEY, self::public(), "PUBLIC_KEY — ключ пары проб");
 }
 
@@ -58,17 +68,47 @@ fn the_author_key_is_a_real_point() {
 /// 2026 — 0x07EA, 2027 — 0x07EB.
 #[test]
 fn fields_follow_the_table() {
-    let message = Key::message(&tin("00054321"), Plan::Standard, day(2026, 10, 27), day(2027, 10, 31), None);
+    let message = Key::message(
+        &tin("00054321"),
+        Plan::Standard,
+        day(2026, 10, 27),
+        day(2027, 10, 31),
+        None,
+    );
     let (domain, fields) = message.split_at(DOMAIN.len());
     assert_eq!(domain, b"Kvartik license key\n");
-    assert_eq!(fields, [1, 0x00, 0x00, 0xD4, 0x31, 1, 0x07, 0xEA, 10, 27, 0x07, 0xEB, 10, 31]);
-    let pro = Key::message(&tin("99999999"), Plan::Pro, day(2026, 1, 1), day(2026, 1, 1), None);
-    assert_eq!(pro[DOMAIN.len()..], [1, 0x05, 0xF5, 0xE0, 0xFF, 2, 0x07, 0xEA, 1, 1, 0x07, 0xEA, 1, 1]);
+    assert_eq!(
+        fields,
+        [
+            1, 0x00, 0x00, 0xD4, 0x31, 1, 0x07, 0xEA, 10, 27, 0x07, 0xEB, 10, 31
+        ]
+    );
+    let pro = Key::message(
+        &tin("99999999"),
+        Plan::Pro,
+        day(2026, 1, 1),
+        day(2026, 1, 1),
+        None,
+    );
+    assert_eq!(
+        pro[DOMAIN.len()..],
+        [
+            1, 0x05, 0xF5, 0xE0, 0xFF, 2, 0x07, 0xEA, 1, 1, 0x07, 0xEA, 1, 1
+        ]
+    );
     // Версия 2 — те же поля и байт числа мест в конце: 30 — 0x1E.
-    let seats = Key::message(&tin("00054321"), Plan::Pro, day(2026, 10, 27), day(2027, 10, 31), Some(30));
+    let seats = Key::message(
+        &tin("00054321"),
+        Plan::Pro,
+        day(2026, 10, 27),
+        day(2027, 10, 31),
+        Some(30),
+    );
     assert_eq!(
         seats[DOMAIN.len()..],
-        [2, 0x00, 0x00, 0xD4, 0x31, 2, 0x07, 0xEA, 10, 27, 0x07, 0xEB, 10, 31, 0x1E]
+        [
+            2, 0x00, 0x00, 0xD4, 0x31, 2, 0x07, 0xEA, 10, 27, 0x07, 0xEB, 10, 31, 0x1E
+        ]
     );
 }
 
@@ -86,7 +126,10 @@ fn base32_follows_rfc_4648() {
         ("foobar", "MZXW6YTBOI"),
     ] {
         if base32(plain.as_bytes()) != coded {
-            wrong.push(format!("«{plain}» записан как {}", base32(plain.as_bytes())));
+            wrong.push(format!(
+                "«{plain}» записан как {}",
+                base32(plain.as_bytes())
+            ));
         }
         if unbase32(coded).as_deref() != Some(plain.as_bytes()) {
             wrong.push(format!("{coded} прочитан как {:?}", unbase32(coded)));
@@ -104,7 +147,11 @@ fn a_key_round_trips_through_its_text() {
     assert_eq!(text.len(), 149, "{text}");
     let groups: Vec<&str> = text.split('-').collect();
     assert_eq!(groups.len(), 25);
-    assert!(groups.iter().all(|group| group.len() == 5 && group.bytes().all(|b| ALPHABET.contains(&b))));
+    assert!(
+        groups
+            .iter()
+            .all(|group| group.len() == 5 && group.bytes().all(|b| ALPHABET.contains(&b)))
+    );
     assert_eq!(Key::read(&text, &public()), Ok(key.clone()));
     assert_eq!(key.tin().as_str(), "00054321");
     assert_eq!(key.plan(), Plan::Standard);
@@ -122,7 +169,10 @@ fn a_pro_key_carries_its_seats() {
     let text = key.text();
     assert_eq!(text.len(), 152, "{text}");
     let groups: Vec<&str> = text.split('-').collect();
-    assert_eq!((groups.len(), groups.last().map(|group| group.len())), (26, Some(2)));
+    assert_eq!(
+        (groups.len(), groups.last().map(|group| group.len())),
+        (26, Some(2))
+    );
     assert_eq!(Key::read(&text, &public()), Ok(key.clone()));
     assert_eq!((key.plan(), key.seats()), (Plan::Pro, Some(12)));
     let old = self::key("00054321", Plan::Pro, day(2026, 10, 27), day(2027, 10, 31));
@@ -167,7 +217,10 @@ fn a_typo_anywhere_is_refused() {
     let plain = standard().text().replace('-', "");
     let mut accepted = Vec::new();
     for (at, letter) in plain.bytes().enumerate() {
-        let index = ALPHABET.iter().position(|&known| known == letter).expect("знак base32");
+        let index = ALPHABET
+            .iter()
+            .position(|&known| known == letter)
+            .expect("знак base32");
         let typo = char::from(ALPHABET[(index + 1) % ALPHABET.len()]);
         let text = format!("{}{typo}{}", &plain[..at], &plain[at + 1..]);
         if let Ok(key) = Key::read(&text, &public()) {
@@ -184,7 +237,10 @@ fn a_foreign_signature_is_forged() {
     let text = standard().text();
     let other = SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes();
     assert_eq!(Key::read(&text, &other), Err(KeyError::Forged));
-    assert_eq!(Key::read(&text, &[0; PUBLIC_KEY_BYTES]), Err(KeyError::Forged));
+    assert_eq!(
+        Key::read(&text, &[0; PUBLIC_KEY_BYTES]),
+        Err(KeyError::Forged)
+    );
     let mut forged = standard();
     forged.until = day(2099, 12, 31);
     assert!(!forged.verify(&public()), "продлённый руками ключ прошёл");
@@ -222,7 +278,10 @@ fn malformed_keys_are_refused() {
         (String::new(), KeyError::Malformed),
         ("не ключ".to_owned(), KeyError::Malformed),
         (base32(&good[..bytes_v1 - 1]), KeyError::Malformed),
-        (base32(&[good.as_slice(), &[0]].concat()), KeyError::Malformed),
+        (
+            base32(&[good.as_slice(), &[0]].concat()),
+            KeyError::Malformed,
+        ),
         (with(0, 0), KeyError::Malformed),
         // Версия 2 длиной версии 1: байта мест нет.
         (with(0, 2), KeyError::Malformed),
@@ -234,9 +293,15 @@ fn malformed_keys_are_refused() {
         (pro_with(5, 1), KeyError::Malformed),
         (pro_with(14, 0), KeyError::Malformed),
         (base32(&good_pro[..good_pro.len() - 1]), KeyError::Malformed),
-        (base32(&[good_pro.as_slice(), &[0]].concat()), KeyError::Malformed),
+        (
+            base32(&[good_pro.as_slice(), &[0]].concat()),
+            KeyError::Malformed,
+        ),
         // ՀՎՀՀ больше восьми цифр: 0x05F5E100 — сто миллионов.
-        (base32(&[&good[..1], &[0x05, 0xF5, 0xE1, 0x00], &good[5..]].concat()), KeyError::Malformed),
+        (
+            base32(&[&good[..1], &[0x05, 0xF5, 0xE1, 0x00], &good[5..]].concat()),
+            KeyError::Malformed,
+        ),
         (with(5, 0), KeyError::Malformed),
         (with(5, 3), KeyError::Malformed),
         // 31 февраля, тринадцатый месяц, нулевой день.
@@ -251,8 +316,14 @@ fn malformed_keys_are_refused() {
     ];
     // Лишние биты в хвосте: 78 байт — 624 бита, а 125 знаков — 625.
     let tail = base32(&good);
-    let last = ALPHABET.iter().position(|&b| tail.ends_with(char::from(b))).expect("знак base32");
-    cases.push((format!("{}{}", &tail[..124], char::from(ALPHABET[last | 1])), KeyError::Malformed));
+    let last = ALPHABET
+        .iter()
+        .position(|&b| tail.ends_with(char::from(b)))
+        .expect("знак base32");
+    cases.push((
+        format!("{}{}", &tail[..124], char::from(ALPHABET[last | 1])),
+        KeyError::Malformed,
+    ));
     let mut wrong = Vec::new();
     for (text, error) in &cases {
         let got = Key::parse(text);
@@ -267,13 +338,32 @@ fn malformed_keys_are_refused() {
         (Plan::Standard, day(2026, 1, 1), Some(5)),
         (Plan::Pro, day(2026, 1, 1), Some(0)),
     ] {
-        if Key::signed(tin("00054321"), plan, issued, day(2026, 12, 31), seats, [0; SIGNATURE]).is_ok() {
+        if Key::signed(
+            tin("00054321"),
+            plan,
+            issued,
+            day(2026, 12, 31),
+            seats,
+            [0; SIGNATURE],
+        )
+        .is_ok()
+        {
             accepted.push(format!("{plan:?}, {issued:?}, {seats:?}"));
         }
     }
-    assert!(accepted.is_empty(), "приняты ключи, которых автор не пишет: {accepted:?}");
+    assert!(
+        accepted.is_empty(),
+        "приняты ключи, которых автор не пишет: {accepted:?}"
+    );
     // Годный «Pro» той же проверкой принят: отказы выше — не всему подряд.
-    let fine = Key::signed(tin("00054321"), Plan::Pro, day(2026, 1, 1), day(2026, 12, 31), Some(1), [0; SIGNATURE]);
+    let fine = Key::signed(
+        tin("00054321"),
+        Plan::Pro,
+        day(2026, 1, 1),
+        day(2026, 12, 31),
+        Some(1),
+        [0; SIGNATURE],
+    );
     assert!(fine.is_ok(), "{fine:?}");
 }
 
@@ -284,7 +374,12 @@ fn the_trial_lasts_fourteen_days() {
     let start = day(2026, 10, 27);
     assert_eq!(trial_last(start), Some(day(2026, 11, 9)));
     let access = Access::new(&public(), [], None, Some(start));
-    assert_eq!(access.term(), Some(Term::Trial { last: day(2026, 11, 9) }));
+    assert_eq!(
+        access.term(),
+        Some(Term::Trial {
+            last: day(2026, 11, 9)
+        })
+    );
     assert_eq!(access.days_left(start), Some(14));
     assert_eq!(access.days_left(day(2026, 11, 9)), Some(1));
     assert_eq!(access.days_left(day(2026, 11, 10)), None);
@@ -309,7 +404,11 @@ fn utc(on: Date, hour: i64, minute: i64) -> Timestamp {
 #[test]
 fn the_data_day_is_the_earliest_moment() {
     let today = day(2026, 11, 15);
-    let moments = [utc(day(2026, 11, 5), 10, 0), utc(day(2026, 11, 3), 5, 0), utc(day(2026, 11, 10), 23, 0)];
+    let moments = [
+        utc(day(2026, 11, 5), 10, 0),
+        utc(day(2026, 11, 3), 5, 0),
+        utc(day(2026, 11, 10), 23, 0),
+    ];
     assert_eq!(data_since(moments, today), Some(day(2026, 11, 3)));
     assert_eq!(data_since([], today), None);
 }
@@ -333,16 +432,30 @@ fn the_data_day_is_never_before_the_local_one() {
                 .add_days(i32::try_from(shifted.div_euclid(86_400_000)).expect("сутки"))
                 .expect("день");
             if data < local {
-                failures.push(format!("{} мс, UTC{zone:+}: день данных {}, местный {}", at.unix_millis(), data.iso(), local.iso()));
+                failures.push(format!(
+                    "{} мс, UTC{zone:+}: день данных {}, местный {}",
+                    at.unix_millis(),
+                    data.iso(),
+                    local.iso()
+                ));
             }
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
     // Край суток в Ереване (UTC+4): 20:30 UTC 3 ноября — уже 4 ноября там,
     // и день данных тот же; 09:59 UTC — 3 ноября везде до UTC+14.
-    assert_eq!(data_since([utc(day(2026, 11, 3), 20, 30)], today), Some(day(2026, 11, 4)));
-    assert_eq!(data_since([utc(day(2026, 11, 3), 9, 59)], today), Some(day(2026, 11, 3)));
-    assert_eq!(data_since([utc(day(2026, 11, 3), 10, 0)], today), Some(day(2026, 11, 4)));
+    assert_eq!(
+        data_since([utc(day(2026, 11, 3), 20, 30)], today),
+        Some(day(2026, 11, 4))
+    );
+    assert_eq!(
+        data_since([utc(day(2026, 11, 3), 9, 59)], today),
+        Some(day(2026, 11, 3))
+    );
+    assert_eq!(
+        data_since([utc(day(2026, 11, 3), 10, 0)], today),
+        Some(day(2026, 11, 4))
+    );
 }
 
 /// Момент раньше первой версии программы или позже сегодняшнего дня —
@@ -354,10 +467,16 @@ fn clock_errors_are_not_data() {
     let later = utc(day(2026, 11, 20), 12, 0);
     // 08:00 UTC — ещё 8 ноября и в UTC+14 (22:00).
     let real = utc(day(2026, 11, 8), 8, 0);
-    assert_eq!(data_since([before, later, real], today), Some(day(2026, 11, 8)));
+    assert_eq!(
+        data_since([before, later, real], today),
+        Some(day(2026, 11, 8))
+    );
     assert_eq!(data_since([before, later], today), None);
     assert_eq!(data_since([utc(FIRST_DAY, 0, 0)], today), Some(FIRST_DAY));
-    assert_eq!(data_since([Timestamp::from_unix_millis(i64::MIN)], today), None);
+    assert_eq!(
+        data_since([Timestamp::from_unix_millis(i64::MIN)], today),
+        None
+    );
 }
 
 /// Удалённая запись — тоже данные: её моменты в счёт.
@@ -366,10 +485,19 @@ fn deleted_records_count() {
     let mut meta = RecordMeta::new(utc(day(2026, 11, 2), 8, 0));
     meta.delete(utc(day(2026, 11, 4), 8, 0));
     let deleted: Vec<Timestamp> = moments(&meta).collect();
-    assert_eq!(deleted, [utc(day(2026, 11, 4), 8, 0), utc(day(2026, 11, 4), 8, 0)]);
-    assert_eq!(data_since(deleted, day(2026, 11, 15)), Some(day(2026, 11, 4)));
+    assert_eq!(
+        deleted,
+        [utc(day(2026, 11, 4), 8, 0), utc(day(2026, 11, 4), 8, 0)]
+    );
+    assert_eq!(
+        data_since(deleted, day(2026, 11, 15)),
+        Some(day(2026, 11, 4))
+    );
     let alive = RecordMeta::new(utc(day(2026, 11, 2), 8, 0));
-    assert_eq!(moments(&alive).collect::<Vec<_>>(), [utc(day(2026, 11, 2), 8, 0)]);
+    assert_eq!(
+        moments(&alive).collect::<Vec<_>>(),
+        [utc(day(2026, 11, 2), 8, 0)]
+    );
 }
 
 /// Пробный период — с первого запуска на устройстве или с первого дня данных,
@@ -408,7 +536,10 @@ fn no_trial_starts_after_the_edition() {
         (day(2027, 3, 1), None),
     ] {
         if trial_last(start) != last {
-            wrong.push(format!("начат {start:?}: последний день {:?}, а ждали {last:?}", trial_last(start)));
+            wrong.push(format!(
+                "начат {start:?}: последний день {:?}, а ждали {last:?}",
+                trial_last(start)
+            ));
         }
         let access = Access::new(&public(), [], None, Some(start));
         let open = access.runs(start);
@@ -419,17 +550,33 @@ fn no_trial_starts_after_the_edition() {
     // Новый человек после редакции: устройство дня не помнит, данные — свежие.
     let later = edge.add_days(5).expect("дата");
     let fresh = Access::new(&public(), [], None, trial_start(None, Some(later)));
-    if fresh.term().is_some() || fresh.runs(later) || fresh.report(Quarter::new(2026, 3).expect("квартал"), later) {
+    if fresh.term().is_some()
+        || fresh.runs(later)
+        || fresh.report(Quarter::new(2026, 3).expect("квартал"), later)
+    {
         wrong.push(format!("свежие данные дали срок: {:?}", fresh.term()));
     }
     // Копия данных с 10 ноября в браузере, открытом после редакции, — тот же
     // период, и 30 ноября он уже кончился.
-    let restored = Access::new(&public(), [], None, trial_start(Some(later), Some(day(2026, 11, 10))));
-    if restored.term() != Some(Term::Trial { last: day(2026, 11, 23) }) || restored.runs(day(2026, 11, 30)) {
+    let restored = Access::new(
+        &public(),
+        [],
+        None,
+        trial_start(Some(later), Some(day(2026, 11, 10))),
+    );
+    if restored.term()
+        != Some(Term::Trial {
+            last: day(2026, 11, 23),
+        })
+        || restored.runs(day(2026, 11, 30))
+    {
         wrong.push(format!("копия старых данных: {:?}", restored.term()));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(TRIAL_KEY_DAYS, 30, "пробный ключ — «до месяца» условий, п. 3");
+    assert_eq!(
+        TRIAL_KEY_DAYS, 30,
+        "пробный ключ — «до месяца» условий, п. 3"
+    );
 }
 
 /// День с сервера по ՀՎՀՀ (задача 106), запомненный устройством до 0.0.162, —
@@ -443,7 +590,10 @@ fn the_server_day_of_the_tin_counts_too() {
     let start = trial_start(trial_start(Some(device), None), Some(server));
     assert_eq!(start, Some(server));
     assert!(!Access::new(&public(), [], None, start).runs(day(2026, 11, 15)));
-    let later = trial_start(trial_start(Some(device), Some(day(2026, 11, 1))), Some(day(2026, 11, 16)));
+    let later = trial_start(
+        trial_start(Some(device), Some(day(2026, 11, 1))),
+        Some(day(2026, 11, 16)),
+    );
     assert_eq!(later, Some(day(2026, 11, 1)));
 }
 
@@ -460,8 +610,19 @@ fn quarters_ended_within_the_term_stay_open() {
     assert!(!trial.runs(after));
 
     let key = standard();
-    let licensed = Access::new(&public(), [&key], Some(&tin("00054321")), Some(day(2026, 10, 27)));
-    assert_eq!(licensed.term(), Some(Term::Key { plan: Plan::Standard, last: day(2027, 10, 31) }));
+    let licensed = Access::new(
+        &public(),
+        [&key],
+        Some(&tin("00054321")),
+        Some(day(2026, 10, 27)),
+    );
+    assert_eq!(
+        licensed.term(),
+        Some(Term::Key {
+            plan: Plan::Standard,
+            last: day(2027, 10, 31)
+        })
+    );
     let expired = day(2027, 11, 1);
     assert!(licensed.runs(day(2027, 10, 31)));
     assert!(!licensed.runs(expired));
@@ -478,7 +639,8 @@ fn only_a_signed_key_for_the_profile_tin_counts() {
     let key = standard();
     let today = day(2027, 1, 15);
     let mut wrong = Vec::new();
-    for (case, tin) in [("другой ՀՎՀՀ", Some(tin("07654321"))), ("ՀՎՀՀ нет", None)] {
+    for (case, tin) in [("другой ՀՎՀՀ", Some(tin("07654321"))), ("ՀՎՀՀ нет", None)]
+    {
         let access = Access::new(&public(), [&key], tin.as_ref(), None);
         if access.runs(today) {
             wrong.push(case);
@@ -495,12 +657,28 @@ fn only_a_signed_key_for_the_profile_tin_counts() {
 #[test]
 fn the_longest_term_wins() {
     let on = tin("00054321");
-    let old = key("00054321", Plan::Standard, day(2025, 10, 1), day(2026, 9, 30));
+    let old = key(
+        "00054321",
+        Plan::Standard,
+        day(2025, 10, 1),
+        day(2026, 9, 30),
+    );
     let pro = key("00054321", Plan::Pro, day(2026, 10, 1), day(2026, 11, 9));
     let access = Access::new(&public(), [&old], Some(&on), Some(day(2026, 10, 27)));
-    assert_eq!(access.term(), Some(Term::Trial { last: day(2026, 11, 9) }));
+    assert_eq!(
+        access.term(),
+        Some(Term::Trial {
+            last: day(2026, 11, 9)
+        })
+    );
     let access = Access::new(&public(), [&old, &pro], Some(&on), Some(day(2026, 10, 27)));
-    assert_eq!(access.term(), Some(Term::Key { plan: Plan::Pro, last: day(2026, 11, 9) }));
+    assert_eq!(
+        access.term(),
+        Some(Term::Key {
+            plan: Plan::Pro,
+            last: day(2026, 11, 9)
+        })
+    );
     let access = Access::new(&public(), [&pro, &standard(), &old], Some(&on), None);
     assert_eq!(access.term().map(Term::last), Some(day(2027, 10, 31)));
 }
@@ -513,16 +691,35 @@ fn the_longest_term_wins() {
 #[test]
 fn a_known_term_matches_the_checked_one() {
     let on = tin("00054321");
-    let old = key("00054321", Plan::Standard, day(2025, 10, 1), day(2026, 9, 30));
+    let old = key(
+        "00054321",
+        Plan::Standard,
+        day(2025, 10, 1),
+        day(2026, 9, 30),
+    );
     let year = standard();
     let start = day(2026, 10, 27);
     let mut wrong = Vec::new();
-    for (case, keys) in [("без ключа", vec![]), ("кончившийся", vec![&old]), ("годовой", vec![&old, &year])] {
+    for (case, keys) in [
+        ("без ключа", vec![]),
+        ("кончившийся", vec![&old]),
+        ("годовой", vec![&old, &year]),
+    ] {
         let checked = Access::new(&public(), keys, Some(&on), Some(start));
         let known = Access::known(trial_last(start), checked.key());
-        for today in [start, day(2026, 11, 9), day(2026, 11, 10), day(2027, 10, 31), day(2027, 11, 1)] {
+        for today in [
+            start,
+            day(2026, 11, 9),
+            day(2026, 11, 10),
+            day(2027, 10, 31),
+            day(2027, 11, 1),
+        ] {
             if (known.term(), known.days_left(today), known.runs(today))
-                != (checked.term(), checked.days_left(today), checked.runs(today))
+                != (
+                    checked.term(),
+                    checked.days_left(today),
+                    checked.runs(today),
+                )
             {
                 wrong.push(format!("{case}, {today:?}: {known:?} против {checked:?}"));
             }
@@ -530,7 +727,12 @@ fn a_known_term_matches_the_checked_one() {
     }
     let expired = Access::new(&public(), [&old], Some(&on), Some(start));
     assert_eq!(expired.key(), Some((Plan::Standard, day(2026, 9, 30))));
-    assert_eq!(expired.term(), Some(Term::Trial { last: day(2026, 11, 9) }));
+    assert_eq!(
+        expired.term(),
+        Some(Term::Trial {
+            last: day(2026, 11, 9)
+        })
+    );
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -548,7 +750,10 @@ fn the_last_week_is_said_louder() {
         (day(2027, 11, 1), true, false),
     ] {
         if licensed.soon(today) != soon {
-            wrong.push(format!("ключ, {today:?}: громче — {}", licensed.soon(today)));
+            wrong.push(format!(
+                "ключ, {today:?}: громче — {}",
+                licensed.soon(today)
+            ));
         }
         let told = licensed.ending_key(today);
         if told.is_some() != ending || told.is_some_and(|key| key != (Plan::Standard, last)) {
@@ -575,7 +780,10 @@ fn the_last_week_is_said_louder() {
 fn the_remembered_key_round_trips() {
     let mut wrong = Vec::new();
     for (key, text) in [
-        (Some((Plan::Standard, day(2027, 11, 10))), "standard:2027-11-10"),
+        (
+            Some((Plan::Standard, day(2027, 11, 10))),
+            "standard:2027-11-10",
+        ),
         (Some((Plan::Pro, day(2026, 1, 1))), "pro:2026-01-01"),
         (None, "none"),
     ] {
@@ -586,9 +794,21 @@ fn the_remembered_key_round_trips() {
             wrong.push(format!("{text} прочитан как {:?}", remembered(text)));
         }
     }
-    for spoiled in ["", "None", "standard", "standard:", "basic:2027-11-10", "standard:2027-02-30", "standard:2027-11-10:1", ":2027-11-10"] {
+    for spoiled in [
+        "",
+        "None",
+        "standard",
+        "standard:",
+        "basic:2027-11-10",
+        "standard:2027-02-30",
+        "standard:2027-11-10:1",
+        ":2027-11-10",
+    ] {
         if remembered(spoiled).is_some() {
-            wrong.push(format!("«{spoiled}» прочитан как {:?}", remembered(spoiled)));
+            wrong.push(format!(
+                "«{spoiled}» прочитан как {:?}",
+                remembered(spoiled)
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -598,9 +818,17 @@ fn the_remembered_key_round_trips() {
 /// строчными, без дефисов или испорченный — порча.
 #[test]
 fn a_license_record_round_trips() {
-    let license = License::enter(standard(), &[], Timestamp::from_unix_millis(1_790_000_000_000)).expect("новый ключ");
+    let license = License::enter(
+        standard(),
+        &[],
+        Timestamp::from_unix_millis(1_790_000_000_000),
+    )
+    .expect("новый ключ");
     let text = encode(&license);
-    assert!(text.contains(&format!(r#""key":"{}""#, standard().text())), "{text}");
+    assert!(
+        text.contains(&format!(r#""key":"{}""#, standard().text())),
+        "{text}"
+    );
     assert_eq!(decode::<License>(&text), Ok(license.clone()));
     let mut wrong = Vec::new();
     for spoiled in [
@@ -622,9 +850,18 @@ fn a_license_record_round_trips() {
 fn a_key_is_entered_once() {
     let now = Timestamp::from_unix_millis(1_790_000_000_000);
     let first = License::enter(standard(), &[], now).expect("новый ключ");
-    assert_eq!(License::enter(standard(), std::slice::from_ref(&first), now), None);
-    let next = key("00054321", Plan::Standard, day(2027, 10, 20), day(2028, 10, 31));
-    let second = License::enter(next.clone(), std::slice::from_ref(&first), now).expect("другой ключ");
+    assert_eq!(
+        License::enter(standard(), std::slice::from_ref(&first), now),
+        None
+    );
+    let next = key(
+        "00054321",
+        Plan::Standard,
+        day(2027, 10, 20),
+        day(2028, 10, 31),
+    );
+    let second =
+        License::enter(next.clone(), std::slice::from_ref(&first), now).expect("другой ключ");
     let entered = [first, second];
     let keys: Vec<&Key> = License::keys(&entered).collect();
     assert_eq!(keys, [&standard(), &next]);
@@ -660,7 +897,9 @@ fn a_pro_key_opens_its_first_places() {
     }
     let old = key("07654321", Plan::Pro, issued, day(2027, 1, 31));
     let old_seats = pro_seats(&public(), [&old]);
-    if seat(&old_seats, Some(29)) != Some((Plan::Pro, day(2027, 1, 31))) || seat(&old_seats, Some(30)).is_some() {
+    if seat(&old_seats, Some(29)) != Some((Plan::Pro, day(2027, 1, 31)))
+        || seat(&old_seats, Some(30)).is_some()
+    {
         wrong.push("«Pro» версии 1 — не 30 мест".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -678,7 +917,10 @@ fn the_longest_pro_key_with_a_place_counts() {
     let all = pro_seats(&public(), [&wide, &long, &ended]);
     assert_eq!(seat(&all, Some(0)), Some((Plan::Pro, day(2027, 10, 31))));
     assert_eq!(seat(&all, Some(40)), Some((Plan::Pro, day(2027, 3, 31))));
-    assert_eq!(seat(&pro_seats(&public(), [&ended]), Some(0)), Some((Plan::Pro, day(2026, 10, 31))));
+    assert_eq!(
+        seat(&pro_seats(&public(), [&ended]), Some(0)),
+        Some((Plan::Pro, day(2026, 10, 31)))
+    );
 }
 
 /// Один и тот же ключ в нескольких записях — одно место в списке, а не
@@ -688,7 +930,13 @@ fn the_longest_pro_key_with_a_place_counts() {
 fn the_same_pro_key_counts_once() {
     let one = pro("07654321", day(2026, 11, 1), day(2027, 10, 31), 30);
     let other = pro("07654321", day(2026, 11, 1), day(2027, 6, 30), 30);
-    let copies = [one.clone(), one.clone(), one.clone(), other.clone(), one.clone()];
+    let copies = [
+        one.clone(),
+        one.clone(),
+        one.clone(),
+        other.clone(),
+        one.clone(),
+    ];
     assert_eq!(
         pro_seats(&public(), copies.iter()),
         [(30, day(2027, 10, 31)), (30, day(2027, 6, 30))]
@@ -705,9 +953,18 @@ fn a_seat_joins_the_own_key() {
     let mut wrong = Vec::new();
     for (seat, expected) in [
         (None, Some((Plan::Standard, day(2027, 10, 31)))),
-        (Some((Plan::Pro, day(2028, 1, 31))), Some((Plan::Pro, day(2028, 1, 31)))),
-        (Some((Plan::Pro, day(2027, 10, 31))), Some((Plan::Standard, day(2027, 10, 31)))),
-        (Some((Plan::Pro, day(2027, 1, 31))), Some((Plan::Standard, day(2027, 10, 31)))),
+        (
+            Some((Plan::Pro, day(2028, 1, 31))),
+            Some((Plan::Pro, day(2028, 1, 31))),
+        ),
+        (
+            Some((Plan::Pro, day(2027, 10, 31))),
+            Some((Plan::Standard, day(2027, 10, 31))),
+        ),
+        (
+            Some((Plan::Pro, day(2027, 1, 31))),
+            Some((Plan::Standard, day(2027, 10, 31))),
+        ),
     ] {
         if own.with_seat(seat).key() != expected {
             wrong.push(format!("{seat:?}: {:?}", own.with_seat(seat).key()));
@@ -715,7 +972,12 @@ fn a_seat_joins_the_own_key() {
     }
     let trial = Access::new(&public(), [], None, Some(start));
     let seated = trial.with_seat(Some((Plan::Pro, day(2027, 10, 31))));
-    if seated.term() != Some(Term::Key { plan: Plan::Pro, last: day(2027, 10, 31) }) {
+    if seated.term()
+        != Some(Term::Key {
+            plan: Plan::Pro,
+            last: day(2027, 10, 31),
+        })
+    {
         wrong.push(format!("пробный период и место: {:?}", seated.term()));
     }
     if trial.with_seat(None) != trial {
@@ -732,12 +994,19 @@ fn an_office_license_takes_only_pro_once() {
     let new = pro("07654321", day(2026, 11, 1), day(2027, 10, 31), 30);
     let first = OfficeLicense::enter(new.clone(), &[], now).expect("новый ключ Pro");
     let text = encode(&first);
-    assert!(text.contains(&format!(r#""key":"{}""#, new.text())), "{text}");
+    assert!(
+        text.contains(&format!(r#""key":"{}""#, new.text())),
+        "{text}"
+    );
     assert_eq!(decode::<OfficeLicense>(&text), Ok(first.clone()));
-    assert_eq!(OfficeLicense::enter(new.clone(), std::slice::from_ref(&first), now), None);
+    assert_eq!(
+        OfficeLicense::enter(new.clone(), std::slice::from_ref(&first), now),
+        None
+    );
     assert_eq!(OfficeLicense::enter(standard(), &[], now), None);
     let old = key("07654321", Plan::Pro, day(2026, 11, 1), day(2027, 1, 31));
-    let second = OfficeLicense::enter(old.clone(), std::slice::from_ref(&first), now).expect("другой ключ Pro");
+    let second = OfficeLicense::enter(old.clone(), std::slice::from_ref(&first), now)
+        .expect("другой ключ Pro");
     let entered = [first, second];
     let keys: Vec<&Key> = OfficeLicense::keys(&entered).collect();
     assert_eq!(keys, [&new, &old]);
@@ -752,7 +1021,12 @@ fn an_office_license_takes_only_pro_once() {
 fn the_first_documents_need_no_key() {
     let on = tin("00054321");
     let today = day(2027, 1, 15);
-    let ended = key("00054321", Plan::Standard, day(2025, 10, 1), day(2026, 9, 30));
+    let ended = key(
+        "00054321",
+        Plan::Standard,
+        day(2025, 10, 1),
+        day(2026, 9, 30),
+    );
     let year = standard();
     let none = Access::new(&public(), [], Some(&on), None);
     let expired = Access::new(&public(), [&ended], Some(&on), None);
@@ -773,7 +1047,9 @@ fn the_first_documents_need_no_key() {
             }
         }
         if !running && access.report(Quarter::new(2026, 4).expect("квартал"), when) {
-            wrong.push(format!("{case}: первые документы открыли числа для расчёта"));
+            wrong.push(format!(
+                "{case}: первые документы открыли числа для расчёта"
+            ));
         }
     }
     let left: Vec<usize> = (0..=4).map(free_left).collect();
@@ -843,13 +1119,23 @@ fn issued_documents_are_counted_by_their_numbers() {
         .issue(&[], 0, Some(&profile), Some(None), &client, at(2_000))
         .expect("выпущен");
     let second = draft()
-        .issue(std::slice::from_ref(&first), 0, Some(&profile), Some(None), &client, at(3_000))
+        .issue(
+            std::slice::from_ref(&first),
+            0,
+            Some(&profile),
+            Some(None),
+            &client,
+            at(3_000),
+        )
         .expect("выпущен");
     let annulled = second
         .annul(day(2026, 11, 3), at(4_000))
         .expect("аннулирован")
         .expect("был действующим");
-    let deleted = draft().delete(at(5_000)).expect("удалён").expect("был черновиком");
+    let deleted = draft()
+        .delete(at(5_000))
+        .expect("удалён")
+        .expect("был черновиком");
     assert_eq!(issued(&[]), 0);
     assert_eq!(issued(&[draft(), deleted.clone()]), 0);
     assert_eq!(issued(&[first.clone(), draft()]), 1);

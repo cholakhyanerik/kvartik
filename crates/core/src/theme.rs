@@ -195,7 +195,12 @@ pub enum Pick {
 
 impl Pick {
     /// В порядке экрана настроек.
-    pub const ALL: [Pick; 4] = [Pick::Background, Pick::Buttons, Pick::ButtonText, Pick::Text];
+    pub const ALL: [Pick; 4] = [
+        Pick::Background,
+        Pick::Buttons,
+        Pick::ButtonText,
+        Pick::Text,
+    ];
 
     /// Имя в записи устройства — постоянное: сменишь — у всех пропадёт
     /// выбранный цвет.
@@ -238,7 +243,10 @@ pub struct Palette(Vec<(String, Rgb)>);
 
 impl Palette {
     pub fn get(&self, name: &str) -> Option<Rgb> {
-        self.0.iter().find(|(own, _)| own == name).map(|&(_, color)| color)
+        self.0
+            .iter()
+            .find(|(own, _)| own == name)
+            .map(|&(_, color)| color)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, Rgb)> {
@@ -288,7 +296,11 @@ pub fn palettes(css: &str) -> (Palette, Palette) {
             && let Some((value, _)) = rest.split_once(';')
             && let Some(color) = Rgb::parse(value.trim())
         {
-            let theme = if dark_depth.is_some() { &mut dark } else { &mut light };
+            let theme = if dark_depth.is_some() {
+                &mut dark
+            } else {
+                &mut light
+            };
             theme.set(name, color);
         }
         depth += line.matches('{').count();
@@ -364,7 +376,11 @@ fn surfaces(background: Rgb, scheme: Scheme) -> (Rgb, Rgb) {
         Scheme::Light => {
             let raised = background.mix(Rgb::WHITE, 450);
             let near_white = contrast(raised, background) < 1.04;
-            let raised = if near_white { background.mix(Rgb::BLACK, 35) } else { raised };
+            let raised = if near_white {
+                background.mix(Rgb::BLACK, 35)
+            } else {
+                raised
+            };
             let deepest = if near_white { 90 } else { 60 };
             let sunken = [deepest]
                 .into_iter()
@@ -438,9 +454,15 @@ pub fn paint(choice: &Choice, light: &Palette, dark: &Palette) -> Option<Paint> 
     // темы: их текст читается на них самих.
     if background.is_some() || text_picked.is_some() {
         let page = backs[0];
-        out.set("--text-muted", readable(page.mix(text, 700), &backs, TEXT, ink));
+        out.set(
+            "--text-muted",
+            readable(page.mix(text, 700), &backs, TEXT, ink),
+        );
         out.set("--border", page.mix(text, 120));
-        out.set("--border-strong", readable(page.mix(text, 500), &backs, LARGE, ink));
+        out.set(
+            "--border-strong",
+            readable(page.mix(text, 500), &backs, LARGE, ink),
+        );
         for name in STATUSES {
             let own = at(&out, name);
             out.set(name, readable(own, &backs, TEXT, ink));
@@ -453,7 +475,10 @@ pub fn paint(choice: &Choice, light: &Palette, dark: &Palette) -> Option<Paint> 
             },
         );
         out.set("--fill-muted", muted);
-        out.set("--on-fill-muted", readable(text, &[muted], TEXT, extreme(muted)));
+        out.set(
+            "--on-fill-muted",
+            readable(text, &[muted], TEXT, extreme(muted)),
+        );
     }
     // Ссылки, открытая вкладка, кольцо фокуса и тон кнопок на фоне — цветом
     // кнопок, а без него — своим цветом темы, дотянутым до порога.
@@ -482,7 +507,10 @@ pub fn paint(choice: &Choice, light: &Palette, dark: &Palette) -> Option<Paint> 
         out.set("--fill-hover", hover);
         out.set("--on-fill-hover", on_hover);
     }
-    Some(Paint { scheme, colors: out })
+    Some(Paint {
+        scheme,
+        colors: out,
+    })
 }
 
 /// Выбранная пара, которая читается плохо.
@@ -616,7 +644,10 @@ impl Record {
                 _ => {}
             }
         }
-        let choice = Choice { picks, scheme: scheme? };
+        let choice = Choice {
+            picks,
+            scheme: scheme?,
+        };
         if choice.is_empty() {
             return None;
         }
@@ -698,11 +729,9 @@ impl Sheet {
             css.push(';');
         }
         css.push_str("}\n");
-        let mark = css
-            .bytes()
-            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-            });
+        let mark = css.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
         Self {
             css,
             scheme: paint.scheme,
@@ -806,7 +835,9 @@ mod tests {
         assert_eq!(Rgb([245, 234, 216]).hex(), "#f5ead8");
         assert_eq!(Rgb([0, 10, 255]).hex(), "#000aff");
         let mut wrong = Vec::new();
-        for text in ["", "#", "f5ead8", "#f5ead", "#f5ead8a", "#gg0000", "#+f0000", "#f5ead8 ", "#ф5ead8"] {
+        for text in [
+            "", "#", "f5ead8", "#f5ead", "#f5ead8a", "#gg0000", "#+f0000", "#f5ead8 ", "#ф5ead8",
+        ] {
             if Rgb::parse(text).is_some() {
                 wrong.push(text);
             }
@@ -863,10 +894,18 @@ mod tests {
         assert_eq!(painted.scheme, Scheme::Dark);
         assert_eq!(painted.colors.get("--surface"), Some(rgb(0x0b1d33)));
         assert_eq!(painted.colors.get("--text"), dark.get("--text"));
-        assert!(painted.colors.iter().all(|(name, _)| !name.contains("paper")));
+        assert!(
+            painted
+                .colors
+                .iter()
+                .all(|(name, _)| !name.contains("paper"))
+        );
 
         choice.set(Pick::Background, Some(rgb(0xe8f0ff)));
-        assert_eq!(paint(&choice, &light, &dark).map(|p| p.scheme), Some(Scheme::Light));
+        assert_eq!(
+            paint(&choice, &light, &dark).map(|p| p.scheme),
+            Some(Scheme::Light)
+        );
         // У белого фона светлее некуда: карточка на шаг темнее, дорожка — на два.
         choice.set(Pick::Background, Some(Rgb::WHITE));
         let white = paint(&choice, &light, &dark).expect("выбран фон");
@@ -874,7 +913,10 @@ mod tests {
             white.colors.get("--surface-raised").expect("карточка"),
             white.colors.get("--surface-sunken").expect("дорожка"),
         );
-        assert!(raised.luminance() < 1.0 && sunken.luminance() < raised.luminance(), "{raised:?} {sunken:?}");
+        assert!(
+            raised.luminance() < 1.0 && sunken.luminance() < raised.luminance(),
+            "{raised:?} {sunken:?}"
+        );
         // Фон программы вернули — тема последнего фона, а не начальная.
         choice.set(Pick::Background, Some(rgb(0x0b1d33)));
         choice.set(Pick::Background, None);
@@ -889,7 +931,13 @@ mod tests {
         let painted = paint(&buttons, &light, &dark).expect("выбраны кнопки");
         assert_eq!(painted.scheme, Scheme::Light);
         // Чего не трогали, то — как у темы.
-        for name in ["--surface", "--text", "--text-muted", "--border-strong", "--success-text"] {
+        for name in [
+            "--surface",
+            "--text",
+            "--text-muted",
+            "--border-strong",
+            "--success-text",
+        ] {
             assert_eq!(painted.colors.get(name), light.get(name), "{name}");
         }
     }
@@ -924,7 +972,10 @@ mod tests {
                                 }
                             }
                         };
-                        for name in ["--text", "--text-muted", "--accent-text"].into_iter().chain(STATUSES) {
+                        for name in ["--text", "--text-muted", "--accent-text"]
+                            .into_iter()
+                            .chain(STATUSES)
+                        {
                             need(name, &backs, TEXT);
                         }
                         need("--border-strong", &backs, LARGE);
@@ -939,7 +990,12 @@ mod tests {
                 }
             }
         }
-        assert!(wrong.is_empty(), "{} провалов: {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+        assert!(
+            wrong.is_empty(),
+            "{} провалов: {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(20)]
+        );
     }
 
     /// Цвет, который и так держит порог, остаётся как был: окно не трогает
@@ -947,7 +1003,10 @@ mod tests {
     #[test]
     fn readable_keeps_what_already_reads() {
         let back = rgb(0xf5ead8);
-        assert_eq!(readable(rgb(0x201e1d), &[back], TEXT, Rgb::BLACK), rgb(0x201e1d));
+        assert_eq!(
+            readable(rgb(0x201e1d), &[back], TEXT, Rgb::BLACK),
+            rgb(0x201e1d)
+        );
         let pushed = readable(rgb(0xc0b6a5), &[back], TEXT, Rgb::BLACK);
         assert_ne!(pushed, rgb(0xc0b6a5));
         assert!(contrast(pushed, back) >= TEXT);
@@ -977,7 +1036,10 @@ mod tests {
         buttons.set(Pick::Buttons, Some(rgb(0xf3e9d8)));
         buttons.set(Pick::ButtonText, Some(rgb(0xfffaf3)));
         let painted = paint(&buttons, &light, &dark).expect("выбраны кнопки");
-        let pairs: Vec<Pair> = low(&buttons, &painted).into_iter().map(|low| low.pair).collect();
+        let pairs: Vec<Pair> = low(&buttons, &painted)
+            .into_iter()
+            .map(|low| low.pair)
+            .collect();
         assert_eq!(pairs, [Pair::ButtonText, Pair::Buttons]);
     }
 
@@ -995,7 +1057,9 @@ mod tests {
             paint: paint(&choice, &light, &dark).expect("выбраны кнопки"),
         };
         let text = record.to_text();
-        assert!(text.starts_with("kvartik-colors 1\nscheme dark\npick buttons #2266cc\npick text #eeeeee\npaint dark\n"));
+        assert!(text.starts_with(
+            "kvartik-colors 1\nscheme dark\npick buttons #2266cc\npick text #eeeeee\npaint dark\n"
+        ));
         assert_eq!(Record::parse(&text), Some(record.clone()));
 
         let noisy = format!(
@@ -1007,10 +1071,16 @@ mod tests {
         for text in [&text, &noisy] {
             let (scheme, colors) = painted(text).expect("палитра читается");
             assert_eq!(scheme, record.paint.scheme);
-            let read: Vec<(String, String)> =
-                colors.iter().map(|&(name, color)| (name.to_owned(), color.to_owned())).collect();
-            let expected: Vec<(String, String)> =
-                record.paint.colors.iter().map(|(name, color)| (name.to_owned(), color.hex())).collect();
+            let read: Vec<(String, String)> = colors
+                .iter()
+                .map(|&(name, color)| (name.to_owned(), color.to_owned()))
+                .collect();
+            let expected: Vec<(String, String)> = record
+                .paint
+                .colors
+                .iter()
+                .map(|(name, color)| (name.to_owned(), color.hex()))
+                .collect();
             assert_eq!(read, expected);
         }
 
@@ -1039,19 +1109,41 @@ mod tests {
         let mut painted = paint(&choice, &light, &dark).expect("выбран фон");
         let sheet = Sheet::of(&painted);
         assert_eq!(sheet.scheme, Scheme::Dark);
-        assert!(sheet.css.starts_with("html:root{color-scheme:dark;--"), "{}", sheet.css);
-        assert!(sheet.css.ends_with(";}\n") && sheet.css.matches('{').count() == 1, "{}", sheet.css);
+        assert!(
+            sheet.css.starts_with("html:root{color-scheme:dark;--"),
+            "{}",
+            sheet.css
+        );
+        assert!(
+            sheet.css.ends_with(";}\n") && sheet.css.matches('{').count() == 1,
+            "{}",
+            sheet.css
+        );
         assert!(sheet.css.contains("--surface:#0b1d33;"), "{}", sheet.css);
         for (name, color) in painted.colors.iter() {
-            assert!(sheet.css.contains(&format!("{name}:{};", color.hex())), "{name}");
+            assert!(
+                sheet.css.contains(&format!("{name}:{};", color.hex())),
+                "{name}"
+            );
         }
         assert_eq!(sheet.mark.len(), 16);
-        assert!(sheet.mark.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{}", sheet.mark);
+        assert!(
+            sheet
+                .mark
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "{}",
+            sheet.mark
+        );
         assert_eq!(Sheet::of(&painted), sheet);
 
         painted.colors.set("--x}body{color:red", rgb(0x000000));
         painted.colors.set("--fill-paper", rgb(0x000000));
-        assert_eq!(Sheet::of(&painted), sheet, "чужое имя и бумага в стиль не идут");
+        assert_eq!(
+            Sheet::of(&painted),
+            sheet,
+            "чужое имя и бумага в стиль не идут"
+        );
 
         painted.colors.set("--surface", rgb(0x0b1d34));
         let other = Sheet::of(&painted);

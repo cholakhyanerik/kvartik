@@ -44,7 +44,11 @@ impl WindowLang {
             }
             (Some(remembered), None) => remembered,
             (None, site) => site
-                .or_else(|| platform::address_lang().as_deref().and_then(Lang::from_code))
+                .or_else(|| {
+                    platform::address_lang()
+                        .as_deref()
+                        .and_then(Lang::from_code)
+                })
                 .unwrap_or_else(|| {
                     let browser = platform::languages();
                     Lang::preferred(browser.iter().map(String::as_str))

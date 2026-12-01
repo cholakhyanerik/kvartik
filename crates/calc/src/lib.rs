@@ -33,10 +33,14 @@ pub fn calculate(lang: &str, input: &str) -> String {
 pub fn handoff(lang: &str, input: &str) {
     let lang = Lang::from_code(lang).unwrap_or(Lang::Am);
     let raw: Raw = serde_json::from_str(input).unwrap_or_default();
-    let Some(handed) = example::today(clock()).and_then(|today| example::handoff(lang, &raw, today)) else {
+    let Some(handed) =
+        example::today(clock()).and_then(|today| example::handoff(lang, &raw, today))
+    else {
         return;
     };
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.set_item(HANDOFF_KEY, &handed.to_json());
     }
 }

@@ -63,14 +63,24 @@ fn every_user_select_has_its_webkit_twin() {
     let mut seen = 0;
     for path in stylesheets() {
         let text = fs::read_to_string(&path).expect("стиль читается");
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_owned();
         for block in blocks(&text) {
             let plain = values(&block, "user-select");
             let webkit = values(&block, "-webkit-user-select");
             seen += plain.len();
             if plain != webkit {
-                let rule = block.rsplit_once('{').map_or("", |(selector, _)| selector).trim().to_owned();
-                wrong.push(format!("{name}: «{rule}» — user-select {plain:?}, -webkit-user-select {webkit:?}"));
+                let rule = block
+                    .rsplit_once('{')
+                    .map_or("", |(selector, _)| selector)
+                    .trim()
+                    .to_owned();
+                wrong.push(format!(
+                    "{name}: «{rule}» — user-select {plain:?}, -webkit-user-select {webkit:?}"
+                ));
             }
         }
     }
@@ -91,5 +101,8 @@ fn values_are_read_per_rule() {
     assert!(values(&rules[1], "-webkit-user-select").is_empty());
     assert!(values(&rules[2], "user-select").is_empty());
     assert_eq!(values(&rules[2], "-webkit-user-select"), ["none"]);
-    assert!(rules.iter().all(|rule| !rule.contains(".c")), "комментарий — не правило");
+    assert!(
+        rules.iter().all(|rule| !rule.contains(".c")),
+        "комментарий — не правило"
+    );
 }

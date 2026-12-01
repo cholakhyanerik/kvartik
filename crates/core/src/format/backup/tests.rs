@@ -753,7 +753,6 @@ const SAMPLE_PACKED_V25: &str = concat!(
     "yrTL7/DkNzw3fkrpKf0C",
 );
 
-
 /// Файл копии версии 25.
 const SAMPLE_SEALED_V25: &str = concat!(
     r#"{"file":"kvartik-backup","format_version":25,"app_version":"0.0.148","created":1760270400000,"#,
@@ -1394,8 +1393,8 @@ fn older_sealed_samples_still_open() {
 /// разжимается в тот же текст.
 #[test]
 fn plain_sample_v27_is_pinned() {
-    let entries = read(KINDS_UNDER_TEST, &sealed_sample(), &packed_sample_v27())
-        .expect("образец читается");
+    let entries =
+        read(KINDS_UNDER_TEST, &sealed_sample(), &packed_sample_v27()).expect("образец читается");
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].kind(), "note");
     assert_eq!(entries[0].meta().id().to_string(), NOTE_ID);
@@ -1463,7 +1462,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 9");
     assert_eq!(
-        unpack(&packed_sample_v10(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v10(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V10.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v10(), &packed_sample_v10())
@@ -1471,7 +1472,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 10");
     assert_eq!(
-        unpack(&packed_sample_v11(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v11(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V11.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v11(), &packed_sample_v11())
@@ -1479,7 +1482,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 11");
     assert_eq!(
-        unpack(&packed_sample_v12(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v12(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V12.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v12(), &packed_sample_v12())
@@ -1487,7 +1492,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 12");
     assert_eq!(
-        unpack(&packed_sample_v13(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v13(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V13.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v13(), &packed_sample_v13())
@@ -1495,7 +1502,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 13");
     assert_eq!(
-        unpack(&packed_sample_v14(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v14(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V14.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v14(), &packed_sample_v14())
@@ -1503,7 +1512,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 14");
     assert_eq!(
-        unpack(&packed_sample_v15(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v15(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V15.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v15(), &packed_sample_v15())
@@ -1511,7 +1522,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 15");
     assert_eq!(
-        unpack(&packed_sample_v16(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v16(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V16.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v16(), &packed_sample_v16())
@@ -1519,7 +1532,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 16");
     assert_eq!(
-        unpack(&packed_sample_v17(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v17(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V17.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v17(), &packed_sample_v17())
@@ -1527,7 +1542,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 17");
     assert_eq!(
-        unpack(&packed_sample_v18(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v18(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V18.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v18(), &packed_sample_v18())
@@ -1535,7 +1552,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 18");
     assert_eq!(
-        unpack(&packed_sample_v19(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v19(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V19.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v19(), &packed_sample_v19())
@@ -1543,7 +1562,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 19");
     assert_eq!(
-        unpack(&packed_sample_v20(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v20(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V20.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v20(), &packed_sample_v20())
@@ -1551,7 +1572,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 20");
     assert_eq!(
-        unpack(&packed_sample_v21(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v21(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V21.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v21(), &packed_sample_v21())
@@ -1559,7 +1582,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 21");
     assert_eq!(
-        unpack(&packed_sample_v22(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v22(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V22.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v22(), &packed_sample_v22())
@@ -1567,7 +1592,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 22");
     assert_eq!(
-        unpack(&packed_sample_v23(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v23(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V23.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v23(), &packed_sample_v23())
@@ -1575,7 +1602,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 23");
     assert_eq!(
-        unpack(&packed_sample_v24(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v24(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V24.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v24(), &packed_sample_v24())
@@ -1583,7 +1612,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 24");
     assert_eq!(
-        unpack(&packed_sample_v25(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v25(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V25.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v25(), &packed_sample_v25())
@@ -1591,7 +1622,9 @@ fn older_plain_samples_still_read() {
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 25");
     assert_eq!(
-        unpack(&packed_sample_v26(), MAX_PLAIN_BYTES).ok().as_deref(),
+        unpack(&packed_sample_v26(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
         Some(SAMPLE_PLAIN_V26.as_bytes())
     );
     let entries = read(KINDS_UNDER_TEST, &sealed_sample_v26(), &packed_sample_v26())
@@ -1733,8 +1766,7 @@ fn open_tells_foreign_newer_and_damaged_apart() {
     }
 
     let next = FORMAT_VERSION + 1;
-    let newer =
-        |got: &Result<Sealed, BackupError>| got == &Err(BackupError::Newer { found: next });
+    let newer = |got: &Result<Sealed, BackupError>| got == &Err(BackupError::Newer { found: next });
     for text in [
         format!(r#"{{"file":"kvartik-backup","format_version":{next}}}"#),
         format!(r#"{{"format_version":{next},"file":"kvartik-backup","wings":{{"left":1}}}}"#),
@@ -1836,7 +1868,10 @@ fn read_is_all_or_nothing() {
     let unpacked = SAMPLE_PLAIN_V27.as_bytes();
     let cut = packed_sample_v12();
     for opened in [unpacked, &cut[..cut.len() / 2], &[]] {
-        if !matches!(read(KINDS_UNDER_TEST, &sealed, opened), Err(BackupError::Damaged(_))) {
+        if !matches!(
+            read(KINDS_UNDER_TEST, &sealed, opened),
+            Err(BackupError::Damaged(_))
+        ) {
             wrong.push(format!("{} Б не сжатого текста прочитаны", opened.len()));
         }
     }
@@ -1848,9 +1883,16 @@ fn read_is_all_or_nothing() {
 #[test]
 fn unpacking_stops_at_the_limit() {
     let zeros = miniz_oxide::deflate::compress_to_vec(&[0; 10_000], PACK_LEVEL);
-    assert!(zeros.len() < 100, "нули сжимаются в разы: {} Б", zeros.len());
+    assert!(
+        zeros.len() < 100,
+        "нули сжимаются в разы: {} Б",
+        zeros.len()
+    );
     assert_eq!(unpack(&zeros, 10_000).map(|text| text.len()), Ok(10_000));
-    assert!(matches!(unpack(&zeros, 9_999), Err(BackupError::Damaged(_))));
+    assert!(matches!(
+        unpack(&zeros, 9_999),
+        Err(BackupError::Damaged(_))
+    ));
 }
 
 /// Запись `note` с этим идентификатором, моментом изменения и текстом —
@@ -1990,14 +2032,35 @@ fn an_issued_document_outlives_a_later_draft() {
     let issued = draft
         .issue(&[], 0, Some(&profile), Some(None), &client, at(2_000))
         .expect("выпущен");
-    let edited = draft.edit(data("Խմբագրված"), at(3_000)).expect("правится").expect("изменён");
+    let edited = draft
+        .edit(data("Խմբագրված"), at(3_000))
+        .expect("правится")
+        .expect("изменён");
     let deleted = draft.delete(at(3_000)).expect("удаляется").expect("удалён");
-    let annulled = issued.annul(day, at(4_000)).expect("выпущен").expect("аннулирован");
+    let annulled = issued
+        .annul(day, at(4_000))
+        .expect("выпущен")
+        .expect("аннулирован");
     let id = draft.id().to_string();
     let cases = [
-        ("черновик правили позже — в базе выпущенный", &edited, &issued, false),
-        ("черновик удалили позже — в базе выпущенный", &deleted, &issued, false),
-        ("выпущенный — в базе черновик, правленный позже", &issued, &edited, true),
+        (
+            "черновик правили позже — в базе выпущенный",
+            &edited,
+            &issued,
+            false,
+        ),
+        (
+            "черновик удалили позже — в базе выпущенный",
+            &deleted,
+            &issued,
+            false,
+        ),
+        (
+            "выпущенный — в базе черновик, правленный позже",
+            &issued,
+            &edited,
+            true,
+        ),
         ("аннулирован позже выпуска", &annulled, &issued, true),
         ("в базе аннулирован позже", &issued, &annulled, false),
     ];
@@ -2034,7 +2097,10 @@ fn merge_carries_deletion_marks() {
     .expect("слито");
     assert_eq!(merge_before.updated(), 1, "удаление не переехало");
     assert_eq!(
-        merge_before.writes().next().map(|entry| entry.meta().deleted()),
+        merge_before
+            .writes()
+            .next()
+            .map(|entry| entry.meta().deleted()),
         Some(Some(at(1_760_000_000_500)))
     );
 
@@ -2059,7 +2125,8 @@ fn merge_refuses_over_newer_records() {
     let next = FORMAT_VERSION + 1;
     let newer = format!(r#"{{"format_version":{next},"record":{{"wings":2}}}}"#);
     assert_eq!(
-        merge(KINDS_UNDER_TEST, &incoming, [raw("note", NOTE_ID, &newer)]).map(|m| m.writes().count()),
+        merge(KINDS_UNDER_TEST, &incoming, [raw("note", NOTE_ID, &newer)])
+            .map(|m| m.writes().count()),
         Err(FormatError::Newer { found: next })
     );
 }
@@ -2140,8 +2207,14 @@ fn file_name_carries_the_date() {
 #[test]
 fn client_file_name_carries_the_tin() {
     let tin = Tin::parse("12345678").expect("годный ՀՎՀՀ");
-    assert_eq!(client_file_name(Some(&tin), day(2026, 11, 6)), "kvartik-12345678-2026-11-06.json");
-    assert_eq!(client_file_name(None, day(2027, 1, 5)), "kvartik-ip-2027-01-05.json");
+    assert_eq!(
+        client_file_name(Some(&tin), day(2026, 11, 6)),
+        "kvartik-12345678-2026-11-06.json"
+    );
+    assert_eq!(
+        client_file_name(None, day(2027, 1, 5)),
+        "kvartik-ip-2027-01-05.json"
+    );
 }
 
 /// Копию для клиента узнают по имени файла (задача 124) — и частями,
@@ -2190,13 +2263,39 @@ fn a_client_copy_is_told_by_its_file_name() {
 fn the_parts_of_one_copy_go_together_in_a_chain() {
     let mut wrong = Vec::new();
     for (names, order) in [
-        (vec!["a-1of2.json", "b-1of2.json", "a-2of2.json", "b-2of2.json"], vec![0, 2, 1, 3]),
-        (vec!["x.json", "a-2of2.json", "y.json", "a-1of2.json"], vec![0, 3, 1, 2]),
-        (vec!["b-2of2.json", "a-1of2.json", "b-1of2.json"], vec![2, 0, 1]),
-        (vec!["a-1of2 (1).json", "a-1of2.json", "a-2of2 (1).json", "a-2of2.json"], vec![0, 2, 1, 3]),
-        (vec!["a-1of2.json", "a-1of3.json", "a-2of2.json", "a-2of3.JSON "], vec![0, 2, 1, 3]),
-        (vec!["a-1of2.json", "a-1of2.json", "a-2of2.json"], vec![0, 1, 2]),
-        (vec!["kvartik.json", "отчёт.txt", "a-0of2.json", "a-3of2.json"], vec![0, 1, 2, 3]),
+        (
+            vec!["a-1of2.json", "b-1of2.json", "a-2of2.json", "b-2of2.json"],
+            vec![0, 2, 1, 3],
+        ),
+        (
+            vec!["x.json", "a-2of2.json", "y.json", "a-1of2.json"],
+            vec![0, 3, 1, 2],
+        ),
+        (
+            vec!["b-2of2.json", "a-1of2.json", "b-1of2.json"],
+            vec![2, 0, 1],
+        ),
+        (
+            vec![
+                "a-1of2 (1).json",
+                "a-1of2.json",
+                "a-2of2 (1).json",
+                "a-2of2.json",
+            ],
+            vec![0, 2, 1, 3],
+        ),
+        (
+            vec!["a-1of2.json", "a-1of3.json", "a-2of2.json", "a-2of3.JSON "],
+            vec![0, 2, 1, 3],
+        ),
+        (
+            vec!["a-1of2.json", "a-1of2.json", "a-2of2.json"],
+            vec![0, 1, 2],
+        ),
+        (
+            vec!["kvartik.json", "отчёт.txt", "a-0of2.json", "a-3of2.json"],
+            vec![0, 1, 2, 3],
+        ),
         (vec![], vec![]),
     ] {
         let got = chain_order(&names);
@@ -2217,8 +2316,14 @@ fn a_shown_file_name_is_clean_and_short() {
     let long = "ա".repeat(200);
     let cut = "ա".repeat(MAX_SHOWN_NAME_BYTES / 2);
     for (name, shown) in [
-        ("kvartik-2026-11-25-1of2.json", "kvartik-2026-11-25-1of2.json"),
-        ("kvartik-07654321-2026-11-24 (1).json", "kvartik-07654321-2026-11-24 (1).json"),
+        (
+            "kvartik-2026-11-25-1of2.json",
+            "kvartik-2026-11-25-1of2.json",
+        ),
+        (
+            "kvartik-07654321-2026-11-24 (1).json",
+            "kvartik-07654321-2026-11-24 (1).json",
+        ),
         ("Копия\u{202E}nosj.exe", "Копияnosj.exe"),
         ("a\u{0}b\nc\u{2066}d\u{200F}e\u{FEFF}.json", "abcde.json"),
         ("zwj\u{200D}ok", "zwj\u{200D}ok"),
@@ -2240,19 +2345,38 @@ fn a_shown_file_name_is_clean_and_short() {
 #[test]
 fn a_full_backup_is_told_apart() {
     assert!(is_full(&full_entries()));
-    let single = collect(KINDS_UNDER_TEST, stored_pair()).expect("собрано").entries;
+    let single = collect(KINDS_UNDER_TEST, stored_pair())
+        .expect("собрано")
+        .entries;
     assert!(!is_full(&single));
     let ip = RecordId::parse(IP_ID).expect("идентификатор образца");
-    let tagged: Vec<Entry> = single.iter().cloned().map(|entry| entry.in_base(ip)).collect();
-    assert!(is_full(&tagged), "метка базы без конторы — тоже копия всех ИП");
+    let tagged: Vec<Entry> = single
+        .iter()
+        .cloned()
+        .map(|entry| entry.in_base(ip))
+        .collect();
+    assert!(
+        is_full(&tagged),
+        "метка базы без конторы — тоже копия всех ИП"
+    );
     // Ключ «Pro» без ИП списка и без меток — тоже запись конторы: в открытую
     // базу ИП он не ляжет.
     let tin = Tin::parse("07654321").expect("годный ՀՎՀՀ");
-    let pro = crate::license::Key::signed(tin, crate::license::Plan::Pro, day(2026, 11, 1), day(2027, 10, 31), Some(30), [0; 64])
+    let pro = crate::license::Key::signed(
+        tin,
+        crate::license::Plan::Pro,
+        day(2026, 11, 1),
+        day(2027, 10, 31),
+        Some(30),
+        [0; 64],
+    )
+    .expect("ключ Pro");
+    let license = OfficeLicense::enter(pro, &[], Timestamp::from_unix_millis(1_790_000_000_000))
         .expect("ключ Pro");
-    let license = OfficeLicense::enter(pro, &[], Timestamp::from_unix_millis(1_790_000_000_000)).expect("ключ Pro");
     let (id, stored) = (license.id().to_string(), crate::format::encode(&license));
-    let keyed = collect(OFFICE_KINDS, [raw(OfficeLicense::KIND, &id, &stored)]).expect("собрано").entries;
+    let keyed = collect(OFFICE_KINDS, [raw(OfficeLicense::KIND, &id, &stored)])
+        .expect("собрано")
+        .entries;
     let with_key: Vec<Entry> = single.into_iter().chain(keyed).collect();
     assert!(is_full(&with_key), "ключ Pro без конторы — копия одного ИП");
 }
@@ -2371,15 +2495,22 @@ fn big_notes(count: usize, len: usize) -> Vec<(String, String)> {
 #[test]
 fn sliced_steps_pause_and_match_the_whole() {
     let notes = big_notes(30, 100_000);
-    let raws: Vec<Raw<'_>> = notes.iter().map(|(id, text)| raw("note", id, text)).collect();
+    let raws: Vec<Raw<'_>> = notes
+        .iter()
+        .map(|(id, text)| raw("note", id, text))
+        .collect();
     let mut pauses = 0;
     let mut pause = || {
         pauses += 1;
         std::future::ready(())
     };
 
-    let collected = at_once(collect_sliced(KINDS_UNDER_TEST, raws.iter().copied(), &mut pause))
-        .expect("собрано");
+    let collected = at_once(collect_sliced(
+        KINDS_UNDER_TEST,
+        raws.iter().copied(),
+        &mut pause,
+    ))
+    .expect("собрано");
     let whole = collect(KINDS_UNDER_TEST, raws.iter().copied()).expect("собрано");
     let stored = |c: &Collected| c.entries().iter().map(Entry::stored).collect::<Vec<_>>();
     assert_eq!(stored(&collected), stored(&whole));
@@ -2389,19 +2520,31 @@ fn sliced_steps_pause_and_match_the_whole() {
     let text = plaintext(&header, collected.entries());
     assert!(text.len() > 2 * SLICE_BYTES, "проба больше двух кусков");
     assert_eq!(
-        miniz_oxide::inflate::decompress_to_vec(&packed).ok().as_deref(),
+        miniz_oxide::inflate::decompress_to_vec(&packed)
+            .ok()
+            .as_deref(),
         Some(text.as_bytes()),
         "сжатое кусками разжимается целиком"
     );
-    assert_eq!(unpack(&pack(&header, collected.entries()), MAX_PLAIN_BYTES).ok().as_deref(), Some(text.as_bytes()));
+    assert_eq!(
+        unpack(&pack(&header, collected.entries()), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
+        Some(text.as_bytes())
+    );
 
     // «Шифротекст» — сам сжатый текст: шифра в ядре нет.
     let file = at_once(seal_sliced(&header, &sample_lock(), &packed, &mut pause));
     assert_eq!(file, seal(&header, &sample_lock(), &packed));
     let sealed = at_once(open_sliced(&file, &mut pause)).expect("файл открывается");
     assert_eq!(sealed, open(&file).expect("файл открывается"));
-    let entries = at_once(read_sliced(KINDS_UNDER_TEST, &sealed, sealed.ciphertext(), &mut pause))
-        .expect("записи читаются");
+    let entries = at_once(read_sliced(
+        KINDS_UNDER_TEST,
+        &sealed,
+        sealed.ciphertext(),
+        &mut pause,
+    ))
+    .expect("записи читаются");
     let read_whole = read(KINDS_UNDER_TEST, &sealed, sealed.ciphertext()).expect("записи читаются");
     assert_eq!(
         entries.iter().map(Entry::stored).collect::<Vec<_>>(),
@@ -2446,18 +2589,27 @@ fn stored_profiles(profiles: &[&Profile]) -> Vec<(String, String)> {
 }
 
 fn profile_raws(rows: &[(String, String)]) -> Vec<Raw<'_>> {
-    rows.iter().map(|(id, text)| raw(Profile::KIND, id, text)).collect()
+    rows.iter()
+        .map(|(id, text)| raw(Profile::KIND, id, text))
+        .collect()
 }
 
 /// Копия с этими профилями — собранная, как её собирает окно.
 fn backup_with(profiles: &[&Profile]) -> Vec<Entry> {
     let rows = stored_profiles(profiles);
-    collect(KINDS, profile_raws(&rows)).expect("собрано").entries
+    collect(KINDS, profile_raws(&rows))
+        .expect("собрано")
+        .entries
 }
 
 /// Случай опознания: название, профили базы (как их кладёт хранилище),
 /// записи копии и чего ждать.
-type RelationCase = (&'static str, Vec<(String, String)>, Vec<Entry>, Result<Relation, FormatError>);
+type RelationCase = (
+    &'static str,
+    Vec<(String, String)>,
+    Vec<Entry>,
+    Result<Relation, FormatError>,
+);
 
 /// Копия и база об одном ИП, если у них общая запись профиля или общий
 /// ՀՎՀՀ, иначе — о разных, и тогда в ответе оба ИП так, как их покажет окно:
@@ -2482,7 +2634,10 @@ fn relation_tells_another_ie_apart() {
     let garbage = vec![(anna.id().to_string(), "не запись".to_owned())];
     let newer = vec![(
         anna.id().to_string(),
-        format!(r#"{{"format_version":{},"record":{{"wings":2}}}}"#, FORMAT_VERSION + 1),
+        format!(
+            r#"{{"format_version":{},"record":{{"wings":2}}}}"#,
+            FORMAT_VERSION + 1
+        ),
     )];
     let other = |ours: &Profile, theirs: &Profile| {
         Ok(Relation::Other {
@@ -2492,26 +2647,76 @@ fn relation_tells_another_ie_apart() {
     };
     let same = Ok(Relation::Same);
     let cases: Vec<RelationCase> = vec![
-        ("пустая база", Vec::new(), backup_with(&[&aram]), same.clone()),
-        ("копия без профиля", stored_profiles(&[&aram]), Vec::new(), same.clone()),
-        ("та же запись, ՀՎՀՀ поправлен", stored_profiles(&[&aram]), backup_with(&[&aram_fixed]), same.clone()),
-        ("новая запись, тот же ՀՎՀՀ", stored_profiles(&[&aram]), backup_with(&[&aram_again]), same.clone()),
-        ("другой ИП", stored_profiles(&[&aram]), backup_with(&[&anna]), other(&aram, &anna)),
-        ("оба без ՀՎՀՀ", stored_profiles(&[&blank_here]), backup_with(&[&blank_there]), other(&blank_here, &blank_there)),
-        ("в базе двое, копия второго", stored_profiles(&[&aram, &anna]), backup_with(&[&anna]), same.clone()),
-        ("в базе двое, копия третьего", stored_profiles(&[&aram, &anna]), backup_with(&[&vahe]), other(&anna, &vahe)),
+        (
+            "пустая база",
+            Vec::new(),
+            backup_with(&[&aram]),
+            same.clone(),
+        ),
+        (
+            "копия без профиля",
+            stored_profiles(&[&aram]),
+            Vec::new(),
+            same.clone(),
+        ),
+        (
+            "та же запись, ՀՎՀՀ поправлен",
+            stored_profiles(&[&aram]),
+            backup_with(&[&aram_fixed]),
+            same.clone(),
+        ),
+        (
+            "новая запись, тот же ՀՎՀՀ",
+            stored_profiles(&[&aram]),
+            backup_with(&[&aram_again]),
+            same.clone(),
+        ),
+        (
+            "другой ИП",
+            stored_profiles(&[&aram]),
+            backup_with(&[&anna]),
+            other(&aram, &anna),
+        ),
+        (
+            "оба без ՀՎՀՀ",
+            stored_profiles(&[&blank_here]),
+            backup_with(&[&blank_there]),
+            other(&blank_here, &blank_there),
+        ),
+        (
+            "в базе двое, копия второго",
+            stored_profiles(&[&aram, &anna]),
+            backup_with(&[&anna]),
+            same.clone(),
+        ),
+        (
+            "в базе двое, копия третьего",
+            stored_profiles(&[&aram, &anna]),
+            backup_with(&[&vahe]),
+            other(&anna, &vahe),
+        ),
         (
             "профиль базы не читается, копия чужая",
             garbage.clone(),
             backup_with(&[&vahe]),
-            Ok(Relation::Other { ours: None, theirs: Owner::of(&vahe) }),
+            Ok(Relation::Other {
+                ours: None,
+                theirs: Owner::of(&vahe),
+            }),
         ),
-        ("профиль базы не читается, копия его же", garbage, backup_with(&[&anna]), same),
+        (
+            "профиль базы не читается, копия его же",
+            garbage,
+            backup_with(&[&anna]),
+            same,
+        ),
         (
             "профиль базы новее программы",
             newer,
             backup_with(&[&vahe]),
-            Err(FormatError::Newer { found: FORMAT_VERSION + 1 }),
+            Err(FormatError::Newer {
+                found: FORMAT_VERSION + 1,
+            }),
         ),
     ];
     let mut wrong = Vec::new();
@@ -2531,11 +2736,17 @@ fn owner_names_the_ie_in_any_language() {
     let mut data = ProfileData::default();
     data.name.ru = Line::new("ИП Анна Акопян").expect("годное имя");
     data.name.en = Line::new("IE Anna Hakobyan").expect("годное имя");
-    let anna = Profile::save(None, data, at(1_000)).expect("годный").expect("новый");
+    let anna = Profile::save(None, data, at(1_000))
+        .expect("годный")
+        .expect("новый");
     let owner = Owner::of(&anna);
     assert_eq!(owner.name(Lang::En), "IE Anna Hakobyan");
     assert_eq!(owner.name(Lang::Ru), "ИП Анна Акопян");
-    assert_eq!(owner.name(Lang::Am), "ИП Анна Акопян", "армянского нет — первый по порядку языков");
+    assert_eq!(
+        owner.name(Lang::Am),
+        "ИП Анна Акопян",
+        "армянского нет — первый по порядку языков"
+    );
     assert_eq!(owner.tin(), None);
     let nameless = Owner::of(&owner_profile("", Some("87654321"), 2_000));
     assert_eq!(nameless.name(Lang::Am), "");
@@ -2764,7 +2975,10 @@ fn full_entries() -> Vec<Entry> {
 #[test]
 fn file_kinds_are_base_and_office_kinds() {
     let names = |kinds: &[Kind]| kinds.iter().map(|kind| kind.name()).collect::<Vec<_>>();
-    let expected: Vec<_> = names(KINDS).into_iter().chain(names(OFFICE_KINDS)).collect();
+    let expected: Vec<_> = names(KINDS)
+        .into_iter()
+        .chain(names(OFFICE_KINDS))
+        .collect();
     assert_eq!(names(FILE_KINDS), expected);
 }
 
@@ -2782,7 +2996,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП читается");
     let got: Vec<(&str, Option<String>, String)> = back
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(
         got,
@@ -2801,7 +3021,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 15 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 15");
     let older = read(
@@ -2812,7 +3038,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 16 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 16");
     let older = read(
@@ -2823,7 +3055,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 17 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 17");
     let older = read(
@@ -2834,7 +3072,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 18 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 18");
     let older = read(
@@ -2845,7 +3089,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 19 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 19");
     let older = read(
@@ -2856,7 +3106,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 20 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 20");
     let older = read(
@@ -2867,7 +3123,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 21 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 21");
     let older = read(
@@ -2878,7 +3140,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 22 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 22");
     let older = read(
@@ -2889,7 +3157,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 23 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 23");
     let older = read(
@@ -2900,7 +3174,13 @@ fn full_backup_is_pinned_and_round_trips() {
     .expect("копия всех ИП версии 24 читается");
     let older: Vec<(&str, Option<String>, String)> = older
         .iter()
-        .map(|entry| (entry.kind(), entry.base().map(|id| id.to_string()), entry.stored()))
+        .map(|entry| {
+            (
+                entry.kind(),
+                entry.base().map(|id| id.to_string()),
+                entry.stored(),
+            )
+        })
         .collect();
     assert_eq!(older, got, "версия 24");
 }
@@ -2991,11 +3271,10 @@ fn count_after_counts_old_and_new_once() {
         },
         raw("tag", TAG_ID, STORED_TAG),
     ];
-    let incoming_text = [
-        raw("note", NOTE_ID, &newer),
-        raw("note", third, &fresh),
-    ];
-    let incoming = collect(KINDS_UNDER_TEST, incoming_text).expect("собрано").entries;
+    let incoming_text = [raw("note", NOTE_ID, &newer), raw("note", third, &fresh)];
+    let incoming = collect(KINDS_UNDER_TEST, incoming_text)
+        .expect("собрано")
+        .entries;
     let merged = merge(KINDS_UNDER_TEST, &incoming, existing).expect("слито");
     assert_eq!(merged.writes().count(), 2, "заменённая и новая");
     assert_eq!(count_after("note", existing, &merged), 3);
@@ -3007,29 +3286,58 @@ fn count_after_counts_old_and_new_once() {
 /// записи баз — только с меткой: копия с ключом — копия всех ИП.
 #[test]
 fn a_pro_key_sits_in_the_office_of_a_full_backup() {
-    let kinds = &[Kind::of::<Note>(), Kind::of::<Tag>(), Kind::of::<Ip>(), Kind::of::<OfficeLicense>()];
+    let kinds = &[
+        Kind::of::<Note>(),
+        Kind::of::<Tag>(),
+        Kind::of::<Ip>(),
+        Kind::of::<OfficeLicense>(),
+    ];
     let tin = Tin::parse("07654321").expect("годный ՀՎՀՀ");
-    let pro = crate::license::Key::signed(tin, crate::license::Plan::Pro, day(2026, 11, 1), day(2027, 10, 31), Some(30), [0; 64])
-        .expect("ключ Pro");
+    let pro = crate::license::Key::signed(
+        tin,
+        crate::license::Plan::Pro,
+        day(2026, 11, 1),
+        day(2027, 10, 31),
+        Some(30),
+        [0; 64],
+    )
+    .expect("ключ Pro");
     let license = OfficeLicense::enter(pro, &[], at(1_762_300_000_000)).expect("ключ Pro");
     let record = serde_json::to_string(&license).expect("запись");
     let with_key = |text: &str, base: &str| {
-        text.replace("]}", &format!(r#",{{"kind":"office_license"{base},"record":{record}}}]}}"#))
+        text.replace(
+            "]}",
+            &format!(r#",{{"kind":"office_license"{base},"record":{record}}}]}}"#),
+        )
     };
     let mut wrong = Vec::new();
-    match read(kinds, &sealed_sample(), &packed(&with_key(SAMPLE_PLAIN_FULL_V25, ""))) {
+    match read(
+        kinds,
+        &sealed_sample(),
+        &packed(&with_key(SAMPLE_PLAIN_FULL_V25, "")),
+    ) {
         Ok(entries)
             if entries.len() == 4
                 && entries
                     .iter()
-                    .any(|entry| entry.kind() == OfficeLicense::KIND && entry.base().is_none()) => {}
+                    .any(|entry| entry.kind() == OfficeLicense::KIND && entry.base().is_none()) => {
+        }
         other => wrong.push(format!("ключ без метки: {other:?}")),
     }
     for (case, text) in [
-        ("ключ с меткой базы", with_key(SAMPLE_PLAIN_FULL_V25, &format!(r#","base":"{IP_ID}""#))),
-        ("ключ рядом с записями без меток", with_key(SAMPLE_PLAIN_V27, "")),
+        (
+            "ключ с меткой базы",
+            with_key(SAMPLE_PLAIN_FULL_V25, &format!(r#","base":"{IP_ID}""#)),
+        ),
+        (
+            "ключ рядом с записями без меток",
+            with_key(SAMPLE_PLAIN_V27, ""),
+        ),
     ] {
-        if !matches!(read(kinds, &sealed_sample(), &packed(&text)), Err(BackupError::Damaged(_))) {
+        if !matches!(
+            read(kinds, &sealed_sample(), &packed(&text)),
+            Err(BackupError::Damaged(_))
+        ) {
             wrong.push(format!("{case}: читается"));
         }
     }
@@ -3068,7 +3376,13 @@ fn files_count_the_ledger_attachments_and_the_removed_ones() {
         .chain([raw(Profile::KIND, &profile_id, &profile_text)])
         .collect();
     let entries = collect(KINDS, raws).expect("собрано").entries;
-    assert_eq!(files(&entries), Files { bytes: 33, removed: 12 });
+    assert_eq!(
+        files(&entries),
+        Files {
+            bytes: 33,
+            removed: 12
+        }
+    );
     assert_eq!(files(&[]), Files::default());
     let mut wrong = Vec::new();
     for len in 1..=9 {
@@ -3092,7 +3406,11 @@ fn sized(kind: &'static str, n: u32, bytes: usize, base: Option<RecordId>) -> En
         .expect("собрано")
         .entries
         .remove(0);
-    Entry { kind, base, ..entry }
+    Entry {
+        kind,
+        base,
+        ..entry
+    }
 }
 
 /// Итог по видам (задача 124, п. 21): счета и акты, клиенты, записи книги
@@ -3110,7 +3428,11 @@ fn a_tally_counts_by_kind() {
         Profile::KIND,
         Recurring::KIND,
     ];
-    let entries: Vec<Entry> = kinds.iter().zip(1..).map(|(kind, n)| sized(kind, n, 10, None)).collect();
+    let entries: Vec<Entry> = kinds
+        .iter()
+        .zip(1..)
+        .map(|(kind, n)| sized(kind, n, 10, None))
+        .collect();
     let tally = Tally::of(&entries);
     let expected = Tally {
         documents: 2,
@@ -3136,7 +3458,9 @@ fn a_tally_counts_by_kind() {
 /// Часть для проб шапки.
 fn part(number: u16, of: u16) -> Part {
     Part {
-        copy: CopyId(uuid::Uuid::from_u128(0x0f8c_3a52_5b1e_4c7d_9a2b_6e4f_1d3c_2b1a)),
+        copy: CopyId(uuid::Uuid::from_u128(
+            0x0f8c_3a52_5b1e_4c7d_9a2b_6e4f_1d3c_2b1a,
+        )),
         number,
         of,
     }
@@ -3166,8 +3490,16 @@ fn a_copy_over_the_limit_goes_in_parts() {
     let mut entries = vec![sized(Ip::KIND, 1, 200, None)];
     // Файлы книги — вперемешку с записями, как их отдаёт база.
     for n in 2..=13 {
-        let kind = if n % 3 == 0 { Attachment::KIND } else { Note::KIND };
-        let bytes = if kind == Attachment::KIND { 40_000 } else { 3_000 };
+        let kind = if n % 3 == 0 {
+            Attachment::KIND
+        } else {
+            Note::KIND
+        };
+        let bytes = if kind == Attachment::KIND {
+            40_000
+        } else {
+            3_000
+        };
         entries.push(sized(kind, n, bytes, Some(ip)));
     }
     entries.push(sized(Profile::KIND, 20, 500, Some(ip)));
@@ -3211,7 +3543,9 @@ fn a_copy_over_the_limit_goes_in_parts() {
     }
     // Каждая — один раз, записи без файлов — впереди, файлы — в порядке копии.
     let notes = entries.iter().filter(|entry| entry.kind() == Note::KIND);
-    let files = entries.iter().filter(|entry| entry.kind() == Attachment::KIND);
+    let files = entries
+        .iter()
+        .filter(|entry| entry.kind() == Attachment::KIND);
     let expected: Vec<RecordId> = notes.chain(files).map(|entry| entry.meta().id()).collect();
     if seen != expected {
         wrong.push(format!("записи частей: {seen:?}"));
@@ -3227,7 +3561,10 @@ fn a_copy_over_the_limit_goes_in_parts() {
 /// пропадает: файл выйдет больше предела, и окно его не отдаст.
 #[test]
 fn a_record_over_the_limit_is_a_part_of_its_own() {
-    let entries = vec![sized(Note::KIND, 1, 500, None), sized(Attachment::KIND, 2, 50_000, None)];
+    let entries = vec![
+        sized(Note::KIND, 1, 500, None),
+        sized(Attachment::KIND, 2, 50_000, None),
+    ];
     let parts = split(&sample_header(), &entries, 10_000);
     let sizes: Vec<usize> = parts.iter().map(|(_, records)| records.len()).collect();
     assert_eq!(sizes, [1, 1]);
@@ -3239,7 +3576,9 @@ fn a_record_over_the_limit_is_a_part_of_its_own() {
 /// (`whole`): записям с меткой базы есть куда лечь.
 #[test]
 fn every_part_opens_and_reads_alone() {
-    let ip = collect(OFFICE_KINDS, [raw("ip", IP_ID, STORED_IP)]).expect("собрано").entries;
+    let ip = collect(OFFICE_KINDS, [raw("ip", IP_ID, STORED_IP)])
+        .expect("собрано")
+        .entries;
     let base = ip[0].meta().id();
     let mut entries = ip;
     entries.extend((1..=6).map(|n| sized(Note::KIND, n, 20_000, Some(base))));
@@ -3253,8 +3592,14 @@ fn every_part_opens_and_reads_alone() {
         let packed = pack(header, records.iter().copied());
         let got = read(FULL_KINDS_UNDER_TEST, &sealed, &packed).expect("часть читается");
         assert!(is_full(&got));
-        assert_eq!(got.iter().filter(|entry| entry.kind() == Ip::KIND).count(), 1);
-        read_back += got.iter().filter(|entry| entry.kind() == Note::KIND).count();
+        assert_eq!(
+            got.iter().filter(|entry| entry.kind() == Ip::KIND).count(),
+            1
+        );
+        read_back += got
+            .iter()
+            .filter(|entry| entry.kind() == Note::KIND)
+            .count();
     }
     assert_eq!(read_back, 6);
 }
@@ -3277,7 +3622,9 @@ fn part_is_in_both_headers() {
     );
     let sealed = open(&file).expect("открывается");
     assert_eq!(sealed.header().part(), Some(part(2, 3)));
-    let entries = collect(KINDS_UNDER_TEST, stored_pair()).expect("собрано").entries;
+    let entries = collect(KINDS_UNDER_TEST, stored_pair())
+        .expect("собрано")
+        .entries;
     let text = plaintext(&header, &entries);
     assert!(text.starts_with(concat!(
         r#"{"file":"kvartik-backup","format_version":27,"app_version":"0.0.181","created":1760270400000,"#,
@@ -3301,8 +3648,12 @@ fn part_is_in_both_headers() {
         }
     }
     // Снаружи без части, внутри — с частью.
-    let whole = open(&seal(&sample_header(), &sample_lock(), &(200..220).collect::<Vec<u8>>()))
-        .expect("открывается");
+    let whole = open(&seal(
+        &sample_header(),
+        &sample_lock(),
+        &(200..220).collect::<Vec<u8>>(),
+    ))
+    .expect("открывается");
     if read(KINDS_UNDER_TEST, &whole, &pack(&header, &entries)).is_ok() {
         wrong.push("прочитана без части снаружи".to_owned());
     }
@@ -3360,10 +3711,19 @@ fn a_file_stays_within_the_bound_of_its_text() {
         })
         .collect();
     let mut wrong = Vec::new();
-    for plain in [noise.clone(), vec![b'a'; 3 << 20], noise[..100].to_vec(), Vec::new()] {
+    for plain in [
+        noise.clone(),
+        vec![b'a'; 3 << 20],
+        noise[..100].to_vec(),
+        Vec::new(),
+    ] {
         let packed = at_once(deflate_sliced(&plain, PACK_LEVEL, &mut no_pause));
         let ciphertext = vec![0; packed.len() + TAG_BYTES];
-        let file = seal(&sample_header().with_part(part(999, 999)), &sample_lock(), &ciphertext);
+        let file = seal(
+            &sample_header().with_part(part(999, 999)),
+            &sample_lock(),
+            &ciphertext,
+        );
         if file.len() > sealed_bound(plain.len()) {
             wrong.push(format!(
                 "{} байтов текста — файл {} больше {}",
@@ -3382,7 +3742,10 @@ fn a_file_stays_within_the_bound_of_its_text() {
 #[test]
 fn part_file_names_carry_the_number() {
     let today = day(2026, 11, 23);
-    assert_eq!(part_file_name(&file_name(today), None), "kvartik-2026-11-23.json");
+    assert_eq!(
+        part_file_name(&file_name(today), None),
+        "kvartik-2026-11-23.json"
+    );
     assert_eq!(
         part_file_name(&file_name(today), Some(part(2, 3))),
         "kvartik-2026-11-23-2of3.json"
@@ -3402,9 +3765,13 @@ fn part_file_names_carry_the_number() {
 #[test]
 fn the_packer_gives_the_plaintext() {
     let ip = RecordId::random();
-    let mut tagged: Vec<Entry> = (1..=4).map(|n| sized(Note::KIND, n, 3_000, Some(ip))).collect();
+    let mut tagged: Vec<Entry> = (1..=4)
+        .map(|n| sized(Note::KIND, n, 3_000, Some(ip)))
+        .collect();
     tagged.push(sized(Attachment::KIND, 5, 700_000, Some(ip)));
-    let plain: Vec<Entry> = collect(KINDS_UNDER_TEST, stored_pair()).expect("собрано").entries;
+    let plain: Vec<Entry> = collect(KINDS_UNDER_TEST, stored_pair())
+        .expect("собрано")
+        .entries;
     let cases: [(Header, &[Entry]); 4] = [
         (sample_header(), &[]),
         (sample_header(), &plain),
@@ -3456,7 +3823,10 @@ fn sealed_pieces_are_the_sealed_file() {
     if pieces.len() < 4 {
         wrong.push(format!("кусков — {}", pieces.len()));
     }
-    if !pieces.first().is_some_and(|head| head.ends_with(r#""data":""#)) {
+    if !pieces
+        .first()
+        .is_some_and(|head| head.ends_with(r#""data":""#))
+    {
         wrong.push("первый кусок — не шапка".to_owned());
     }
     if pieces.last().map(String::as_str) != Some("\"}") {
@@ -3471,8 +3841,16 @@ fn office_entries() -> Vec<Entry> {
     let ip = RecordId::random();
     let mut entries = vec![sized(Ip::KIND, 1, 200, None)];
     for n in 2..=19 {
-        let kind = if n % 3 == 0 { Attachment::KIND } else { Note::KIND };
-        let bytes = if kind == Attachment::KIND { 40_000 } else { 3_000 };
+        let kind = if n % 3 == 0 {
+            Attachment::KIND
+        } else {
+            Note::KIND
+        };
+        let bytes = if kind == Attachment::KIND {
+            40_000
+        } else {
+            3_000
+        };
         entries.push(sized(kind, n, bytes, Some(ip)));
     }
     entries.push(sized(Profile::KIND, 30, 500, Some(ip)));
@@ -3481,7 +3859,11 @@ fn office_entries() -> Vec<Entry> {
 
 /// Общие записи, их вес и остальные в порядке частей — для проб раскладки.
 fn laid_out(entries: &[Entry]) -> (Vec<Entry>, usize, Vec<&Entry>) {
-    let shared: Vec<Entry> = entries.iter().filter(|entry| entry.in_every_part()).cloned().collect();
+    let shared: Vec<Entry> = entries
+        .iter()
+        .filter(|entry| entry.in_every_part())
+        .cloned()
+        .collect();
     let bytes = shared.iter().map(Entry::plain_bytes).sum();
     let ordered = in_order(entries.iter().filter(|entry| !entry.in_every_part())).collect();
     (shared, bytes, ordered)
@@ -3500,13 +3882,21 @@ fn the_plan_is_the_split() {
         let planned = plan(shared, sizes.iter().copied(), limit);
         let parts = split(&sample_header(), &entries, limit);
         if planned.len() != parts.len() {
-            wrong.push(format!("предел {limit}: по плану {} частей, а split — {}", planned.len(), parts.len()));
+            wrong.push(format!(
+                "предел {limit}: по плану {} частей, а split — {}",
+                planned.len(),
+                parts.len()
+            ));
             continue;
         }
         for (number, (bytes, (header, records))) in planned.iter().zip(&parts).enumerate() {
             let text = plaintext(header, records.iter().copied());
             if text.len() > *bytes {
-                wrong.push(format!("предел {limit}, часть {}: текст {} больше плана {bytes}", number + 1, text.len()));
+                wrong.push(format!(
+                    "предел {limit}, часть {}: текст {} больше плана {bytes}",
+                    number + 1,
+                    text.len()
+                ));
             }
         }
     }
@@ -3519,7 +3909,11 @@ fn the_plan_is_the_split() {
 /// Поля записей открытого текста части — по порядку.
 fn records_of(text: &[u8]) -> Vec<String> {
     let plain: PlainIn<'_> = serde_json::from_slice(text).expect("текст части");
-    plain.records.iter().map(|item| item.record.get().to_owned()).collect()
+    plain
+        .records
+        .iter()
+        .map(|item| item.record.get().to_owned())
+        .collect()
 }
 
 /// Части потоком ([`Stream`], задача 122) — те же, что у [`split`]: те же
@@ -3531,7 +3925,11 @@ fn a_stream_lays_parts_as_the_split() {
     let (shared, shared_bytes, ordered) = laid_out(&entries);
     let mut wrong = Vec::new();
     for limit in [30_000, 100_000, 1 << 20] {
-        let planned = plan(shared_bytes, ordered.iter().map(|entry| entry.plain_bytes()), limit);
+        let planned = plan(
+            shared_bytes,
+            ordered.iter().map(|entry| entry.plain_bytes()),
+            limit,
+        );
         let mut stream = Stream::new(&sample_header(), shared.clone(), planned.clone(), limit);
         let mut got: Vec<Packed> = Vec::new();
         for entry in &ordered {
@@ -3543,16 +3941,27 @@ fn a_stream_lays_parts_as_the_split() {
         got.extend(stream.finish());
         let parts = split(&sample_header(), &entries, limit);
         if got.len() != parts.len() {
-            wrong.push(format!("предел {limit}: частей {}, а split — {}", got.len(), parts.len()));
+            wrong.push(format!(
+                "предел {limit}: частей {}, а split — {}",
+                got.len(),
+                parts.len()
+            ));
             continue;
         }
         let copy = got[0].header.part().map(|part| part.copy());
         let of = u16::try_from(parts.len()).expect("частей мало");
         for (index, (made, (header, records))) in got.iter().zip(&parts).enumerate() {
             let number = u16::try_from(index + 1).expect("частей мало");
-            let expected = if of < 2 { None } else { copy.map(|copy| Part { copy, number, of }) };
+            let expected = if of < 2 {
+                None
+            } else {
+                copy.map(|copy| Part { copy, number, of })
+            };
             if made.header.part() != expected {
-                wrong.push(format!("предел {limit}, часть {number}: шапка {:?}", made.header.part()));
+                wrong.push(format!(
+                    "предел {limit}, часть {number}: шапка {:?}",
+                    made.header.part()
+                ));
             }
             let mut ours = records_of(&unpack(&made.packed, MAX_PLAIN_BYTES).expect("разжимается"));
             let mut theirs = records_of(plaintext(header, records.iter().copied()).as_bytes());
@@ -3581,16 +3990,26 @@ fn a_stream_that_grew_says_so() {
     // по плану две части, при втором — один файл.
     for (limit, of) in [(30_000, 2), (100_000, 1)] {
         let fewer = &ordered[..ordered.len() - 6];
-        let planned = plan(shared_bytes, fewer.iter().map(|entry| entry.plain_bytes()), limit);
+        let planned = plan(
+            shared_bytes,
+            fewer.iter().map(|entry| entry.plain_bytes()),
+            limit,
+        );
         if planned.len() != of {
-            wrong.push(format!("предел {limit}: по плану {} частей, а ждали {of}", planned.len()));
+            wrong.push(format!(
+                "предел {limit}: по плану {} частей, а ждали {of}",
+                planned.len()
+            ));
         }
         let mut stream = Stream::new(&sample_header(), shared.clone(), planned.clone(), limit);
         let grew = ordered
             .iter()
             .any(|entry| matches!(at_once(stream.add(entry, &mut no_pause)), Err(Grew)));
         if !grew {
-            wrong.push(format!("предел {limit} ({} частей по плану): рост не замечен", planned.len()));
+            wrong.push(format!(
+                "предел {limit} ({} частей по плану): рост не замечен",
+                planned.len()
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -3601,9 +4020,13 @@ fn a_stream_that_grew_says_so() {
 /// (`whole`: записям с меткой базы есть куда лечь).
 #[test]
 fn a_stream_that_shrank_fills_the_parts() {
-    let ip = collect(OFFICE_KINDS, [raw("ip", IP_ID, STORED_IP)]).expect("собрано").entries;
+    let ip = collect(OFFICE_KINDS, [raw("ip", IP_ID, STORED_IP)])
+        .expect("собрано")
+        .entries;
     let base = ip[0].meta().id();
-    let notes: Vec<Entry> = (1..=6).map(|n| sized(Note::KIND, n, 20_000, Some(base))).collect();
+    let notes: Vec<Entry> = (1..=6)
+        .map(|n| sized(Note::KIND, n, 20_000, Some(base)))
+        .collect();
     let limit = 50_000;
     let shared_bytes: usize = ip.iter().map(Entry::plain_bytes).sum();
     let planned = plan(shared_bytes, notes.iter().map(Entry::plain_bytes), limit);
@@ -3626,14 +4049,26 @@ fn a_stream_that_shrank_fills_the_parts() {
         if made.header.part().map(|part| (part.number(), part.of())) != Some((number, of)) {
             wrong.push(format!("часть {number}: шапка {:?}", made.header.part()));
         }
-        let file = seal(&made.header, &sample_lock(), &(200..220).collect::<Vec<u8>>());
+        let file = seal(
+            &made.header,
+            &sample_lock(),
+            &(200..220).collect::<Vec<u8>>(),
+        );
         let sealed = open(&file).expect("файл части открывается");
         match read(FULL_KINDS_UNDER_TEST, &sealed, &made.packed) {
             Ok(records) => {
-                if records.iter().filter(|entry| entry.kind() == Ip::KIND).count() != 1 {
+                if records
+                    .iter()
+                    .filter(|entry| entry.kind() == Ip::KIND)
+                    .count()
+                    != 1
+                {
                     wrong.push(format!("часть {number}: без ИП конторы"));
                 }
-                read_back += records.iter().filter(|entry| entry.kind() == Note::KIND).count();
+                read_back += records
+                    .iter()
+                    .filter(|entry| entry.kind() == Note::KIND)
+                    .count();
             }
             Err(error) => wrong.push(format!("часть {number} не читается: {error:?}")),
         }
@@ -3652,7 +4087,10 @@ fn a_stream_that_shrank_fills_the_parts() {
 fn measure_knows_the_size_without_parsing() {
     let mut wrong = Vec::new();
     for (kind, id, text) in [("note", NOTE_ID, STORED_NOTE), ("tag", TAG_ID, STORED_TAG)] {
-        let entry = collect(KINDS_UNDER_TEST, [raw(kind, id, text)]).expect("собрано").entries.remove(0);
+        let entry = collect(KINDS_UNDER_TEST, [raw(kind, id, text)])
+            .expect("собрано")
+            .entries
+            .remove(0);
         let measured = measure(raw(kind, id, text));
         let expected = Measured::Sized {
             bytes: entry.plain_bytes(),
@@ -3662,7 +4100,10 @@ fn measure_knows_the_size_without_parsing() {
             wrong.push(format!("{kind}: {measured:?}, а разбор — {expected:?}"));
         }
     }
-    if !matches!(measure(raw(Attachment::KIND, NOTE_ID, STORED_NOTE)), Measured::Sized { file: true, .. }) {
+    if !matches!(
+        measure(raw(Attachment::KIND, NOTE_ID, STORED_NOTE)),
+        Measured::Sized { file: true, .. }
+    ) {
         wrong.push("файл книги не назван файлом".to_owned());
     }
     for (kind, text) in [
@@ -3677,7 +4118,12 @@ fn measure_knows_the_size_without_parsing() {
             wrong.push(format!("{kind} {text}: не в разбор"));
         }
     }
-    if measure(Raw { kind: "note", id: NOTE_ID, text: None }) != Measured::Parse {
+    if measure(Raw {
+        kind: "note",
+        id: NOTE_ID,
+        text: None,
+    }) != Measured::Parse
+    {
         wrong.push("значение не строка — не в разбор".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -3691,22 +4137,42 @@ fn measure_knows_the_size_without_parsing() {
 fn the_first_pass_measures_a_base() {
     let file_text = STORED_NOTE.replace(NOTE_ID, "6f4c0b1e-2d3a-4b5c-8d9e-0a1b2c3d4e5f");
     let items = [
-        raw(Attachment::KIND, "6f4c0b1e-2d3a-4b5c-8d9e-0a1b2c3d4e5f", &file_text),
+        raw(
+            Attachment::KIND,
+            "6f4c0b1e-2d3a-4b5c-8d9e-0a1b2c3d4e5f",
+            &file_text,
+        ),
         raw("ip", IP_ID, STORED_IP),
         raw("note", NOTE_ID, STORED_NOTE),
         raw("note", "00000000-0000-4000-8000-000000000001", "не JSON"),
         raw("tag", TAG_ID, STORED_TAG_V1),
     ];
-    let measured = at_once(measure_sliced(FULL_KINDS_UNDER_TEST, items, &mut no_pause)).expect("измерено");
-    let entries = collect(FULL_KINDS_UNDER_TEST, items).expect("собрано").entries;
-    let by = |kind: &str| entries.iter().find(|entry| entry.kind() == kind).expect("запись").plain_bytes();
-    let file_bytes = file_text.len() - r#"{"format_version":27,"record":}"#.len() + RECORD_FRAME_BYTES;
+    let measured =
+        at_once(measure_sliced(FULL_KINDS_UNDER_TEST, items, &mut no_pause)).expect("измерено");
+    let entries = collect(FULL_KINDS_UNDER_TEST, items)
+        .expect("собрано")
+        .entries;
+    let by = |kind: &str| {
+        entries
+            .iter()
+            .find(|entry| entry.kind() == kind)
+            .expect("запись")
+            .plain_bytes()
+    };
+    let file_bytes =
+        file_text.len() - r#"{"format_version":27,"record":}"#.len() + RECORD_FRAME_BYTES;
     let mut wrong = Vec::new();
     if measured.records != [by("note"), by("tag")] || measured.files != [file_bytes] {
-        wrong.push(format!("размеры {:?} и файлов {:?}", measured.records, measured.files));
+        wrong.push(format!(
+            "размеры {:?} и файлов {:?}",
+            measured.records, measured.files
+        ));
     }
     if measured.shared.len() != 1 || measured.shared[0].kind() != Ip::KIND {
-        wrong.push(format!("общие {:?}", measured.shared.iter().map(Entry::kind).collect::<Vec<_>>()));
+        wrong.push(format!(
+            "общие {:?}",
+            measured.shared.iter().map(Entry::kind).collect::<Vec<_>>()
+        ));
     }
     // Двести записей прежней версии — разбор, и с паузами: полмегабайта
     // разобранного — пауза.
@@ -3724,10 +4190,16 @@ fn the_first_pass_measures_a_base() {
     let raws = old.iter().map(|(text, id)| raw("tag", id, text));
     let many = at_once(measure_sliced(KINDS_UNDER_TEST, raws, &mut pause)).expect("измерено");
     if many.records.len() != 200 || pauses == 0 {
-        wrong.push(format!("двести прежних: размеров {}, пауз {pauses}", many.records.len()));
+        wrong.push(format!(
+            "двести прежних: размеров {}, пауз {pauses}",
+            many.records.len()
+        ));
     }
     let newer = [raw("note", NOTE_ID, r#"{"format_version":99,"record":{}}"#)];
-    if !matches!(at_once(measure_sliced(KINDS_UNDER_TEST, newer, &mut no_pause)), Err(FormatError::Newer { found: 99 })) {
+    if !matches!(
+        at_once(measure_sliced(KINDS_UNDER_TEST, newer, &mut no_pause)),
+        Err(FormatError::Newer { found: 99 })
+    ) {
         wrong.push("запись новее программы не остановила проход".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -3736,8 +4208,20 @@ fn the_first_pass_measures_a_base() {
 /// Файлы книги копии всех ИП — суммой по базам (задача 122).
 #[test]
 fn files_add_up() {
-    let one = Files { bytes: 3, removed: 1 };
-    let two = Files { bytes: 5, removed: 0 };
-    assert_eq!(one.plus(two), Files { bytes: 8, removed: 1 });
+    let one = Files {
+        bytes: 3,
+        removed: 1,
+    };
+    let two = Files {
+        bytes: 5,
+        removed: 0,
+    };
+    assert_eq!(
+        one.plus(two),
+        Files {
+            bytes: 8,
+            removed: 1
+        }
+    );
     assert_eq!(Files::default().plus(one), one);
 }

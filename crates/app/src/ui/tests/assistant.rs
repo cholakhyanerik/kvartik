@@ -32,7 +32,10 @@ async fn until(check: impl Fn() -> bool) -> bool {
 }
 
 fn frame(host: &HtmlElement) -> Option<HtmlElement> {
-    host.query_selector("#ask iframe.ai-frame").ok().flatten().map(JsCast::unchecked_into)
+    host.query_selector("#ask iframe.ai-frame")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into)
 }
 
 /// Окно рамки.
@@ -45,14 +48,18 @@ fn inner(frame: &HtmlElement) -> JsValue {
 fn run_in(window: &JsValue, args: &str, body: &str, values: &[JsValue]) -> JsValue {
     let make = Reflect::get(window, &"Function".into()).expect("у окна рамки есть Function");
     let make: &Function = make.unchecked_ref();
-    let made = Reflect::construct(make, &Array::of2(&JsValue::from_str(args), &JsValue::from_str(body)))
-        .expect("функция в окне рамки создаётся");
+    let made = Reflect::construct(
+        make,
+        &Array::of2(&JsValue::from_str(args), &JsValue::from_str(body)),
+    )
+    .expect("функция в окне рамки создаётся");
     let call: Function = made.unchecked_into();
     let list = Array::new();
     for value in values {
         list.push(value);
     }
-    call.apply(&JsValue::NULL, &list).expect("функция в окне рамки идёт")
+    call.apply(&JsValue::NULL, &list)
+        .expect("функция в окне рамки идёт")
 }
 
 /// Сообщения окна, которые получила рамка, — JSON-текстом.
@@ -92,7 +99,12 @@ async fn panics_while(wait: impl std::future::Future<Output = ()>) -> bool {
 
 /// Рамка — окну: сообщение строкой, как шлёт рамка.
 fn say(window: &JsValue, text: &str) {
-    run_in(window, "text", "parent.postMessage(text, '*');", &[JsValue::from_str(text)]);
+    run_in(
+        window,
+        "text",
+        "parent.postMessage(text, '*');",
+        &[JsValue::from_str(text)],
+    );
 }
 
 /// Рамка встаёт, окно говорит ей язык и день, а ключ 0.0.158 стирает и рамке
@@ -106,7 +118,9 @@ async fn the_assistant_is_a_frame_of_its_own_origin_and_the_window_answers_it() 
     let old = Setup::new(Provider::Claude, "sk-ant-old-1", "").expect("годится");
     device.set_ai(&old.to_text());
     device.set_ai_by(None);
-    let origin = web_sys::window().and_then(|window| window.location().origin().ok()).expect("у страницы тестов есть адрес");
+    let origin = web_sys::window()
+        .and_then(|window| window.location().origin().ok())
+        .expect("у страницы тестов есть адрес");
     TEST_ORIGIN.with_borrow_mut(|test| *test = Some(origin));
     let (host, mounted) = mount_at("#/ask");
     let mut wrong = Vec::new();
@@ -120,10 +134,18 @@ async fn the_assistant_is_a_frame_of_its_own_origin_and_the_window_answers_it() 
         panic!("{wrong:#?}");
     };
     if element.get_attribute("title").as_deref() != Some(t(lang, Key::AiTitle)) {
-        wrong.push(format!("у рамки подпись {:?}", element.get_attribute("title")));
+        wrong.push(format!(
+            "у рамки подпись {:?}",
+            element.get_attribute("title")
+        ));
     }
-    if !element.get_attribute("sandbox").is_some_and(|sandbox| sandbox.contains("allow-scripts") && !sandbox.contains("allow-top-navigation")) {
-        wrong.push(format!("у рамки sandbox {:?}", element.get_attribute("sandbox")));
+    if !element.get_attribute("sandbox").is_some_and(|sandbox| {
+        sandbox.contains("allow-scripts") && !sandbox.contains("allow-top-navigation")
+    }) {
+        wrong.push(format!(
+            "у рамки sandbox {:?}",
+            element.get_attribute("sandbox")
+        ));
     }
     if !wait_for(&host, t(lang, Key::PartLoading)).await {
         wrong.push("пока рамка не встала, нет «Загрузка…»".to_owned());
@@ -134,7 +156,12 @@ async fn the_assistant_is_a_frame_of_its_own_origin_and_the_window_answers_it() 
         wrong.push("база окна не открылась".to_owned());
     }
     let window = inner(&element);
-    run_in(&window, "", "window.__got = []; addEventListener('message', (event) => window.__got.push(event.data));", &[]);
+    run_in(
+        &window,
+        "",
+        "window.__got = []; addEventListener('message', (event) => window.__got.push(event.data));",
+        &[],
+    );
     say(&window, r#"{"kind":"ready"}"#);
     if !until(|| {
         let got = got(&window);
@@ -142,21 +169,39 @@ async fn the_assistant_is_a_frame_of_its_own_origin_and_the_window_answers_it() 
     })
     .await
     {
-        wrong.push(format!("рамка не получила состояние окна: {}", got(&window)));
+        wrong.push(format!(
+            "рамка не получила состояние окна: {}",
+            got(&window)
+        ));
     }
     if device.ai().is_some() {
         wrong.push("ключ 0.0.158 остался в окне".to_owned());
     }
-    if !until(|| !host.text_content().unwrap_or_default().contains(t(lang, Key::PartLoading))).await {
+    if !until(|| {
+        !host
+            .text_content()
+            .unwrap_or_default()
+            .contains(t(lang, Key::PartLoading))
+    })
+    .await
+    {
         wrong.push("встала рамка, а «Загрузка…» осталась".to_owned());
     }
     say(&window, r#"{"kind":"connected","provider":"gemini"}"#);
     if !until(|| device.ai_by().as_deref() == Some("gemini")).await {
-        wrong.push(format!("какой ИИ подключён, окно не запомнило: {:?}", device.ai_by()));
+        wrong.push(format!(
+            "какой ИИ подключён, окно не запомнило: {:?}",
+            device.ai_by()
+        ));
     }
     say(&window, r#"{"kind":"height","px":640}"#);
-    if !until(|| element.style().get_property_value("height").ok().as_deref() == Some("640px")).await {
-        wrong.push(format!("высота рамки — {:?}", element.style().get_property_value("height")));
+    if !until(|| element.style().get_property_value("height").ok().as_deref() == Some("640px"))
+        .await
+    {
+        wrong.push(format!(
+            "высота рамки — {:?}",
+            element.style().get_property_value("height")
+        ));
     }
     // Всё, что окно послало рамке до высоты, к ней уже пришло: ключа среди
     // этого нет.
@@ -166,7 +211,10 @@ async fn the_assistant_is_a_frame_of_its_own_origin_and_the_window_answers_it() 
     // Сообщение не от рамки — от самого окна — мимо, сколько бы оно ни
     // называло себя рамкой.
     if let Some(top) = web_sys::window() {
-        let _ = top.post_message(&JsValue::from_str(r#"{"kind":"connected","provider":"grok"}"#), "*");
+        let _ = top.post_message(
+            &JsValue::from_str(r#"{"kind":"connected","provider":"grok"}"#),
+            "*",
+        );
     }
     // И от рамки — испорченное и чужого вида — мимо.
     say(&window, r#"{"kind":"connected","provider":"mistral"}"#);
@@ -198,7 +246,9 @@ async fn the_assistant_is_a_frame_of_its_own_origin_and_the_window_answers_it() 
 async fn a_frame_that_does_not_come_says_so_and_its_wait_goes_with_the_window() {
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
-    let origin = web_sys::window().and_then(|window| window.location().origin().ok()).expect("у страницы тестов есть адрес");
+    let origin = web_sys::window()
+        .and_then(|window| window.location().origin().ok())
+        .expect("у страницы тестов есть адрес");
     TEST_ORIGIN.with_borrow_mut(|test| *test = Some(origin));
     // Рамка тестов — пустая страница: «встала» она не скажет никогда.
     LOAD_WAIT.with(|wait| wait.set(Some(std::time::Duration::from_millis(300))));
@@ -220,7 +270,14 @@ async fn a_frame_that_does_not_come_says_so_and_its_wait_goes_with_the_window() 
         Some(retry) => retry.click(),
         None => wrong.push("нет «Загрузить снова»".to_owned()),
     }
-    if !until(|| !host.text_content().unwrap_or_default().contains(t(lang, Key::AiFrameFailed))).await {
+    if !until(|| {
+        !host
+            .text_content()
+            .unwrap_or_default()
+            .contains(t(lang, Key::AiFrameFailed))
+    })
+    .await
+    {
         wrong.push("после «Загрузить снова» слова о сбое остались".to_owned());
     }
     drop(mounted);

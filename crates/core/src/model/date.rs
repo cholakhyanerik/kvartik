@@ -745,7 +745,9 @@ mod tests {
         for (from, months, expected) in cases {
             let got = from.add_months(months);
             if got != expected {
-                wrong.push(format!("{from:?} + {months} мес.: {got:?}, а не {expected:?}"));
+                wrong.push(format!(
+                    "{from:?} + {months} мес.: {got:?}, а не {expected:?}"
+                ));
             }
         }
         assert!(wrong.is_empty(), "не тот месяц: {wrong:#?}");

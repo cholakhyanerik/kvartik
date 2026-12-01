@@ -24,12 +24,12 @@ mod motion;
 mod nav;
 mod office;
 mod onboarding;
+mod opening;
 pub mod panic;
 mod paper;
 mod password;
 mod profile;
 mod pwa;
-mod opening;
 mod report;
 mod route;
 mod settings;
@@ -66,8 +66,8 @@ use pwa::{Program, UpdateDialog, UpdateNotice};
 use report::ReportScreen;
 use route::{Router, Screen};
 use settings::{Look, SettingsEntry, SettingsScreen};
-use sync::{SyncEntry, SyncScreen};
 use storage::{Storage, StorageAlert, StorageSection};
+use sync::{SyncEntry, SyncScreen};
 use tax::{Closings, Sources, TaxScreen};
 
 /// Строка окна на его языке — производное от сигнала языка, а не значение,
@@ -297,7 +297,11 @@ pub fn App() -> impl IntoView {
     };
 
     // Экран сменился — страница с его начала, фокус на его заголовке.
-    Effect::watch(move || router.screen(), |screen, _, _| route::shown(*screen), false);
+    Effect::watch(
+        move || router.screen(),
+        |screen, _, _| route::shown(*screen),
+        false,
+    );
 
     let hidden = move |screen: Screen| move || !router.shows(screen);
     // Первый запуск и окно под окнами «Что нового» и о конце ключа неактивны:

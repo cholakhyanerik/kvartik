@@ -42,7 +42,6 @@ use kvartik_core::model::office::Issuing;
 use kvartik_core::theme::{self, Choice, Low, Paint, Pair, Palette, Pick, Record, Rgb, Sheet};
 use leptos::prelude::*;
 
-
 use crate::platform::look;
 use crate::store::DB_NAME;
 use crate::store::device::Device;
@@ -118,7 +117,12 @@ pub fn SettingsEntry(lang: ReadSignal<Lang>) -> impl IntoView {
 /// с первого показа (`split::screen`). «Назад» нет: на компьютере это свой
 /// раздел меню, а на телефоне вкладки внизу видны всегда.
 #[component]
-pub fn SettingsScreen(lang: ReadSignal<Lang>, look: Look, backups: Backups, router: Router) -> impl IntoView {
+pub fn SettingsScreen(
+    lang: ReadSignal<Lang>,
+    look: Look,
+    backups: Backups,
+    router: Router,
+) -> impl IntoView {
     view! {
         <h1 tabindex="-1">{tr(lang, Key::SettingsTitle)}</h1>
         <BackupChip lang backups nudge=true />
@@ -288,9 +292,15 @@ pub(in crate::ui) fn IssuerChoice(
         // него — «это устройство» включило бы выпуск без вопроса (ревью
         // задачи 124).
         let known = Device::new().peers();
-        let issuing = known.list().iter().find(|peer| peer.issues == Some(true)).cloned();
+        let issuing = known
+            .list()
+            .iter()
+            .find(|peer| peer.issues == Some(true))
+            .cloned();
         match issuing {
-            Some(peer) => confirm.set(Some(peer.name.unwrap_or_else(|| nameless(lang.get_untracked())))),
+            Some(peer) => confirm.set(Some(
+                peer.name.unwrap_or_else(|| nameless(lang.get_untracked())),
+            )),
             None => {
                 if set(false) {
                     moved.set(None);
@@ -307,7 +317,14 @@ pub(in crate::ui) fn IssuerChoice(
         tick.update(|n| *n += 1);
     };
     // Отмеченная — только та, кому выпуск отдан при последнем обмене.
-    let issuing_peer = move || peers.with(|peers| peers.iter().find(|peer| peer.issues == Some(true)).map(|peer| peer.id));
+    let issuing_peer = move || {
+        peers.with(|peers| {
+            peers
+                .iter()
+                .find(|peer| peer.issues == Some(true))
+                .map(|peer| peer.id)
+        })
+    };
     view! {
         <fieldset class="group issuer">
             <legend>{tr(lang, Key::SyncIssuerTitle)}</legend>
@@ -503,7 +520,10 @@ fn low_words(lang: Lang, low: Low) -> String {
     };
     fill(
         t(lang, key),
-        &[&i18n::decimal(lang, low.tenths, 1), &i18n::decimal(lang, low.need_tenths, 1)],
+        &[
+            &i18n::decimal(lang, low.tenths, 1),
+            &i18n::decimal(lang, low.need_tenths, 1),
+        ],
     )
 }
 
@@ -536,11 +556,10 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
     let scheme = RwSignal::new(look::device_scheme());
     StoredValue::new_local(look::watch_scheme(move |now| scheme.set(now)));
     let record = Device::new().colors().and_then(|text| Record::parse(&text));
-    let choice = RwSignal::new(
-        record
-            .as_ref()
-            .map_or_else(|| Choice::new(scheme.get_untracked()), |record| record.choice),
-    );
+    let choice = RwSignal::new(record.as_ref().map_or_else(
+        || Choice::new(scheme.get_untracked()),
+        |record| record.choice,
+    ));
     let painted = RwSignal::new(record.map(|record| record.paint));
     // Выбор сменился — палитра на страницу сразу, и на устройство: окно
     // перекрашивается, пока человек ведёт по выбору цвета. Копия первого
@@ -569,7 +588,11 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
     // устройства.
     let shown = move |pick: Pick| {
         painted
-            .with(|paint| paint.as_ref().and_then(|paint| paint.colors.get(pick.token())))
+            .with(|paint| {
+                paint
+                    .as_ref()
+                    .and_then(|paint| paint.colors.get(pick.token()))
+            })
             .or_else(|| {
                 let scheme = scheme.get();
                 themes.with_value(|(light, dark)| match scheme {
@@ -582,7 +605,11 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
     // устройства сейчас, а не той, что была при первом показе экрана.
     let current = move || {
         let now = choice.get_untracked();
-        if now.is_empty() { Choice::new(scheme.get_untracked()) } else { now }
+        if now.is_empty() {
+            Choice::new(scheme.get_untracked())
+        } else {
+            now
+        }
     };
     let lows = Memo::new(move |_| {
         painted.with(|paint| {
@@ -753,7 +780,11 @@ mod tests {
     fn the_palette_comes_from_the_window_tokens() {
         let (light, dark) = themes();
         for pick in Pick::ALL {
-            assert!(light.get(pick.token()).is_some(), "светлая: {}", pick.token());
+            assert!(
+                light.get(pick.token()).is_some(),
+                "светлая: {}",
+                pick.token()
+            );
             assert!(dark.get(pick.token()).is_some(), "тёмная: {}", pick.token());
         }
     }

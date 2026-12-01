@@ -38,7 +38,10 @@ fn data_shape_is_pinned() {
     assert_eq!(closing.data().rules.to_string(), "2026.2");
     assert_eq!(closing.data().tax, 45_000);
     let line = &closing.data().lines[0];
-    assert_eq!((line.kind, line.income, line.rate), (IncomeKind::Other, 1_000_000, percent("10")));
+    assert_eq!(
+        (line.kind, line.income, line.rate),
+        (IncomeKind::Other, 1_000_000, percent("10"))
+    );
     assert_eq!(
         line.deduction,
         Some(Deduction {
@@ -55,8 +58,14 @@ fn data_shape_is_pinned() {
             carry_out: 2_000,
         })
     );
-    assert_eq!(closing.carry_out(), BTreeMap::from([(IncomeKind::Other, 2_000)]));
-    assert_eq!(serde_json::to_string(&closing).ok().as_deref(), Some(CLOSING));
+    assert_eq!(
+        closing.carry_out(),
+        BTreeMap::from([(IncomeKind::Other, 2_000)])
+    );
+    assert_eq!(
+        serde_json::to_string(&closing).ok().as_deref(),
+        Some(CLOSING)
+    );
 }
 
 /// Снимок версий до 18 читается без деления x.4 — «не сказано», а не ноль
@@ -68,7 +77,10 @@ fn a_snapshot_before_the_split_reads_without_it() {
     assert_eq!((deduction.direct, deduction.expenses), (None, 950_000));
     let written = CLOSING.replace(r#""direct":0"#, r#""direct":null"#);
     assert_ne!(written, CLOSING, "образец поправлен");
-    assert_eq!(serde_json::to_string(&closing).ok().as_deref(), Some(written.as_str()));
+    assert_eq!(
+        serde_json::to_string(&closing).ok().as_deref(),
+        Some(written.as_str())
+    );
 }
 
 /// Снимок, которого команда не пишет, — порча: квартал не из календаря,
@@ -76,10 +88,16 @@ fn a_snapshot_before_the_split_reads_without_it() {
 /// меньше нуля, прямых расходов больше всех, незнакомое поле.
 #[test]
 fn data_rejects_what_close_never_writes() {
-    let fine = [CLOSING.replace(r#""direct":0"#, r#""direct":950000"#), CLOSING.replace(r#""direct":0"#, r#""direct":null"#)];
+    let fine = [
+        CLOSING.replace(r#""direct":0"#, r#""direct":950000"#),
+        CLOSING.replace(r#""direct":0"#, r#""direct":null"#),
+    ];
     for text in &fine {
         assert_ne!(text, CLOSING, "образец поправлен");
-        assert!(serde_json::from_str::<Closing>(text).is_ok(), "годный снимок не прочитан: {text}");
+        assert!(
+            serde_json::from_str::<Closing>(text).is_ok(),
+            "годный снимок не прочитан: {text}"
+        );
     }
     let cases = [
         CLOSING.replace(r#""direct":0"#, r#""direct":950001"#),
@@ -115,14 +133,24 @@ fn data_rejects_what_close_never_writes() {
 fn reopening_marks_and_the_latest_wins() {
     let closing: Closing = serde_json::from_str(CLOSING).expect("снимок читается");
     let q = closing.quarter();
-    let reopened = closing.reopen(Timestamp::from_unix_millis(1_760_000_000_001)).expect("был закрыт");
+    let reopened = closing
+        .reopen(Timestamp::from_unix_millis(1_760_000_000_001))
+        .expect("был закрыт");
     assert!(reopened.is_deleted());
-    assert!(reopened.reopen(Timestamp::from_unix_millis(1_760_000_000_002)).is_none());
+    assert!(
+        reopened
+            .reopen(Timestamp::from_unix_millis(1_760_000_000_002))
+            .is_none()
+    );
     assert!(Closing::current(std::slice::from_ref(&reopened), q).is_none());
-    let mut newer: Closing = serde_json::from_str(&CLOSING.replace("1760000000000", "1760000000500")).expect("снимок");
+    let mut newer: Closing =
+        serde_json::from_str(&CLOSING.replace("1760000000000", "1760000000500")).expect("снимок");
     newer.meta = RecordMeta::new(Timestamp::from_unix_millis(1_760_000_000_500));
     let both = [closing.clone(), newer.clone()];
-    assert_eq!(Closing::current(&both, q).map(Closing::id), Some(newer.id()));
+    assert_eq!(
+        Closing::current(&both, q).map(Closing::id),
+        Some(newer.id())
+    );
 }
 
 /// «Вернуть» снимает метку: снимок снова живой, с теми же числами и версией
@@ -132,20 +160,41 @@ fn reopening_marks_and_the_latest_wins() {
 #[test]
 fn restoring_unmarks_and_keeps_the_numbers() {
     let closing: Closing = serde_json::from_str(CLOSING).expect("снимок читается");
-    assert!(closing.restore(std::slice::from_ref(&closing), Timestamp::from_unix_millis(1_760_000_000_001)).is_none());
-    let reopened = closing.reopen(Timestamp::from_unix_millis(1_760_000_000_001)).expect("был закрыт");
+    assert!(
+        closing
+            .restore(
+                std::slice::from_ref(&closing),
+                Timestamp::from_unix_millis(1_760_000_000_001)
+            )
+            .is_none()
+    );
+    let reopened = closing
+        .reopen(Timestamp::from_unix_millis(1_760_000_000_001))
+        .expect("был закрыт");
 
     let mut newer: Closing = serde_json::from_str(CLOSING).expect("снимок читается");
     newer.meta = RecordMeta::new(Timestamp::from_unix_millis(1_760_000_000_001));
     let closed_again = [reopened.clone(), newer];
-    assert!(reopened.restore(&closed_again, Timestamp::from_unix_millis(1_760_000_000_002)).is_none());
+    assert!(
+        reopened
+            .restore(
+                &closed_again,
+                Timestamp::from_unix_millis(1_760_000_000_002)
+            )
+            .is_none()
+    );
 
     let alone = std::slice::from_ref(&reopened);
-    let restored = reopened.restore(alone, Timestamp::from_unix_millis(1_760_000_000_002)).expect("был открыт снова");
+    let restored = reopened
+        .restore(alone, Timestamp::from_unix_millis(1_760_000_000_002))
+        .expect("был открыт снова");
     assert!(!restored.is_deleted());
     assert_eq!(restored.id(), closing.id());
     assert_eq!(restored.data(), closing.data());
-    assert_eq!(restored.modified(), Timestamp::from_unix_millis(1_760_000_000_002));
+    assert_eq!(
+        restored.modified(),
+        Timestamp::from_unix_millis(1_760_000_000_002)
+    );
     assert_eq!(
         Closing::current(std::slice::from_ref(&restored), closing.quarter()).map(Closing::id),
         Some(closing.id())

@@ -36,8 +36,15 @@ use kvartik_core::release::Legal;
 /// строкам где угодно, а таблица строк ставит неразрывный пробел перед
 /// тире и в «30 дней».
 fn flat(text: &str) -> String {
-    let lines: Vec<&str> = text.lines().map(|line| line.trim_start().trim_start_matches('>')).collect();
-    lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim_start().trim_start_matches('>'))
+        .collect();
+    lines
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Файл как есть, строками.
@@ -75,7 +82,12 @@ const EN_MONTHS: [&str; 12] = [
 fn edition_day(lang: Lang, day: Date) -> String {
     match lang {
         Lang::Am | Lang::Ru => format!("{:02}.{:02}.{}", day.day(), day.month(), day.year()),
-        Lang::En => format!("{} {}, {}", EN_MONTHS[usize::from(day.month() - 1)], day.day(), day.year()),
+        Lang::En => format!(
+            "{} {}, {}",
+            EN_MONTHS[usize::from(day.month() - 1)],
+            day.day(),
+            day.year()
+        ),
     }
 }
 
@@ -83,7 +95,10 @@ fn edition_day(lang: Lang, day: Date) -> String {
 /// и окно (`Key::DaysOne`…), но с обычным пробелом.
 fn days(lang: Lang, n: i32) -> String {
     let n = u64::from(n.unsigned_abs());
-    flat(&fill(plural(lang, n, Key::DaysOne, Key::DaysFew, Key::DaysMany), &[&n.to_string()]))
+    flat(&fill(
+        plural(lang, n, Key::DaysOne, Key::DaysFew, Key::DaysMany),
+        &[&n.to_string()],
+    ))
 }
 
 /// Слова согласия — только действующей редакции: каждая фраза согласия
@@ -102,11 +117,16 @@ fn posts_ask_for_the_current_terms_edition() {
         }
         // Начало фразы — до дня редакции: так находится и фраза с другим
         // днём, которого нет среди прежних (опечатка).
-        let stem = accept.split(|c: char| c.is_ascii_digit()).next().unwrap_or_default();
+        let stem = accept
+            .split(|c: char| c.is_ascii_digit())
+            .next()
+            .unwrap_or_default();
         for (at, _) in posts.match_indices(stem) {
             if !posts[at..].starts_with(&accept) {
                 let tail: String = posts[at..].chars().take(accept.chars().count()).collect();
-                wrong.push(format!("{lang:?}: слова согласия не действующей редакции: «{tail}»"));
+                wrong.push(format!(
+                    "{lang:?}: слова согласия не действующей редакции: «{tail}»"
+                ));
             }
         }
         for &day in Legal::Terms.earlier() {
@@ -132,15 +152,26 @@ fn posts_offer_the_trial_key_and_no_days_without_one() {
     for lang in Lang::ALL {
         let old = days(lang, TRIAL_DAYS);
         if posts.contains(&old) {
-            wrong.push(format!("{lang:?}: «{old}» — пробного периода без ключа нет с 0.0.162"));
+            wrong.push(format!(
+                "{lang:?}: «{old}» — пробного периода без ключа нет с 0.0.162"
+            ));
         }
     }
     let count = FREE_DOCUMENTS as u64;
     let documents = fill(
-        plural(Lang::Ru, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+        plural(
+            Lang::Ru,
+            count,
+            Key::DocumentsOne,
+            Key::DocumentsFew,
+            Key::DocumentsMany,
+        ),
         &[&count.to_string()],
     );
-    let trial = flat(&fill(t(Lang::Ru, Key::WelcomeTrial), &[&documents, &days(Lang::Ru, TRIAL_KEY_DAYS)]));
+    let trial = flat(&fill(
+        t(Lang::Ru, Key::WelcomeTrial),
+        &[&documents, &days(Lang::Ru, TRIAL_KEY_DAYS)],
+    ));
     if !posts.contains(&trial) {
         wrong.push(format!("Ru: нет слов о пробном ключе «{trial}»"));
     }
@@ -168,16 +199,40 @@ enum Exempt {
 /// только сокращается: новый раздел с постом в него не попадает.
 const EXEMPT: [(u32, Exempt, &str); 9] = [
     (1, Exempt::Draft, "бета по-русски — черновик до Правила 15"),
-    (2, Exempt::Draft, "запуск по-русски — черновик до Правила 15"),
-    (3, Exempt::Draft, "пост по-английски — черновик до Правила 15"),
-    (4, Exempt::Draft, "пост по-армянски — черновик до Правила 15"),
+    (
+        2,
+        Exempt::Draft,
+        "запуск по-русски — черновик до Правила 15",
+    ),
+    (
+        3,
+        Exempt::Draft,
+        "пост по-английски — черновик до Правила 15",
+    ),
+    (
+        4,
+        Exempt::Draft,
+        "пост по-армянски — черновик до Правила 15",
+    ),
     (5, Exempt::NotAPost, "письмо бухгалтерам — не пост"),
     // Шестой — решение агента 2026-11-29: заготовки ответов на частые
     // вопросы — ответы людям, как раздел 7, а не пост.
-    (6, Exempt::NotAPost, "заготовки ответов на частые вопросы — не пост"),
+    (
+        6,
+        Exempt::NotAPost,
+        "заготовки ответов на частые вопросы — не пост",
+    ),
     (7, Exempt::NotAPost, "ответ участнику беты — не пост"),
-    (8, Exempt::Draft, "сообщение под постом Russian team — черновик до Правила 15"),
-    (9, Exempt::Published, "пост в LinkedIn — опубликован 2026-11-29, до Правила 15, и не правится"),
+    (
+        8,
+        Exempt::Draft,
+        "сообщение под постом Russian team — черновик до Правила 15",
+    ),
+    (
+        9,
+        Exempt::Published,
+        "пост в LinkedIn — опубликован 2026-11-29, до Правила 15, и не правится",
+    ),
 ];
 
 /// Последний раздел `posts.md` на день Правила 15 (2026-11-29): номер
@@ -229,7 +284,11 @@ fn sections(text: &str) -> Vec<Section<'_>> {
             let number = heading.split_once(". ").and_then(|(n, _)| n.parse().ok());
             current = number.is_some();
             if let Some(number) = number {
-                out.push(Section { number, lines: Vec::new(), parts: 0 });
+                out.push(Section {
+                    number,
+                    lines: Vec::new(),
+                    parts: 0,
+                });
             }
         } else if current && let Some(section) = out.last_mut() {
             section.lines.push(line);
@@ -242,7 +301,10 @@ fn sections(text: &str) -> Vec<Section<'_>> {
 /// после « — ».
 fn part(item: &str) -> (String, bool) {
     match item.split_once(" —") {
-        Some((name, text)) => (name.trim().trim_matches('*').to_owned(), !text.trim().is_empty()),
+        Some((name, text)) => (
+            name.trim().trim_matches('*').to_owned(),
+            !text.trim().is_empty(),
+        ),
         None => (item.trim().trim_matches('*').to_owned(), false),
     }
 }
@@ -284,7 +346,9 @@ fn structure_problems(lines: &[&str], parts: usize) -> Vec<String> {
         }
         let names: Vec<&str> = items.iter().map(|(name, _)| name.as_str()).collect();
         if names != PARTS {
-            problems.push(format!("«{head}»: части {names:?}, а нужны {PARTS:?} в этом порядке"));
+            problems.push(format!(
+                "«{head}»: части {names:?}, а нужны {PARTS:?} в этом порядке"
+            ));
         }
         for (name, _) in items.iter().filter(|(_, text)| !text) {
             problems.push(format!("«{head}»: у части «{name}» нет текста"));
@@ -322,10 +386,14 @@ fn every_post_has_its_structure_note() {
             ));
         }
         let Some(section) = sections.iter().find(|section| section.number == number) else {
-            wrong.push(format!("раздел {number} («{what}») в исключениях, а в файле его нет — номера сдвинулись?"));
+            wrong.push(format!(
+                "раздел {number} («{what}») в исключениях, а в файле его нет — номера сдвинулись?"
+            ));
             continue;
         };
-        if matches!(why, Exempt::Draft) && structure_problems(&section.lines, section.parts).is_empty() {
+        if matches!(why, Exempt::Draft)
+            && structure_problems(&section.lines, section.parts).is_empty()
+        {
             wrong.push(format!("раздел {number} переписан по Правилу 15 — убрать его из `EXEMPT`, и тест начнёт его проверять"));
         }
     }
@@ -352,23 +420,89 @@ fn structure_note_is_read_strictly() {
         "  страх ошибиться",
         "- **Сведения** — ссылка, почта, оговорка",
     ];
-    let plain = ["Структура, по-армянски:", "- Зацепка — а", "- Польза — б", "- Проблема — в", "- Сведения — г"];
-    let continued = ["Структура:", "- **Зацепка** —", "  а", "- **Польза** — б", "- **Проблема** — в", "- **Сведения** — г"];
+    let plain = [
+        "Структура, по-армянски:",
+        "- Зацепка — а",
+        "- Польза — б",
+        "- Проблема — в",
+        "- Сведения — г",
+    ];
+    let continued = [
+        "Структура:",
+        "- **Зацепка** —",
+        "  а",
+        "- **Польза** — б",
+        "- **Проблема** — в",
+        "- **Сведения** — г",
+    ];
     let mut wrong = Vec::new();
-    for (what, lines) in [("полная", &good[..]), ("без жирного", &plain[..]), ("текст строкой ниже", &continued[..])] {
+    for (what, lines) in [
+        ("полная", &good[..]),
+        ("без жирного", &plain[..]),
+        ("текст строкой ниже", &continued[..]),
+    ] {
         let problems = structure_problems(lines, 0);
         if !problems.is_empty() {
             wrong.push(format!("{what}: зря {problems:?}"));
         }
     }
-    let second: Vec<&str> = good.iter().copied().chain(["Структура, по-русски:", "- **Зацепка** — а"]).collect();
+    let second: Vec<&str> = good
+        .iter()
+        .copied()
+        .chain(["Структура, по-русски:", "- **Зацепка** — а"])
+        .collect();
     let bad: [(&str, &[&str]); 7] = [
         ("нет заметки", &["Текст поста без заметки"]),
-        ("нет части", &["Структура:", "- **Зацепка** — а", "- **Проблема** — в", "- **Сведения** — г"]),
-        ("другое имя", &["Структура:", "- **Зацепка** — а", "- **Польза** — б", "- **Боль** — в", "- **Сведения** — г"]),
-        ("не тот порядок", &["Структура:", "- **Польза** — б", "- **Зацепка** — а", "- **Проблема** — в", "- **Сведения** — г"]),
-        ("пустая часть", &["Структура:", "- **Зацепка** —", "- **Польза** — б", "- **Проблема** — в", "- **Сведения** — г"]),
-        ("лишняя часть", &["Структура:", "- **Зацепка** — а", "- **Польза** — б", "- **Проблема** — в", "- **Сведения** — г", "- **Цена** — д"]),
+        (
+            "нет части",
+            &[
+                "Структура:",
+                "- **Зацепка** — а",
+                "- **Проблема** — в",
+                "- **Сведения** — г",
+            ],
+        ),
+        (
+            "другое имя",
+            &[
+                "Структура:",
+                "- **Зацепка** — а",
+                "- **Польза** — б",
+                "- **Боль** — в",
+                "- **Сведения** — г",
+            ],
+        ),
+        (
+            "не тот порядок",
+            &[
+                "Структура:",
+                "- **Польза** — б",
+                "- **Зацепка** — а",
+                "- **Проблема** — в",
+                "- **Сведения** — г",
+            ],
+        ),
+        (
+            "пустая часть",
+            &[
+                "Структура:",
+                "- **Зацепка** —",
+                "- **Польза** — б",
+                "- **Проблема** — в",
+                "- **Сведения** — г",
+            ],
+        ),
+        (
+            "лишняя часть",
+            &[
+                "Структура:",
+                "- **Зацепка** — а",
+                "- **Польза** — б",
+                "- **Проблема** — в",
+                "- **Сведения** — г",
+                "- **Цена** — д",
+            ],
+        ),
         ("вторая заметка неполная", &second[..]),
     ];
     for (what, lines) in bad {
@@ -379,9 +513,14 @@ fn structure_note_is_read_strictly() {
     // Пост на двух языках: частей — разделителей в блоке ``` и ещё одна,
     // и у каждой части своя полная заметка.
     let note = "- **Зацепка** — а\n- **Польза** — б\n- **Проблема** — в\n- **Сведения** — г\n";
-    let one = format!("## 1. Пост\n\n```text\nПо-армянски\n{PART_BREAK}\nПо-русски\n```\n\nСтруктура, по-армянски:\n{note}");
+    let one = format!(
+        "## 1. Пост\n\n```text\nПо-армянски\n{PART_BREAK}\nПо-русски\n```\n\nСтруктура, по-армянски:\n{note}"
+    );
     let two = format!("{one}\nСтруктура, по-русски:\n{note}");
-    for (what, text, ok) in [("на двух языках, одна заметка", &one, false), ("на двух языках, две заметки", &two, true)] {
+    for (what, text, ok) in [
+        ("на двух языках, одна заметка", &one, false),
+        ("на двух языках, две заметки", &two, true),
+    ] {
         let found = sections(text);
         let Some(section) = found.first() else {
             wrong.push(format!("{what}: раздела не нашлось"));
@@ -392,7 +531,14 @@ fn structure_note_is_read_strictly() {
         }
         let problems = structure_problems(&section.lines, section.parts);
         if problems.is_empty() != ok {
-            wrong.push(format!("{what}: {}", if ok { format!("зря {problems:?}") } else { "не замечено".to_owned() }));
+            wrong.push(format!(
+                "{what}: {}",
+                if ok {
+                    format!("зря {problems:?}")
+                } else {
+                    "не замечено".to_owned()
+                }
+            ));
         }
     }
     // Заметка в блоке ``` — текст поста, а не заметка; `## ` без номера
@@ -407,9 +553,13 @@ fn structure_note_is_read_strictly() {
         wrong.push(format!("разделы {numbers:?}, а нужны [1, 10]"));
     }
     if found.iter().any(|section| section.parts != 0) {
-        wrong.push("разделитель вне блока ``` или пост без разделителя засчитан частями".to_owned());
+        wrong
+            .push("разделитель вне блока ``` или пост без разделителя засчитан частями".to_owned());
     }
-    if found.first().is_some_and(|section| structure_problems(&section.lines, section.parts).is_empty()) {
+    if found
+        .first()
+        .is_some_and(|section| structure_problems(&section.lines, section.parts).is_empty())
+    {
         wrong.push("заметка в блоке ``` засчитана".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

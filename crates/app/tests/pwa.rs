@@ -39,10 +39,7 @@ impl Png {
     fn open(path: &str) -> Self {
         let file = app_dir().join("public").join(path);
         let bytes = fs::read(&file).unwrap_or_else(|_| panic!("{path}: файла нет"));
-        assert!(
-            bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-            "{path}: не PNG"
-        );
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "{path}: не PNG");
         let be = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("4 байта"));
         let (mut width, mut height) = (0, 0);
         let (mut colors, mut alpha) = (Vec::new(), Vec::new());
@@ -93,12 +90,18 @@ fn names_come_from_the_string_table() {
             let localized = &manifest[format!("{field}_localized")][lang.code()];
             let expected = t(lang, Key::AppName);
             if localized.as_str() != Some(expected) {
-                wrong.push(format!("{field}_localized.{}: {localized}, а не {expected}", lang.code()));
+                wrong.push(format!(
+                    "{field}_localized.{}: {localized}, а не {expected}",
+                    lang.code()
+                ));
             }
         }
     }
     assert_eq!(manifest["lang"], Lang::Am.code());
-    assert!(wrong.is_empty(), "имена манифеста разошлись с таблицей строк: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "имена манифеста разошлись с таблицей строк: {wrong:#?}"
+    );
 }
 
 /// Что Chrome требует для установки (по исходникам Chromium,
@@ -141,7 +144,10 @@ fn manifest_makes_the_app_installable() {
         let sizes = icon["sizes"].as_str().expect("у значка есть sizes");
         let png = Png::open(src);
         if format!("{}x{}", png.width, png.height) != sizes {
-            wrong.push(format!("{src}: {}×{}, а написано {sizes}", png.width, png.height));
+            wrong.push(format!(
+                "{src}: {}×{}, а написано {sizes}",
+                png.width, png.height
+            ));
         }
         if icon["type"] != "image/png" {
             wrong.push(format!("{src}: type {}", icon["type"]));
@@ -155,7 +161,10 @@ fn manifest_makes_the_app_installable() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     any.sort_unstable();
     assert_eq!(any, [192, 512], "значки «any» — 192 и 512");
-    assert!(maskable, "нет значка maskable: Android обрежет «any» кругом");
+    assert!(
+        maskable,
+        "нет значка maskable: Android обрежет «any» кругом"
+    );
 }
 
 /// Значки нарисованы цветами `tokens.css` (`tools/icons.py`): каждый цвет
@@ -164,7 +173,8 @@ fn manifest_makes_the_app_installable() {
 /// и не перерисовали значки — красный.
 #[test]
 fn icons_are_painted_with_tokens() {
-    let tokens = fs::read_to_string(app_dir().join("style/tokens.css")).expect("tokens.css читается");
+    let tokens =
+        fs::read_to_string(app_dir().join("style/tokens.css")).expect("tokens.css читается");
     let light = tokens.split("@media").next().expect("светлая тема");
     let color = |name: &str| -> [u8; 3] {
         let line = light
@@ -172,7 +182,8 @@ fn icons_are_painted_with_tokens() {
             .find(|line| line.trim_start().starts_with(&format!("{name}:")))
             .unwrap_or_else(|| panic!("{name} нет в tokens.css"));
         let hex = line.split('#').nth(1).expect("цвет #rrggbb");
-        let channel = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).expect("шестнадцатеричное");
+        let channel =
+            |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).expect("шестнадцатеричное");
         [channel(0), channel(2), channel(4)]
     };
     let (back, front) = (color("--accent"), color("--on-accent"));
@@ -180,7 +191,13 @@ fn icons_are_painted_with_tokens() {
     let dir = app_dir().join("public/icons");
     let mut files: Vec<String> = fs::read_dir(&dir)
         .expect("папка значков читается")
-        .map(|entry| entry.expect("запись читается").file_name().into_string().expect("имя UTF-8"))
+        .map(|entry| {
+            entry
+                .expect("запись читается")
+                .file_name()
+                .into_string()
+                .expect("имя UTF-8")
+        })
         .collect();
     files.sort();
     assert!(!files.is_empty(), "значков нет");
@@ -189,7 +206,9 @@ fn icons_are_painted_with_tokens() {
     for name in files {
         let png = Png::open(&format!("icons/{name}"));
         if png.palette.is_empty() {
-            wrong.push(format!("{name}: не с палитрой — перерисовать tools/icons.py"));
+            wrong.push(format!(
+                "{name}: не с палитрой — перерисовать tools/icons.py"
+            ));
             continue;
         }
         let opaque = |rgb: [u8; 3]| png.palette.contains(&[rgb[0], rgb[1], rgb[2], 255]);
@@ -212,7 +231,9 @@ fn icons_are_painted_with_tokens() {
                 (f64::from([r, g, b][i]) - expected).abs() <= 1.5
             });
             if !mixed || !(-0.01..=1.01).contains(&share) {
-                wrong.push(format!("{name}: цвет #{r:02x}{g:02x}{b:02x} — не из tokens.css"));
+                wrong.push(format!(
+                    "{name}: цвет #{r:02x}{g:02x}{b:02x} — не из tokens.css"
+                ));
             }
         }
     }
@@ -237,7 +258,9 @@ fn page_links_the_manifest_and_icons() {
     let mut linked = Vec::new();
     for tag in page.split('<').filter(|tag| tag.starts_with("link ")) {
         let attr = |name: &str| {
-            tag.split(&format!(" {name}=\"")).nth(1).and_then(|rest| rest.split('"').next())
+            tag.split(&format!(" {name}=\""))
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
         };
         let (Some(rel), Some(href)) = (attr("rel"), attr("href")) else {
             continue;
@@ -251,7 +274,10 @@ fn page_links_the_manifest_and_icons() {
         }
         linked.push((rel, png.width));
     }
-    assert!(linked.contains(&("icon", 32)), "нет значка вкладки 32×32: {linked:?}");
+    assert!(
+        linked.contains(&("icon", 32)),
+        "нет значка вкладки 32×32: {linked:?}"
+    );
     assert!(
         linked.contains(&("apple-touch-icon", 180)),
         "нет значка iPhone 180×180: {linked:?}"
@@ -277,12 +303,29 @@ fn wasm_and_service_worker_go_through_the_hook() {
         "хук kvartik-sw в Trunk.toml не найден"
     );
     assert!(app_dir().join("public/sw.js").is_file());
-    for source in ["site/landing.css", "site/landing.js", "style/tokens.css", "style/fonts.css", "../../docs/legal/terms.ru.md"] {
-        assert!(app_dir().join(source).is_file(), "нет {source}: лендинг из него собирается");
+    for source in [
+        "site/landing.css",
+        "site/landing.js",
+        "style/tokens.css",
+        "style/fonts.css",
+        "../../docs/legal/terms.ru.md",
+    ] {
+        assert!(
+            app_dir().join(source).is_file(),
+            "нет {source}: лендинг из него собирается"
+        );
     }
     // Рамка ИИ-помощника (задача 111) — своей папкой рядом с сайтом.
-    for source in ["../ai/public/_headers", "../ai/style/frame.css", "style/base.css", "public/fonts/OFL.txt"] {
-        assert!(app_dir().join(source).is_file(), "нет {source}: рамка помощника из него собирается");
+    for source in [
+        "../ai/public/_headers",
+        "../ai/style/frame.css",
+        "style/base.css",
+        "public/fonts/OFL.txt",
+    ] {
+        assert!(
+            app_dir().join(source).is_file(),
+            "нет {source}: рамка помощника из него собирается"
+        );
     }
     let page = fs::read_to_string(app_dir().join("index.html")).expect("index.html читается");
     assert!(
@@ -315,16 +358,27 @@ fn the_share_limits_are_the_core_limits() {
     let sw = fs::read_to_string(app_dir().join("public/sw.js")).expect("sw.js читается");
     // `const ИМЯ = 128 * 1024 * 1024;` — произведение множителей.
     let constant = |name: &str| -> Option<u64> {
-        let line = sw.lines().find(|line| line.starts_with(&format!("const {name} = ")))?;
+        let line = sw
+            .lines()
+            .find(|line| line.starts_with(&format!("const {name} = ")))?;
         let value = line.strip_suffix(';')?.split(" = ").nth(1)?;
-        value.split(" * ").map(|factor| factor.trim().parse::<u64>().ok()).product()
+        value
+            .split(" * ")
+            .map(|factor| factor.trim().parse::<u64>().ok())
+            .product()
     };
     let mut wrong = Vec::new();
     if constant("MAX_SHARED_FILE") != Some(MAX_FILE_BYTES) {
-        wrong.push(format!("MAX_SHARED_FILE — {:?}, а не {MAX_FILE_BYTES}", constant("MAX_SHARED_FILE")));
+        wrong.push(format!(
+            "MAX_SHARED_FILE — {:?}, а не {MAX_FILE_BYTES}",
+            constant("MAX_SHARED_FILE")
+        ));
     }
     if constant("MAX_SHARED_FILES") != Some(u64::from(MAX_PARTS)) {
-        wrong.push(format!("MAX_SHARED_FILES — {:?}, а не {MAX_PARTS}", constant("MAX_SHARED_FILES")));
+        wrong.push(format!(
+            "MAX_SHARED_FILES — {:?}, а не {MAX_PARTS}",
+            constant("MAX_SHARED_FILES")
+        ));
     }
     if !sw.contains(r#"form.getAll("backup")"#) || sw.contains(r#"form.get("backup")"#) {
         wrong.push("sw.js берёт не все поделённые файлы".to_owned());
@@ -333,7 +387,9 @@ fn the_share_limits_are_the_core_limits() {
     // с любой страницы. Самый большой файл копии в него входит.
     match constant("MAX_SHARED_BYTES") {
         Some(bytes) if bytes >= MAX_FILE_BYTES => {}
-        other => wrong.push(format!("MAX_SHARED_BYTES — {other:?}, меньше файла копии или нет")),
+        other => wrong.push(format!(
+            "MAX_SHARED_BYTES — {other:?}, меньше файла копии или нет"
+        )),
     }
     if !sw.contains("bytes + file.size > MAX_SHARED_BYTES") {
         wrong.push("sw.js не держит предел суммы поделённых файлов".to_owned());
@@ -380,7 +436,8 @@ fn the_site_root_knows_the_app_folder() {
     }
     // Старый адрес программы `/#/…` (до 0.0.34 она жила в корне) — в её
     // папку: `#` сервер не видит, и ведёт туда скрипт лендинга.
-    let landing = fs::read_to_string(app_dir().join("site/landing.js")).expect("site/landing.js читается");
+    let landing =
+        fs::read_to_string(app_dir().join("site/landing.js")).expect("site/landing.js читается");
     let forward = format!("location.replace(`{app}${{location.search}}${{location.hash}}`)");
     if !landing.contains(&forward) {
         wrong.push(format!("site/landing.js: нет {forward}"));
@@ -402,15 +459,24 @@ fn the_site_root_knows_the_app_folder() {
     for line in headers.lines() {
         if line.starts_with('/') {
             path = line.trim();
-        } else if line.contains("immutable") && !path.starts_with(app.as_str()) && path != "/kvartik-site-*" {
-            wrong.push(format!("_headers: immutable у «{path}» — не в {app} и не файлы лендинга"));
+        } else if line.contains("immutable")
+            && !path.starts_with(app.as_str())
+            && path != "/kvartik-site-*"
+        {
+            wrong.push(format!(
+                "_headers: immutable у «{path}» — не в {app} и не файлы лендинга"
+            ));
         }
     }
 
     // `sw.js` корня — прежний service worker корня снимает себя, по
     // согласию, как любая версия той программы, и запросов не перехватывает.
     let sw = root("sw.js");
-    for needed in ["\"skip-waiting\"", "self.skipWaiting()", "self.registration.unregister()"] {
+    for needed in [
+        "\"skip-waiting\"",
+        "self.skipWaiting()",
+        "self.registration.unregister()",
+    ] {
         if !sw.contains(needed) {
             wrong.push(format!("sw.js корня: нет {needed}"));
         }

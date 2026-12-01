@@ -168,7 +168,8 @@ pub const TRIAL_DAYS: i32 = 14;
 /// а не накануне: прежняя программа в тот день ещё начинала период тем, кто
 /// открыл её до выкладки, — а новая сама его не заводит, и новый человек
 /// в тот день получает период, только если данные он завёл в тот же день.
-pub const LAST_TRIAL_START: Date = Date::new(2026, 11, 21).expect("21 ноября 2026 года в календаре есть");
+pub const LAST_TRIAL_START: Date =
+    Date::new(2026, 11, 21).expect("21 ноября 2026 года в календаре есть");
 
 /// Дней пробного ключа, считая день выдачи (задача 113; условия, п. 3):
 /// «до месяца» — 30 дней, а не календарный месяц: месяц бывает и 31 день,
@@ -594,7 +595,11 @@ pub const fn trial_last(start: Date) -> Option<Date> {
 /// (CLAUDE.md, Правило 1).
 pub const fn trial_start(device: Option<Date>, data: Option<Date>) -> Option<Date> {
     match (device, data) {
-        (Some(device), Some(data)) => Some(if data.days_since(device) < 0 { data } else { device }),
+        (Some(device), Some(data)) => Some(if data.days_since(device) < 0 {
+            data
+        } else {
+            device
+        }),
         (Some(day), None) | (None, Some(day)) => Some(day),
         (None, None) => None,
     }
@@ -637,7 +642,9 @@ pub fn data_since(moments: impl IntoIterator<Item = Timestamp>, today: Date) -> 
 /// Моменты записи для [`data_since`]: изменение и метка удаления — удалённая
 /// запись тоже была данными.
 pub fn moments(meta: &RecordMeta) -> impl Iterator<Item = Timestamp> {
-    [Some(meta.modified()), meta.deleted()].into_iter().flatten()
+    [Some(meta.modified()), meta.deleted()]
+        .into_iter()
+        .flatten()
 }
 
 /// Срок программы: пробный период или ключ.
@@ -677,7 +684,10 @@ pub const MAX_KEYS: usize = 100;
 /// и последний день каждого — для [`seat`]. Подпись каждого ключа проверяется
 /// один раз за расчёт, а один и тот же ключ в двух записях — один раз вовсе:
 /// места по готовому списку считаются без неё (ревью задачи 38).
-pub fn pro_seats<'a>(public: &[u8; PUBLIC_KEY_BYTES], keys: impl IntoIterator<Item = &'a Key>) -> Vec<(u8, Date)> {
+pub fn pro_seats<'a>(
+    public: &[u8; PUBLIC_KEY_BYTES],
+    keys: impl IntoIterator<Item = &'a Key>,
+) -> Vec<(u8, Date)> {
     let mut seen: Vec<&Key> = Vec::new();
     let mut seats = Vec::new();
     for key in keys {
@@ -757,7 +767,10 @@ impl Access {
     /// главный wasm окна показывает срок, не неся в себе Ed25519
     /// (`ui/license.rs`); запирает выпуск — только [`Access::new`].
     pub const fn known(trial_last: Option<Date>, key: Option<Paid>) -> Self {
-        Self { trial: trial_last, key }
+        Self {
+            trial: trial_last,
+            key,
+        }
     }
 
     /// Самый долгий срок; `None` — ни пробного периода, ни ключа. Без
@@ -799,7 +812,10 @@ impl Access {
     /// пока идёт срок — любого, а после — кончившегося в срок. Первые
     /// документы без ключа их не открывают (задача 135).
     pub fn report(self, quarter: Quarter, today: Date) -> bool {
-        self.runs(today) || self.term().is_some_and(|term| quarter.last_day() <= term.last())
+        self.runs(today)
+            || self
+                .term()
+                .is_some_and(|term| quarter.last_day() <= term.last())
     }
 
     /// Сколько дней срока осталось, считая `today`: в последний день — 1.

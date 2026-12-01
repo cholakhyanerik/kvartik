@@ -18,7 +18,9 @@
 use std::rc::Rc;
 
 use kvartik_core::ai::frame::FromFrame;
-use kvartik_core::ai::{self, Ask, End, Failure, Fault, Piece, Provider, Reader, Setup, SetupProblem, Turn};
+use kvartik_core::ai::{
+    self, Ask, End, Failure, Fault, Piece, Provider, Reader, Setup, SetupProblem, Turn,
+};
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use leptos::prelude::*;
 
@@ -137,7 +139,13 @@ fn note_words(lang: Lang, note: &Note) -> Vec<String> {
                 Fault::Network => fill(t(lang, Key::AiFaultNetwork), &[name]),
                 Fault::Other => fill(
                     t(lang, Key::AiFaultOther),
-                    &[name, &failure.status.map(|status| status.to_string()).unwrap_or_default()],
+                    &[
+                        name,
+                        &failure
+                            .status
+                            .map(|status| status.to_string())
+                            .unwrap_or_default(),
+                    ],
                 ),
             }];
             if let Some(said) = &failure.said {
@@ -205,7 +213,12 @@ async fn stream(
     }
     if !(200..300).contains(&opened.status()) {
         let text = error_text(&opened).await;
-        return alive().then(|| (String::new(), End::Failed(ai::failure(opened.status(), &text))));
+        return alive().then(|| {
+            (
+                String::new(),
+                End::Failed(ai::failure(opened.status(), &text)),
+            )
+        });
     }
     body.set_value(Some(Rc::clone(&opened)));
     let mut reader = Reader::new(provider);
@@ -255,8 +268,15 @@ pub fn Page(inbox: Inbox) -> impl IntoView {
     let start = connected_untracked();
     // Форма подключения: открыта, пока ключа нет, или по «Сменить ключ».
     let editing = RwSignal::new(start.is_none());
-    let provider = RwSignal::new(start.as_ref().map_or(Provider::Claude, |setup| setup.provider));
-    let model = RwSignal::new(start.as_ref().map_or_else(|| Provider::Claude.model().to_owned(), |setup| setup.model.clone()));
+    let provider = RwSignal::new(
+        start
+            .as_ref()
+            .map_or(Provider::Claude, |setup| setup.provider),
+    );
+    let model = RwSignal::new(start.as_ref().map_or_else(
+        || Provider::Claude.model().to_owned(),
+        |setup| setup.model.clone(),
+    ));
     let key = RwSignal::new(String::new());
     let tried = RwSignal::new(false);
     // Ключ пришёл не из этой формы — из другой вкладки, — а в форму ничего
@@ -365,7 +385,11 @@ pub fn Page(inbox: Inbox) -> impl IntoView {
     };
     let save = move || {
         tried.set(true);
-        let Ok(setup) = Setup::new(provider.get_untracked(), &key.get_untracked(), &model.get_untracked()) else {
+        let Ok(setup) = Setup::new(
+            provider.get_untracked(),
+            &key.get_untracked(),
+            &model.get_untracked(),
+        ) else {
             return;
         };
         if store::save(&setup) {
@@ -418,7 +442,8 @@ pub fn Page(inbox: Inbox) -> impl IntoView {
             note.set(Some(Note::TooLong));
             return;
         }
-        let turns: Vec<Turn> = talk.with_untracked(|talk| talk.iter().map(|said| said.turn.clone()).collect());
+        let turns: Vec<Turn> =
+            talk.with_untracked(|talk| talk.iter().map(|said| said.turn.clone()).collect());
         let request = ai::request(&Ask {
             setup: &setup,
             lang: lang.get_untracked(),
@@ -438,7 +463,8 @@ pub fn Page(inbox: Inbox) -> impl IntoView {
         writing.set(String::new());
         live.set(Some(asked.clone()));
         leptos::task::spawn_local(async move {
-            let Some((answer, end)) = stream(asked.by, request, writing, body, run, id).await else {
+            let Some((answer, end)) = stream(asked.by, request, writing, body, run, id).await
+            else {
                 return;
             };
             live.set(None);

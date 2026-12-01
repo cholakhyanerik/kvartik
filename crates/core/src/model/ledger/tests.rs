@@ -66,7 +66,10 @@ fn data_shape_is_pinned() {
     let income: Operation = serde_json::from_str(INCOME).expect("доход читается");
     let data = income.data();
     assert_eq!(data.flow, Flow::Income);
-    assert_eq!((data.date, data.paid), (day(2026, 9, 30), Some(day(2026, 10, 5))));
+    assert_eq!(
+        (data.date, data.paid),
+        (day(2026, 9, 30), Some(day(2026, 10, 5)))
+    );
     assert_eq!(data.amount, usd(150_000));
     assert_eq!(data.rate.map(ExchangeRate::per_unit_e4), Some(3_880_000));
     assert_eq!(data.attachments.len(), 1);
@@ -81,8 +84,14 @@ fn data_shape_is_pinned() {
     assert_eq!(data.proof, Some(Proof::SettlementInvoice));
     assert_eq!(data.nature, Some(Nature::Ordinary));
     assert_eq!(data.cost, Some(Cost::Overhead));
-    assert_eq!(data.activity.map(|code| code.to_string()).as_deref(), Some("62.01.0"));
-    assert_eq!(serde_json::to_string(&expense).ok().as_deref(), Some(EXPENSE));
+    assert_eq!(
+        data.activity.map(|code| code.to_string()).as_deref(),
+        Some("62.01.0")
+    );
+    assert_eq!(
+        serde_json::to_string(&expense).ok().as_deref(),
+        Some(EXPENSE)
+    );
 }
 
 /// Испорченное не читается: незнакомое поле, запретное значение, поле не
@@ -98,25 +107,31 @@ fn data_rejects_what_commands_never_write() {
         income(r#""minor":150000"#, r#""minor":0"#),
         income(r#""minor":150000"#, r#""minor":-150000"#),
         income(r#""text":"Web development, September""#, r#""text":"""#),
-        income(r#""currency":"USD","per_unit_e4""#, r#""currency":"EUR","per_unit_e4""#),
+        income(
+            r#""currency":"USD","per_unit_e4""#,
+            r#""currency":"EUR","per_unit_e4""#,
+        ),
         income(r#""per_unit_e4":3880000"#, r#""per_unit_e4":0"#),
         income(r#""proof":null"#, r#""proof":"tax_invoice""#),
         income(r#""supplier":"""#, r#""supplier":"Кто-то""#),
         income(r#""nature":null"#, r#""nature":"ordinary""#),
         income(r#""income_kind":null"#, r#""income_kind":"salary""#),
         income(r#""income_kind":null"#, r#""income_kind":"high_tech""#),
-        income(
-            attachment,
-            &format!("{attachment},{attachment}"),
+        income(attachment, &format!("{attachment},{attachment}")),
+        expense(
+            r#""client":null"#,
+            r#""client":"5b0e8f9a-3c2d-4e1f-8a7b-9c6d5e4f3a2b""#,
         ),
-        expense(r#""client":null"#, r#""client":"5b0e8f9a-3c2d-4e1f-8a7b-9c6d5e4f3a2b""#),
         expense(r#""proof":"settlement_invoice""#, r#""proof":null"#),
         expense(r#""nature":"ordinary""#, r#""nature":null"#),
         expense(r#""nature":"ordinary""#, r#""nature":"luxury""#),
         income(r#""cost":null"#, r#""cost":"direct""#),
         expense(r#""cost":"overhead""#, r#""cost":"indirect""#),
         expense(r#""income_kind":null"#, r#""income_kind":"rent""#),
-        expense(r#""rate":null"#, r#""rate":{"currency":"USD","per_unit_e4":3880000,"date":"2026-10-31","source":"manual"}"#),
+        expense(
+            r#""rate":null"#,
+            r#""rate":{"currency":"USD","per_unit_e4":3880000,"date":"2026-10-31","source":"manual"}"#,
+        ),
         expense(r#""deleted":null"#, r#""deleted":1760000000600"#),
     ];
     let mut wrong = Vec::new();
@@ -137,11 +152,17 @@ fn income_names_its_activity_and_levy_is_a_nature() {
     let income = INCOME.replacen(r#""activity":null"#, r#""activity":"62.01.0""#, 1);
     let read: Operation = serde_json::from_str(&income).expect("доход с видом читается");
     assert_eq!(read.data().activity, ActivityCode::parse("62.01.0").ok());
-    assert_eq!(serde_json::to_string(&read).ok().as_deref(), Some(income.as_str()));
+    assert_eq!(
+        serde_json::to_string(&read).ok().as_deref(),
+        Some(income.as_str())
+    );
     let levy = EXPENSE.replacen(r#""nature":"ordinary""#, r#""nature":"levy""#, 1);
     let read: Operation = serde_json::from_str(&levy).expect("расход levy читается");
     assert_eq!(read.data().nature, Some(Nature::Levy));
-    assert_eq!(serde_json::to_string(&read).ok().as_deref(), Some(levy.as_str()));
+    assert_eq!(
+        serde_json::to_string(&read).ok().as_deref(),
+        Some(levy.as_str())
+    );
 }
 
 /// С версии формата 20 у расхода — вид «товар, который общепит продаёт, не
@@ -152,7 +173,10 @@ fn a_catering_expense_names_goods_sold_uncooked() {
     assert_ne!(sample, EXPENSE, "подмена не сработала");
     let read: Operation = serde_json::from_str(&sample).expect("расход non_culinary читается");
     assert_eq!(read.data().nature, Some(Nature::NonCulinary));
-    assert_eq!(serde_json::to_string(&read).ok().as_deref(), Some(sample.as_str()));
+    assert_eq!(
+        serde_json::to_string(&read).ok().as_deref(),
+        Some(sample.as_str())
+    );
 }
 
 /// С версии формата 24 у расхода — документ иностранного поставщика со всеми
@@ -160,11 +184,18 @@ fn a_catering_expense_names_goods_sold_uncooked() {
 /// записывается и читается.
 #[test]
 fn an_expense_names_a_foreign_document_with_all_details() {
-    let sample = EXPENSE.replacen(r#""proof":"settlement_invoice""#, r#""proof":"foreign_document""#, 1);
+    let sample = EXPENSE.replacen(
+        r#""proof":"settlement_invoice""#,
+        r#""proof":"foreign_document""#,
+        1,
+    );
     assert_ne!(sample, EXPENSE, "подмена не сработала");
     let read: Operation = serde_json::from_str(&sample).expect("расход foreign_document читается");
     assert_eq!(read.data().proof, Some(Proof::ForeignDocument));
-    assert_eq!(serde_json::to_string(&read).ok().as_deref(), Some(sample.as_str()));
+    assert_eq!(
+        serde_json::to_string(&read).ok().as_deref(),
+        Some(sample.as_str())
+    );
 }
 
 /// С версии формата 13 у дохода — своя строка налога, если она не та, что
@@ -173,8 +204,15 @@ fn an_expense_names_a_foreign_document_with_all_details() {
 #[test]
 fn income_names_its_tax_row() {
     let mut wrong = Vec::new();
-    for (name, kind, expected) in [("rent", IncomeKind::Rent, "rent"), ("assets", IncomeKind::Assets, "assets")] {
-        let income = INCOME.replacen(r#""income_kind":null"#, &format!(r#""income_kind":"{expected}""#), 1);
+    for (name, kind, expected) in [
+        ("rent", IncomeKind::Rent, "rent"),
+        ("assets", IncomeKind::Assets, "assets"),
+    ] {
+        let income = INCOME.replacen(
+            r#""income_kind":null"#,
+            &format!(r#""income_kind":"{expected}""#),
+            1,
+        );
         match serde_json::from_str::<Operation>(&income) {
             Ok(read) if read.data().income_kind == Some(kind) => {
                 if serde_json::to_string(&read).ok().as_deref() != Some(income.as_str()) {
@@ -209,12 +247,20 @@ fn income_names_its_tax_row() {
 #[test]
 fn an_expense_names_the_row_of_its_income() {
     let mut wrong = Vec::new();
-    let own = EXPENSE.replacen(r#""cost":"overhead","activity":"62.01.0","#, r#""cost":null,"activity":null,"#, 1);
+    let own = EXPENSE.replacen(
+        r#""cost":"overhead","activity":"62.01.0","#,
+        r#""cost":null,"activity":null,"#,
+        1,
+    );
     if own == EXPENSE {
         wrong.push("образец без кода и ответа не получился".to_owned());
     }
     for (kind, name) in [(IncomeKind::Rent, "rent"), (IncomeKind::Assets, "assets")] {
-        let sample = own.replacen(r#""income_kind":null"#, &format!(r#""income_kind":"{name}""#), 1);
+        let sample = own.replacen(
+            r#""income_kind":null"#,
+            &format!(r#""income_kind":"{name}""#),
+            1,
+        );
         match serde_json::from_str::<Operation>(&sample) {
             Ok(read) if read.data().income_kind == Some(kind) => {
                 if serde_json::to_string(&read).ok().as_deref() != Some(sample.as_str()) {
@@ -233,9 +279,18 @@ fn an_expense_names_the_row_of_its_income() {
     }
     let rent = own.replacen(r#""income_kind":null"#, r#""income_kind":"rent""#, 1);
     for (name, text) in [
-        ("строка торговли", own.replacen(r#""income_kind":null"#, r#""income_kind":"trade""#, 1)),
-        ("строка с кодом", rent.replacen(r#""activity":null"#, r#""activity":"62.01.0""#, 1)),
-        ("строка с ответом", rent.replacen(r#""cost":null"#, r#""cost":"direct""#, 1)),
+        (
+            "строка торговли",
+            own.replacen(r#""income_kind":null"#, r#""income_kind":"trade""#, 1),
+        ),
+        (
+            "строка с кодом",
+            rent.replacen(r#""activity":null"#, r#""activity":"62.01.0""#, 1),
+        ),
+        (
+            "строка с ответом",
+            rent.replacen(r#""cost":null"#, r#""cost":"direct""#, 1),
+        ),
     ] {
         if text == own || text == rent {
             wrong.push(format!("{name}: подмена не сработала"));
@@ -248,9 +303,27 @@ fn an_expense_names_the_row_of_its_income() {
         ..expense_data(day(2026, 10, 3), amd(12_000))
     };
     for (name, data) in [
-        ("строка торговли", OperationData { income_kind: Some(IncomeKind::Trade), ..base() }),
-        ("строка с кодом", OperationData { activity: ActivityCode::parse("62.01.0").ok(), ..base() }),
-        ("строка с ответом", OperationData { cost: Some(Cost::Overhead), ..base() }),
+        (
+            "строка торговли",
+            OperationData {
+                income_kind: Some(IncomeKind::Trade),
+                ..base()
+            },
+        ),
+        (
+            "строка с кодом",
+            OperationData {
+                activity: ActivityCode::parse("62.01.0").ok(),
+                ..base()
+            },
+        ),
+        (
+            "строка с ответом",
+            OperationData {
+                cost: Some(Cost::Overhead),
+                ..base()
+            },
+        ),
     ] {
         if Operation::create(data, at(1_000)) != Err(OperationError::WrongFlow) {
             wrong.push(format!("{name}: команда пропустила"));
@@ -277,7 +350,13 @@ fn an_expense_says_whether_it_is_direct() {
             other => wrong.push(format!("{name}: {other:?}")),
         }
     }
-    for (name, sample) in [("доход", INCOME.to_owned()), ("расход", EXPENSE.replacen(r#""cost":"overhead""#, r#""cost":null"#, 1))] {
+    for (name, sample) in [
+        ("доход", INCOME.to_owned()),
+        (
+            "расход",
+            EXPENSE.replacen(r#""cost":"overhead""#, r#""cost":null"#, 1),
+        ),
+    ] {
         let old = sample.replacen(r#""cost":null,"#, "", 1);
         if old == sample {
             wrong.push(format!("{name}: образец без поля не получился"));
@@ -341,7 +420,10 @@ fn operations_are_edited_deleted_and_restored() {
     assert_eq!(operation.edit(data.clone(), at(2_000)), Ok(None));
     let mut more = data.clone();
     more.amount = amd(15_000);
-    let edited = operation.edit(more, at(2_000)).expect("годна").expect("правка");
+    let edited = operation
+        .edit(more, at(2_000))
+        .expect("годна")
+        .expect("правка");
     assert_eq!(edited.id(), operation.id());
     assert_eq!(edited.meta().modified(), at(2_000));
     let deleted = edited.delete(at(3_000)).expect("удалена");
@@ -354,7 +436,10 @@ fn operations_are_edited_deleted_and_restored() {
 
     let mut empty = data;
     empty.text = Line::default();
-    assert_eq!(Operation::create(empty, at(1_000)), Err(OperationError::NoText));
+    assert_eq!(
+        Operation::create(empty, at(1_000)),
+        Err(OperationError::NoText)
+    );
 }
 
 /// Курс — валюты операции и на её день; у драмов курса нет.
@@ -362,7 +447,10 @@ fn operations_are_edited_deleted_and_restored() {
 fn rate_belongs_to_the_operation() {
     let data = income_data(day(2026, 9, 30), usd(150_000));
     let rate = data.rate_for(3_880_000).expect("курс годится");
-    assert_eq!((rate.currency(), rate.date(), rate.source()), (Currency::Usd, day(2026, 9, 30), RateSource::Manual));
+    assert_eq!(
+        (rate.currency(), rate.date(), rate.source()),
+        (Currency::Usd, day(2026, 9, 30), RateSource::Manual)
+    );
     assert_eq!(data.rate_for(0), Err(OperationError::Rate));
     let drams = income_data(day(2026, 9, 30), amd(100_000));
     assert_eq!(drams.rate_for(3_880_000), Err(OperationError::Rate));
@@ -398,35 +486,79 @@ fn pdf(len: usize) -> FileBytes {
 #[test]
 fn save_ties_files_to_the_operation() {
     let data = expense_data(day(2026, 10, 3), amd(12_000));
-    let first = Operation::save(None, data, vec![("чек.pdf".to_owned(), pdf(10)), ("акт.pdf".to_owned(), pdf(20))], at(1_000))
-        .expect("годна");
+    let first = Operation::save(
+        None,
+        data,
+        vec![
+            ("чек.pdf".to_owned(), pdf(10)),
+            ("акт.pdf".to_owned(), pdf(20)),
+        ],
+        at(1_000),
+    )
+    .expect("годна");
     let operation = first.operation.expect("новая операция");
     assert_eq!(first.added.len(), 2);
-    assert!(first.added.iter().all(|file| file.owner() == operation.id()));
-    let refs: Vec<RecordId> = operation.data().attachments.iter().map(|file| file.id).collect();
-    assert_eq!(refs, first.added.iter().map(Attachment::id).collect::<Vec<_>>());
+    assert!(
+        first
+            .added
+            .iter()
+            .all(|file| file.owner() == operation.id())
+    );
+    let refs: Vec<RecordId> = operation
+        .data()
+        .attachments
+        .iter()
+        .map(|file| file.id)
+        .collect();
+    assert_eq!(
+        refs,
+        first.added.iter().map(Attachment::id).collect::<Vec<_>>()
+    );
     assert_eq!(operation.data().attachments[1].size, 20);
     assert!(first.dropped.is_empty());
 
     // Убрать первый файл и приложить третий.
     let mut kept = operation.data().clone();
     let gone = kept.attachments.remove(0);
-    let second = Operation::save(Some(&operation), kept, vec![("фото.pdf".to_owned(), pdf(30))], at(2_000))
-        .expect("годна");
+    let second = Operation::save(
+        Some(&operation),
+        kept,
+        vec![("фото.pdf".to_owned(), pdf(30))],
+        at(2_000),
+    )
+    .expect("годна");
     let edited = second.operation.expect("правка");
     assert_eq!(edited.id(), operation.id());
     assert_eq!(edited.meta().modified(), at(2_000));
     assert_eq!(second.dropped, [gone.id]);
     assert_eq!(second.added[0].owner(), operation.id());
-    let names: Vec<&str> = edited.data().attachments.iter().map(|file| file.name.as_str()).collect();
+    let names: Vec<&str> = edited
+        .data()
+        .attachments
+        .iter()
+        .map(|file| file.name.as_str())
+        .collect();
     assert_eq!(names, ["акт.pdf", "фото.pdf"]);
 
-    let same = Operation::save(Some(&edited), edited.data().clone(), Vec::new(), at(3_000)).expect("годна");
-    assert_eq!(same, Saved { operation: None, added: Vec::new(), dropped: Vec::new() });
+    let same = Operation::save(Some(&edited), edited.data().clone(), Vec::new(), at(3_000))
+        .expect("годна");
+    assert_eq!(
+        same,
+        Saved {
+            operation: None,
+            added: Vec::new(),
+            dropped: Vec::new()
+        }
+    );
 
     let eleven: Vec<(String, FileBytes)> = (0..11).map(|n| (format!("{n}.pdf"), pdf(10))).collect();
     assert_eq!(
-        Operation::save(None, expense_data(day(2026, 10, 3), amd(1)), eleven, at(1_000)),
+        Operation::save(
+            None,
+            expense_data(day(2026, 10, 3), amd(1)),
+            eleven,
+            at(1_000)
+        ),
         Err(OperationError::Attachments)
     );
 }
@@ -454,7 +586,13 @@ fn profile() -> ProfileData {
 
 /// Данные документа: одна строка в `price` центов, день оказания услуги —
 /// `service`.
-fn document_data(kind: DocKind, client: &Client, date: Date, service: Date, price: i64) -> DocumentData {
+fn document_data(
+    kind: DocKind,
+    client: &Client,
+    date: Date,
+    service: Date,
+    price: i64,
+) -> DocumentData {
     DocumentData {
         kind,
         client: client.id(),
@@ -479,7 +617,14 @@ fn document_data(kind: DocKind, client: &Client, date: Date, service: Date, pric
 fn issue(data: DocumentData, client: &Client, documents: &[Document]) -> Document {
     Document::create(data, at(2_000))
         .expect("годный черновик")
-        .issue(documents, 0, Some(&profile()), Some(None), client, at(3_000))
+        .issue(
+            documents,
+            0,
+            Some(&profile()),
+            Some(None),
+            client,
+            at(3_000),
+        )
         .expect("выпускается")
 }
 
@@ -493,16 +638,34 @@ fn income_comes_once_per_service() {
     let october = day(2026, 10, 1);
     let mut documents = Vec::new();
     // Счёт 1 с выпущенным актом: доход — акт.
-    let invoiced = issue(document_data(DocKind::Invoice, &client, october, october, 100_000), &client, &documents);
+    let invoiced = issue(
+        document_data(DocKind::Invoice, &client, october, october, 100_000),
+        &client,
+        &documents,
+    );
     documents.push(invoiced.clone());
-    let act = issue(invoiced.act_data(october).expect("акт по счёту"), &client, &documents);
+    let act = issue(
+        invoiced.act_data(october).expect("акт по счёту"),
+        &client,
+        &documents,
+    );
     documents.push(act.clone());
     // Счёт 2 только с черновиком акта: доход — счёт.
-    let lone = issue(document_data(DocKind::Invoice, &client, october, october, 200_000), &client, &documents);
+    let lone = issue(
+        document_data(DocKind::Invoice, &client, october, october, 200_000),
+        &client,
+        &documents,
+    );
     documents.push(lone.clone());
-    documents.push(Document::create(lone.act_data(october).expect("акт"), at(4_000)).expect("черновик акта"));
+    documents.push(
+        Document::create(lone.act_data(october).expect("акт"), at(4_000)).expect("черновик акта"),
+    );
     // Счёт 3 с аннулированным актом: доход — снова счёт.
-    let third = issue(document_data(DocKind::Invoice, &client, october, october, 300_000), &client, &documents);
+    let third = issue(
+        document_data(DocKind::Invoice, &client, october, october, 300_000),
+        &client,
+        &documents,
+    );
     documents.push(third.clone());
     let annulled_act = issue(third.act_data(october).expect("акт"), &client, &documents)
         .annul(october, at(5_000))
@@ -510,17 +673,27 @@ fn income_comes_once_per_service() {
         .expect("аннулирован");
     documents.push(annulled_act);
     // Аннулированный счёт, черновик и удалённый черновик — не доход.
-    let annulled = issue(document_data(DocKind::Invoice, &client, october, october, 400_000), &client, &documents)
-        .annul(october, at(5_000))
-        .expect("выпущен")
-        .expect("аннулирован");
+    let annulled = issue(
+        document_data(DocKind::Invoice, &client, october, october, 400_000),
+        &client,
+        &documents,
+    )
+    .annul(october, at(5_000))
+    .expect("выпущен")
+    .expect("аннулирован");
     documents.push(annulled);
-    let draft = Document::create(document_data(DocKind::Invoice, &client, october, october, 500_000), at(2_000))
-        .expect("черновик");
+    let draft = Document::create(
+        document_data(DocKind::Invoice, &client, october, october, 500_000),
+        at(2_000),
+    )
+    .expect("черновик");
     documents.push(draft.delete(at(6_000)).expect("черновик").expect("удалён"));
     documents.push(draft);
 
-    let mut income: Vec<RecordId> = income_documents(&documents).into_iter().map(Document::id).collect();
+    let mut income: Vec<RecordId> = income_documents(&documents)
+        .into_iter()
+        .map(Document::id)
+        .collect();
     income.sort();
     let mut expected = vec![act.id(), lone.id(), third.id()];
     expected.sort();
@@ -534,7 +707,13 @@ fn income_comes_once_per_service() {
 fn quarter_follows_service_not_payment() {
     let client = client();
     let invoice = issue(
-        document_data(DocKind::Invoice, &client, day(2026, 10, 1), day(2026, 9, 30), 100_000),
+        document_data(
+            DocKind::Invoice,
+            &client,
+            day(2026, 10, 1),
+            day(2026, 9, 30),
+            100_000,
+        ),
         &client,
         &[],
     );
@@ -543,8 +722,14 @@ fn quarter_follows_service_not_payment() {
     let expense = Operation::create(bought, at(1_000)).expect("годна");
     let documents = [invoice.clone()];
     let operations = [expense.clone()];
-    let third: Vec<RecordId> = rows(&documents, &operations, quarter(2026, 3)).iter().map(Row::id).collect();
-    let second: Vec<RecordId> = rows(&documents, &operations, quarter(2026, 2)).iter().map(Row::id).collect();
+    let third: Vec<RecordId> = rows(&documents, &operations, quarter(2026, 3))
+        .iter()
+        .map(Row::id)
+        .collect();
+    let second: Vec<RecordId> = rows(&documents, &operations, quarter(2026, 2))
+        .iter()
+        .map(Row::id)
+        .collect();
     assert_eq!(third, [invoice.id()]);
     assert_eq!(second, [expense.id()]);
     assert!(rows(&documents, &operations, quarter(2026, 4)).is_empty());
@@ -557,7 +742,13 @@ fn quarter_follows_service_not_payment() {
 fn signature_does_not_move_income() {
     let client = client();
     let act = issue(
-        document_data(DocKind::Act, &client, day(2026, 10, 1), day(2026, 9, 30), 100_000),
+        document_data(
+            DocKind::Act,
+            &client,
+            day(2026, 10, 1),
+            day(2026, 9, 30),
+            100_000,
+        ),
         &client,
         &[],
     );
@@ -582,15 +773,21 @@ fn signature_does_not_move_income() {
 /// доход выше расхода.
 #[test]
 fn rows_are_live_and_newest_first() {
-    let first = Operation::create(income_data(day(2026, 10, 2), amd(10_000)), at(1_000)).expect("годна");
-    let spent = Operation::create(expense_data(day(2026, 10, 9), amd(3_000)), at(1_000)).expect("годна");
-    let earned = Operation::create(income_data(day(2026, 10, 9), amd(20_000)), at(1_000)).expect("годна");
+    let first =
+        Operation::create(income_data(day(2026, 10, 2), amd(10_000)), at(1_000)).expect("годна");
+    let spent =
+        Operation::create(expense_data(day(2026, 10, 9), amd(3_000)), at(1_000)).expect("годна");
+    let earned =
+        Operation::create(income_data(day(2026, 10, 9), amd(20_000)), at(1_000)).expect("годна");
     let gone = Operation::create(income_data(day(2026, 10, 5), amd(1_000)), at(1_000))
         .expect("годна")
         .delete(at(2_000))
         .expect("удалена");
     let operations = [first.clone(), spent.clone(), earned.clone(), gone];
-    let ids: Vec<RecordId> = rows(&[], &operations, quarter(2026, 4)).iter().map(Row::id).collect();
+    let ids: Vec<RecordId> = rows(&[], &operations, quarter(2026, 4))
+        .iter()
+        .map(Row::id)
+        .collect();
     assert_eq!(ids, [earned.id(), spent.id(), first.id()]);
 }
 
@@ -605,18 +802,27 @@ fn documents_of_a_day_follow_their_numbers() {
     let mut documents = Vec::new();
     for kind in [DocKind::Invoice, DocKind::Act] {
         for _ in 0..4 {
-            let document = issue(document_data(kind, &client, october, october, 100_000), &client, &documents);
+            let document = issue(
+                document_data(kind, &client, october, october, 100_000),
+                &client,
+                &documents,
+            );
             documents.push(document);
         }
     }
     let got: Vec<String> = rows(&documents, &[], quarter(2026, 4))
         .iter()
         .filter_map(|row| match row.source {
-            Source::Document(document) => Some(format!("{:?} {}", document.data().kind, document.number()?)),
+            Source::Document(document) => {
+                Some(format!("{:?} {}", document.data().kind, document.number()?))
+            }
             Source::Operation(_) => None,
         })
         .collect();
-    let mut expected: Vec<String> = (1..=4).rev().map(|seq| format!("Act 2026-00{seq}")).collect();
+    let mut expected: Vec<String> = (1..=4)
+        .rev()
+        .map(|seq| format!("Act 2026-00{seq}"))
+        .collect();
     expected.extend((1..=4).rev().map(|seq| format!("Invoice 2026-00{seq}")));
     assert_eq!(got, expected);
 }
@@ -632,9 +838,13 @@ fn totals_add_converted_lines_and_count_unrated() {
         data.rate = Some(data.rate_for(3_619_300).expect("курс"));
         Operation::create(data, at(1_000)).expect("годна")
     };
-    let no_rate = Operation::create(income_data(day(2026, 10, 4), Money::new(5_000, Currency::Eur)), at(1_000))
-        .expect("годна");
-    let spent = Operation::create(expense_data(day(2026, 10, 5), amd(4_500)), at(1_000)).expect("годна");
+    let no_rate = Operation::create(
+        income_data(day(2026, 10, 4), Money::new(5_000, Currency::Eur)),
+        at(1_000),
+    )
+    .expect("годна");
+    let spent =
+        Operation::create(expense_data(day(2026, 10, 5), amd(4_500)), at(1_000)).expect("годна");
     let operations = [
         ten(day(2026, 10, 1)),
         ten(day(2026, 10, 2)),
@@ -668,10 +878,26 @@ fn totals_add_converted_lines_and_count_unrated() {
 fn document_income_uses_the_document_rate() {
     let client = client();
     let service = day(2026, 9, 30);
-    let mut data = document_data(DocKind::Invoice, &client, day(2026, 10, 1), service, 240_000);
+    let mut data = document_data(
+        DocKind::Invoice,
+        &client,
+        day(2026, 10, 1),
+        service,
+        240_000,
+    );
     data.rate = Some(data.rate_for(3_880_000).expect("курс"));
     let rated = issue(data, &client, &[]);
-    let unrated = issue(document_data(DocKind::Invoice, &client, day(2026, 10, 2), service, 100_000), &client, &[]);
+    let unrated = issue(
+        document_data(
+            DocKind::Invoice,
+            &client,
+            day(2026, 10, 2),
+            service,
+            100_000,
+        ),
+        &client,
+        &[],
+    );
     let documents = [rated, unrated];
     let rows = rows(&documents, &[], quarter(2026, 3));
     // 2 400,00 $ × 388,00 = 931 200,00 ֏ — как в дизайне «Kvartik Design».

@@ -92,7 +92,14 @@ fn file_of(kind: &str, records: &[Value]) -> String {
 }
 
 /// Ставка строки `kind` с вычетом и пределом или без них.
-fn rate(kind: &str, rate: &str, deduction: Option<&str>, floor: Option<&str>, from: &str, until: Option<&str>) -> Value {
+fn rate(
+    kind: &str,
+    rate: &str,
+    deduction: Option<&str>,
+    floor: Option<&str>,
+    from: &str,
+    until: Option<&str>,
+) -> Value {
     json!({
         "kind": kind,
         "rate": rate,
@@ -188,7 +195,11 @@ fn the_built_in_file_is_sound() {
     // у файла, а поправки в скобках ушли из названий.
     let acts = rules.acts();
     assert_eq!(acts.iter().map(|act| act.checked).max(), rules.checked());
-    assert!(acts.iter().all(|act| !act.name.is_empty() && !act.name.contains('(')), "{acts:#?}");
+    assert!(
+        acts.iter()
+            .all(|act| !act.name.is_empty() && !act.name.contains('(')),
+        "{acts:#?}"
+    );
 }
 
 /// Акты правил — по разу, в порядке файла, с самым поздним днём сверки их
@@ -198,12 +209,24 @@ fn the_built_in_file_is_sound() {
 #[test]
 fn acts_come_once_with_their_latest_check() {
     let code = |codes: &[&str], law: &str, checked: &str| {
-        with_source(with_source(exclusion(codes, "2025-07-01", None), "law", law), "checked", checked)
+        with_source(
+            with_source(exclusion(codes, "2025-07-01", None), "law", law),
+            "checked",
+            checked,
+        )
     };
     let text = file(
         &[
-            code(&["69"], "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք (12.06.24 ՀՕ-285-Ն)", "2026-10-19"),
-            code(&["70"], "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք (26.03.25 ՀՕ-72-Ն)", "2026-11-01"),
+            code(
+                &["69"],
+                "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք (12.06.24 ՀՕ-285-Ն)",
+                "2026-10-19",
+            ),
+            code(
+                &["70"],
+                "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք (26.03.25 ՀՕ-72-Ն)",
+                "2026-11-01",
+            ),
             code(&["78.2"], "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք", "2026-10-20"),
         ],
         &[with_source(
@@ -242,28 +265,60 @@ fn another_act_of_a_record_has_its_own_link() {
         record["source"]["also"] = json!([{ "law": law, "article": article, "url": url }]);
         record
     };
-    let sound = also("ՀՕ-124-Ն ՀՀ աշխատանքային օրենսգիրք", "հոդված 142, մաս 2", "https://www.arlis.am/hy/acts/227661");
+    let sound = also(
+        "ՀՕ-124-Ն ՀՀ աշխատանքային օրենսգիրք",
+        "հոդված 142, մաս 2",
+        "https://www.arlis.am/hy/acts/227661",
+    );
     let mut wrong = Vec::new();
     let rules = Rules::parse(&file(std::slice::from_ref(&sound), &[])).expect("годный файл");
     let source = &rules.turnover_exclusions()[0].source;
-    if source.also.len() != 1 || source.also[0].act() != "ՀՕ-124-Ն ՀՀ աշխատանքային օրենսգիրք" {
+    if source.also.len() != 1 || source.also[0].act() != "ՀՕ-124-Ն ՀՀ աշխատանքային օրենսգիրք"
+    {
         wrong.push(format!("другой акт не прочитан: {:?}", source.also));
     }
     let names: Vec<&str> = rules.acts().iter().map(|act| act.name).collect();
-    if names != ["ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք", "ՀՕ-124-Ն ՀՀ աշխատանքային օրենսգիրք"]
-        || rules.acts().iter().any(|act| act.checked != day(2026, 10, 19))
+    if names
+        != [
+            "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք",
+            "ՀՕ-124-Ն ՀՀ աշխատանքային օրենսգիրք",
+        ]
+        || rules
+            .acts()
+            .iter()
+            .any(|act| act.checked != day(2026, 10, 19))
     {
         wrong.push(format!("акты: {:?}", rules.acts()));
     }
     let unsourced = [
-        also("Աշխատանքային օրենսգիրք", "հոդված 142", "https://www.arlis.am/hy/acts/227661"),
+        also(
+            "Աշխատանքային օրենսգիրք",
+            "հոդված 142",
+            "https://www.arlis.am/hy/acts/227661",
+        ),
         also("ՀՕ-124-Ն", " ", "https://www.arlis.am/hy/acts/227661"),
         also("ՀՕ-124-Ն", "հոդված 142", "https://example.com/labour"),
         // Адрес ссылкой на сайте: ни скрипта, ни чужого хоста под видом arlis.
-        also("ՀՕ-124-Ն", "հոդված 142", "javascript:alert(1)//https://www.arlis.am/"),
-        also("ՀՕ-124-Ն", "հոդված 142", "https://www.arlis.am@evil.example/hy/acts/227661"),
-        also("ՀՕ-124-Ն", "հոդված 142", "https://www.arlis.am.evil.example/hy/acts/227661"),
-        also("ՀՕ-124-Ն", "հոդված 142 (https://www.arlis.am/hy/acts/227661)", "https://www.arlis.am/hy/acts/227661"),
+        also(
+            "ՀՕ-124-Ն",
+            "հոդված 142",
+            "javascript:alert(1)//https://www.arlis.am/",
+        ),
+        also(
+            "ՀՕ-124-Ն",
+            "հոդված 142",
+            "https://www.arlis.am@evil.example/hy/acts/227661",
+        ),
+        also(
+            "ՀՕ-124-Ն",
+            "հոդված 142",
+            "https://www.arlis.am.evil.example/hy/acts/227661",
+        ),
+        also(
+            "ՀՕ-124-Ն",
+            "հոդված 142 (https://www.arlis.am/hy/acts/227661)",
+            "https://www.arlis.am/hy/acts/227661",
+        ),
         with_source(
             exclusion(&["69"], "2025-07-01", None),
             "article",
@@ -278,10 +333,14 @@ fn another_act_of_a_record_has_its_own_link() {
     }
     let mut typo = sound.clone();
     typo["source"]["also"][0]["checked"] = json!("2026-11-25");
-    if !matches!(Rules::parse(&file(&[typo], &[])), Err(RulesError::Malformed(_))) {
+    if !matches!(
+        Rules::parse(&file(&[typo], &[])),
+        Err(RulesError::Malformed(_))
+    ) {
         wrong.push("незнакомое поле другого акта прошло".to_owned());
     }
-    let plain = Rules::parse(&file(&[exclusion(&["69"], "2025-07-01", None)], &[])).expect("годный файл");
+    let plain =
+        Rules::parse(&file(&[exclusion(&["69"], "2025-07-01", None)], &[])).expect("годный файл");
     if !plain.turnover_exclusions()[0].source.also.is_empty() || plain.acts().len() != 1 {
         wrong.push(format!("без also: {:?}", plain.acts()));
     }
@@ -291,7 +350,10 @@ fn another_act_of_a_record_has_its_own_link() {
 /// Годный файл разбирается — без этого отказы ниже ничего бы не значили.
 #[test]
 fn a_sound_file_reads() {
-    let text = file(&[exclusion(&["69", "78.2"], "2025-07-01", None)], &[pension("2014-01-01", None)]);
+    let text = file(
+        &[exclusion(&["69", "78.2"], "2025-07-01", None)],
+        &[pension("2014-01-01", None)],
+    );
     let rules = Rules::parse(&text).expect("годный файл");
     assert_eq!(rules.version(), version("2026.1"));
     let rule = &rules.turnover_exclusions()[0];
@@ -304,7 +366,10 @@ fn a_sound_file_reads() {
         }
     );
     assert_eq!(rule.source.checked, day(2026, 10, 19));
-    assert_eq!(rules.funded_pension()[0].mandatory_born_from, day(1974, 1, 1));
+    assert_eq!(
+        rules.funded_pension()[0].mandatory_born_from,
+        day(1974, 1, 1)
+    );
 }
 
 /// Запись без источника или с источником, который правило не подтверждает,
@@ -314,18 +379,53 @@ fn a_sound_file_reads() {
 fn every_record_needs_a_source() {
     let sound = exclusion(&["69"], "2025-07-01", None);
     let mut no_source = sound.clone();
-    no_source.as_object_mut().expect("запись — объект").remove("source");
+    no_source
+        .as_object_mut()
+        .expect("запись — объект")
+        .remove("source");
     let mut wrong = Vec::new();
     let cases = [
         (no_source, None),
-        (with_source(sound.clone(), "law", "Налоговый кодекс"), Some(at(EXCLUSIONS, 0))),
-        (with_source(sound.clone(), "law", ""), Some(at(EXCLUSIONS, 0))),
-        (with_source(sound.clone(), "article", " "), Some(at(EXCLUSIONS, 0))),
-        (with_source(sound.clone(), "url", "http://www.arlis.am/hy/acts/230455"), Some(at(EXCLUSIONS, 0))),
-        (with_source(sound.clone(), "url", "https://www.arlis.am.example.com/hy/acts/1"), Some(at(EXCLUSIONS, 0))),
-        (with_source(sound.clone(), "url", "https://meduza.io/feature/2026/10/05/ip"), Some(at(EXCLUSIONS, 0))),
-        (with_source(sound.clone(), "url", "www.arlis.am/hy/acts/230455"), Some(at(EXCLUSIONS, 0))),
-        (with_source(sound.clone(), "url", ""), Some(at(EXCLUSIONS, 0))),
+        (
+            with_source(sound.clone(), "law", "Налоговый кодекс"),
+            Some(at(EXCLUSIONS, 0)),
+        ),
+        (
+            with_source(sound.clone(), "law", ""),
+            Some(at(EXCLUSIONS, 0)),
+        ),
+        (
+            with_source(sound.clone(), "article", " "),
+            Some(at(EXCLUSIONS, 0)),
+        ),
+        (
+            with_source(sound.clone(), "url", "http://www.arlis.am/hy/acts/230455"),
+            Some(at(EXCLUSIONS, 0)),
+        ),
+        (
+            with_source(
+                sound.clone(),
+                "url",
+                "https://www.arlis.am.example.com/hy/acts/1",
+            ),
+            Some(at(EXCLUSIONS, 0)),
+        ),
+        (
+            with_source(
+                sound.clone(),
+                "url",
+                "https://meduza.io/feature/2026/10/05/ip",
+            ),
+            Some(at(EXCLUSIONS, 0)),
+        ),
+        (
+            with_source(sound.clone(), "url", "www.arlis.am/hy/acts/230455"),
+            Some(at(EXCLUSIONS, 0)),
+        ),
+        (
+            with_source(sound.clone(), "url", ""),
+            Some(at(EXCLUSIONS, 0)),
+        ),
         (with_source(sound.clone(), "checked", "2026-02-30"), None),
     ];
     for (record, unsourced) in cases {
@@ -339,7 +439,14 @@ fn every_record_needs_a_source() {
         }
     }
     // Источник проверяется у записей каждого вида.
-    let got = Rules::parse(&file(&[], &[with_source(pension("2014-01-01", None), "url", "https://t.me/armenia")]));
+    let got = Rules::parse(&file(
+        &[],
+        &[with_source(
+            pension("2014-01-01", None),
+            "url",
+            "https://t.me/armenia",
+        )],
+    ));
     if got != Err(RulesError::Unsourced(at(PENSION, 0))) {
         wrong.push(format!("пенсия с источником из Telegram: {got:?}"));
     }
@@ -365,11 +472,21 @@ fn every_record_is_checked_not_only_the_first() {
     let sound = exclusion(&["69"], "2025-07-01", None);
     let cases = [
         (
-            with_source(exclusion(&["70"], "2025-07-01", None), "url", "https://example.com/"),
+            with_source(
+                exclusion(&["70"], "2025-07-01", None),
+                "url",
+                "https://example.com/",
+            ),
             RulesError::Unsourced(at(EXCLUSIONS, 1)),
         ),
-        (exclusion(&["70"], "2026-01-01", Some("2025-12-31")), RulesError::Backwards(at(EXCLUSIONS, 1))),
-        (exclusion(&["7O"], "2025-07-01", None), RulesError::Unusable(at(EXCLUSIONS, 1))),
+        (
+            exclusion(&["70"], "2026-01-01", Some("2025-12-31")),
+            RulesError::Backwards(at(EXCLUSIONS, 1)),
+        ),
+        (
+            exclusion(&["7O"], "2025-07-01", None),
+            RulesError::Unusable(at(EXCLUSIONS, 1)),
+        ),
     ];
     let mut wrong = Vec::new();
     for (second, expected) in cases {
@@ -380,7 +497,11 @@ fn every_record_is_checked_not_only_the_first() {
     }
     let pensions = [
         pension("2014-01-01", Some("2025-12-31")),
-        with(pension("2026-01-01", None), "mandatory_born_from", json!("1974-07-01")),
+        with(
+            pension("2026-01-01", None),
+            "mandatory_born_from",
+            json!("1974-07-01"),
+        ),
     ];
     let got = Rules::parse(&file(&[], &pensions));
     if got != Err(RulesError::Unusable(at(PENSION, 1))) {
@@ -393,7 +514,10 @@ fn every_record_is_checked_not_only_the_first() {
 #[test]
 fn a_period_does_not_end_before_it_starts() {
     let backwards = file(&[exclusion(&["69"], "2026-01-01", Some("2025-12-31"))], &[]);
-    assert_eq!(Rules::parse(&backwards), Err(RulesError::Backwards(at(EXCLUSIONS, 0))));
+    assert_eq!(
+        Rules::parse(&backwards),
+        Err(RulesError::Backwards(at(EXCLUSIONS, 0)))
+    );
     let one_day = exclusion(&["69"], "2026-01-01", Some("2026-01-01"));
     assert!(Rules::parse(&file(&[one_day], &[])).is_ok());
 }
@@ -447,7 +571,10 @@ fn records_about_one_subject_do_not_overlap() {
         ),
         (
             "прежнее без конца",
-            vec![exclusion(&["69"], "2025-07-01", None), exclusion(&["69"], "2027-01-01", None)],
+            vec![
+                exclusion(&["69"], "2025-07-01", None),
+                exclusion(&["69"], "2027-01-01", None),
+            ],
             overlap(0, 1),
         ),
         (
@@ -460,12 +587,18 @@ fn records_about_one_subject_do_not_overlap() {
         ),
         (
             "раздел и его группа",
-            vec![exclusion(&["78"], "2025-07-01", None), exclusion(&["78.2"], "2025-07-01", None)],
+            vec![
+                exclusion(&["78"], "2025-07-01", None),
+                exclusion(&["78.2"], "2025-07-01", None),
+            ],
             overlap(0, 1),
         ),
         (
             "класс и его подкласс",
-            vec![exclusion(&["62.01"], "2025-07-01", None), exclusion(&["62.01.0"], "2026-01-01", None)],
+            vec![
+                exclusion(&["62.01"], "2025-07-01", None),
+                exclusion(&["62.01.0"], "2026-01-01", None),
+            ],
             overlap(0, 1),
         ),
         (
@@ -478,12 +611,18 @@ fn records_about_one_subject_do_not_overlap() {
         ),
         (
             "разные коды",
-            vec![exclusion(&["69"], "2025-07-01", None), exclusion(&["70"], "2025-07-01", None)],
+            vec![
+                exclusion(&["69"], "2025-07-01", None),
+                exclusion(&["70"], "2025-07-01", None),
+            ],
             Ok(()),
         ),
         (
             "соседние группы",
-            vec![exclusion(&["78.2"], "2025-07-01", None), exclusion(&["78.3"], "2025-07-01", None)],
+            vec![
+                exclusion(&["78.2"], "2025-07-01", None),
+                exclusion(&["78.3"], "2025-07-01", None),
+            ],
             Ok(()),
         ),
         (
@@ -504,7 +643,10 @@ fn records_about_one_subject_do_not_overlap() {
         }
     }
     // Граница пенсии одна на всех: любые две записи — об одном.
-    let pensions = [pension("2014-01-01", Some("2025-12-31")), pension("2026-01-01", None)];
+    let pensions = [
+        pension("2014-01-01", Some("2025-12-31")),
+        pension("2026-01-01", None),
+    ];
     let got = Rules::parse(&file(&[], &pensions)).map(|_| ());
     if got.is_err() {
         wrong.push(format!("пенсия день в день: {got:?}"));
@@ -542,15 +684,25 @@ fn values_the_program_cannot_apply_are_rejected() {
     for record in cases {
         let got = Rules::parse(&file(std::slice::from_ref(&record), &[]));
         if got != Err(RulesError::Unusable(at(EXCLUSIONS, 0))) {
-            wrong.push(format!("{} {}: {got:?}", record["codes"], record["classifier"]));
+            wrong.push(format!(
+                "{} {}: {got:?}",
+                record["codes"], record["classifier"]
+            ));
         }
     }
-    let midyear = with(pension("2014-01-01", None), "mandatory_born_from", json!("1974-07-01"));
+    let midyear = with(
+        pension("2014-01-01", None),
+        "mandatory_born_from",
+        json!("1974-07-01"),
+    );
     let got = Rules::parse(&file(&[], &[midyear]));
     if got != Err(RulesError::Unusable(at(PENSION, 0))) {
         wrong.push(format!("граница 1 июля: {got:?}"));
     }
-    assert!(wrong.is_empty(), "принято то, что программа не применит: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "принято то, что программа не применит: {wrong:#?}"
+    );
 }
 
 /// Опечатка в имени поля или не та форма файла — ошибка, а не молча
@@ -595,9 +747,21 @@ fn typos_are_errors_not_silence() {
 /// 2026.9, 2027.1 новее любой 2026-го. Запись читается обратно той же.
 #[test]
 fn versions_compare_by_numbers() {
-    let order = ["2026.1", "2026.2", "2026.9", "2026.10", "2027.1", "9999.65535"];
+    let order = [
+        "2026.1",
+        "2026.2",
+        "2026.9",
+        "2026.10",
+        "2027.1",
+        "9999.65535",
+    ];
     for pair in order.windows(2) {
-        assert!(version(pair[0]) < version(pair[1]), "{} не раньше {}", pair[0], pair[1]);
+        assert!(
+            version(pair[0]) < version(pair[1]),
+            "{} не раньше {}",
+            pair[0],
+            pair[1]
+        );
     }
     let mut wrong = Vec::new();
     for text in order {
@@ -606,7 +770,10 @@ fn versions_compare_by_numbers() {
         }
     }
     assert!(wrong.is_empty(), "запись не сошлась: {wrong:?}");
-    assert_eq!((version("2026.3").year(), version("2026.3").revision()), (2026, 3));
+    assert_eq!(
+        (version("2026.3").year(), version("2026.3").revision()),
+        (2026, 3)
+    );
 }
 
 /// Разбор версии строгий: год из четырёх цифр, точка и номер правки от
@@ -615,8 +782,26 @@ fn versions_compare_by_numbers() {
 fn version_parse_is_strict() {
     let mut wrong = Vec::new();
     for text in [
-        "", "2026", "2026.", ".1", "2026.0", "2026.01", "0026.1", "26.1", "20260.1", "2026.1.0", "2026..1",
-        "2026,1", " 2026.1", "2026.1 ", "+026.1", "2026.+1", "2026.-1", "2026.65536", "v2026.1", "2026.٣",
+        "",
+        "2026",
+        "2026.",
+        ".1",
+        "2026.0",
+        "2026.01",
+        "0026.1",
+        "26.1",
+        "20260.1",
+        "2026.1.0",
+        "2026..1",
+        "2026,1",
+        " 2026.1",
+        "2026.1 ",
+        "+026.1",
+        "2026.+1",
+        "2026.-1",
+        "2026.65536",
+        "v2026.1",
+        "2026.٣",
     ] {
         if let Some(found) = Version::parse(text) {
             wrong.push(format!("«{text}» — {found}"));
@@ -665,7 +850,9 @@ fn values(text: &str) -> String {
     }
 
     let mut file: Value = serde_json::from_str(text).expect("файл правил — JSON");
-    file.as_object_mut().expect("файл правил — объект").remove("version");
+    file.as_object_mut()
+        .expect("файл правил — объект")
+        .remove("version");
     let mut out = String::new();
     write(&file, &mut out);
     out
@@ -707,16 +894,35 @@ fn values_belong_to_their_version() {
 /// и порядок ключей.
 #[test]
 fn values_see_rules_not_sources() {
-    let base = file(&[exclusion(&["69"], "2025-07-01", None)], &[pension("2014-01-01", None)]);
+    let base = file(
+        &[exclusion(&["69"], "2025-07-01", None)],
+        &[pension("2014-01-01", None)],
+    );
     let print = |text: &str| fnv1a(values(text).as_bytes());
     let rechecked = file(
-        &[with_source(exclusion(&["69"], "2025-07-01", None), "checked", "2027-03-01")],
-        &[with_source(pension("2014-01-01", None), "article", "հոդված 5")],
+        &[with_source(
+            exclusion(&["69"], "2025-07-01", None),
+            "checked",
+            "2027-03-01",
+        )],
+        &[with_source(
+            pension("2014-01-01", None),
+            "article",
+            "հոդված 5",
+        )],
     );
-    assert_eq!(print(&base), print(&rechecked), "сверка источника — не новое правило");
+    assert_eq!(
+        print(&base),
+        print(&rechecked),
+        "сверка источника — не новое правило"
+    );
     let mut bumped: Value = serde_json::from_str(&base).expect("JSON");
     bumped["version"] = json!("2026.2");
-    assert_eq!(print(&base), print(&bumped.to_string()), "версия — не значение");
+    assert_eq!(
+        print(&base),
+        print(&bumped.to_string()),
+        "версия — не значение"
+    );
     let spaced = serde_json::to_string_pretty(&bumped).expect("JSON пишется");
     assert_eq!(print(&base), print(&spaced), "пробелы — не новое правило");
     let reordered = format!(
@@ -727,16 +933,39 @@ fn values_see_rules_not_sources() {
         pension("2014-01-01", None),
         exclusion(&["69"], "2025-07-01", None),
     );
-    assert_eq!(print(&base), print(&reordered), "порядок ключей — не новое правило");
+    assert_eq!(
+        print(&base),
+        print(&reordered),
+        "порядок ключей — не новое правило"
+    );
     let changed = [
-        file(&[exclusion(&["69", "70"], "2025-07-01", None)], &[pension("2014-01-01", None)]),
-        file(&[exclusion(&["69"], "2025-07-02", None)], &[pension("2014-01-01", None)]),
-        file(&[exclusion(&["69"], "2025-07-01", Some("2026-12-31"))], &[pension("2014-01-01", None)]),
+        file(
+            &[exclusion(&["69", "70"], "2025-07-01", None)],
+            &[pension("2014-01-01", None)],
+        ),
+        file(
+            &[exclusion(&["69"], "2025-07-02", None)],
+            &[pension("2014-01-01", None)],
+        ),
+        file(
+            &[exclusion(&["69"], "2025-07-01", Some("2026-12-31"))],
+            &[pension("2014-01-01", None)],
+        ),
         file(
             &[exclusion(&["69"], "2025-07-01", None)],
-            &[with(pension("2014-01-01", None), "mandatory_born_from", json!("1975-01-01"))],
+            &[with(
+                pension("2014-01-01", None),
+                "mandatory_born_from",
+                json!("1975-01-01"),
+            )],
         ),
-        file(&[exclusion(&["69"], "2025-07-01", None), exclusion(&["70"], "2025-07-01", None)], &[pension("2014-01-01", None)]),
+        file(
+            &[
+                exclusion(&["69"], "2025-07-01", None),
+                exclusion(&["70"], "2025-07-01", None),
+            ],
+            &[pension("2014-01-01", None)],
+        ),
     ];
     for text in changed {
         assert_ne!(print(&base), print(&text), "не видна правка: {text}");
@@ -751,17 +980,39 @@ fn rates_are_checked() {
     let mut wrong = Vec::new();
     let sound = [
         rate("other", "10", Some("6"), Some("4.5"), "2025-01-01", None),
-        rate("high_tech", "1", None, None, "2025-01-01", Some("2031-12-31")),
+        rate(
+            "high_tech",
+            "1",
+            None,
+            None,
+            "2025-01-01",
+            Some("2031-12-31"),
+        ),
     ];
     if let Err(error) = Rules::parse(&file_of(RATES, &sound)) {
         wrong.push(format!("годные ставки: {error:?}"));
     }
     for (case, record) in [
-        ("вычет без предела", rate("other", "10", Some("6"), None, "2025-01-01", None)),
-        ("предел без вычета", rate("other", "10", None, Some("4.5"), "2025-01-01", None)),
-        ("предел не ниже ставки", rate("trade", "10", Some("9.5"), Some("10"), "2025-01-01", None)),
-        ("нулевая ставка", rate("assets", "0", None, None, "2025-01-01", None)),
-        ("нулевой вычет", rate("other", "10", Some("0"), Some("4.5"), "2025-01-01", None)),
+        (
+            "вычет без предела",
+            rate("other", "10", Some("6"), None, "2025-01-01", None),
+        ),
+        (
+            "предел без вычета",
+            rate("other", "10", None, Some("4.5"), "2025-01-01", None),
+        ),
+        (
+            "предел не ниже ставки",
+            rate("trade", "10", Some("9.5"), Some("10"), "2025-01-01", None),
+        ),
+        (
+            "нулевая ставка",
+            rate("assets", "0", None, None, "2025-01-01", None),
+        ),
+        (
+            "нулевой вычет",
+            rate("other", "10", Some("0"), Some("4.5"), "2025-01-01", None),
+        ),
     ] {
         let got = Rules::parse(&file_of(RATES, &[record]));
         if got != Err(RulesError::Unusable(at(RATES, 0))) {
@@ -782,8 +1033,20 @@ fn rates_are_checked() {
         wrong.push(format!("одна строка внахлёст: {got:?}"));
     }
     for (case, text) in [
-        ("процент с запятой", file_of(RATES, &[rate("other", "4,5", None, None, "2025-01-01", None)])),
-        ("незнакомая строка", file_of(RATES, &[rate("luxury", "10", None, None, "2025-01-01", None)])),
+        (
+            "процент с запятой",
+            file_of(
+                RATES,
+                &[rate("other", "4,5", None, None, "2025-01-01", None)],
+            ),
+        ),
+        (
+            "незнакомая строка",
+            file_of(
+                RATES,
+                &[rate("luxury", "10", None, None, "2025-01-01", None)],
+            ),
+        ),
     ] {
         if !matches!(Rules::parse(&text), Err(RulesError::Malformed(_))) {
             wrong.push(format!("{case}: принято"));
@@ -800,12 +1063,28 @@ fn turnover_lists_are_checked() {
     let unusable = [
         (HIGH_TECH, high_tech(&[], "2025-01-01", None)),
         (HIGH_TECH, high_tech(&["J62.01.0"], "2025-01-01", None)),
-        (HIGH_TECH, with(high_tech(&["62.01.0"], "2025-01-01", None), "classifier", json!("ՀԴ-011-2026"))),
+        (
+            HIGH_TECH,
+            with(
+                high_tech(&["62.01.0"], "2025-01-01", None),
+                "classifier",
+                json!("ՀԴ-011-2026"),
+            ),
+        ),
         (THRESHOLD, threshold(0, "2025-01-01", None)),
         (EXPENSES, expenses(&[], &["levy"], &["asset"])),
-        (EXPENSES, expenses(&["tax_invoice", "bank_payment"], &["levy"], &["asset"])),
-        (EXPENSES, expenses(&["tax_invoice", "none"], &["levy"], &["asset"])),
-        (EXPENSES, expenses(&["tax_invoice", "tax_invoice"], &["levy"], &["asset"])),
+        (
+            EXPENSES,
+            expenses(&["tax_invoice", "bank_payment"], &["levy"], &["asset"]),
+        ),
+        (
+            EXPENSES,
+            expenses(&["tax_invoice", "none"], &["levy"], &["asset"]),
+        ),
+        (
+            EXPENSES,
+            expenses(&["tax_invoice", "tax_invoice"], &["levy"], &["asset"]),
+        ),
         (EXPENSES, expenses(&["tax_invoice"], &["levy"], &["levy"])),
         (EXPENSES, expenses(&["tax_invoice"], &["levy", "levy"], &[])),
     ];
@@ -816,8 +1095,16 @@ fn turnover_lists_are_checked() {
         }
     }
     for (kind, first, second) in [
-        (HIGH_TECH, high_tech(&["62.01.0"], "2025-01-01", None), high_tech(&["72.20.0"], "2026-01-01", None)),
-        (THRESHOLD, threshold(115_000_000, "2025-01-01", None), threshold(120_000_000, "2026-01-01", None)),
+        (
+            HIGH_TECH,
+            high_tech(&["62.01.0"], "2025-01-01", None),
+            high_tech(&["72.20.0"], "2026-01-01", None),
+        ),
+        (
+            THRESHOLD,
+            threshold(115_000_000, "2025-01-01", None),
+            threshold(120_000_000, "2026-01-01", None),
+        ),
     ] {
         let got = Rules::parse(&file_of(kind, &[first, second]));
         let expected = Err(RulesError::Overlap {
@@ -829,7 +1116,11 @@ fn turnover_lists_are_checked() {
             wrong.push(format!("{kind} внахлёст: {got:?}"));
         }
     }
-    let sound = expenses(&["tax_invoice", "settlement_invoice"], &["levy"], &["asset", "travel"]);
+    let sound = expenses(
+        &["tax_invoice", "settlement_invoice"],
+        &["levy"],
+        &["asset", "travel"],
+    );
     if let Err(error) = Rules::parse(&file_of(EXPENSES, &[sound])) {
         wrong.push(format!("годные расходы: {error:?}"));
     }
@@ -857,29 +1148,48 @@ fn monthly(amount: i64, due: (u8, u8), from: &str, until: Option<&str>) -> Value
 fn monthly_payments_are_checked() {
     let mut wrong = Vec::new();
     for kind in [PROFIT, SOCIAL] {
-        let sound = [monthly(5000, (4, 20), "2025-01-01", Some("2026-12-31")), monthly(6000, (4, 20), "2027-01-01", None)];
+        let sound = [
+            monthly(5000, (4, 20), "2025-01-01", Some("2026-12-31")),
+            monthly(6000, (4, 20), "2027-01-01", None),
+        ];
         match Rules::parse(&file_of(kind, &sound)) {
             Ok(rules) => {
-                let records = if kind == PROFIT { rules.profit_tax() } else { rules.social_payment() };
+                let records = if kind == PROFIT {
+                    rules.profit_tax()
+                } else {
+                    rules.social_payment()
+                };
                 if records[0].due.after(2026) != Some(day(2027, 4, 20)) {
-                    wrong.push(format!("{kind}: срок за 2026 год — {:?}", records[0].due.after(2026)));
+                    wrong.push(format!(
+                        "{kind}: срок за 2026 год — {:?}",
+                        records[0].due.after(2026)
+                    ));
                 }
             }
             Err(error) => wrong.push(format!("{kind} годные: {error:?}")),
         }
         for (case, record) in [
             ("нулевая сумма", monthly(0, (4, 20), "2025-01-01", None)),
-            ("отрицательная сумма", monthly(-5000, (4, 20), "2025-01-01", None)),
+            (
+                "отрицательная сумма",
+                monthly(-5000, (4, 20), "2025-01-01", None),
+            ),
             ("29 февраля", monthly(5000, (2, 29), "2025-01-01", None)),
             ("31 апреля", monthly(5000, (4, 31), "2025-01-01", None)),
-            ("тринадцатый месяц", monthly(5000, (13, 1), "2025-01-01", None)),
+            (
+                "тринадцатый месяц",
+                monthly(5000, (13, 1), "2025-01-01", None),
+            ),
         ] {
             let got = Rules::parse(&file_of(kind, &[record]));
             if got != Err(RulesError::Unusable(at(kind, 0))) {
                 wrong.push(format!("{kind} {case}: {got:?}"));
             }
         }
-        let twice = [monthly(5000, (4, 20), "2025-01-01", None), monthly(6000, (4, 20), "2027-01-01", None)];
+        let twice = [
+            monthly(5000, (4, 20), "2025-01-01", None),
+            monthly(6000, (4, 20), "2027-01-01", None),
+        ];
         let expected = Err(RulesError::Overlap {
             kind,
             first: 0,
@@ -888,8 +1198,15 @@ fn monthly_payments_are_checked() {
         if Rules::parse(&file_of(kind, &twice)) != expected {
             wrong.push(format!("{kind} внахлёст принят"));
         }
-        let typo = with(monthly(5000, (4, 20), "2025-01-01", None), "due", json!({"month": 4, "dya": 20}));
-        if !matches!(Rules::parse(&file_of(kind, &[typo])), Err(RulesError::Malformed(_))) {
+        let typo = with(
+            monthly(5000, (4, 20), "2025-01-01", None),
+            "due",
+            json!({"month": 4, "dya": 20}),
+        );
+        if !matches!(
+            Rules::parse(&file_of(kind, &[typo])),
+            Err(RulesError::Malformed(_))
+        ) {
             wrong.push(format!("{kind} с опечаткой в сроке принят"));
         }
     }
@@ -959,13 +1276,20 @@ fn health(by: Value, from: &str, until: Option<&str>) -> Value {
 #[test]
 fn stamp_duty_scales_are_checked() {
     let mut wrong = Vec::new();
-    let sound = stamp(&[(Some(12_000_000), 12_000), (None, 120_000)], "2026-01-01", None);
+    let sound = stamp(
+        &[(Some(12_000_000), 12_000), (None, 120_000)],
+        "2026-01-01",
+        None,
+    );
     match Rules::parse(&file_of(STAMP, std::slice::from_ref(&sound))) {
         Ok(rules) => {
             let scale = &rules.stamp_duty()[0];
             for (base, step) in [(0, 0), (12_000_000, 0), (12_000_001, 1), (i64::MAX, 1)] {
                 if scale.step(base) != Some(step) {
-                    wrong.push(format!("база {base}: ступень {:?}, а не {step}", scale.step(base)));
+                    wrong.push(format!(
+                        "база {base}: ступень {:?}, а не {step}",
+                        scale.step(base)
+                    ));
                 }
             }
         }
@@ -973,14 +1297,38 @@ fn stamp_duty_scales_are_checked() {
     }
     for (case, record) in [
         ("без ступеней", stamp(&[], "2026-01-01", None)),
-        ("последняя с границей", stamp(&[(Some(12_000_000), 12_000)], "2026-01-01", None)),
-        ("без границы не последняя", stamp(&[(None, 12_000), (None, 120_000)], "2026-01-01", None)),
+        (
+            "последняя с границей",
+            stamp(&[(Some(12_000_000), 12_000)], "2026-01-01", None),
+        ),
+        (
+            "без границы не последняя",
+            stamp(&[(None, 12_000), (None, 120_000)], "2026-01-01", None),
+        ),
         (
             "границы не растут",
-            stamp(&[(Some(6_000_000), 12_000), (Some(6_000_000), 24_000), (None, 120_000)], "2026-01-01", None),
+            stamp(
+                &[
+                    (Some(6_000_000), 12_000),
+                    (Some(6_000_000), 24_000),
+                    (None, 120_000),
+                ],
+                "2026-01-01",
+                None,
+            ),
         ),
-        ("нулевой сбор", stamp(&[(Some(12_000_000), 0), (None, 120_000)], "2026-01-01", None)),
-        ("отрицательная граница", stamp(&[(Some(-1), 12_000), (None, 120_000)], "2026-01-01", None)),
+        (
+            "нулевой сбор",
+            stamp(
+                &[(Some(12_000_000), 0), (None, 120_000)],
+                "2026-01-01",
+                None,
+            ),
+        ),
+        (
+            "отрицательная граница",
+            stamp(&[(Some(-1), 12_000), (None, 120_000)], "2026-01-01", None),
+        ),
         (
             "срок 30 февраля",
             with(sound.clone(), "due", json!({"month": 2, "day": 30})),
@@ -1002,7 +1350,10 @@ fn stamp_duty_scales_are_checked() {
     }
     let no_bound_key = json!({"steps": [{"amount": 12_000}], "due": {"month": 4, "day": 20},
         "from": "2026-01-01", "until": null, "source": source()});
-    if !matches!(Rules::parse(&file_of(STAMP, &[no_bound_key])), Err(RulesError::Malformed(_))) {
+    if !matches!(
+        Rules::parse(&file_of(STAMP, &[no_bound_key])),
+        Err(RulesError::Malformed(_))
+    ) {
         wrong.push("ступень без ключа границы принята".to_owned());
     }
     assert!(wrong.is_empty(), "гербовый сбор: {wrong:#?}");
@@ -1015,7 +1366,10 @@ fn health_insurance_is_checked() {
     let mut wrong = Vec::new();
     let year = json!({"year": {"income_over": 2_400_000, "due": "2026-07-20"}});
     let month = json!({"month": {"due_day": 20}});
-    let sound = [health(year.clone(), "2026-01-01", Some("2026-12-31")), health(month.clone(), "2027-01-01", None)];
+    let sound = [
+        health(year.clone(), "2026-01-01", Some("2026-12-31")),
+        health(month.clone(), "2027-01-01", None),
+    ];
     match Rules::parse(&file_of(HEALTH, &sound)) {
         Ok(rules) => {
             let records = rules.health_insurance();
@@ -1033,13 +1387,37 @@ fn health_insurance_is_checked() {
         Err(error) => wrong.push(format!("годные записи: {error:?}")),
     }
     for (case, record) in [
-        ("нулевой взнос", with(health(month.clone(), "2027-01-01", None), "monthly", json!(0))),
-        ("нулевой возраст", with(health(month.clone(), "2027-01-01", None), "state_pays_from_age", json!(0))),
-        ("29-е число", health(json!({"month": {"due_day": 29}}), "2027-01-01", None)),
-        ("нулевое число", health(json!({"month": {"due_day": 0}}), "2027-01-01", None)),
+        (
+            "нулевой взнос",
+            with(
+                health(month.clone(), "2027-01-01", None),
+                "monthly",
+                json!(0),
+            ),
+        ),
+        (
+            "нулевой возраст",
+            with(
+                health(month.clone(), "2027-01-01", None),
+                "state_pays_from_age",
+                json!(0),
+            ),
+        ),
+        (
+            "29-е число",
+            health(json!({"month": {"due_day": 29}}), "2027-01-01", None),
+        ),
+        (
+            "нулевое число",
+            health(json!({"month": {"due_day": 0}}), "2027-01-01", None),
+        ),
         (
             "отрицательный порог",
-            health(json!({"year": {"income_over": -1, "due": "2026-07-20"}}), "2026-01-01", None),
+            health(
+                json!({"year": {"income_over": -1, "due": "2026-07-20"}}),
+                "2026-01-01",
+                None,
+            ),
         ),
     ] {
         let got = Rules::parse(&file_of(HEALTH, &[record]));
@@ -1050,7 +1428,10 @@ fn health_insurance_is_checked() {
     for (case, by) in [
         ("незнакомый способ", json!({"quarter": {"due_day": 20}})),
         ("опечатка в поле", json!({"month": {"due_dya": 20}})),
-        ("два способа", json!({"year": {"income_over": 1, "due": "2026-07-20"}, "month": {"due_day": 20}})),
+        (
+            "два способа",
+            json!({"year": {"income_over": 1, "due": "2026-07-20"}, "month": {"due_day": 20}}),
+        ),
     ] {
         let got = Rules::parse(&file_of(HEALTH, &[health(by, "2027-01-01", None)]));
         if !matches!(got, Err(RulesError::Malformed(_))) {
@@ -1079,20 +1460,44 @@ fn timed(fields: Value, from: &str, until: Option<&str>) -> Value {
 fn deadline_records_are_checked() {
     let mut wrong = Vec::new();
     let decision = |off: &[&str], work: &[&str]| {
-        timed(json!({"off": off, "work": work}), "2026-01-01", Some("2026-12-31"))
+        timed(
+            json!({"off": off, "work": work}),
+            "2026-01-01",
+            Some("2026-12-31"),
+        )
     };
     let sound = [
-        ("turnover_due", vec![timed(json!({"day": 20}), "2025-01-01", None)]),
+        (
+            "turnover_due",
+            vec![timed(json!({"day": 20}), "2025-01-01", None)],
+        ),
         (
             "turnover_application",
-            vec![timed(json!({"due": {"month": 2, "day": 20}, "after_days": 20}), "2025-01-01", None)],
+            vec![timed(
+                json!({"due": {"month": 2, "day": 20}, "after_days": 20}),
+                "2025-01-01",
+                None,
+            )],
         ),
-        ("deadline_shift", vec![timed(json!({"weekend": [6, 7]}), "2025-01-01", None)]),
+        (
+            "deadline_shift",
+            vec![timed(json!({"weekend": [6, 7]}), "2025-01-01", None)],
+        ),
         (
             "holidays",
-            vec![timed(json!({"days": [{"month": 1, "day": 1}, {"month": 12, "day": 31}]}), "2025-01-01", None)],
+            vec![timed(
+                json!({"days": [{"month": 1, "day": 1}, {"month": 12, "day": 31}]}),
+                "2025-01-01",
+                None,
+            )],
         ),
-        ("days_off", vec![decision(&["2026-05-04"], &["2026-04-18"]), decision(&["2026-12-30"], &[])]),
+        (
+            "days_off",
+            vec![
+                decision(&["2026-05-04"], &["2026-04-18"]),
+                decision(&["2026-12-30"], &[]),
+            ],
+        ),
         (
             "settlement_due",
             vec![
@@ -1107,49 +1512,112 @@ fn deadline_records_are_checked() {
         }
     }
     for (kind, case, record) in [
-        ("turnover_due", "29-е число", timed(json!({"day": 29}), "2025-01-01", None)),
-        ("turnover_due", "нулевое число", timed(json!({"day": 0}), "2025-01-01", None)),
+        (
+            "turnover_due",
+            "29-е число",
+            timed(json!({"day": 29}), "2025-01-01", None),
+        ),
+        (
+            "turnover_due",
+            "нулевое число",
+            timed(json!({"day": 0}), "2025-01-01", None),
+        ),
         (
             "turnover_application",
             "29 февраля",
-            timed(json!({"due": {"month": 2, "day": 29}, "after_days": 20}), "2025-01-01", None),
+            timed(
+                json!({"due": {"month": 2, "day": 29}, "after_days": 20}),
+                "2025-01-01",
+                None,
+            ),
         ),
         (
             "turnover_application",
             "ноль дней",
-            timed(json!({"due": {"month": 2, "day": 20}, "after_days": 0}), "2025-01-01", None),
+            timed(
+                json!({"due": {"month": 2, "day": 20}, "after_days": 0}),
+                "2025-01-01",
+                None,
+            ),
         ),
-        ("deadline_shift", "нет выходных", timed(json!({"weekend": []}), "2025-01-01", None)),
-        ("deadline_shift", "нулевой день", timed(json!({"weekend": [0, 7]}), "2025-01-01", None)),
-        ("deadline_shift", "восьмой день", timed(json!({"weekend": [6, 8]}), "2025-01-01", None)),
-        ("deadline_shift", "повтор", timed(json!({"weekend": [6, 6]}), "2025-01-01", None)),
+        (
+            "deadline_shift",
+            "нет выходных",
+            timed(json!({"weekend": []}), "2025-01-01", None),
+        ),
+        (
+            "deadline_shift",
+            "нулевой день",
+            timed(json!({"weekend": [0, 7]}), "2025-01-01", None),
+        ),
+        (
+            "deadline_shift",
+            "восьмой день",
+            timed(json!({"weekend": [6, 8]}), "2025-01-01", None),
+        ),
+        (
+            "deadline_shift",
+            "повтор",
+            timed(json!({"weekend": [6, 6]}), "2025-01-01", None),
+        ),
         (
             "deadline_shift",
             "вся неделя",
-            timed(json!({"weekend": [1, 2, 3, 4, 5, 6, 7]}), "2025-01-01", None),
+            timed(
+                json!({"weekend": [1, 2, 3, 4, 5, 6, 7]}),
+                "2025-01-01",
+                None,
+            ),
         ),
-        ("holidays", "нет дней", timed(json!({"days": []}), "2025-01-01", None)),
+        (
+            "holidays",
+            "нет дней",
+            timed(json!({"days": []}), "2025-01-01", None),
+        ),
         (
             "holidays",
             "29 февраля",
-            timed(json!({"days": [{"month": 2, "day": 29}]}), "2025-01-01", None),
+            timed(
+                json!({"days": [{"month": 2, "day": 29}]}),
+                "2025-01-01",
+                None,
+            ),
         ),
         (
             "holidays",
             "повтор",
-            timed(json!({"days": [{"month": 1, "day": 1}, {"month": 1, "day": 1}]}), "2025-01-01", None),
+            timed(
+                json!({"days": [{"month": 1, "day": 1}, {"month": 1, "day": 1}]}),
+                "2025-01-01",
+                None,
+            ),
         ),
         ("days_off", "нет дней", decision(&[], &[])),
-        ("days_off", "день вне периода", decision(&["2027-01-04"], &[])),
-        ("days_off", "день в обоих списках", decision(&["2026-05-04"], &["2026-05-04"])),
-        ("days_off", "повтор", decision(&["2026-05-04", "2026-05-04"], &[])),
+        (
+            "days_off",
+            "день вне периода",
+            decision(&["2027-01-04"], &[]),
+        ),
+        (
+            "days_off",
+            "день в обоих списках",
+            decision(&["2026-05-04"], &["2026-05-04"]),
+        ),
+        (
+            "days_off",
+            "повтор",
+            decision(&["2026-05-04", "2026-05-04"], &[]),
+        ),
     ] {
         let got = Rules::parse(&file_of(kind, &[record]));
         if got != Err(RulesError::Unusable(at(kind, 0))) {
             wrong.push(format!("{kind}: {case}: {got:?}"));
         }
     }
-    let same_day = [decision(&["2026-05-04"], &[]), decision(&[], &["2026-05-04"])];
+    let same_day = [
+        decision(&["2026-05-04"], &[]),
+        decision(&[], &["2026-05-04"]),
+    ];
     let got = Rules::parse(&file_of("days_off", &same_day));
     if got
         != Err(RulesError::Overlap {
@@ -1213,7 +1681,10 @@ fn the_form_is_checked() {
     let mut wrong = Vec::new();
     let sound = [
         vec![form("2025-01-01", None)],
-        vec![form("2025-01-01", Some("2026-06-30")), form("2026-07-01", None)],
+        vec![
+            form("2025-01-01", Some("2026-06-30")),
+            form("2026-07-01", None),
+        ],
     ];
     for records in &sound {
         if let Err(error) = Rules::parse(&file_of(FORM, records)) {
@@ -1230,14 +1701,35 @@ fn the_form_is_checked() {
     };
     for (case, record) in [
         ("нет строк", lines(&[])),
-        ("строка дважды", lines(&[line("other", Some("9"), "21"), line("other", None, "23")])),
-        ("раздел с точкой", lines(&[line("trade", Some("5.1"), "11")])),
-        ("строка с нулём впереди", lines(&[line("trade", Some("5"), "011")])),
-        ("пустой номер строки", lines(&[line("trade", Some("5"), "")])),
-        ("раздел с точкой в конце", lines(&[line("trade", Some("5."), "11")])),
+        (
+            "строка дважды",
+            lines(&[line("other", Some("9"), "21"), line("other", None, "23")]),
+        ),
+        (
+            "раздел с точкой",
+            lines(&[line("trade", Some("5.1"), "11")]),
+        ),
+        (
+            "строка с нулём впереди",
+            lines(&[line("trade", Some("5"), "011")]),
+        ),
+        (
+            "пустой номер строки",
+            lines(&[line("trade", Some("5"), "")]),
+        ),
+        (
+            "раздел с точкой в конце",
+            lines(&[line("trade", Some("5."), "11")]),
+        ),
         ("раздел — буква", lines(&[line("trade", Some("V"), "11")])),
-        ("раздел совпал со строкой", lines(&[line("trade", Some("11"), "11")])),
-        ("две строки с одним номером", lines(&[line("trade", Some("5"), "11"), line("rent", None, "11")])),
+        (
+            "раздел совпал со строкой",
+            lines(&[line("trade", Some("11"), "11")]),
+        ),
+        (
+            "две строки с одним номером",
+            lines(&[line("trade", Some("5"), "11"), line("rent", None, "11")]),
+        ),
         ("итог совпал со строкой", point("total", "21")),
         ("оборот совпал с итогом", point("turnover", "22")),
         ("итог с точкой", point("total", "22.1")),
@@ -1247,14 +1739,20 @@ fn the_form_is_checked() {
         ("два поля с одним номером", field("overhead", "4.1")),
         ("поле с буквой", field("carry_out", "11a")),
         ("с середины квартала", form("2025-02-01", None)),
-        ("конец не в конце квартала", form("2025-01-01", Some("2026-06-29"))),
+        (
+            "конец не в конце квартала",
+            form("2025-01-01", Some("2026-06-29")),
+        ),
     ] {
         let got = Rules::parse(&file_of(FORM, &[record]));
         if got != Err(RulesError::Unusable(at(FORM, 0))) {
             wrong.push(format!("{case}: {got:?}"));
         }
     }
-    let got = Rules::parse(&file_of(FORM, &[form("2025-01-01", None), form("2026-01-01", None)]));
+    let got = Rules::parse(&file_of(
+        FORM,
+        &[form("2025-01-01", None), form("2026-01-01", None)],
+    ));
     if got
         != Err(RulesError::Overlap {
             kind: FORM,
@@ -1266,7 +1764,10 @@ fn the_form_is_checked() {
     }
     let without_field = {
         let mut record = form("2025-01-01", None);
-        record["fields"].as_object_mut().expect("поля — объект").remove("carry_out");
+        record["fields"]
+            .as_object_mut()
+            .expect("поля — объект")
+            .remove("carry_out");
         record
     };
     let without_section = lines(&[json!({"kind": "trade", "row": "11"})]);
@@ -1274,7 +1775,10 @@ fn the_form_is_checked() {
         ("нет поля раздела", without_field),
         ("нет ключа раздела", without_section),
         ("незнакомое поле", field("income_total", "12")),
-        ("незнакомая строка налога", lines(&[line("services", Some("9"), "21")])),
+        (
+            "незнакомая строка налога",
+            lines(&[line("services", Some("9"), "21")]),
+        ),
     ] {
         let got = Rules::parse(&file_of(FORM, &[record]));
         if !matches!(got, Err(RulesError::Malformed(_))) {
@@ -1297,24 +1801,42 @@ fn carry(kinds: &[&str], from: &str, until: Option<&str>) -> Value {
 #[test]
 fn the_carry_rule_is_checked() {
     let mut wrong = Vec::new();
-    let sound = [carry(&["trade"], "2025-01-01", Some("2025-03-31")), carry(&["trade", "other"], "2025-04-01", None)];
+    let sound = [
+        carry(&["trade"], "2025-01-01", Some("2025-03-31")),
+        carry(&["trade", "other"], "2025-04-01", None),
+    ];
     if let Err(error) = Rules::parse(&file_of(CARRY, &sound)) {
         wrong.push(format!("годные записи: {error:?}"));
     }
     for (case, record) in [
         ("нет строк", carry(&[], "2025-01-01", None)),
-        ("строка дважды", carry(&["trade", "trade"], "2025-01-01", None)),
+        (
+            "строка дважды",
+            carry(&["trade", "trade"], "2025-01-01", None),
+        ),
         ("с середины квартала", carry(&["trade"], "2025-02-01", None)),
-        ("конец не в конце квартала", carry(&["trade"], "2025-01-01", Some("2025-03-30"))),
+        (
+            "конец не в конце квартала",
+            carry(&["trade"], "2025-01-01", Some("2025-03-30")),
+        ),
     ] {
         let got = Rules::parse(&file_of(CARRY, &[record]));
         if got != Err(RulesError::Unusable(at(CARRY, 0))) {
             wrong.push(format!("{case}: {got:?}"));
         }
     }
-    let both = [carry(&["trade"], "2025-01-01", None), carry(&["other"], "2025-04-01", None)];
+    let both = [
+        carry(&["trade"], "2025-01-01", None),
+        carry(&["other"], "2025-04-01", None),
+    ];
     let got = Rules::parse(&file_of(CARRY, &both));
-    if got != Err(RulesError::Overlap { kind: CARRY, first: 0, second: 1 }) {
+    if got
+        != Err(RulesError::Overlap {
+            kind: CARRY,
+            first: 0,
+            second: 1,
+        })
+    {
         wrong.push(format!("две записи на один день: {got:?}"));
     }
     let got = Rules::parse(&file_of(CARRY, &[carry(&["barter"], "2025-01-01", None)]));

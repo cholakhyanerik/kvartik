@@ -25,7 +25,11 @@ fn policy() -> String {
         .lines()
         .filter_map(|line| line.trim().strip_prefix("Content-Security-Policy:"))
         .collect();
-    assert_eq!(lines.len(), 1, "CSP в _headers рамки должен быть ровно один");
+    assert_eq!(
+        lines.len(),
+        1,
+        "CSP в _headers рамки должен быть ровно один"
+    );
     lines[0].trim().to_owned()
 }
 
@@ -44,9 +48,15 @@ fn connect_src_is_own_site_and_the_four_ai_addresses() {
         .expect("в CSP рамки есть connect-src")
         .into_iter()
         .collect();
-    let mut want: BTreeSet<String> = Provider::ALL.into_iter().map(|provider| provider.url().to_owned()).collect();
+    let mut want: BTreeSet<String> = Provider::ALL
+        .into_iter()
+        .map(|provider| provider.url().to_owned())
+        .collect();
     want.insert("'self'".to_owned());
-    assert_eq!(connect, want, "connect-src рамки и адреса ai::Provider::url");
+    assert_eq!(
+        connect, want,
+        "connect-src рамки и адреса ai::Provider::url"
+    );
     let loose: Vec<&String> = connect
         .iter()
         .filter(|source| {
@@ -58,7 +68,10 @@ fn connect_src_is_own_site_and_the_four_ai_addresses() {
                         .is_none_or(|(_, path)| path.is_empty() || path.ends_with('/')))
         })
         .collect();
-    assert!(loose.is_empty(), "адрес без точного пути пускает весь сервер: {loose:?}");
+    assert!(
+        loose.is_empty(),
+        "адрес без точного пути пускает весь сервер: {loose:?}"
+    );
 }
 
 #[test]
@@ -73,7 +86,10 @@ fn only_the_window_of_its_pair_frames_the_assistant() {
         .map(str::to_owned)
         .collect();
     assert_eq!(ancestors, want, "frame-ancestors рамки");
-    assert_eq!(frame::parent_origin("ai.kvartik.com").as_deref(), Some("https://kvartik.com"));
+    assert_eq!(
+        frame::parent_origin("ai.kvartik.com").as_deref(),
+        Some("https://kvartik.com")
+    );
     let preview = frame::parent_origin("ci-check.kvartik-ai.pages.dev").unwrap_or_default();
     assert!(
         preview.starts_with("https://") && preview.ends_with(".kvartik.pages.dev"),
@@ -84,12 +100,21 @@ fn only_the_window_of_its_pair_frames_the_assistant() {
 #[test]
 fn everything_else_stays_own_site_only() {
     let policy = policy();
-    assert_eq!(directive(&policy, "default-src"), Some(vec!["'self'".to_owned()]));
+    assert_eq!(
+        directive(&policy, "default-src"),
+        Some(vec!["'self'".to_owned()])
+    );
     assert_eq!(
         directive(&policy, "script-src"),
         Some(vec!["'self'".to_owned(), "'wasm-unsafe-eval'".to_owned()])
     );
     assert!(!policy.contains("unsafe-inline"), "{policy}");
-    assert_eq!(directive(&policy, "form-action"), Some(vec!["'none'".to_owned()]));
-    assert!(directive(&policy, "frame-src").is_none(), "рамке своих рамок не нужно");
+    assert_eq!(
+        directive(&policy, "form-action"),
+        Some(vec!["'none'".to_owned()])
+    );
+    assert!(
+        directive(&policy, "frame-src").is_none(),
+        "рамке своих рамок не нужно"
+    );
 }

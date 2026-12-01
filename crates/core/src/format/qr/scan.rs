@@ -41,7 +41,11 @@ const MAX_FINDERS: usize = 12;
 /// он не прочитался.
 pub fn scan(image: &Gray<'_>) -> Vec<Vec<u8>> {
     let (width, height) = (image.width, image.height);
-    if width < 21 || height < 21 || width.saturating_mul(height) > MAX_PIXELS || image.pixels.len() < width * height {
+    if width < 21
+        || height < 21
+        || width.saturating_mul(height) > MAX_PIXELS
+        || image.pixels.len() < width * height
+    {
         return Vec::new();
     }
     let bits = Bits::of(image);
@@ -86,7 +90,8 @@ impl Bits {
             let (top, bottom) = (y.saturating_sub(radius), (y + radius + 1).min(height));
             for x in 0..width {
                 let (left, right) = (x.saturating_sub(radius), (x + radius + 1).min(width));
-                let sum = u64::from(sums[bottom * stride + right]) + u64::from(sums[top * stride + left])
+                let sum = u64::from(sums[bottom * stride + right])
+                    + u64::from(sums[top * stride + left])
                     - u64::from(sums[top * stride + right])
                     - u64::from(sums[bottom * stride + left]);
                 let count = ((right - left) * (bottom - top)) as u64;
@@ -94,7 +99,11 @@ impl Bits {
                 dark[y * width + x] = pixel * count * 100 < sum * 92;
             }
         }
-        Self { width, height, dark }
+        Self {
+            width,
+            height,
+            dark,
+        }
     }
 
     fn at(&self, x: usize, y: usize) -> bool {
@@ -104,7 +113,11 @@ impl Bits {
     /// Тёмный ли пиксель под точкой; за краем — светлый.
     fn at_point(&self, point: Point) -> bool {
         let (x, y) = (point.x.floor(), point.y.floor());
-        x >= 0.0 && y >= 0.0 && (x as usize) < self.width && (y as usize) < self.height && self.at(x as usize, y as usize)
+        x >= 0.0
+            && y >= 0.0
+            && (x as usize) < self.width
+            && (y as usize) < self.height
+            && self.at(x as usize, y as usize)
     }
 }
 
@@ -145,16 +158,27 @@ fn finder_module(counts: [usize; 5]) -> Option<f64> {
     let module = total as f64 / 7.0;
     let slack = module / 2.0;
     let near = |count: usize, share: f64| (count as f64 - share * module).abs() < share * slack;
-    (near(counts[0], 1.0) && near(counts[1], 1.0) && near(counts[2], 3.0) && near(counts[3], 1.0) && near(counts[4], 1.0))
-        .then_some(module)
+    (near(counts[0], 1.0)
+        && near(counts[1], 1.0)
+        && near(counts[2], 3.0)
+        && near(counts[3], 1.0)
+        && near(counts[4], 1.0))
+    .then_some(module)
 }
 
 /// Полосы вдоль линии через `center` — по `step` в обе стороны: тёмная
 /// середина, светлое, тёмное. Сколько пикселей в каждой из пяти и где
 /// середина центральной; `None` — линия ушла за край или полоса длиннее
 /// `max`.
-fn runs_through(bits: &Bits, center: (usize, usize), step: (isize, isize), max: usize) -> Option<([usize; 5], f64)> {
-    let inside = |x: isize, y: isize| x >= 0 && y >= 0 && (x as usize) < bits.width && (y as usize) < bits.height;
+fn runs_through(
+    bits: &Bits,
+    center: (usize, usize),
+    step: (isize, isize),
+    max: usize,
+) -> Option<([usize; 5], f64)> {
+    let inside = |x: isize, y: isize| {
+        x >= 0 && y >= 0 && (x as usize) < bits.width && (y as usize) < bits.height
+    };
     let dark = |x: isize, y: isize| bits.at(x as usize, y as usize);
     let (cx, cy) = (center.0 as isize, center.1 as isize);
     let mut counts = [0usize; 5];
@@ -215,7 +239,13 @@ fn finders(bits: &Bits) -> Vec<Finder> {
             if !window[0].0 {
                 continue;
             }
-            let counts = [window[0].2, window[1].2, window[2].2, window[3].2, window[4].2];
+            let counts = [
+                window[0].2,
+                window[1].2,
+                window[2].2,
+                window[3].2,
+                window[4].2,
+            ];
             let Some(_) = finder_module(counts) else {
                 continue;
             };
@@ -247,10 +277,10 @@ fn finders(bits: &Bits) -> Vec<Finder> {
                 y: cy,
             };
             let module = (vertical_module + horizontal_module) / 2.0;
-            match found
-                .iter_mut()
-                .find(|known| (known.at.x - at.x).abs() <= known.module && (known.at.y - at.y).abs() <= known.module)
-            {
+            match found.iter_mut().find(|known| {
+                (known.at.x - at.x).abs() <= known.module
+                    && (known.at.y - at.y).abs() <= known.module
+            }) {
                 Some(known) => {
                     let n = f64::from(known.hits);
                     known.at = Point {
@@ -260,7 +290,11 @@ fn finders(bits: &Bits) -> Vec<Finder> {
                     known.module = (known.module * n + module) / (n + 1.0);
                     known.hits += 1;
                 }
-                None => found.push(Finder { at, module, hits: 1 }),
+                None => found.push(Finder {
+                    at,
+                    module,
+                    hits: 1,
+                }),
             }
         }
     }
@@ -292,9 +326,9 @@ fn triples(finders: &[Finder]) -> Vec<Corners> {
         for j in i + 1..n {
             for k in j + 1..n {
                 let three = [finders[i], finders[j], finders[k]];
-                let (small, large) = three
-                    .iter()
-                    .fold((f64::MAX, 0f64), |(small, large), f| (small.min(f.module), large.max(f.module)));
+                let (small, large) = three.iter().fold((f64::MAX, 0f64), |(small, large), f| {
+                    (small.min(f.module), large.max(f.module))
+                });
                 if large > small * 2.5 {
                     continue;
                 }
@@ -315,7 +349,10 @@ fn triples(finders: &[Finder]) -> Vec<Corners> {
                 let a = first.at.minus(top_left.at);
                 let b = second.at.minus(top_left.at);
                 let ratio = a.length() / b.length();
-                if score > 0.4 || !(0.5..=2.0).contains(&ratio) || a.length().min(b.length()) < small * 10.0 {
+                if score > 0.4
+                    || !(0.5..=2.0).contains(&ratio)
+                    || a.length().min(b.length()) < small * 10.0
+                {
                     continue;
                 }
                 // Ось x — к правому верхнему: поворот от него к левому
@@ -335,7 +372,11 @@ fn triples(finders: &[Finder]) -> Vec<Corners> {
                     top_right: first,
                     bottom_left: second,
                 };
-                for finder in [&mut corners.top_left, &mut corners.top_right, &mut corners.bottom_left] {
+                for finder in [
+                    &mut corners.top_left,
+                    &mut corners.top_right,
+                    &mut corners.bottom_left,
+                ] {
                     finder.module *= chord;
                 }
                 scored.push((score + ratio.ln().abs(), corners));
@@ -352,7 +393,9 @@ fn triples(finders: &[Finder]) -> Vec<Corners> {
 fn decode(bits: &Bits, corners: &Corners) -> Option<Vec<u8>> {
     // Модулей между узорами — по каждой стороне своим средним модулем:
     // под наклоном ближний к камере узор крупнее дальнего.
-    let leg = |far: &Finder| far.at.minus(corners.top_left.at).length() / ((far.module + corners.top_left.module) / 2.0);
+    let leg = |far: &Finder| {
+        far.at.minus(corners.top_left.at).length() / ((far.module + corners.top_left.module) / 2.0)
+    };
     let across = (leg(&corners.top_right) + leg(&corners.bottom_left)) / 2.0;
     let estimate = ((across + 7.0 - 17.0) / 4.0).round();
     if !(f64::from(MIN_VERSION) - 1.0..=f64::from(MAX_VERSION) + 1.0).contains(&estimate) {
@@ -423,7 +466,11 @@ impl Map {
         let top_left = corners.top_left.at;
         let top_right = corners.top_right.at;
         let bottom_left = corners.bottom_left.at;
-        let base: [Pair; 3] = [((near, near), top_left), ((far, near), top_right), ((near, far), bottom_left)];
+        let base: [Pair; 3] = [
+            ((near, near), top_left),
+            ((far, near), top_right),
+            ((near, far), bottom_left),
+        ];
         let estimated = Point {
             x: top_right.x + bottom_left.x - top_left.x,
             y: top_right.y + bottom_left.y - top_left.y,
@@ -435,13 +482,31 @@ impl Map {
             let guess = maps[0].point(center, center);
             // Модуль у правого нижнего угла: перспектива меняет его, как
             // у правого верхнего и левого нижнего против левого верхнего.
-            let module = (corners.top_right.module * corners.bottom_left.module / corners.top_left.module).clamp(
-                corners.top_left.module.min(corners.top_right.module).min(corners.bottom_left.module),
-                corners.top_left.module.max(corners.top_right.module).max(corners.bottom_left.module),
+            let module = (corners.top_right.module * corners.bottom_left.module
+                / corners.top_left.module)
+                .clamp(
+                    corners
+                        .top_left
+                        .module
+                        .min(corners.top_right.module)
+                        .min(corners.bottom_left.module),
+                    corners
+                        .top_left
+                        .module
+                        .max(corners.top_right.module)
+                        .max(corners.bottom_left.module),
+                );
+            let axes = (
+                direction(top_left, top_right),
+                direction(top_left, bottom_left),
             );
-            let axes = (direction(top_left, top_right), direction(top_left, bottom_left));
             if let Some(&found) = find_alignment(bits, guess, module, axes).first() {
-                maps.extend(Self::fit(&[base[0], base[1], base[2], ((center, center), found)]));
+                maps.extend(Self::fit(&[
+                    base[0],
+                    base[1],
+                    base[2],
+                    ((center, center), found),
+                ]));
             }
         }
         // Каждая — и уточнённая дважды: уточнение по узорам, найденным
@@ -449,12 +514,15 @@ impl Map {
         let mut all = Vec::with_capacity(maps.len() * 3);
         for map in maps {
             let once = map.refined(bits, &base, version);
-            let twice = once.as_ref().and_then(|once| once.refined(bits, &base, version));
+            let twice = once
+                .as_ref()
+                .and_then(|once| once.refined(bits, &base, version));
             all.push(map);
             all.extend(once);
             all.extend(twice);
         }
-        all.into_iter().max_by_key(|map| map.agreement(bits, version))
+        all.into_iter()
+            .max_by_key(|map| map.agreement(bits, version))
     }
 
     /// Та же перспектива, посчитанная заново по узорам выравнивания, которые
@@ -473,13 +541,21 @@ impl Map {
                 let across = self.point(at.0 + 1.0, at.1).minus(guess);
                 let down = self.point(at.0, at.1 + 1.0).minus(guess);
                 let module = (across.length() + down.length()) / 2.0;
-                let axes = (direction(guess, self.point(at.0 + 1.0, at.1)), direction(guess, self.point(at.0, at.1 + 1.0)));
-                if let Some(found) = find_alignment_within(bits, guess, module, axes, 2.5).into_iter().next() {
+                let axes = (
+                    direction(guess, self.point(at.0 + 1.0, at.1)),
+                    direction(guess, self.point(at.0, at.1 + 1.0)),
+                );
+                if let Some(found) = find_alignment_within(bits, guess, module, axes, 2.5)
+                    .into_iter()
+                    .next()
+                {
                     pairs.push((at, found));
                 }
             }
         }
-        (pairs.len() > base.len()).then(|| Self::fit(&pairs)).flatten()
+        (pairs.len() > base.len())
+            .then(|| Self::fit(&pairs))
+            .flatten()
     }
 
     /// Сколько клеток сходится с тем, что у кода этой версии должно быть
@@ -503,7 +579,10 @@ impl Map {
                 for dy in -2i32..=2 {
                     for dx in -2i32..=2 {
                         let expect = dx.abs().max(dy.abs()) != 1;
-                        let point = self.point(x as f64 + 0.5 + f64::from(dx), y as f64 + 0.5 + f64::from(dy));
+                        let point = self.point(
+                            x as f64 + 0.5 + f64::from(dx),
+                            y as f64 + 0.5 + f64::from(dy),
+                        );
                         score += usize::from(bits.at_point(point) == expect);
                     }
                 }
@@ -520,8 +599,14 @@ impl Map {
         }
         // Точки кода и кадра — в долях своих наибольших: иначе в нормальных
         // уравнениях числа расходились бы на десять порядков.
-        let code_scale = pairs.iter().map(|&((x, y), _)| x.abs().max(y.abs())).fold(1.0, f64::max);
-        let image_scale = pairs.iter().map(|&(_, p)| p.x.abs().max(p.y.abs())).fold(1.0, f64::max);
+        let code_scale = pairs
+            .iter()
+            .map(|&((x, y), _)| x.abs().max(y.abs()))
+            .fold(1.0, f64::max);
+        let image_scale = pairs
+            .iter()
+            .map(|&(_, p)| p.x.abs().max(p.y.abs()))
+            .fold(1.0, f64::max);
         let mut normal = [[0f64; 9]; 8];
         for &((gx, gy), image) in pairs {
             let (gx, gy) = (gx / code_scale, gy / code_scale);
@@ -530,8 +615,28 @@ impl Map {
                 y: image.y / image_scale,
             };
             for row in [
-                [gx, gy, 1.0, 0.0, 0.0, 0.0, -gx * image.x, -gy * image.x, image.x],
-                [0.0, 0.0, 0.0, gx, gy, 1.0, -gx * image.y, -gy * image.y, image.y],
+                [
+                    gx,
+                    gy,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    -gx * image.x,
+                    -gy * image.x,
+                    image.x,
+                ],
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    gx,
+                    gy,
+                    1.0,
+                    -gx * image.y,
+                    -gy * image.y,
+                    image.y,
+                ],
             ] {
                 for i in 0..8 {
                     for k in 0..9 {
@@ -542,7 +647,8 @@ impl Map {
         }
         let mut m = normal;
         for column in 0..8 {
-            let pivot = (column..8).max_by(|&a, &b| m[a][column].abs().total_cmp(&m[b][column].abs()))?;
+            let pivot =
+                (column..8).max_by(|&a, &b| m[a][column].abs().total_cmp(&m[b][column].abs()))?;
             if m[pivot][column].abs() < 1e-12 {
                 return None;
             }
@@ -602,7 +708,13 @@ fn find_alignment(bits: &Bits, guess: Point, module: f64, axes: (Point, Point)) 
 /// с ожидаемым почти в каждой клетке. Светлое и тёмное по модулю в данных
 /// встречается на каждом шагу, весь узор — редко. Ближние к `guess` первыми,
 /// без повторов.
-fn find_alignment_within(bits: &Bits, guess: Point, module: f64, axes: (Point, Point), steps: f64) -> Vec<Point> {
+fn find_alignment_within(
+    bits: &Bits,
+    guess: Point,
+    module: f64,
+    axes: (Point, Point),
+    steps: f64,
+) -> Vec<Point> {
     // Насыщением: у почти вырожденной перспективы ожидание и модуль бывают
     // какими угодно, и сложение без него переполнилось бы (ревью задачи 110).
     let reach = (module * steps).ceil() as isize;
@@ -625,15 +737,26 @@ fn find_alignment_within(bits: &Bits, guess: Point, module: f64, axes: (Point, P
             }
         }
         for window in runs.windows(3) {
-            if window[0].0 || !window[1].0 || window[2].0 || !(fits(window[0].2) && fits(window[1].2) && fits(window[2].2)) {
+            if window[0].0
+                || !window[1].0
+                || window[2].0
+                || !(fits(window[0].2) && fits(window[1].2) && fits(window[2].2))
+            {
                 continue;
             }
             let cx = window[1].1 + window[1].2 / 2;
             // Столбец: тёмная середина и светлое над и под ней.
             let up = (0..=y).rev().take_while(|&row| bits.at(cx, row)).count();
-            let above = (0..=y.saturating_sub(up)).rev().take_while(|&row| row < y + 1 - up && !bits.at(cx, row)).count();
-            let down = (y + 1..bits.height).take_while(|&row| bits.at(cx, row)).count();
-            let below = (y + 1 + down..bits.height).take_while(|&row| !bits.at(cx, row)).count();
+            let above = (0..=y.saturating_sub(up))
+                .rev()
+                .take_while(|&row| row < y + 1 - up && !bits.at(cx, row))
+                .count();
+            let down = (y + 1..bits.height)
+                .take_while(|&row| bits.at(cx, row))
+                .count();
+            let below = (y + 1 + down..bits.height)
+                .take_while(|&row| !bits.at(cx, row))
+                .count();
             if !(fits(up + down) && fits(above) && fits(below)) {
                 continue;
             }
@@ -643,12 +766,16 @@ fn find_alignment_within(bits: &Bits, guess: Point, module: f64, axes: (Point, P
             };
             // Шаг узора — по своим полосам: под наклоном модуль здесь не тот,
             // что у узоров поиска.
-            let local = (window[0].2 + window[1].2 + window[2].2 + above + up + down + below) as f64 / 6.0;
+            let local =
+                (window[0].2 + window[1].2 + window[2].2 + above + up + down + below) as f64 / 6.0;
             if !whole_alignment(bits, at, local, axes) {
                 continue;
             }
             // Тот же узор с соседней строки — одна находка.
-            if found.iter().any(|(_, known)| known.minus(at).length() < local) {
+            if found
+                .iter()
+                .any(|(_, known)| known.minus(at).length() < local)
+            {
                 continue;
             }
             found.push((at.minus(guess).length(), at));
@@ -676,6 +803,3 @@ fn whole_alignment(bits: &Bits, at: Point, module: f64, (across, down): (Point, 
     }
     matched >= 22
 }
-
-
-

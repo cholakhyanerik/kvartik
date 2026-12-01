@@ -18,7 +18,11 @@ thread_local! {
 }
 
 fn root() -> Option<HtmlElement> {
-    web_sys::window()?.document()?.document_element()?.dyn_into().ok()
+    web_sys::window()?
+        .document()?
+        .document_element()?
+        .dyn_into()
+        .ok()
 }
 
 /// Свои цвета окна — или цвета программы (`None`).

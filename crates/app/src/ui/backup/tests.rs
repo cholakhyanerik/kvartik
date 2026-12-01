@@ -33,7 +33,9 @@ const DEVICE: [&str; 6] = [
 ];
 
 fn forget_device() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         for name in DEVICE {
             let _ = storage.remove_item(name);
         }
@@ -53,7 +55,9 @@ async fn device_password(password: &str) -> DeviceKey {
 fn named(name: &str) -> Profile {
     let mut data = kvartik_core::model::profile::ProfileData::default();
     data.name.en = Line::new(name).expect("годное имя");
-    Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый")
+    Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый")
 }
 
 /// Записать профиль в базу `name`.
@@ -61,14 +65,21 @@ async fn seed(name: &str, profile: &Profile) {
     let store = Store::open_base(name, |_| {}).await.expect("база открыта");
     let mut writes = Writes::default();
     writes.insert(profile);
-    store.write().expect("транзакция").commit(writes).await.expect("записано");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
 }
 
 /// Файл копии одной базы `name` под `PASSWORD`.
 async fn single_file(name: &str) -> Rc<Sealed> {
     let store = Store::open_base(name, |_| {}).await.expect("база открыта");
     let salt = crypto::random(SALT_BYTES).expect("соль");
-    let key = crypto::derive(&crypto::normalize(PASSWORD), &salt, KDF_ITERATIONS).await.expect("ключ");
+    let key = crypto::derive(&crypto::normalize(PASSWORD), &salt, KDF_ITERATIONS)
+        .await
+        .expect("ключ");
     let header = Header::new("0.0.87", clock::now());
     let sealing = Sealing {
         header: &header,
@@ -77,7 +88,9 @@ async fn single_file(name: &str) -> Rc<Sealed> {
         iterations: KDF_ITERATIONS,
         limit: kvartik_core::format::backup::PART_PLAIN_BYTES,
     };
-    let made = stored::probe::make(&store, KINDS, &sealing).await.expect("копия");
+    let made = stored::probe::make(&store, KINDS, &sealing)
+        .await
+        .expect("копия");
     Rc::new(open(&made.sheets[0].text).expect("файл открывается"))
 }
 
@@ -125,10 +138,19 @@ async fn single_backups_with_several_ies() {
     let mut writes = Writes::default();
     writes.insert(&first);
     writes.insert(&second);
-    office_store.write().expect("транзакция").commit(writes).await.expect("записано");
+    office_store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
     drop(office_store);
     Device::new().set_office();
-    let open = Rc::new(Store::open_base(crate::store::DB_NAME, |_| {}).await.expect("база открыта"));
+    let open = Rc::new(
+        Store::open_base(crate::store::DB_NAME, |_| {})
+            .await
+            .expect("база открыта"),
+    );
     let backups = backups_over(Rc::clone(&open));
     backups.attach(Office::new(backups));
     let mut wrong = Vec::new();
@@ -138,7 +160,12 @@ async fn single_backups_with_several_ies() {
         Ok(_) => wrong.push("копию ИП из списка окно не назвало".to_owned()),
         Err(problem) => wrong.push(format!("копия ИП из списка: {}", problem.text(Lang::Ru))),
     }
-    let profiles = open.read().expect("чтение").all::<Profile>().await.expect("профили");
+    let profiles = open
+        .read()
+        .expect("чтение")
+        .all::<Profile>()
+        .await
+        .expect("профили");
     if profiles.len() != 1 {
         wrong.push(format!("в открытой базе профилей: {}", profiles.len()));
     }
@@ -152,7 +179,12 @@ async fn single_backups_with_several_ies() {
         wrong.push("копия одного ИП сдвинула день копии или отдала пароль".to_owned());
     }
 
-    match restore(backups, RestoreJob::Open(Rc::clone(&vahe_file), PASSWORD.to_owned())).await {
+    match restore(
+        backups,
+        RestoreJob::Open(Rc::clone(&vahe_file), PASSWORD.to_owned()),
+    )
+    .await
+    {
         Ok(Recovered::Other(asked)) => match restore(backups, RestoreJob::AsNew(asked)).await {
             Ok(Recovered::AsNew) => {}
             Ok(_) => wrong.push("чужой ИП не лёг новым".to_owned()),
@@ -168,7 +200,10 @@ async fn single_backups_with_several_ies() {
     // называет, а не заводит второй раз (глазной прогон, 2026-11-06).
     match restore(backups, RestoreJob::Open(vahe_file, PASSWORD.to_owned())).await {
         Ok(Recovered::Elsewhere(ip)) if ip.name(Lang::En) == "IE Vahe" => {}
-        Ok(Recovered::Elsewhere(ip)) => wrong.push(format!("новый ИП в списке без имени: {:?}", ip.name(Lang::En))),
+        Ok(Recovered::Elsewhere(ip)) => wrong.push(format!(
+            "новый ИП в списке без имени: {:?}",
+            ip.name(Lang::En)
+        )),
         Ok(_) => wrong.push("копию ИП, добавленного новым, окно не узнало".to_owned()),
         Err(problem) => wrong.push(format!("та же копия ещё раз: {}", problem.text(Lang::Ru))),
     }
@@ -184,7 +219,10 @@ async fn single_backups_with_several_ies() {
     crate::store::delete_database(OFFICE_DB).await;
     forget_device();
     forget_office();
-    assert!(wrong.is_empty(), "копии одного ИП при нескольких: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "копии одного ИП при нескольких: {wrong:#?}"
+    );
 }
 
 /// Копия всех ИП на свежем устройстве (задача 38): легла — и открытую
@@ -211,11 +249,20 @@ async fn a_full_backup_on_a_fresh_device_keeps_the_open_ie() {
     let mut writes = Writes::default();
     writes.insert(&first);
     writes.insert(&second);
-    office_store.write().expect("транзакция").commit(writes).await.expect("записано");
+    office_store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
     let file = {
-        let base = Store::open_base(DB_NAME, |_| {}).await.expect("база открыта");
+        let base = Store::open_base(DB_NAME, |_| {})
+            .await
+            .expect("база открыта");
         let salt = crypto::random(SALT_BYTES).expect("соль");
-        let key = crypto::derive(&crypto::normalize(PASSWORD), &salt, KDF_ITERATIONS).await.expect("ключ");
+        let key = crypto::derive(&crypto::normalize(PASSWORD), &salt, KDF_ITERATIONS)
+            .await
+            .expect("ключ");
         let header = Header::new("0.0.87", clock::now());
         let sealing = Sealing {
             header: &header,
@@ -224,7 +271,9 @@ async fn a_full_backup_on_a_fresh_device_keeps_the_open_ie() {
             iterations: KDF_ITERATIONS,
             limit: kvartik_core::format::backup::PART_PLAIN_BYTES,
         };
-        let made = stored::probe::make_all(&base, DB_NAME, &office_store, &sealing).await.expect("копия всех ИП");
+        let made = stored::probe::make_all(&base, DB_NAME, &office_store, &sealing)
+            .await
+            .expect("копия всех ИП");
         Rc::new(open(&made.sheets[0].text).expect("файл открывается"))
     };
     drop(office_store);
@@ -232,7 +281,11 @@ async fn a_full_backup_on_a_fresh_device_keeps_the_open_ie() {
         crate::store::delete_database(name).await;
     }
     forget_office();
-    let open = Rc::new(Store::open_base(DB_NAME, |_| {}).await.expect("база открыта"));
+    let open = Rc::new(
+        Store::open_base(DB_NAME, |_| {})
+            .await
+            .expect("база открыта"),
+    );
     let backups = backups_over(Rc::clone(&open));
     backups.attach(Office::new(backups));
     let mut wrong = Vec::new();
@@ -260,7 +313,10 @@ async fn a_full_backup_on_a_fresh_device_keeps_the_open_ie() {
     crate::store::delete_database(OFFICE_DB).await;
     forget_device();
     forget_office();
-    assert!(wrong.is_empty(), "копия всех ИП на свежем устройстве: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "копия всех ИП на свежем устройстве: {wrong:#?}"
+    );
 }
 
 /// Завести базу `name` версии новее программы: открыть её программа не
@@ -313,11 +369,20 @@ async fn a_full_backup_landing_in_part_still_knows_the_app_was_empty() {
     let mut writes = Writes::default();
     writes.insert(&first);
     writes.insert(&second);
-    office_store.write().expect("транзакция").commit(writes).await.expect("записано");
+    office_store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
     let file = {
-        let base = Store::open_base(DB_NAME, |_| {}).await.expect("база открыта");
+        let base = Store::open_base(DB_NAME, |_| {})
+            .await
+            .expect("база открыта");
         let salt = crypto::random(SALT_BYTES).expect("соль");
-        let key = crypto::derive(&crypto::normalize(PASSWORD), &salt, KDF_ITERATIONS).await.expect("ключ");
+        let key = crypto::derive(&crypto::normalize(PASSWORD), &salt, KDF_ITERATIONS)
+            .await
+            .expect("ключ");
         let header = Header::new("0.0.166", clock::now());
         let sealing = Sealing {
             header: &header,
@@ -326,7 +391,9 @@ async fn a_full_backup_landing_in_part_still_knows_the_app_was_empty() {
             iterations: KDF_ITERATIONS,
             limit: kvartik_core::format::backup::PART_PLAIN_BYTES,
         };
-        let made = stored::probe::make_all(&base, DB_NAME, &office_store, &sealing).await.expect("копия всех ИП");
+        let made = stored::probe::make_all(&base, DB_NAME, &office_store, &sealing)
+            .await
+            .expect("копия всех ИП");
         Rc::new(open(&made.sheets[0].text).expect("файл открывается"))
     };
     drop(office_store);
@@ -335,20 +402,35 @@ async fn a_full_backup_landing_in_part_still_knows_the_app_was_empty() {
     }
     forget_office();
     newer_base(second.base()).await;
-    let open = Rc::new(Store::open_base(DB_NAME, |_| {}).await.expect("база открыта"));
+    let open = Rc::new(
+        Store::open_base(DB_NAME, |_| {})
+            .await
+            .expect("база открыта"),
+    );
     let backups = backups_over(Rc::clone(&open));
     backups.attach(Office::new(backups));
     let mut wrong = Vec::new();
-    match restore(backups, RestoreJob::Open(Rc::clone(&file), PASSWORD.to_owned())).await {
+    match restore(
+        backups,
+        RestoreJob::Open(Rc::clone(&file), PASSWORD.to_owned()),
+    )
+    .await
+    {
         Ok(Recovered::Partial(_, true)) => {}
-        Ok(Recovered::Partial(_, false)) => wrong.push("легла частью — а что программа была пуста, не сказано".to_owned()),
-        Ok(_) => wrong.push("копия всех ИП легла вся, хотя база второго ИП не открывается".to_owned()),
+        Ok(Recovered::Partial(_, false)) => {
+            wrong.push("легла частью — а что программа была пуста, не сказано".to_owned())
+        }
+        Ok(_) => {
+            wrong.push("копия всех ИП легла вся, хотя база второго ИП не открывается".to_owned())
+        }
         Err(problem) => wrong.push(format!("копия всех ИП: {}", problem.text(Lang::Ru))),
     }
     crate::store::delete_database(second.base()).await;
     match restore(backups, RestoreJob::Open(file, PASSWORD.to_owned())).await {
         Ok(Recovered::Done(_, after, _)) if !after.fresh => {}
-        Ok(Recovered::Done(..)) => wrong.push("повтор видит программу пустой — тогда экрану помнить незачем".to_owned()),
+        Ok(Recovered::Done(..)) => {
+            wrong.push("повтор видит программу пустой — тогда экрану помнить незачем".to_owned())
+        }
         Ok(_) => wrong.push("повтор лёг не весь".to_owned()),
         Err(problem) => wrong.push(format!("повтор: {}", problem.text(Lang::Ru))),
     }
@@ -449,7 +531,11 @@ async fn auto_backup_lands_in_its_folder_and_opens_with_the_password() {
     let folder = match run(backups, enabling(&chosen, PASSWORD, None)).await {
         Ok(Made::Status(Some(place))) => {
             if place.name != format!("{scratch_name}/Kvartik") || place.folder.name() != "Kvartik" {
-                wrong.push(format!("папка «{}» — «{}»", place.name, place.folder.name()));
+                wrong.push(format!(
+                    "папка «{}» — «{}»",
+                    place.name,
+                    place.folder.name()
+                ));
             }
             if place.permission != Permission::Granted {
                 wrong.push(format!("разрешение: {:?}", place.permission));
@@ -470,15 +556,24 @@ async fn auto_backup_lands_in_its_folder_and_opens_with_the_password() {
         _ => wrong.push("включённая автокопия не запомнилась".to_owned()),
     }
 
-    let old: Vec<String> = (1..=8).map(|day| format!("kvartik-auto-2020-01-0{day}-{TAG}.json")).collect();
+    let old: Vec<String> = (1..=8)
+        .map(|day| format!("kvartik-auto-2020-01-0{day}-{TAG}.json"))
+        .collect();
     let swap = format!("kvartik-auto-2020-01-08-{TAG}.json.crswap");
     let foreign = [
         "kvartik-auto-2020-01-01-9f9f.json",
         "kvartik-2020-01-01.json",
         "Счёт 2020-001.pdf",
     ];
-    for name in old.iter().map(String::as_str).chain([swap.as_str()]).chain(foreign) {
-        folders::write(&folder, name, b"{}").await.expect("файл проб записан");
+    for name in old
+        .iter()
+        .map(String::as_str)
+        .chain([swap.as_str()])
+        .chain(foreign)
+    {
+        folders::write(&folder, name, b"{}")
+            .await
+            .expect("файл проб записан");
     }
     let today = clock::today().expect("часы с датой");
     let fresh = autobackup::file_name(today, DeviceTag::parse(TAG).expect("метка"));
@@ -511,23 +606,31 @@ async fn auto_backup_lands_in_its_folder_and_opens_with_the_password() {
     if names != expected {
         wrong.push(format!("в папке {names:?}, а не {expected:?}"));
     }
-    if !folders::names(&chosen, "").await.is_ok_and(|names| names.is_empty()) {
+    if !folders::names(&chosen, "")
+        .await
+        .is_ok_and(|names| names.is_empty())
+    {
         wrong.push("в выбранную папку легли файлы, а не в её «Kvartik»".to_owned());
     }
     match read_file(&folder, &fresh).await.map(|text| open(&text)) {
-        Some(Ok(sealed)) => match stored::unlock(KINDS, &sealed, &crypto::normalize(PASSWORD)).await {
-            Ok((entries, _)) => {
-                if !entries.iter().any(|entry| entry.meta().id() == client.id()) {
-                    wrong.push("в файле нет клиента".to_owned());
+        Some(Ok(sealed)) => {
+            match stored::unlock(KINDS, &sealed, &crypto::normalize(PASSWORD)).await {
+                Ok((entries, _)) => {
+                    if !entries.iter().any(|entry| entry.meta().id() == client.id()) {
+                        wrong.push("в файле нет клиента".to_owned());
+                    }
                 }
+                Err(failure) => wrong.push(format!("файл не открылся паролем: {failure:?}")),
             }
-            Err(failure) => wrong.push(format!("файл не открылся паролем: {failure:?}")),
-        },
+        }
         Some(Err(error)) => wrong.push(format!("файл — не копия: {error:?}")),
         None => wrong.push("файла дня нет".to_owned()),
     }
 
-    if !matches!(run(backups, Job::Check(PASSWORD.to_owned())).await, Ok(Made::Checked)) {
+    if !matches!(
+        run(backups, Job::Check(PASSWORD.to_owned())).await,
+        Ok(Made::Checked)
+    ) {
         wrong.push("верный пароль не подошёл".to_owned());
     }
     if !matches!(
@@ -542,12 +645,27 @@ async fn auto_backup_lands_in_its_folder_and_opens_with_the_password() {
     // продолжает в ней же.
     let renewed = "новый пароль копий 2026 года";
     device.set_backup_key(&device_password(renewed).await);
-    if !matches!(run(backups, Job::Auto).await, Ok(Made::Ran(Err(Hitch::PasswordChanged)))) {
+    if !matches!(
+        run(backups, Job::Auto).await,
+        Ok(Made::Ran(Err(Hitch::PasswordChanged)))
+    ) {
         wrong.push("автокопия пишет под прежним паролем".to_owned());
     }
-    match run(backups, enabling(&folder, renewed, Some(format!("{scratch_name}/Kvartik")))).await {
+    match run(
+        backups,
+        enabling(&folder, renewed, Some(format!("{scratch_name}/Kvartik"))),
+    )
+    .await
+    {
         Ok(Made::Status(Some(place))) => {
-            if place.folder.is_same_entry(&folder).await.ok().and_then(|same| same.as_bool()) != Some(true) {
+            if place
+                .folder
+                .is_same_entry(&folder)
+                .await
+                .ok()
+                .and_then(|same| same.as_bool())
+                != Some(true)
+            {
                 wrong.push("включённая снова автокопия завела новую папку".to_owned());
             }
         }
@@ -613,7 +731,12 @@ async fn auto_backup_in_parts_replaces_the_copy_of_the_day() {
         writes.insert(&client);
         clients.push(client);
     }
-    store.write().expect("транзакция").commit(writes).await.expect("клиенты записаны");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("клиенты записаны");
     let (chosen, scratch_name) = scratch().await;
     let backups = backups_over(Rc::clone(&store));
     device.set_backup_key(&device_password(PASSWORD).await);
@@ -625,7 +748,9 @@ async fn auto_backup_in_parts_replaces_the_copy_of_the_day() {
     let day = autobackup::file_name(today, tag);
     let past = format!("kvartik-auto-2020-01-01-{TAG}.json");
     for name in [day.as_str(), past.as_str()] {
-        folders::write(&folder, name, b"{}").await.expect("файл проб записан");
+        folders::write(&folder, name, b"{}")
+            .await
+            .expect("файл проб записан");
     }
     let mut wrong = Vec::new();
     // Каждая запись — своей частью: три клиента — три файла.
@@ -677,7 +802,13 @@ async fn auto_backup_in_parts_replaces_the_copy_of_the_day() {
             Err(problem) => wrong.push(format!("часть {number}: {}", problem.text(Lang::Ru))),
         }
     }
-    let landed = empty.read().expect("чтение").list::<Client>().await.expect("клиенты").records;
+    let landed = empty
+        .read()
+        .expect("чтение")
+        .list::<Client>()
+        .await
+        .expect("клиенты")
+        .records;
     let mut ids: Vec<_> = landed.iter().map(Client::id).collect();
     let mut all: Vec<_> = clients.iter().map(Client::id).collect();
     ids.sort_unstable();
@@ -725,7 +856,12 @@ async fn an_interrupted_auto_backup_leaves_the_copy_of_the_day() {
         };
         writes.insert(&Client::create(data, clock::now()).expect("годный клиент"));
     }
-    store.write().expect("транзакция").commit(writes).await.expect("клиенты записаны");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("клиенты записаны");
     let (chosen, scratch_name) = scratch().await;
     let backups = backups_over(Rc::clone(&store));
     device.set_backup_key(&device_password(PASSWORD).await);
@@ -740,7 +876,10 @@ async fn an_interrupted_auto_backup_leaves_the_copy_of_the_day() {
         wrong.push("первая автокопия не записалась".to_owned());
     }
     let stem = autobackup::file_name(clock::today().expect("часы с датой"), tag);
-    let stem = stem.strip_suffix(".json").expect("имя файла дня").to_owned();
+    let stem = stem
+        .strip_suffix(".json")
+        .expect("имя файла дня")
+        .to_owned();
     let parts: Vec<String> = (1..=3).map(|n| format!("{stem}-{n}of3.json")).collect();
     let mut before = Vec::new();
     for name in &parts {
@@ -748,21 +887,28 @@ async fn an_interrupted_auto_backup_leaves_the_copy_of_the_day() {
     }
     // Вторая — с правкой в базе и сбоем шифра на второй части.
     let mut writes = Writes::default();
-    writes.insert(&Client::create(
-        ClientData {
-            name: Line::new("Late Client").expect("имя"),
-            country: Country::from_code("US"),
-            address: Lines::default(),
-            tin: None,
-            tax_id: Line::default(),
-            currency: Some(Currency::Usd),
-            lang: Some(Lang::En),
-            payment_days: Some(15),
-        },
-        clock::now(),
-    )
-    .expect("годный клиент"));
-    store.write().expect("транзакция").commit(writes).await.expect("клиент записан");
+    writes.insert(
+        &Client::create(
+            ClientData {
+                name: Line::new("Late Client").expect("имя"),
+                country: Country::from_code("US"),
+                address: Lines::default(),
+                tin: None,
+                tax_id: Line::default(),
+                currency: Some(Currency::Usd),
+                lang: Some(Lang::En),
+                payment_days: Some(15),
+            },
+            clock::now(),
+        )
+        .expect("годный клиент"),
+    );
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("клиент записан");
     crate::store::backup::probe::FAIL_AT_PART.with(|at| at.set(2));
     let interrupted = run(backups, Job::Auto).await;
     crate::store::backup::probe::FAIL_AT_PART.with(|at| at.set(0));
@@ -824,7 +970,12 @@ async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
         };
         writes.insert(&Client::create(data, clock::now()).expect("годный клиент"));
     }
-    store.write().expect("транзакция").commit(writes).await.expect("клиенты записаны");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("клиенты записаны");
     let (chosen, scratch_name) = scratch().await;
     let backups = backups_over(Rc::clone(&store));
     device.set_backup_key(&device_password(PASSWORD).await);
@@ -836,7 +987,10 @@ async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
     // Каждая запись — своей частью: три клиента — три файла.
     PART_LIMIT.with(|limit| limit.set(1));
     let stem = autobackup::file_name(clock::today().expect("часы с датой"), tag);
-    let stem = stem.strip_suffix(".json").expect("имя файла дня").to_owned();
+    let stem = stem
+        .strip_suffix(".json")
+        .expect("имя файла дня")
+        .to_owned();
     let parts: Vec<String> = (1..=3).map(|n| format!("{stem}-{n}of3.json")).collect();
     let mut copies = Vec::new();
     if !matches!(run(backups, Job::Auto).await, Ok(Made::Ran(Ok(_)))) {
@@ -860,7 +1014,11 @@ async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
             wrong.push(format!("{name} тронут оборванной копией"));
         }
     }
-    let mut expected: Vec<String> = parts.iter().cloned().chain([autobackup::writing_name(&parts[0])]).collect();
+    let mut expected: Vec<String> = parts
+        .iter()
+        .cloned()
+        .chain([autobackup::writing_name(&parts[0])])
+        .collect();
     expected.sort_unstable();
     let mut names = folders::names(&folder, "").await.expect("папка читается");
     names.sort_unstable();
@@ -869,10 +1027,15 @@ async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
     }
     match folders::files(&folder, autobackup::PREFIX).await {
         Ok(files) => {
-            let listed: Vec<(String, i64)> = files.iter().map(|file| (file.name(), folders::modified(file))).collect();
+            let listed: Vec<(String, i64)> = files
+                .iter()
+                .map(|file| (file.name(), folders::modified(file)))
+                .collect();
             let found = autobackup::newest(&listed, clock::now().unix_millis());
             let taken: Vec<Vec<&str>> = found.iter().map(|copy| copy.names.clone()).collect();
-            if taken != [parts.iter().map(String::as_str).collect::<Vec<_>>()] || found.iter().any(|copy| !copy.missing.is_empty()) {
+            if taken != [parts.iter().map(String::as_str).collect::<Vec<_>>()]
+                || found.iter().any(|copy| !copy.missing.is_empty())
+            {
                 wrong.push(format!("из папки восстановится {found:?}"));
             }
         }
@@ -899,37 +1062,60 @@ async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
     let mut names = folders::names(&folder, "").await.expect("папка читается");
     names.sort_unstable();
     if names != expected {
-        wrong.push(format!("после обрыва переименований в папке {names:?}, а не {expected:?}"));
+        wrong.push(format!(
+            "после обрыва переименований в папке {names:?}, а не {expected:?}"
+        ));
     }
     match folders::files(&folder, autobackup::PREFIX).await {
         Ok(files) => {
-            let listed: Vec<(String, i64)> = files.iter().map(|file| (file.name(), folders::modified(file))).collect();
+            let listed: Vec<(String, i64)> = files
+                .iter()
+                .map(|file| (file.name(), folders::modified(file)))
+                .collect();
             let found = autobackup::newest(&listed, clock::now().unix_millis());
-            let taken: Vec<(Vec<&str>, Vec<u16>)> = found.iter().map(|copy| (copy.names.clone(), copy.missing.clone())).collect();
+            let taken: Vec<(Vec<&str>, Vec<u16>)> = found
+                .iter()
+                .map(|copy| (copy.names.clone(), copy.missing.clone()))
+                .collect();
             if taken != [(vec![parts[0].as_str()], vec![2, 3])] {
-                wrong.push(format!("после обрыва переименований из папки восстановится {found:?}"));
+                wrong.push(format!(
+                    "после обрыва переименований из папки восстановится {found:?}"
+                ));
             }
         }
         Err(error) => wrong.push(format!("файлы папки: {error:?}")),
     }
     let first = read_file(&folder, &parts[0]).await;
-    let first = first.as_deref().and_then(|text| open(text).ok()).and_then(|sealed| sealed.header().part());
+    let first = first
+        .as_deref()
+        .and_then(|text| open(text).ok())
+        .and_then(|sealed| sealed.header().part());
     if first.is_none_or(|part| Some(part.copy()) == copies[0]) {
-        wrong.push(format!("после обрыва переименований первая часть — не новой копии: {first:?}"));
+        wrong.push(format!(
+            "после обрыва переименований первая часть — не новой копии: {first:?}"
+        ));
     }
 
     // Следующая — целая; брошенное своё прошлых дней уходит.
-    let past = ["kvartik-auto-2020-01-01-1a2b-1of2.writing.json", "kvartik-auto-2020-01-01-1a2b-2of2.writing.json.crswap"];
+    let past = [
+        "kvartik-auto-2020-01-01-1a2b-1of2.writing.json",
+        "kvartik-auto-2020-01-01-1a2b-2of2.writing.json.crswap",
+    ];
     for name in past {
-        folders::write(&folder, name, b"{}").await.expect("брошенный файл записан");
+        folders::write(&folder, name, b"{}")
+            .await
+            .expect("брошенный файл записан");
     }
     // Пробы шага: включить и снять.
     let probe = |step: &str, on: bool| match step {
         "без move" => auto::probe::NO_MOVE.with(|refuse| refuse.set(on)),
-        "без места для двух копий" => auto::probe::FULL_AT_FILE.with(|left| left.set(if on { 2 } else { 0 })),
+        "без места для двух копий" => {
+            auto::probe::FULL_AT_FILE.with(|left| left.set(if on { 2 } else { 0 }))
+        }
         _ => {}
     };
-    for step in ["следующая", "без move", "без места для двух копий"] {
+    for step in ["следующая", "без move", "без места для двух копий"]
+    {
         probe(step, true);
         let ran = run(backups, Job::Auto).await;
         probe(step, false);
@@ -958,7 +1144,11 @@ async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
             .and_then(|class| js_sys::Reflect::get(&class, &"prototype".into()))
             .expect("FileSystemFileHandle");
         let moving = js_sys::Reflect::get(&prototype, &"move".into()).expect("move");
-        js_sys::Reflect::delete_property(prototype.unchecked_ref::<js_sys::Object>(), &"move".into()).expect("move убран");
+        js_sys::Reflect::delete_property(
+            prototype.unchecked_ref::<js_sys::Object>(),
+            &"move".into(),
+        )
+        .expect("move убран");
         auto::probe::CUT_AT_FILE.with(|left| left.set(2));
         let cut = run(backups, Job::Auto).await;
         auto::probe::CUT_AT_FILE.with(|left| left.set(0));
@@ -985,7 +1175,10 @@ async fn an_auto_backup_cut_while_laid_leaves_the_copy_of_the_day() {
     drop_scratch(&scratch_name).await;
     forget_device();
     crate::store::delete_database(crate::store::DB_NAME).await;
-    assert!(wrong.is_empty(), "автокопия, оборванная посреди записи: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "автокопия, оборванная посреди записи: {wrong:#?}"
+    );
 }
 
 /// Идентификатор копии, чьи части лежат в папке под именами `parts`, —
@@ -999,7 +1192,12 @@ async fn one_copy(
     let mut ids = Vec::new();
     for name in parts {
         let text = read_file(folder, name).await;
-        ids.push(text.as_deref().and_then(|text| open(text).ok()).and_then(|sealed| sealed.header().part()).map(|part| part.copy()));
+        ids.push(
+            text.as_deref()
+                .and_then(|text| open(text).ok())
+                .and_then(|sealed| sealed.header().part())
+                .map(|part| part.copy()),
+        );
     }
     match ids.first() {
         Some(Some(first)) if ids.iter().all(|id| *id == Some(*first)) => Some(*first),
@@ -1035,7 +1233,12 @@ async fn auto_backups_take_turns() {
     assert_eq!((first, second), (Some("первая"), Some("вторая")));
     assert_eq!(
         *order.borrow(),
-        ["первая: начало", "первая: конец", "вторая: начало", "вторая: конец"]
+        [
+            "первая: начало",
+            "первая: конец",
+            "вторая: начало",
+            "вторая: конец"
+        ]
     );
 }
 
@@ -1061,7 +1264,11 @@ async fn futures_join<A, B>(a: impl Future<Output = A>, b: impl Future<Output = 
         {
             right = Some(value);
         }
-        if left.is_some() && right.is_some() { Poll::Ready(()) } else { Poll::Pending }
+        if left.is_some() && right.is_some() {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
     })
     .await;
     (
@@ -1082,9 +1289,15 @@ async fn reminder_follows_the_day_of_the_last_copy() {
     backups.opened(true);
     let mut wrong = Vec::new();
     let mut expect = |what: &str, due: bool, check: bool, ask: bool| {
-        let seen = (backups.due(), backups.check_due(), backups.waits_for_permission());
+        let seen = (
+            backups.due(),
+            backups.check_due(),
+            backups.waits_for_permission(),
+        );
         if seen != (due, check, ask) {
-            wrong.push(format!("{what}: напоминание, пароль, разрешение — {seen:?}"));
+            wrong.push(format!(
+                "{what}: напоминание, пароль, разрешение — {seen:?}"
+            ));
         }
     };
     backups.edit(|auto| auto.state = AutoState::Off);
@@ -1102,11 +1315,14 @@ async fn reminder_follows_the_day_of_the_last_copy() {
     expect("ждёт разрешения, но писать нечего", false, false, false);
     backups.edit(|auto| auto.pending = true);
     expect("ждёт разрешения, а писать есть что", false, false, true);
-    backups.last.set(clock::today().and_then(|today| today.add_days(-backup::REMIND_AFTER_DAYS)));
+    backups
+        .last
+        .set(clock::today().and_then(|today| today.add_days(-backup::REMIND_AFTER_DAYS)));
     expect("последней копии неделя", true, false, true);
     backups.edit(|auto| {
         auto.state = AutoState::On(Permission::Granted);
-        auto.entered = clock::today().and_then(|today| today.add_days(-autobackup::CHECK_AFTER_DAYS));
+        auto.entered =
+            clock::today().and_then(|today| today.add_days(-autobackup::CHECK_AFTER_DAYS));
     });
     expect("пароль вводили месяц назад", true, true, false);
     forget_device();
@@ -1118,9 +1334,15 @@ async fn reminder_follows_the_day_of_the_last_copy() {
 /// поля пароля у неё есть — тест смотрит на настоящую форму.
 #[wasm_bindgen_test]
 async fn the_client_copy_has_no_login() {
-    let page = web_sys::window().and_then(|window| window.document()).expect("документ есть");
-    let host: web_sys::HtmlElement = wasm_bindgen::JsCast::unchecked_into(page.create_element("div").expect("создаётся"));
-    page.body().expect("есть <body>").append_child(&host).expect("вставляется");
+    let page = web_sys::window()
+        .and_then(|window| window.document())
+        .expect("документ есть");
+    let host: web_sys::HtmlElement =
+        wasm_bindgen::JsCast::unchecked_into(page.create_element("div").expect("создаётся"));
+    page.body()
+        .expect("есть <body>")
+        .append_child(&host)
+        .expect("вставляется");
     let mounted = leptos::mount::mount_to(host.clone(), move || {
         let (lang, _) = signal(Lang::Ru);
         let backups = Backups::new(Base::new());
@@ -1128,15 +1350,30 @@ async fn the_client_copy_has_no_login() {
     });
     let mut wrong = Vec::new();
     for _ in 0..50 {
-        if host.query_selector(r#"input[autocomplete="new-password"]"#).ok().flatten().is_some() {
+        if host
+            .query_selector(r#"input[autocomplete="new-password"]"#)
+            .ok()
+            .flatten()
+            .is_some()
+        {
             break;
         }
         crate::platform::pause::breathe().await;
     }
-    if host.query_selector(r#"input[autocomplete="new-password"]"#).ok().flatten().is_none() {
+    if host
+        .query_selector(r#"input[autocomplete="new-password"]"#)
+        .ok()
+        .flatten()
+        .is_none()
+    {
         wrong.push("у копии для клиента нет полей пароля".to_owned());
     }
-    if host.query_selector(r#"input[autocomplete="username"]"#).ok().flatten().is_some() {
+    if host
+        .query_selector(r#"input[autocomplete="username"]"#)
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("у копии для клиента — логин для менеджера паролей".to_owned());
     }
     drop(mounted);

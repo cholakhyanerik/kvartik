@@ -52,13 +52,19 @@ pub fn write(app: &Path) -> Result<usize, String> {
             .file_type()
             .map_err(|error| format!("{}: {error}", path.display()))?
             .is_file();
-        if is_file && path.extension().is_some_and(|extension| extension == "wasm") {
+        if is_file
+            && path
+                .extension()
+                .is_some_and(|extension| extension == "wasm")
+        {
             wasm.push(path);
         }
     }
     wasm.sort();
     let next = AtomicUsize::new(0);
-    let workers = thread::available_parallelism().map_or(1, usize::from).clamp(1, THREADS);
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .clamp(1, THREADS);
     let failures: Vec<String> = thread::scope(|scope| {
         let handles: Vec<_> = (0..workers.min(wasm.len()))
             .map(|_| {
@@ -75,7 +81,11 @@ pub fn write(app: &Path) -> Result<usize, String> {
             .collect();
         handles
             .into_iter()
-            .flat_map(|handle| handle.join().unwrap_or_else(|_| vec!["сжатие wasm упало".to_owned()]))
+            .flat_map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| vec!["сжатие wasm упало".to_owned()])
+            })
             .collect()
     });
     if failures.is_empty() {
@@ -120,14 +130,21 @@ mod tests {
 
     /// Похоже на wasm: повторы с вариациями, а не одни нули.
     fn sample(len: usize) -> Vec<u8> {
-        (0..len).map(|i| ((i * 7919) % 251) as u8 ^ ((i / 1024) % 3) as u8).collect()
+        (0..len)
+            .map(|i| ((i * 7919) % 251) as u8 ^ ((i / 1024) % 3) as u8)
+            .collect()
     }
 
     #[test]
     fn packs_back_to_the_same_bytes_and_the_same_way_twice() {
         let bytes = sample(300_000);
         let packed = pack(&bytes).unwrap();
-        assert!(packed.len() < bytes.len() / 4, "{} из {}", packed.len(), bytes.len());
+        assert!(
+            packed.len() < bytes.len() / 4,
+            "{} из {}",
+            packed.len(),
+            bytes.len()
+        );
         assert_eq!(unpack(&packed), bytes);
         assert_eq!(pack(&bytes).unwrap(), packed);
         assert_eq!(unpack(&pack(b"").unwrap()), b"");
@@ -160,8 +177,14 @@ mod tests {
                 "split_book-1a2b.wasm.br",
             ]
         );
-        assert_eq!(unpack(&fs::read(dir.join("kvartik-app-1a2b_bg.wasm.br")).unwrap()), main);
-        assert_eq!(unpack(&fs::read(dir.join("split_book-1a2b.wasm.br")).unwrap()), b"part");
+        assert_eq!(
+            unpack(&fs::read(dir.join("kvartik-app-1a2b_bg.wasm.br")).unwrap()),
+            main
+        );
+        assert_eq!(
+            unpack(&fs::read(dir.join("split_book-1a2b.wasm.br")).unwrap()),
+            b"part"
+        );
         assert!(!dir.join("fonts/a.wasm.br").exists());
         fs::remove_dir_all(&dir).unwrap();
     }

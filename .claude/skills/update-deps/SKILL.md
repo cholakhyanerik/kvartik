@@ -16,7 +16,7 @@ cargo update            # в рамках semver, из Cargo.lock
 cargo upgrade           # поднять сами требования версий в Cargo.toml
 ```
 
-Потом — девять проверок Правила 2 (skill `finish-task`, шаг 1; `cargo deny
+Потом — десять проверок Правила 2 (skill `finish-task`, шаг 1; `cargo deny
 check` здесь обязателен: новые лицензии, дубли и записи RustSec, а после
 wasm-bindgen и программы разреза — и `tools/browser/check.mjs`), потом —
 открыть приложение и пройти сценарии Правила 2 (skill `browser-run`),

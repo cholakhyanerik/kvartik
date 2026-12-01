@@ -12,7 +12,11 @@ fn file(usd: &[(&str, i64)]) -> String {
             .collect::<Vec<_>>()
             .join(",")
     };
-    format!("{{\"currencies\":{{\"USD\":[{}],\"EUR\":[{}]}}}}", pairs(0), pairs(100_000))
+    format!(
+        "{{\"currencies\":{{\"USD\":[{}],\"EUR\":[{}]}}}}",
+        pairs(0),
+        pairs(100_000)
+    )
 }
 
 fn rates(usd: &[(&str, i64)]) -> Rates {
@@ -28,9 +32,18 @@ fn rates(usd: &[(&str, i64)]) -> Rates {
 fn deploy_file_is_read() {
     let text = include_str!("../../../tests/rates/rates.json");
     let rates = Rates::parse(text).expect("файл выкладки читается");
-    assert_eq!(rates.published(Currency::Usd, day(2026, 11, 13)), Some(3_605_400));
-    assert_eq!(rates.published(Currency::Eur, day(2026, 11, 13)), Some(3_984_000));
-    assert_eq!(rates.published(Currency::Usd, day(2026, 11, 16)), Some(3_604_400));
+    assert_eq!(
+        rates.published(Currency::Usd, day(2026, 11, 13)),
+        Some(3_605_400)
+    );
+    assert_eq!(
+        rates.published(Currency::Eur, day(2026, 11, 13)),
+        Some(3_984_000)
+    );
+    assert_eq!(
+        rates.published(Currency::Usd, day(2026, 11, 16)),
+        Some(3_604_400)
+    );
     // Суббота: ЦБ курса не публиковал.
     assert_eq!(rates.published(Currency::Usd, day(2026, 11, 14)), None);
     assert_eq!(rates.published(Currency::Amd, day(2026, 11, 13)), None);
@@ -51,7 +64,10 @@ fn unknown_fields_and_currencies_are_skipped() {
     let text = r#"{"source":"x","made":"2026-11-16","currencies":{"GBP":[["2026-11-13",4753500]],
         "USD":[["2026-11-13",3605400]],"XAU":"не пары"},"next":{"any":1}}"#;
     let rates = Rates::parse(text).expect("годится");
-    assert_eq!(rates.published(Currency::Usd, day(2026, 11, 13)), Some(3_605_400));
+    assert_eq!(
+        rates.published(Currency::Usd, day(2026, 11, 13)),
+        Some(3_605_400)
+    );
     assert_eq!(rates.published(Currency::Eur, day(2026, 11, 13)), None);
 }
 
@@ -65,16 +81,46 @@ fn broken_files_are_refused_whole() {
     let broken = [
         ("не JSON", "{".to_owned()),
         ("без currencies", r#"{"source":"x"}"#.to_owned()),
-        ("валюта — не список", r#"{"currencies":{"USD":"360.54"}}"#.to_owned()),
-        ("день не из календаря", file(&[("2026-11-12", 3_605_100), ("2026-02-30", 3_605_400)])),
-        ("день не той записью", file(&[("2026-11-12", 3_605_100), ("13.11.2026", 3_605_400)])),
-        ("дни не по возрастанию", file(&[("2026-11-13", 3_605_400), ("2026-11-12", 3_605_100)])),
-        ("день дважды", file(&[("2026-11-13", 3_605_100), ("2026-11-13", 3_605_400)])),
-        ("курс ноль", file(&[("2026-11-12", 3_605_100), ("2026-11-13", 0)])),
-        ("курс меньше нуля", file(&[("2026-11-12", 3_605_100), ("2026-11-13", -1)])),
-        ("курс больше предела", file(&[("2026-11-12", 3_605_100), ("2026-11-13", MAX_RATE_E4 + 1)])),
-        ("курс дробью", r#"{"currencies":{"USD":[["2026-11-13",360.54]]}}"#.to_owned()),
-        ("пара из трёх", r#"{"currencies":{"USD":[["2026-11-13",3605400,1]]}}"#.to_owned()),
+        (
+            "валюта — не список",
+            r#"{"currencies":{"USD":"360.54"}}"#.to_owned(),
+        ),
+        (
+            "день не из календаря",
+            file(&[("2026-11-12", 3_605_100), ("2026-02-30", 3_605_400)]),
+        ),
+        (
+            "день не той записью",
+            file(&[("2026-11-12", 3_605_100), ("13.11.2026", 3_605_400)]),
+        ),
+        (
+            "дни не по возрастанию",
+            file(&[("2026-11-13", 3_605_400), ("2026-11-12", 3_605_100)]),
+        ),
+        (
+            "день дважды",
+            file(&[("2026-11-13", 3_605_100), ("2026-11-13", 3_605_400)]),
+        ),
+        (
+            "курс ноль",
+            file(&[("2026-11-12", 3_605_100), ("2026-11-13", 0)]),
+        ),
+        (
+            "курс меньше нуля",
+            file(&[("2026-11-12", 3_605_100), ("2026-11-13", -1)]),
+        ),
+        (
+            "курс больше предела",
+            file(&[("2026-11-12", 3_605_100), ("2026-11-13", MAX_RATE_E4 + 1)]),
+        ),
+        (
+            "курс дробью",
+            r#"{"currencies":{"USD":[["2026-11-13",360.54]]}}"#.to_owned(),
+        ),
+        (
+            "пара из трёх",
+            r#"{"currencies":{"USD":[["2026-11-13",3605400,1]]}}"#.to_owned(),
+        ),
     ];
     let mut wrong = Vec::new();
     for (what, text) in &broken {

@@ -17,8 +17,14 @@ fn at(millis: i64) -> Timestamp {
 
 #[test]
 fn file_name_is_day_then_device() {
-    assert_eq!(file_name(day(2026, 11, 3), tag("1a2b")), "kvartik-auto-2026-11-03-1a2b.json");
-    assert_eq!(file_name(day(2027, 1, 9), tag("00ff")), "kvartik-auto-2027-01-09-00ff.json");
+    assert_eq!(
+        file_name(day(2026, 11, 3), tag("1a2b")),
+        "kvartik-auto-2026-11-03-1a2b.json"
+    );
+    assert_eq!(
+        file_name(day(2027, 1, 9), tag("00ff")),
+        "kvartik-auto-2027-01-09-00ff.json"
+    );
 }
 
 /// Временное имя части (задача 130) — пометка перед тем же расширением.
@@ -37,12 +43,27 @@ fn a_part_is_written_under_a_temporary_name() {
 #[test]
 fn own_names_are_read_back() {
     let mine = tag("1a2b");
-    assert_eq!(day_of("kvartik-auto-2026-11-03-1a2b.json", mine), Some(day(2026, 11, 3)));
-    assert_eq!(day_of("kvartik-auto-2024-02-29-1a2b.json", mine), Some(day(2024, 2, 29)));
+    assert_eq!(
+        day_of("kvartik-auto-2026-11-03-1a2b.json", mine),
+        Some(day(2026, 11, 3))
+    );
+    assert_eq!(
+        day_of("kvartik-auto-2024-02-29-1a2b.json", mine),
+        Some(day(2024, 2, 29))
+    );
     // Части одной копии дня (задача 117).
-    assert_eq!(day_of("kvartik-auto-2026-11-03-1a2b-1of3.json", mine), Some(day(2026, 11, 3)));
-    assert_eq!(day_of("kvartik-auto-2026-11-03-1a2b-3of3.json", mine), Some(day(2026, 11, 3)));
-    assert_eq!(day_of("kvartik-auto-2026-11-03-1a2b-12of999.json", mine), Some(day(2026, 11, 3)));
+    assert_eq!(
+        day_of("kvartik-auto-2026-11-03-1a2b-1of3.json", mine),
+        Some(day(2026, 11, 3))
+    );
+    assert_eq!(
+        day_of("kvartik-auto-2026-11-03-1a2b-3of3.json", mine),
+        Some(day(2026, 11, 3))
+    );
+    assert_eq!(
+        day_of("kvartik-auto-2026-11-03-1a2b-12of999.json", mine),
+        Some(day(2026, 11, 3))
+    );
 }
 
 /// Всё, что не своё имя целиком, — не файл этого устройства: его нельзя
@@ -98,14 +119,19 @@ fn foreign_names_are_not_ours() {
         "kvartik-auto-.json",
         "",
     ];
-    let wrong: Vec<&str> = foreign.into_iter().filter(|name| day_of(name, mine).is_some()).collect();
+    let wrong: Vec<&str> = foreign
+        .into_iter()
+        .filter(|name| day_of(name, mine).is_some())
+        .collect();
     assert!(wrong.is_empty(), "прочитаны как свои: {wrong:?}");
 }
 
 #[test]
 fn stale_keeps_the_newest_own_files() {
     let mine = tag("1a2b");
-    let mut names: Vec<String> = (1..=10).map(|n| file_name(day(2026, 11, n), mine)).collect();
+    let mut names: Vec<String> = (1..=10)
+        .map(|n| file_name(day(2026, 11, n), mine))
+        .collect();
     names.push("kvartik-auto-2026-10-01-9f9f.json".to_owned());
     names.push("kvartik-2026-10-01.json".to_owned());
     names.push("отчёт.xlsx".to_owned());
@@ -113,7 +139,12 @@ fn stale_keeps_the_newest_own_files() {
     names.reverse();
     names.swap(0, 7);
     let today = file_name(day(2026, 11, 10), mine);
-    let mut stale = stale(names.iter().map(String::as_str), mine, day(2026, 11, 10), &[today.as_str()]);
+    let mut stale = stale(
+        names.iter().map(String::as_str),
+        mine,
+        day(2026, 11, 10),
+        &[today.as_str()],
+    );
     stale.sort_unstable();
     assert_eq!(
         stale,
@@ -129,10 +160,28 @@ fn stale_keeps_the_newest_own_files() {
 fn stale_leaves_a_short_folder_alone() {
     let mine = tag("1a2b");
     let names: Vec<String> = (1..=7).map(|n| file_name(day(2026, 11, n), mine)).collect();
-    assert!(stale(names.iter().map(String::as_str), mine, day(2026, 11, 7), &[names[6].as_str()]).is_empty());
+    assert!(
+        stale(
+            names.iter().map(String::as_str),
+            mine,
+            day(2026, 11, 7),
+            &[names[6].as_str()]
+        )
+        .is_empty()
+    );
     // Чужие файлы не убираются, сколько бы их ни было.
-    let foreign: Vec<String> = (1..=20).map(|n| file_name(day(2026, 10, n), tag("9f9f"))).collect();
-    assert!(stale(foreign.iter().map(String::as_str), mine, day(2026, 11, 7), &[]).is_empty());
+    let foreign: Vec<String> = (1..=20)
+        .map(|n| file_name(day(2026, 10, n), tag("9f9f")))
+        .collect();
+    assert!(
+        stale(
+            foreign.iter().map(String::as_str),
+            mine,
+            day(2026, 11, 7),
+            &[]
+        )
+        .is_empty()
+    );
 }
 
 /// Свои файлы с днём позже сегодняшнего — подложенные в общую папку или
@@ -179,11 +228,17 @@ fn stale_counts_days_and_replaces_the_copy_of_today() {
     }
     // Прежняя копия сегодня — одним файлом и частями, новая — две части.
     names.push("kvartik-auto-2026-11-10-1a2b.json".to_owned());
-    names.extend(["1of3", "2of3", "3of3", "1of2", "2of2"].map(|part| format!("kvartik-auto-2026-11-10-1a2b-{part}.json")));
+    names.extend(
+        ["1of3", "2of3", "3of3", "1of2", "2of2"]
+            .map(|part| format!("kvartik-auto-2026-11-10-1a2b-{part}.json")),
+    );
     // Чужие сегодняшние не трогаются.
     names.push("kvartik-auto-2026-11-10-9f9f-1of2.json".to_owned());
     names.push("kvartik-2026-11-10-1of2.json".to_owned());
-    let written = ["kvartik-auto-2026-11-10-1a2b-1of2.json", "kvartik-auto-2026-11-10-1a2b-2of2.json"];
+    let written = [
+        "kvartik-auto-2026-11-10-1a2b-1of2.json",
+        "kvartik-auto-2026-11-10-1a2b-2of2.json",
+    ];
     let mut stale = stale(names.iter().map(String::as_str), mine, today, &written);
     stale.sort_unstable();
     assert_eq!(
@@ -290,7 +345,10 @@ fn pending_means_a_change_after_the_last_copy() {
     assert!(!pending(None, Some(at(5_000))));
     assert!(pending(Some(at(5_000)), None), "копии ещё не было");
     assert!(pending(Some(at(5_001)), Some(at(5_000))));
-    assert!(pending(Some(at(5_000)), Some(at(5_000))), "в тот же миг — не в копии");
+    assert!(
+        pending(Some(at(5_000)), Some(at(5_000))),
+        "в тот же миг — не в копии"
+    );
     assert!(!pending(Some(at(4_999)), Some(at(5_000))));
 }
 
@@ -308,15 +366,31 @@ fn refresh_is_due_once_a_day_and_after_the_clock_moved() {
         }
     };
     expect("не было вовсе", refresh_due(None, now, None, today), true);
-    expect("была сегодня", refresh_due(Some(earlier), now, Some(today), today), false);
-    expect("была вчера", refresh_due(Some(earlier), now, Some(day(2026, 11, 2)), today), true);
-    expect("день неизвестен", refresh_due(Some(earlier), now, None, today), true);
+    expect(
+        "была сегодня",
+        refresh_due(Some(earlier), now, Some(today), today),
+        false,
+    );
+    expect(
+        "была вчера",
+        refresh_due(Some(earlier), now, Some(day(2026, 11, 2)), today),
+        true,
+    );
+    expect(
+        "день неизвестен",
+        refresh_due(Some(earlier), now, None, today),
+        true,
+    );
     expect(
         "момент из будущего",
         refresh_due(Some(at(now.unix_millis() + 1)), now, Some(today), today),
         true,
     );
-    expect("в тот же миг", refresh_due(Some(now), now, Some(today), today), false);
+    expect(
+        "в тот же миг",
+        refresh_due(Some(now), now, Some(today), today),
+        false,
+    );
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -345,7 +419,10 @@ fn password_check_is_due_after_thirty_days() {
     assert!(!check_due(Some(day(2026, 10, 5)), today), "29 дней");
     assert!(check_due(Some(day(2026, 10, 4)), today), "30 дней");
     assert!(check_due(Some(day(2025, 11, 3)), today));
-    assert!(!check_due(Some(day(2026, 12, 1)), today), "день из будущего — часы, а не ввод");
+    assert!(
+        !check_due(Some(day(2026, 12, 1)), today),
+        "день из будущего — часы, а не ввод"
+    );
 }
 
 #[test]
@@ -357,24 +434,37 @@ fn device_tag_is_four_lowercase_hex_digits() {
     }
     assert_eq!(tag("09af").as_str(), "09af");
     let bad = ["", "1a2", "1a2b3", "1A2B", "zzzz", "1a-b", "١٢٣٤", "1a2Ա"];
-    let accepted: Vec<&str> = bad.into_iter().filter(|text| DeviceTag::parse(text).is_some()).collect();
+    let accepted: Vec<&str> = bad
+        .into_iter()
+        .filter(|text| DeviceTag::parse(text).is_some())
+        .collect();
     assert!(accepted.is_empty(), "приняты: {accepted:?}");
 }
 
 /// Имя файла — с моментом его изменения, как их даёт папка.
 fn files(list: &[(&str, i64)]) -> Vec<(String, i64)> {
-    list.iter().map(|(name, at)| ((*name).to_owned(), *at)).collect()
+    list.iter()
+        .map(|(name, at)| ((*name).to_owned(), *at))
+        .collect()
 }
 
 #[test]
 fn any_device_names_are_read() {
     assert_eq!(
         named("kvartik-auto-2026-11-03-1a2b.json"),
-        Some(Named { day: day(2026, 11, 3), tag: tag("1a2b"), part: None })
+        Some(Named {
+            day: day(2026, 11, 3),
+            tag: tag("1a2b"),
+            part: None
+        })
     );
     assert_eq!(
         named("kvartik-auto-2026-11-03-00ff-2of3.json"),
-        Some(Named { day: day(2026, 11, 3), tag: tag("00ff"), part: Some((2, 3)) })
+        Some(Named {
+            day: day(2026, 11, 3),
+            tag: tag("00ff"),
+            part: Some((2, 3))
+        })
     );
     for foreign in [
         "kvartik-2026-11-03.json",
@@ -419,10 +509,19 @@ fn the_newest_copy_comes_whole_and_in_order() {
             "kvartik-auto-2026-11-03-1a2b-3of3.json",
         ]]
     );
-    assert_eq!((found[0].tag, found[0].day), (tag("1a2b"), day(2026, 11, 3)));
+    assert_eq!(
+        (found[0].tag, found[0].day),
+        (tag("1a2b"), day(2026, 11, 3))
+    );
     // Одним файлом.
-    let folder = files(&[("kvartik-auto-2026-11-02-1a2b.json", 10), ("kvartik-auto-2026-11-01-1a2b.json", 5)]);
-    assert_eq!(names(&newest(&folder, NOW)), [["kvartik-auto-2026-11-02-1a2b.json"]]);
+    let folder = files(&[
+        ("kvartik-auto-2026-11-02-1a2b.json", 10),
+        ("kvartik-auto-2026-11-01-1a2b.json", 5),
+    ]);
+    assert_eq!(
+        names(&newest(&folder, NOW)),
+        [["kvartik-auto-2026-11-02-1a2b.json"]]
+    );
     assert!(newest(&files(&[("kvartik-2026-11-03.json", 1)]), NOW).is_empty());
     assert!(newest(&[], NOW).is_empty());
 }
@@ -441,9 +540,15 @@ fn every_device_brings_its_newest_copy() {
     let found = newest(&folder, NOW);
     assert_eq!(
         names(&found),
-        [["kvartik-auto-2026-11-02-00ff.json"], ["kvartik-auto-2026-11-03-1a2b.json"]]
+        [
+            ["kvartik-auto-2026-11-02-00ff.json"],
+            ["kvartik-auto-2026-11-03-1a2b.json"]
+        ]
     );
-    assert_eq!(found.iter().map(|copy| copy.tag).collect::<Vec<_>>(), [tag("00ff"), tag("1a2b")]);
+    assert_eq!(
+        found.iter().map(|copy| copy.tag).collect::<Vec<_>>(),
+        [tag("00ff"), tag("1a2b")]
+    );
 }
 
 #[test]
@@ -464,7 +569,10 @@ fn an_older_copy_of_the_same_day_stays_out() {
     assert_eq!(
         names(&found),
         [
-            vec!["kvartik-auto-2026-11-03-1a2b-1of2.json", "kvartik-auto-2026-11-03-1a2b-2of2.json"],
+            vec![
+                "kvartik-auto-2026-11-03-1a2b-1of2.json",
+                "kvartik-auto-2026-11-03-1a2b-2of2.json"
+            ],
             vec!["kvartik-auto-2026-11-03-00ff-1of2.json"],
         ]
     );
@@ -499,13 +607,21 @@ fn a_copy_cut_while_written_leaves_the_former_whole() {
             ],
         ]
     );
-    assert!(found.iter().all(|copy| copy.missing.is_empty()), "{found:?}");
+    assert!(
+        found.iter().all(|copy| copy.missing.is_empty()),
+        "{found:?}"
+    );
     let written = [
         "kvartik-auto-2026-11-03-1a2b-1of3.json",
         "kvartik-auto-2026-11-03-1a2b-2of3.json",
         "kvartik-auto-2026-11-03-1a2b-3of3.json",
     ];
-    let stale = stale(folder.iter().map(|(name, _)| name.as_str()), tag("1a2b"), day(2026, 11, 3), &written);
+    let stale = stale(
+        folder.iter().map(|(name, _)| name.as_str()),
+        tag("1a2b"),
+        day(2026, 11, 3),
+        &written,
+    );
     assert!(stale.is_empty(), "{stale:?}");
 }
 
@@ -521,7 +637,10 @@ fn an_incomplete_copy_goes_after_the_whole_ones() {
     let found = newest(&folder, NOW);
     assert_eq!(
         names(&found),
-        [vec!["kvartik-auto-2026-11-02-1a2b.json"], vec!["kvartik-auto-2026-11-03-00ff-2of3.json"]]
+        [
+            vec!["kvartik-auto-2026-11-02-1a2b.json"],
+            vec!["kvartik-auto-2026-11-03-00ff-2of3.json"]
+        ]
     );
     assert_eq!((found[0].of, found[0].missing.clone()), (1, vec![]));
     assert_eq!((found[1].of, found[1].missing.clone()), (3, vec![1, 3]));
@@ -561,16 +680,25 @@ fn a_device_silent_for_a_month_stays_out() {
     let folder = files(&[
         ("kvartik-auto-2026-11-25-1a2b.json", fresh),
         ("kvartik-auto-2026-10-26-00ff.json", fresh - 30 * DAY_MILLIS),
-        ("kvartik-auto-2026-10-25-c0de.json", fresh - 30 * DAY_MILLIS - 1),
+        (
+            "kvartik-auto-2026-10-25-c0de.json",
+            fresh - 30 * DAY_MILLIS - 1,
+        ),
     ]);
     assert_eq!(
         names(&newest(&folder, NOW)),
-        [["kvartik-auto-2026-11-25-1a2b.json"], ["kvartik-auto-2026-10-26-00ff.json"]]
+        [
+            ["kvartik-auto-2026-11-25-1a2b.json"],
+            ["kvartik-auto-2026-10-26-00ff.json"]
+        ]
     );
     // Своя прежняя копия того же устройства — не повод брать его старую.
     let folder = files(&[
         ("kvartik-auto-2026-11-25-1a2b.json", fresh),
         ("kvartik-auto-2026-09-01-1a2b.json", fresh - 80 * DAY_MILLIS),
     ]);
-    assert_eq!(names(&newest(&folder, NOW)), [["kvartik-auto-2026-11-25-1a2b.json"]]);
+    assert_eq!(
+        names(&newest(&folder, NOW)),
+        [["kvartik-auto-2026-11-25-1a2b.json"]]
+    );
 }

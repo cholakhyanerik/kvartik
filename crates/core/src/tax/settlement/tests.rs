@@ -78,7 +78,14 @@ fn invoice_data(client: &Client, service: Date) -> DocumentData {
 fn issue(data: DocumentData, client: &Client, documents: &[Document]) -> Document {
     Document::create(data, at(2_000))
         .expect("годный черновик")
-        .issue(documents, 0, Some(&profile()), Some(None), client, at(3_000))
+        .issue(
+            documents,
+            0,
+            Some(&profile()),
+            Some(None),
+            client,
+            at(3_000),
+        )
         .expect("выпускается")
 }
 
@@ -114,7 +121,10 @@ fn due_is_the_day_of_service() {
         (day(2024, 12, 31), None),
     ] {
         if due(service) != expected {
-            wrong.push(format!("{service:?}: {:?}, а не {expected:?}", due(service)));
+            wrong.push(format!(
+                "{service:?}: {:?}, а не {expected:?}",
+                due(service)
+            ));
         }
     }
     assert!(wrong.is_empty(), "срок расчётного документа: {wrong:#?}");
@@ -138,13 +148,20 @@ fn pending_are_income_documents_without_a_mark() {
     // Счёт с актом: ждёт акт, а не счёт.
     let invoiced = issue(invoice_data(&client, day(2026, 9, 30)), &client, &documents);
     documents.push(invoiced.clone());
-    let act = issue(invoiced.act_data(day(2026, 10, 2)).expect("акт по счёту"), &client, &documents);
+    let act = issue(
+        invoiced.act_data(day(2026, 10, 2)).expect("акт по счёту"),
+        &client,
+        &documents,
+    );
     documents.push(act.clone());
     // Счёт без акта — ждёт сам; услуга раньше — выше.
     let early = issue(invoice_data(&client, day(2026, 9, 15)), &client, &documents);
     documents.push(early.clone());
     // Отмеченный не ждёт — и отмеченный чеком ККМ (задача 76).
-    let marked = settle(&issue(invoice_data(&client, day(2026, 9, 1)), &client, &documents), day(2026, 9, 1));
+    let marked = settle(
+        &issue(invoice_data(&client, day(2026, 9, 1)), &client, &documents),
+        day(2026, 9, 1),
+    );
     documents.push(marked);
     let receipt = issue(invoice_data(&client, day(2026, 9, 4)), &client, &documents)
         .set_settlement(
@@ -164,19 +181,29 @@ fn pending_are_income_documents_without_a_mark() {
         .expect("выпущен")
         .expect("аннулирован");
     documents.push(annulled);
-    let draft = Document::create(invoice_data(&client, day(2026, 9, 3)), at(2_000)).expect("черновик");
+    let draft =
+        Document::create(invoice_data(&client, day(2026, 9, 3)), at(2_000)).expect("черновик");
     documents.push(draft.delete(at(6_000)).expect("черновик").expect("удалён"));
     documents.push(draft);
     // Выпущенный до 0.0.55 — «неизвестно», а не «не выписан».
-    let old = from_before(&issue(invoice_data(&client, day(2026, 8, 1)), &client, &documents));
+    let old = from_before(&issue(
+        invoice_data(&client, day(2026, 8, 1)),
+        &client,
+        &documents,
+    ));
     assert!(!old.settlement_known());
     documents.push(old);
 
-    let got: Vec<(RecordId, Option<Date>)> =
-        pending(&documents).iter().map(|item| (item.document.id(), item.due)).collect();
+    let got: Vec<(RecordId, Option<Date>)> = pending(&documents)
+        .iter()
+        .map(|item| (item.document.id(), item.due))
+        .collect();
     assert_eq!(
         got,
-        [(early.id(), Some(day(2026, 9, 15))), (act.id(), Some(day(2026, 9, 30)))]
+        [
+            (early.id(), Some(day(2026, 9, 15))),
+            (act.id(), Some(day(2026, 9, 30)))
+        ]
     );
 }
 
@@ -191,7 +218,11 @@ fn due_count_counts_what_has_come() {
         let next = issue(invoice_data(&client, service), &client, &documents);
         documents.push(next);
     }
-    let old = from_before(&issue(invoice_data(&client, day(2026, 9, 1)), &client, &documents));
+    let old = from_before(&issue(
+        invoice_data(&client, day(2026, 9, 1)),
+        &client,
+        &documents,
+    ));
     documents.push(old);
     let mut wrong = Vec::new();
     for (today, expected) in [
@@ -202,7 +233,10 @@ fn due_count_counts_what_has_come() {
         (day(2026, 11, 1), 3),
     ] {
         if due_count(&documents, today) != expected {
-            wrong.push(format!("{today:?}: {}, а не {expected}", due_count(&documents, today)));
+            wrong.push(format!(
+                "{today:?}: {}, а не {expected}",
+                due_count(&documents, today)
+            ));
         }
     }
     assert!(wrong.is_empty(), "пора выписать: {wrong:#?}");
@@ -217,7 +251,8 @@ fn due_count_counts_what_has_come() {
 /// в профиле нет) — с ним.
 #[test]
 fn early_settlement_is_the_earlier_quarter() {
-    let quarter = |year, number| Quarter::new(year, number).expect("в тесте — существующий квартал");
+    let quarter =
+        |year, number| Quarter::new(year, number).expect("в тесте — существующий квартал");
     let code = |text| ActivityCode::parse(text).expect("в тесте — годный код");
     let armenian = client();
     let foreign = client_from(Country::from_code("US"));
@@ -229,15 +264,78 @@ fn early_settlement_is_the_earlier_quarter() {
     shop.kinds.insert(code("47.91.0"), IncomeKind::Trade);
     let mut wrong = Vec::new();
     for (name, buyer, own, service, settled, expected) in [
-        ("III квартал при услуге IV", &armenian, None, day(2026, 10, 15), day(2026, 9, 30), Some(quarter(2026, 3))),
-        ("тот же квартал, раньше", &armenian, None, day(2026, 10, 15), day(2026, 10, 1), None),
-        ("в день услуги", &armenian, None, day(2026, 10, 15), day(2026, 10, 15), None),
-        ("после услуги, в другом квартале", &armenian, None, day(2026, 9, 30), day(2026, 10, 1), None),
-        ("через год", &armenian, None, day(2026, 1, 5), day(2025, 12, 31), Some(quarter(2025, 4))),
-        ("покупатель из США", &foreign, None, day(2026, 10, 15), day(2026, 9, 30), None),
-        ("страна не выбрана", &unknown, None, day(2026, 10, 15), day(2026, 9, 30), Some(quarter(2026, 3))),
-        ("аренда у самого дохода", &armenian, Some(IncomeKind::Rent), day(2026, 10, 15), day(2026, 9, 30), None),
-        ("продажа имущества", &armenian, Some(IncomeKind::Assets), day(2026, 10, 15), day(2026, 9, 30), None),
+        (
+            "III квартал при услуге IV",
+            &armenian,
+            None,
+            day(2026, 10, 15),
+            day(2026, 9, 30),
+            Some(quarter(2026, 3)),
+        ),
+        (
+            "тот же квартал, раньше",
+            &armenian,
+            None,
+            day(2026, 10, 15),
+            day(2026, 10, 1),
+            None,
+        ),
+        (
+            "в день услуги",
+            &armenian,
+            None,
+            day(2026, 10, 15),
+            day(2026, 10, 15),
+            None,
+        ),
+        (
+            "после услуги, в другом квартале",
+            &armenian,
+            None,
+            day(2026, 9, 30),
+            day(2026, 10, 1),
+            None,
+        ),
+        (
+            "через год",
+            &armenian,
+            None,
+            day(2026, 1, 5),
+            day(2025, 12, 31),
+            Some(quarter(2025, 4)),
+        ),
+        (
+            "покупатель из США",
+            &foreign,
+            None,
+            day(2026, 10, 15),
+            day(2026, 9, 30),
+            None,
+        ),
+        (
+            "страна не выбрана",
+            &unknown,
+            None,
+            day(2026, 10, 15),
+            day(2026, 9, 30),
+            Some(quarter(2026, 3)),
+        ),
+        (
+            "аренда у самого дохода",
+            &armenian,
+            Some(IncomeKind::Rent),
+            day(2026, 10, 15),
+            day(2026, 9, 30),
+            None,
+        ),
+        (
+            "продажа имущества",
+            &armenian,
+            Some(IncomeKind::Assets),
+            day(2026, 10, 15),
+            day(2026, 9, 30),
+            None,
+        ),
     ] {
         let mut data = invoice_data(buyer, service);
         data.income_kind = own;
@@ -254,20 +352,41 @@ fn early_settlement_is_the_earlier_quarter() {
         ("IT по коду", &it, Some(quarter(2026, 3))),
         ("торговля по коду", &shop, None),
     ] {
-        let got = early(&document, Some(profile), day(2026, 9, 30), SettlementKind::System);
+        let got = early(
+            &document,
+            Some(profile),
+            day(2026, 9, 30),
+            SettlementKind::System,
+        );
         if got != expected {
             wrong.push(format!("{name}: {got:?}, а не {expected:?}"));
         }
     }
     // Чек ККМ (задача 76) покупатель в системе ՊԵԿ не подтверждает.
-    if let Some(quarter) = early(&document, Some(&it), day(2026, 9, 30), SettlementKind::Receipt) {
+    if let Some(quarter) = early(
+        &document,
+        Some(&it),
+        day(2026, 9, 30),
+        SettlementKind::Receipt,
+    ) {
         wrong.push(format!("чек ККМ: {quarter:?}, а не None"));
     }
     // Аннулированный документ дохода не даёт — и слов о квартале нет (ревью
     // задачи 77).
-    let annulled = document.annul(day(2026, 10, 20), at(5_000)).expect("выпущен").expect("аннулирован");
-    if let Some(quarter) = early(&annulled, Some(&it), day(2026, 9, 30), SettlementKind::System) {
+    let annulled = document
+        .annul(day(2026, 10, 20), at(5_000))
+        .expect("выпущен")
+        .expect("аннулирован");
+    if let Some(quarter) = early(
+        &annulled,
+        Some(&it),
+        day(2026, 9, 30),
+        SettlementKind::System,
+    ) {
         wrong.push(format!("аннулированный: {quarter:?}, а не None"));
     }
-    assert!(wrong.is_empty(), "расчётный документ раньше квартала услуги: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "расчётный документ раньше квартала услуги: {wrong:#?}"
+    );
 }

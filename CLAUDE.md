@@ -197,7 +197,7 @@ Kvartik — веб-приложение для ИП Армении (ԱՁ) на �
   0 («no tests to run!»), поэтому смотреть, что тестов прошло больше нуля
   (так делает CI).
 
-**Проверка перед завершением задачи — девять команд** skill `finish-task`, CI гоняет
+**Проверка перед завершением задачи — десять команд** skill `finish-task`, CI гоняет
 ровно их, по замку; упал тест — сказать прямо. **Браузерный тест ждёт состояния, а не
 времени**; **общий сигнал** тест трогает, только меняя значение. **Править исходники
 текстовыми командами PowerShell 5.1 нельзя.** **Для изменений в окне — глазной прогон,
@@ -378,7 +378,7 @@ CSP, а не честность кода**: новый адрес — решен
 | `pitfalls/css.md` | CSS, CSP, переходы, шрифты | `crates/app/style/**`, `crates/app/site/**`, `crates/ai/style/**` … |
 | `pitfalls/browser-api.md` | Web Share, буфер, папка, холст, шифр, камера, API ИИ | `crates/app/src/platform/**`, `crates/ai/src/net.rs`, `crates/core/src/ai.rs` … |
 | `pitfalls/core.md` | serde, «нет значения», часы, ввод сумм, календарь, чужие числа | `crates/core/**`, `crates/calc/**`, `crates/app/src/ui/documents/**` … |
-| `process/checks.md` | девять проверок, браузерные тесты, глазной и PDF-прогон | `crates/app/src/**/tests.rs`, `crates/app/src/**/tests/**`, `crates/ai/src/tests.rs` … |
+| `process/checks.md` | десять проверок, браузерные тесты, глазной и PDF-прогон | `crates/app/src/**/tests.rs`, `crates/app/src/**/tests/**`, `crates/ai/src/tests.rs` … |
 | `process/deps.md` | зависимости, версия Rust, точки поломки крейтов | `**/Cargo.toml`, `Cargo.lock`, `deny.toml` … |
 | `process/release.md` | версия, четыре числа, CHANGELOG, «Что нового», коммит, CI, уборка | `Cargo.toml`, `CHANGELOG.md`, `README.md` … |
 | `process/registry.md` | реестр задач | `FEATURE_TASKS.md`, `.claude/skills/finish-task/**` |

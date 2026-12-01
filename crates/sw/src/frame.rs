@@ -40,8 +40,16 @@ pub struct Built {
 
 /// Собрать сайт рамки из пакета `package` (крейт в папке `crate_dir`) в
 /// пустую папку `out`: оформление — из `style`, шрифты — из `fonts`.
-pub fn write(out: &Path, package: &str, crate_dir: &Path, style: &Path, fonts: &Path) -> Result<Built, String> {
-    let read = |path: &Path| fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()));
+pub fn write(
+    out: &Path,
+    package: &str,
+    crate_dir: &Path,
+    style: &Path,
+    fonts: &Path,
+) -> Result<Built, String> {
+    let read = |path: &Path| {
+        fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+    };
     // Папка рамки — только её: прежняя сборка в ней — стереть, иначе
     // выкладка увезла бы и прежние файлы.
     if out.exists() {
@@ -55,13 +63,23 @@ pub fn write(out: &Path, package: &str, crate_dir: &Path, style: &Path, fonts: &
         css.push('\n');
     }
     css.push_str(&read(&crate_dir.join(FRAME_STYLE))?);
-    let css_name = format!("{}-{}.css", wasm::FRAME, digest([(FRAME_STYLE, css.as_bytes())]));
+    let css_name = format!(
+        "{}-{}.css",
+        wasm::FRAME,
+        digest([(FRAME_STYLE, css.as_bytes())])
+    );
     let script = read(&out.join(&built.module))?;
     let lang = Lang::Am;
     let files = [
-        ("index.html".to_owned(), page(lang, &css_name, &css, &built.module, &script)),
+        (
+            "index.html".to_owned(),
+            page(lang, &css_name, &css, &built.module, &script),
+        ),
         ("404.html".to_owned(), missing(&css_name, &css)),
-        ("robots.txt".to_owned(), "User-agent: *\nDisallow: /\n".to_owned()),
+        (
+            "robots.txt".to_owned(),
+            "User-agent: *\nDisallow: /\n".to_owned(),
+        ),
         ("_headers".to_owned(), read(&crate_dir.join(HEADERS))?),
         (css_name, css),
     ];
@@ -85,10 +103,15 @@ pub fn write(out: &Path, package: &str, crate_dir: &Path, style: &Path, fonts: &
 fn copy_fonts(from: &Path, to: &Path) -> Result<(), String> {
     fs::create_dir_all(to).map_err(|error| format!("{}: {error}", to.display()))?;
     let names: BTreeSet<_> = fs::read_dir(from)
-        .and_then(|entries| entries.map(|entry| entry.map(|entry| entry.file_name())).collect())
+        .and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| entry.file_name()))
+                .collect()
+        })
         .map_err(|error| format!("{}: {error}", from.display()))?;
     for name in names {
-        fs::copy(from.join(&name), to.join(&name)).map_err(|error| format!("{}: {error}", from.join(&name).display()))?;
+        fs::copy(from.join(&name), to.join(&name))
+            .map_err(|error| format!("{}: {error}", from.join(&name).display()))?;
     }
     Ok(())
 }
@@ -126,7 +149,13 @@ fn missing(css_name: &str, css: &str) -> String {
     }
     let open = Lang::ALL
         .iter()
-        .map(|&lang| format!("<span lang=\"{}\">{}</span>", lang.code(), escape(t(lang, Key::LandingOpen))))
+        .map(|&lang| {
+            format!(
+                "<span lang=\"{}\">{}</span>",
+                lang.code(),
+                escape(t(lang, Key::LandingOpen))
+            )
+        })
         .collect::<String>();
     format!(
         "<!doctype html>\n<html lang=\"hy\">\n<head>\n<meta charset=\"utf-8\">\n\
@@ -143,5 +172,8 @@ fn missing(css_name: &str, css: &str) -> String {
 
 /// Текст для HTML: строки таблицы — не разметка.
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }

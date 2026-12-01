@@ -69,7 +69,13 @@ pub fn BackupChip(
             return None;
         }
         let text = ago(lang.get(), backups.last.get(), backups.today)?;
-        Some(chip(Screen::Backup.href(), Icon::Shield, text, due, nudge || home))
+        Some(chip(
+            Screen::Backup.href(),
+            Icon::Shield,
+            text,
+            due,
+            nudge || home,
+        ))
     }
 }
 
@@ -78,7 +84,13 @@ pub fn BackupChip(
 /// wasm (Правило 1). `due` — пора: и заливкой, и словами; `nudge` — она же
 /// на телефоне, на экране, а не в меню. Сменилось что-то — метку рисуют
 /// заново, её слова короткие.
-pub(in crate::ui) fn chip(href: String, glyph: Icon, words: String, due: bool, nudge: bool) -> impl IntoView {
+pub(in crate::ui) fn chip(
+    href: String,
+    glyph: Icon,
+    words: String,
+    due: bool,
+    nudge: bool,
+) -> impl IntoView {
     view! {
         <a class="chip" class:due=due class:nudge=nudge href=href>
             {icon(glyph)}
@@ -110,7 +122,10 @@ pub fn BackupEntry(lang: ReadSignal<Lang>, backups: Backups) -> impl IntoView {
 /// и в части копии и кода передачи — новый файл wasm в 16 КБ (замер
 /// задачи 64), — а целое у них уже есть.
 pub(super) fn megabytes(lang: Lang, bytes: u64) -> String {
-    i18n::integer(lang, i64::try_from(bytes.div_ceil(1 << 20)).unwrap_or(i64::MAX))
+    i18n::integer(
+        lang,
+        i64::try_from(bytes.div_ceil(1 << 20)).unwrap_or(i64::MAX),
+    )
 }
 
 /// Слова о файлах книги в последней копии: сколько весят они и вся копия,
@@ -127,12 +142,18 @@ pub(super) fn files_words(lang: Lang, size: u64, files: Files, parts: usize) -> 
         words.push(' ');
         words.push_str(&fill(
             t(lang, Key::BackupFilesParts),
-            &[&i18n::integer(lang, parts as i64), &i18n::integer(lang, (MAX_FILE_BYTES >> 20) as i64)],
+            &[
+                &i18n::integer(lang, parts as i64),
+                &i18n::integer(lang, (MAX_FILE_BYTES >> 20) as i64),
+            ],
         ));
     }
     if files.removed > 0 {
         words.push(' ');
-        words.push_str(&fill(t(lang, Key::BackupFilesRemoved), &[&megabytes(lang, files.removed)]));
+        words.push_str(&fill(
+            t(lang, Key::BackupFilesRemoved),
+            &[&megabytes(lang, files.removed)],
+        ));
     }
     words
 }
@@ -142,7 +163,10 @@ pub(super) fn files_words(lang: Lang, size: u64, files: Files, parts: usize) -> 
 fn parts_words(lang: Lang, count: usize) -> String {
     fill(
         t(lang, Key::BackupParts),
-        &[&i18n::integer(lang, (MAX_FILE_BYTES >> 20) as i64), &i18n::integer(lang, count as i64)],
+        &[
+            &i18n::integer(lang, (MAX_FILE_BYTES >> 20) as i64),
+            &i18n::integer(lang, count as i64),
+        ],
     )
 }
 
@@ -290,9 +314,19 @@ pub(super) fn MakeBackup(
     // (`format::autobackup::check_due`, одна проверка на устройство): иначе
     // одна кнопка, а пароль, который давно не вводили, забылся бы.
     let check_due = move || {
-        clock::today().is_none_or(|today| autobackup::check_due(Device::new().password_entered().and_then(clock::local_date), today))
+        clock::today().is_none_or(|today| {
+            autobackup::check_due(
+                Device::new().password_entered().and_then(clock::local_date),
+                today,
+            )
+        })
     };
-    let one_tap = move || remembered_key.get() == Some(true) && backups.key_set.get() && !resetting.get() && !check_due();
+    let one_tap = move || {
+        remembered_key.get() == Some(true)
+            && backups.key_set.get()
+            && !resetting.get()
+            && !check_due()
+    };
     forms.hold_while(move || {
         let typed = password.with(|text| !text.is_empty()) || repeat.with(|text| !text.is_empty());
         typed
@@ -309,7 +343,8 @@ pub(super) fn MakeBackup(
     Effect::new(move |_| {
         if !router.shows(Screen::Backup)
             && untrack(ready)
-            && handed_parts.with_untracked(|parts| !parts.is_empty() && parts.iter().all(|&done| done))
+            && handed_parts
+                .with_untracked(|parts| !parts.is_empty() && parts.iter().all(|&done| done))
         {
             making.set(Making::Idle);
             saved.set(None);
@@ -572,7 +607,11 @@ pub(super) fn MakeBackup(
 
 /// Собрать и зашифровать копию. `repeat` — повтор нового пароля; `None` —
 /// пароль на устройстве уже задан, и введённый сверяется с ним.
-pub(super) async fn make(backups: Backups, typed: &str, repeat: Option<&str>) -> Result<Ready, Problem> {
+pub(super) async fn make(
+    backups: Backups,
+    typed: &str,
+    repeat: Option<&str>,
+) -> Result<Ready, Problem> {
     let (key, device_key, fresh) = key_for(backups, typed, repeat).await?;
     let ready = sealed_copy(backups, &key, &device_key).await?;
     // Новый пароль запоминается, когда копия под ним уже собрана.
@@ -612,7 +651,8 @@ async fn remember_copy(typed: &str, device: &DeviceKey) -> bool {
         lock,
         device: device.clone(),
     };
-    remembered::save_copy(&copy).await.is_ok() && matches!(remembered::load_copy().await, Ok(Some(_)))
+    remembered::save_copy(&copy).await.is_ok()
+        && matches!(remembered::load_copy().await, Ok(Some(_)))
 }
 
 /// Годится ли ключ ручной копии, который помнит устройство: он есть и запомнен
@@ -650,7 +690,9 @@ pub(super) async fn make_remembered(backups: Backups) -> Result<Ready, Problem> 
 /// передачи (задача 124, п. 18, [`Backups::hand_off`]). Пароль устройства —
 /// тот же: ключ сверяется с ним, как введённый.
 pub(super) async fn make_prepared(backups: Backups, key: &crypto::Key) -> Result<Ready, Problem> {
-    let device_key = Device::new().backup_key().ok_or(Problem::Say(Key::BackupPasswordLost))?;
+    let device_key = Device::new()
+        .backup_key()
+        .ok_or(Problem::Say(Key::BackupPasswordLost))?;
     if !device_key.accepts(key.check()) {
         return Err(Problem::Say(Key::PasswordWrong));
     }
@@ -658,7 +700,11 @@ pub(super) async fn make_prepared(backups: Backups, key: &crypto::Key) -> Result
 }
 
 /// Собрать и зашифровать копию программы ключом пароля копий устройства.
-async fn sealed_copy(backups: Backups, key: &crypto::Key, device_key: &DeviceKey) -> Result<Ready, Problem> {
+async fn sealed_copy(
+    backups: Backups,
+    key: &crypto::Key,
+    device_key: &DeviceKey,
+) -> Result<Ready, Problem> {
     let store = backups.base.get().ok_or(Problem::Say(Key::BackupFailed))?;
     let now = clock::now();
     let today = clock::local_date(now).ok_or(Problem::Say(Key::BackupFailed))?;
@@ -684,7 +730,11 @@ async fn sealed_copy(backups: Backups, key: &crypto::Key, device_key: &DeviceKey
 
 /// Копия открытого ИП для клиента (задача 38): своя соль и свой ключ из
 /// нового пароля — пароль копий устройства тут ни при чём и не меняется.
-pub(super) async fn make_client(backups: Backups, typed: &str, repeat: &str) -> Result<Ready, Problem> {
+pub(super) async fn make_client(
+    backups: Backups,
+    typed: &str,
+    repeat: &str,
+) -> Result<Ready, Problem> {
     let password = crypto::normalize(typed);
     if let Some(problem) = backup::new_password_problem(&password, &crypto::normalize(repeat)) {
         return Err(problem.into());
@@ -705,7 +755,12 @@ pub(super) async fn make_client(backups: Backups, typed: &str, repeat: &str) -> 
     // ՀՎՀՀ — из профиля этой базы; не читается — имя без него. До копии:
     // файлы уходят в ссылки с именем, как только готовы (задача 122).
     let tin = match store.read() {
-        Ok(tx) => tx.all::<Profile>().await.ok().and_then(Profile::current).and_then(|profile| profile.data().tin.clone()),
+        Ok(tx) => tx
+            .all::<Profile>()
+            .await
+            .ok()
+            .and_then(Profile::current)
+            .and_then(|profile| profile.data().tin.clone()),
         Err(_) => None,
     };
     let name = backup::client_file_name(tin.as_ref(), today);
@@ -742,7 +797,12 @@ pub(super) async fn check_password(typed: &str) -> Result<Made, Problem> {
     let current = Device::new()
         .backup_key()
         .ok_or(Problem::Say(Key::BackupPasswordLost))?;
-    let key = crypto::derive(&crypto::normalize(typed), current.salt(), current.iterations()).await?;
+    let key = crypto::derive(
+        &crypto::normalize(typed),
+        current.salt(),
+        current.iterations(),
+    )
+    .await?;
     if current.accepts(key.check()) {
         Ok(Made::Checked)
     } else {

@@ -58,7 +58,9 @@ fn notes() -> Notes {
 
 /// Заметки пришедшей сборки с версией `version` на самом верху.
 fn arrived(version: &str) -> Notes {
-    let text = format!(r#"{{"notes": [{{"version": "{version}", "date": "2026-10-18", "ru": ["Пункт"]}}]}}"#);
+    let text = format!(
+        r#"{{"notes": [{{"version": "{version}", "date": "2026-10-18", "ru": ["Пункт"]}}]}}"#
+    );
     Notes::parse(&text).expect("заметки читаются")
 }
 
@@ -95,14 +97,25 @@ fn mount_style() -> Element {
         include_str!("../../../style/tokens.css"),
         include_str!("../../../style/base.css"),
     )));
-    document.body().expect("есть <body>").append_child(&style).expect("вставляется");
+    document
+        .body()
+        .expect("есть <body>")
+        .append_child(&style)
+        .expect("вставляется");
     style
 }
 
 fn mount_host() -> HtmlElement {
     let document = document();
-    let host: HtmlElement = document.create_element("div").expect("создаётся").unchecked_into();
-    document.body().expect("есть <body>").append_child(&host).expect("вставляется");
+    let host: HtmlElement = document
+        .create_element("div")
+        .expect("создаётся")
+        .unchecked_into();
+    document
+        .body()
+        .expect("есть <body>")
+        .append_child(&host)
+        .expect("вставляется");
     host
 }
 
@@ -145,7 +158,13 @@ async fn a_new_version_waits_for_forms_and_says_so() {
     if !wait_for(&host, waits).await {
         wrong.push("с открытой формой нет слов «откроется, когда закроете форму»".to_owned());
     }
-    if under.has_attribute("inert") || host.query_selector("[role=status] button").ok().flatten().is_some() {
+    if under.has_attribute("inert")
+        || host
+            .query_selector("[role=status] button")
+            .ok()
+            .flatten()
+            .is_some()
+    {
         wrong.push("с открытой формой программа неактивна или у слов есть кнопка".to_owned());
     }
 
@@ -166,14 +185,27 @@ async fn a_new_version_waits_for_forms_and_says_so() {
     // Снова форма — и то, что слова говорят, зависит от пришедшей версии.
     open.set(true);
     for (what, event, notes, shown) in [
-        ("включённая в другой вкладке", Event::UpdatedElsewhere, Some(newer()), true),
-        ("сборка не новее работающей", Event::UpdateReady, Some(arrived(&Version::CURRENT.to_string())), false),
+        (
+            "включённая в другой вкладке",
+            Event::UpdatedElsewhere,
+            Some(newer()),
+            true,
+        ),
+        (
+            "сборка не новее работающей",
+            Event::UpdateReady,
+            Some(arrived(&Version::CURRENT.to_string())),
+            false,
+        ),
         ("заметки не прочитались", Event::UpdateReady, None, false),
     ] {
         program.pretend(event, notes);
         sleep(50).await;
         if says(waits) != shown {
-            wrong.push(format!("{what}: слова {}", if shown { "пропали" } else { "есть" }));
+            wrong.push(format!(
+                "{what}: слова {}",
+                if shown { "пропали" } else { "есть" }
+            ));
         }
     }
 
@@ -225,7 +257,9 @@ async fn the_whats_new_window_comes_after_the_update() {
         wrong.push("обновление было, а окна нет".to_owned());
     }
     sleep(50).await;
-    let dialog = find(&host, "[role=dialog]").and_then(|d| d.text_content()).unwrap_or_default();
+    let dialog = find(&host, "[role=dialog]")
+        .and_then(|d| d.text_content())
+        .unwrap_or_default();
     for (needed, what) in [
         (ru(Key::UpdateWhatsNew), "«Что нового»"),
         ("Новый пункт", "пункта работающей версии"),
@@ -237,7 +271,10 @@ async fn the_whats_new_window_comes_after_the_update() {
             wrong.push(format!("в окне нет {what}: {dialog}"));
         }
     }
-    for (needless, what) in [("Старый пункт", "версии, которую человек видел"), ("Будущий пункт", "версии новее работающей")] {
+    for (needless, what) in [
+        ("Старый пункт", "версии, которую человек видел"),
+        ("Будущий пункт", "версии новее работающей"),
+    ] {
         if dialog.contains(needless) {
             wrong.push(format!("в окне — заметка {what}"));
         }
@@ -252,16 +289,31 @@ async fn the_whats_new_window_comes_after_the_update() {
     }
     let window = web_sys::window().expect("есть окно");
     let (width, height) = (
-        window.inner_width().ok().and_then(|w| w.as_f64()).unwrap_or(0.0),
-        window.inner_height().ok().and_then(|h| h.as_f64()).unwrap_or(0.0),
+        window
+            .inner_width()
+            .ok()
+            .and_then(|w| w.as_f64())
+            .unwrap_or(0.0),
+        window
+            .inner_height()
+            .ok()
+            .and_then(|h| h.as_f64())
+            .unwrap_or(0.0),
     );
     // Карточка и кнопка меряются от слоя окна: он закреплён во весь экран,
     // а сама карточка не позиционирована.
-    if let (Some(card), Some(close)) = (find(&host, ".update-card"), button(&host, &[ru(Key::UpdateGotIt)])) {
+    if let (Some(card), Some(close)) = (
+        find(&host, ".update-card"),
+        button(&host, &[ru(Key::UpdateGotIt)]),
+    ) {
         let card: HtmlElement = card.unchecked_into();
         let (left, right) = (card.offset_left(), card.offset_left() + card.offset_width());
         let bottom = close.offset_top() + close.offset_height();
-        if left < 0 || f64::from(right) > width || f64::from(bottom) > height || close.offset_height() < 40 {
+        if left < 0
+            || f64::from(right) > width
+            || f64::from(bottom) > height
+            || close.offset_height() < 40
+        {
             wrong.push(format!(
                 "окно не на экране {width}×{height}: карточка {left}–{right}, кнопка снизу {bottom} высотой {}",
                 close.offset_height()
@@ -277,9 +329,13 @@ async fn the_whats_new_window_comes_after_the_update() {
         let _ = close.focus();
         program.pretend(Event::UpdateReady, Some(notes()));
         sleep(50).await;
-        let focused = document.active_element().and_then(|element| element.text_content());
+        let focused = document
+            .active_element()
+            .and_then(|element| element.text_content());
         if focused.as_deref().map(str::trim) != Some(ru(Key::UpdateGotIt)) {
-            wrong.push(format!("весть браузера — фокус ушёл с «Понятно» на {focused:?}"));
+            wrong.push(format!(
+                "весть браузера — фокус ушёл с «Понятно» на {focused:?}"
+            ));
         }
     }
 
@@ -287,7 +343,9 @@ async fn the_whats_new_window_comes_after_the_update() {
     for (next, item) in [(Lang::En, "A new item"), (Lang::Am, "Նոր կետ")] {
         set_lang.set(next);
         sleep(50).await;
-        let text = find(&host, "[role=dialog]").and_then(|d| d.text_content()).unwrap_or_default();
+        let text = find(&host, "[role=dialog]")
+            .and_then(|d| d.text_content())
+            .unwrap_or_default();
         if !text.contains(t(next, Key::UpdateTitle)) || !text.contains(item) {
             wrong.push(format!("{next:?}: окно не перевелось — {text}"));
         }
@@ -310,7 +368,10 @@ async fn the_whats_new_window_comes_after_the_update() {
         wrong.push("«Понятно» не закрыла окно".to_owned());
     }
     if Device::new().seen_version() != Some(Version::CURRENT) {
-        wrong.push(format!("после «Понятно» на устройстве {:?}", Device::new().seen_version()));
+        wrong.push(format!(
+            "после «Понятно» на устройстве {:?}",
+            Device::new().seen_version()
+        ));
     }
 
     // Escape — то же самое, с фокусом на заголовке окна.
@@ -322,7 +383,8 @@ async fn the_whats_new_window_comes_after_the_update() {
     let init = KeyboardEventInit::new();
     init.set_key("Escape");
     init.set_bubbles(true);
-    let escape = KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).expect("создаётся");
+    let escape =
+        KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).expect("создаётся");
     if let Some(focused) = document.active_element() {
         focused.dispatch_event(&escape).expect("доходит");
     }

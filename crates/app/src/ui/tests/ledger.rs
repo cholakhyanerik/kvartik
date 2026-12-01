@@ -22,13 +22,14 @@ use web_sys::{
 };
 
 use super::documents::{
-    commit, forget_device, fresh_base_with_client, invoice_data, profile, row_with, wait_selector, wait_until,
+    commit, forget_device, fresh_base_with_client, invoice_data, profile, row_with, wait_selector,
+    wait_until,
 };
 use super::{button, field, mount_at, pick, select, sleep, type_into, wait_for};
 use crate::platform::{clock, set_hash};
-use crate::ui::cba;
 use crate::store::device::Device;
 use crate::store::{Store, Writes};
+use crate::ui::cba;
 
 fn amd(minor: i64) -> Money {
     Money::new(minor, Currency::Amd)
@@ -38,8 +39,16 @@ fn amd(minor: i64) -> Money {
 async fn stored() -> (Vec<Operation>, Vec<Attachment>) {
     let store = Store::open(|_| {}).await.expect("база открыта");
     let tx = store.read().expect("транзакция чтения");
-    let operations = tx.list::<Operation>().await.expect("записи читаются").records;
-    let files = tx.list::<Attachment>().await.expect("вложения читаются").records;
+    let operations = tx
+        .list::<Operation>()
+        .await
+        .expect("записи читаются")
+        .records;
+    let files = tx
+        .list::<Attachment>()
+        .await
+        .expect("вложения читаются")
+        .records;
     (operations, files)
 }
 
@@ -126,14 +135,28 @@ async fn ledger_counts_documents_and_entries() {
     press(&host, t(lang, Key::ProfileSave), &mut wrong);
     sleep(50).await;
     for missing in [Key::OpTextMissing, Key::OpProofMissing, Key::OpCostMissing] {
-        if !host.text_content().unwrap_or_default().contains(t(lang, missing)) {
+        if !host
+            .text_content()
+            .unwrap_or_default()
+            .contains(t(lang, missing))
+        {
             wrong.push(format!("нет жалобы {missing:?}"));
         }
     }
     fill_field(&host, t(lang, Key::OpText), "Хостинг сайта", &mut wrong);
     fill_field(&host, t(lang, Key::OpSupplier), "«Վեբ» ՍՊԸ", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(60_000)), &mut wrong);
-    choose(&host, t(lang, Key::OpProof), "settlement_invoice", &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(60_000)),
+        &mut wrong,
+    );
+    choose(
+        &host,
+        t(lang, Key::OpProof),
+        "settlement_invoice",
+        &mut wrong,
+    );
     // Без ответа, прямой ли расход, запись не ложится, даже когда остальное
     // заполнено.
     press(&host, t(lang, Key::ProfileSave), &mut wrong);
@@ -158,13 +181,25 @@ async fn ledger_counts_documents_and_entries() {
                 Some(Nature::Ordinary),
                 Some(Cost::Overhead),
             );
-            if (data.flow, data.date, data.amount, data.proof, data.nature, data.cost) != expected {
+            if (
+                data.flow,
+                data.date,
+                data.amount,
+                data.proof,
+                data.nature,
+                data.cost,
+            ) != expected
+            {
                 wrong.push(format!("расход записан не так: {data:?}"));
             }
         }
         other => wrong.push(format!("записей {}, а не одна", other.len())),
     }
-    if !host.text_content().unwrap_or_default().contains(&i18n::money(lang, amd(60_000))) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(&i18n::money(lang, amd(60_000)))
+    {
         wrong.push("нет итога расходов".to_owned());
     }
 
@@ -185,7 +220,11 @@ async fn ledger_counts_documents_and_entries() {
     if !wait_for(&host, &unrated).await {
         wrong.push("нет слов о строке без курса".to_owned());
     }
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::LedgerNoRate)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::LedgerNoRate))
+    {
         wrong.push("у строки без курса нет пометки".to_owned());
     }
 
@@ -195,7 +234,11 @@ async fn ledger_counts_documents_and_entries() {
     let rate_label = fill(t(lang, Key::OpRate), &["EUR"]);
     fill_field(&host, &rate_label, &i18n::rate(lang, 4_055_800), &mut wrong);
     sleep(50).await;
-    if !host.text_content().unwrap_or_default().contains(&i18n::money(lang, amd(40_558))) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(&i18n::money(lang, amd(40_558)))
+    {
         wrong.push("форма не показала сумму в драмах".to_owned());
     }
     press(&host, t(lang, Key::ProfileSave), &mut wrong);
@@ -213,7 +256,11 @@ async fn ledger_counts_documents_and_entries() {
     if !wait_for(&host, t(lang, Key::LedgerDeletedNotice)).await {
         wrong.push("нет сообщения об удалении".to_owned());
     }
-    if !host.text_content().unwrap_or_default().contains(&i18n::money(lang, amd(931_200))) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(&i18n::money(lang, amd(931_200)))
+    {
         wrong.push("удалённая запись осталась в итоге".to_owned());
     }
     press(&host, t(lang, Key::ClientRestore), &mut wrong);
@@ -226,7 +273,11 @@ async fn ledger_counts_documents_and_entries() {
     }
 
     // Соседний квартал — пустой, и обратно.
-    match host.query_selector(".quarter-bar button:last-child").ok().flatten() {
+    match host
+        .query_selector(".quarter-bar button:last-child")
+        .ok()
+        .flatten()
+    {
         Some(next) => next.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет кнопки следующего квартала".to_owned()),
     }
@@ -281,7 +332,10 @@ async fn long_quarter_shows_by_pages() {
     if !wait_for(&host, t(lang, Key::LedgerAddExpense)).await {
         wrong.push("экран книги не открылся".to_owned());
     }
-    let rows = || host.query_selector_all("ul.ledger li").map_or(0, |rows| rows.length());
+    let rows = || {
+        host.query_selector_all("ul.ledger li")
+            .map_or(0, |rows| rows.length())
+    };
     // Строки — когда записи прочитаны: подождать первую.
     if !wait_selector(&host, "ul.ledger li").await {
         wrong.push("строк нет".to_owned());
@@ -295,7 +349,9 @@ async fn long_quarter_shows_by_pages() {
     if rows() != 31 {
         wrong.push(format!("после «Показать ещё» — {} строк", rows()));
     }
-    if button(&host, &[t(lang, Key::DocsMore)]).is_some_and(|more| more.closest("#ledger").ok().flatten().is_some()) {
+    if button(&host, &[t(lang, Key::DocsMore)])
+        .is_some_and(|more| more.closest("#ledger").ok().flatten().is_some())
+    {
         wrong.push("«Показать ещё» осталась".to_owned());
     }
 
@@ -310,8 +366,12 @@ async fn long_quarter_shows_by_pages() {
 fn file(bytes: &[u8], name: &str, mime: &str) -> File {
     let options = FilePropertyBag::new();
     options.set_type(mime);
-    File::new_with_buffer_source_sequence_and_options(&Array::of1(&Uint8Array::from(bytes)), name, &options)
-        .expect("файл собран")
+    File::new_with_buffer_source_sequence_and_options(
+        &Array::of1(&Uint8Array::from(bytes)),
+        name,
+        &options,
+    )
+    .expect("файл собран")
 }
 
 /// Положить файлы в поле выбора, как будто их выбрал человек.
@@ -345,8 +405,11 @@ pub(super) async fn png(width: u32, height: u32) -> Vec<u8> {
 async fn size_of(bytes: &[u8], mime: &str) -> (u32, u32) {
     let options = BlobPropertyBag::new();
     options.set_type(mime);
-    let blob = Blob::new_with_buffer_source_sequence_and_options(&Array::of1(&Uint8Array::from(bytes)), &options)
-        .expect("Blob собран");
+    let blob = Blob::new_with_buffer_source_sequence_and_options(
+        &Array::of1(&Uint8Array::from(bytes)),
+        &options,
+    )
+    .expect("Blob собран");
     let window = web_sys::window().expect("окно есть");
     let bitmap: ImageBitmap = window
         .create_image_bitmap_with_blob(&blob)
@@ -374,13 +437,26 @@ async fn files_are_attached_shrunk_and_removed() {
     press(&host, t(lang, Key::LedgerAddExpense), &mut wrong);
     sleep(50).await;
     fill_field(&host, t(lang, Key::OpText), "Office chair", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(45_000)), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(45_000)),
+        &mut wrong,
+    );
     choose(&host, t(lang, Key::OpProof), "cash_receipt", &mut wrong);
     choose(&host, t(lang, Key::OpNature), "asset", &mut wrong);
 
     let photo = file(&png(2_400, 1_200).await, "IMG_2041.png", "image/png");
-    let pdf = file(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", "receipt.pdf", "application/pdf");
-    match host.query_selector("form.operation input[type=file]").ok().flatten() {
+    let pdf = file(
+        b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n",
+        "receipt.pdf",
+        "application/pdf",
+    );
+    match host
+        .query_selector("form.operation input[type=file]")
+        .ok()
+        .flatten()
+    {
         Some(input) => choose_files(input.unchecked_ref(), &[photo, pdf]),
         None => wrong.push("нет поля файлов".to_owned()),
     }
@@ -408,7 +484,12 @@ async fn files_are_attached_shrunk_and_removed() {
     let Some(operation) = operations.first() else {
         panic!("записи нет: {wrong:#?}");
     };
-    let refs: Vec<RecordId> = operation.data().attachments.iter().map(|file| file.id).collect();
+    let refs: Vec<RecordId> = operation
+        .data()
+        .attachments
+        .iter()
+        .map(|file| file.id)
+        .collect();
     let ids: Vec<RecordId> = files.iter().map(Attachment::id).collect();
     if refs.len() != 2 || refs.iter().any(|id| !ids.contains(id)) {
         wrong.push(format!("ссылки {refs:?}, а записи {ids:?}"));
@@ -416,7 +497,10 @@ async fn files_are_attached_shrunk_and_removed() {
     if files.iter().any(|file| file.owner() != operation.id()) {
         wrong.push("вложение не этой записи".to_owned());
     }
-    match files.iter().find(|file| file.file().kind() == FileKind::Jpeg) {
+    match files
+        .iter()
+        .find(|file| file.file().kind() == FileKind::Jpeg)
+    {
         Some(photo) => {
             let size = size_of(photo.file().bytes(), "image/jpeg").await;
             if size != (1_600, 800) {
@@ -426,19 +510,35 @@ async fn files_are_attached_shrunk_and_removed() {
         None => wrong.push("фото не легло JPEG".to_owned()),
     }
     let files_shown = fill(t(lang, Key::LedgerFiles), &["2"]);
-    if !host.text_content().unwrap_or_default().contains(&files_shown) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(&files_shown)
+    {
         wrong.push("в строке не сказано, сколько файлов".to_owned());
     }
 
     // Форма снова: файлы — ссылками, фото — миниатюрой. Убрать PDF.
     open_entry(&host, "Office chair", &mut wrong);
-    if !wait_selector(&host, r#".file-row:nth-child(2) a.file-link[href^="blob:"]"#).await {
+    if !wait_selector(
+        &host,
+        r#".file-row:nth-child(2) a.file-link[href^="blob:"]"#,
+    )
+    .await
+    {
         wrong.push("у прежних файлов нет ссылок".to_owned());
     }
-    if host.query_selector("img.file-thumb").ok().flatten().is_none() {
+    if host
+        .query_selector("img.file-thumb")
+        .ok()
+        .flatten()
+        .is_none()
+    {
         wrong.push("у фото нет миниатюры".to_owned());
     }
-    match row_with(&host, "ul.file-list", "receipt.pdf").and_then(|row| button(&row, &[t(lang, Key::Remove)])) {
+    match row_with(&host, "ul.file-list", "receipt.pdf")
+        .and_then(|row| button(&row, &[t(lang, Key::Remove)]))
+    {
         Some(remove) => remove.click(),
         None => wrong.push("нет «Убрать» у PDF".to_owned()),
     }
@@ -448,11 +548,16 @@ async fn files_are_attached_shrunk_and_removed() {
         wrong.push("правка не сохранилась".to_owned());
     }
     let (operations, files) = stored().await;
-    let kept = operations.first().map_or(0, |operation| operation.data().attachments.len());
+    let kept = operations
+        .first()
+        .map_or(0, |operation| operation.data().attachments.len());
     if kept != 1 {
         wrong.push(format!("у записи {kept} файлов, а не один"));
     }
-    match files.iter().find(|file| file.file().kind() == FileKind::Pdf) {
+    match files
+        .iter()
+        .find(|file| file.file().kind() == FileKind::Pdf)
+    {
         Some(pdf) if pdf.is_removed() && !pdf.file().bytes().is_empty() => {}
         Some(_) => wrong.push("убранный PDF не помечен или стёрт".to_owned()),
         None => wrong.push("запись PDF пропала".to_owned()),
@@ -476,7 +581,8 @@ async fn files_are_attached_shrunk_and_removed() {
 #[wasm_bindgen_test]
 async fn cba_rate_is_suggested() {
     let client = fresh_base_with_client().await;
-    let rates = Rates::parse(include_str!("../../../../core/tests/rates/rates.json")).expect("файл выкладки");
+    let rates = Rates::parse(include_str!("../../../../core/tests/rates/rates.json"))
+        .expect("файл выкладки");
     cba::set_for_tests(Some(rates));
     let monday = Date::new(2026, 11, 16).expect("день");
     let friday = Date::new(2026, 11, 13).expect("день");
@@ -503,7 +609,12 @@ async fn cba_rate_is_suggested() {
     press(&host, t(lang, Key::LedgerAddIncome), &mut wrong);
     sleep(50).await;
     choose(&host, t(lang, Key::DocCurrency), "USD", &mut wrong);
-    fill_field(&host, t(lang, Key::DocServiceDate), &monday.iso(), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::DocServiceDate),
+        &monday.iso(),
+        &mut wrong,
+    );
     fill_field(
         &host,
         t(lang, Key::OpAmount),
@@ -512,14 +623,23 @@ async fn cba_rate_is_suggested() {
     );
     let said = fill(
         t(lang, Key::CbaRate),
-        &[&i18n::date(lang, friday), &i18n::rate_pair(lang, Currency::Usd, 3_605_400)],
+        &[
+            &i18n::date(lang, friday),
+            &i18n::rate_pair(lang, Currency::Usd, 3_605_400),
+        ],
     );
     if !wait_for(&host, &said).await {
         wrong.push(format!("нет подсказки «{said}»"));
     }
     // Под подсказкой — когда закон берёт другой день (задача 104).
-    let other_day = host.query_selector("details.rate-day").ok().flatten().and_then(|d| d.text_content());
-    if !other_day.is_some_and(|text| text.contains(t(lang, Key::RateDayAsk)) && text.contains(t(lang, Key::RateDayAbout))) {
+    let other_day = host
+        .query_selector("details.rate-day")
+        .ok()
+        .flatten()
+        .and_then(|d| d.text_content());
+    if !other_day.is_some_and(|text| {
+        text.contains(t(lang, Key::RateDayAsk)) && text.contains(t(lang, Key::RateDayAbout))
+    }) {
         wrong.push("под подсказкой нет слов, когда закон берёт другой день".to_owned());
     }
     press(&host, t(lang, Key::CbaRateUse), &mut wrong);
@@ -541,45 +661,76 @@ async fn cba_rate_is_suggested() {
         ],
     );
     if !wait_for(&host, &in_drams).await {
-        wrong.push(format!("сумма в драмах — не по подставленному курсу: нет «{in_drams}»"));
+        wrong.push(format!(
+            "сумма в драмах — не по подставленному курсу: нет «{in_drams}»"
+        ));
     }
     // Подставленный курс следует за днём: 17-е — курс понедельника 16-го,
     // 360,44 ֏; 18-е — курса 17-го в файле нет, и поле пустое, а не с курсом
     // чужого дня.
     let tuesday = Date::new(2026, 11, 17).expect("день");
-    fill_field(&host, t(lang, Key::DocServiceDate), &tuesday.iso(), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::DocServiceDate),
+        &tuesday.iso(),
+        &mut wrong,
+    );
     sleep(100).await;
     let typed = field(&host, &rate_label, 0).map(|input| input.value());
     if typed.as_deref() != Some(i18n::rate(lang, 3_604_400).as_str()) {
         wrong.push(format!("подставленный курс не пошёл за днём: {typed:?}"));
     }
     let wednesday = Date::new(2026, 11, 18).expect("день");
-    fill_field(&host, t(lang, Key::DocServiceDate), &wednesday.iso(), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::DocServiceDate),
+        &wednesday.iso(),
+        &mut wrong,
+    );
     let not_yet = fill(t(lang, Key::CbaRateNotYet), &[&i18n::date(lang, tuesday)]);
     if !wait_for(&host, &not_yet).await {
         wrong.push(format!("нет слов «{not_yet}»"));
     }
     let typed = field(&host, &rate_label, 0).map(|input| input.value());
     if typed.as_deref() != Some("") {
-        wrong.push(format!("без курса дня в поле остался курс чужого дня: {typed:?}"));
+        wrong.push(format!(
+            "без курса дня в поле остался курс чужого дня: {typed:?}"
+        ));
     }
     // До 1 июля 2026 года подсказки нет — нет и слов о другом дне: прежняя
     // ст. 16 брала курс на день расчётного документа.
     let june = Date::new(2026, 6, 30).expect("день");
     fill_field(&host, t(lang, Key::DocServiceDate), &june.iso(), &mut wrong);
-    if !wait_until(|| host.query_selector("details.rate-day").ok().flatten().is_none()).await {
+    if !wait_until(|| {
+        host.query_selector("details.rate-day")
+            .ok()
+            .flatten()
+            .is_none()
+    })
+    .await
+    {
         wrong.push("до 1 июля 2026 года — слова о другом дне".to_owned());
     }
     // Подставили, потом набрали свой курс руками: сменили день — свой курс
     // остаётся, а «Подставить» предлагает курс нового дня.
-    fill_field(&host, t(lang, Key::DocServiceDate), &monday.iso(), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::DocServiceDate),
+        &monday.iso(),
+        &mut wrong,
+    );
     if !wait_for(&host, &said).await {
         wrong.push("нет подсказки после смены дня".to_owned());
     }
     press(&host, t(lang, Key::CbaRateUse), &mut wrong);
     sleep(50).await;
     fill_field(&host, &rate_label, &i18n::rate(lang, 4_000_000), &mut wrong);
-    fill_field(&host, t(lang, Key::DocServiceDate), &tuesday.iso(), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::DocServiceDate),
+        &tuesday.iso(),
+        &mut wrong,
+    );
     sleep(100).await;
     let typed = field(&host, &rate_label, 0).map(|input| input.value());
     if typed.as_deref() != Some(i18n::rate(lang, 4_000_000).as_str()) {
@@ -593,7 +744,10 @@ async fn cba_rate_is_suggested() {
 
     // Карточка выпущенного счёта без курса — одним нажатием.
     set_hash(&crate::ui::route::Screen::Document(invoice.id()).href());
-    let quick = fill(t(lang, Key::DocRateCba), &[&i18n::rate_pair(lang, Currency::Usd, 3_605_400)]);
+    let quick = fill(
+        t(lang, Key::DocRateCba),
+        &[&i18n::rate_pair(lang, Currency::Usd, 3_605_400)],
+    );
     if !wait_for(&host, &quick).await {
         wrong.push(format!("в карточке нет «{quick}»"));
     }
@@ -609,7 +763,10 @@ async fn cba_rate_is_suggested() {
         .await
         .expect("счёт читается")
         .expect("счёт есть");
-    let rate = saved.data().rate.map(|rate| (rate.per_unit_e4(), rate.date()));
+    let rate = saved
+        .data()
+        .rate
+        .map(|rate| (rate.per_unit_e4(), rate.date()));
     if rate != Some((3_605_400, monday)) {
         wrong.push(format!("в базе курс не тот: {rate:?}"));
     }
@@ -636,7 +793,11 @@ async fn document_rate_reaches_the_ledger() {
     if !wait_for(&host, t(lang, Key::LedgerNoRate)).await {
         wrong.push("у счёта без курса нет пометки".to_owned());
     }
-    if !host.text_content().unwrap_or_default().contains(&fill(t(lang, Key::LedgerUnrated), &["1"])) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(&fill(t(lang, Key::LedgerUnrated), &["1"]))
+    {
         wrong.push("нет слов о строке без курса".to_owned());
     }
 
@@ -646,12 +807,20 @@ async fn document_rate_reaches_the_ledger() {
     }
     press(&host, t(lang, Key::DocRateSet), &mut wrong);
     sleep(50).await;
-    fill_field(&host, &fill(t(lang, Key::OpRate), &["USD"]), &i18n::rate(lang, 3_880_000), &mut wrong);
+    fill_field(
+        &host,
+        &fill(t(lang, Key::OpRate), &["USD"]),
+        &i18n::rate(lang, 3_880_000),
+        &mut wrong,
+    );
     press(&host, t(lang, Key::DocRateSave), &mut wrong);
     if !wait_for(&host, t(lang, Key::DocRateSaved)).await {
         wrong.push("курс не сохранился".to_owned());
     }
-    let in_drams = fill(t(lang, Key::LedgerInDrams), &[&i18n::money(lang, amd(931_200))]);
+    let in_drams = fill(
+        t(lang, Key::LedgerInDrams),
+        &[&i18n::money(lang, amd(931_200))],
+    );
     if !wait_for(&host, &in_drams).await {
         wrong.push("в карточке нет суммы в драмах".to_owned());
     }
@@ -678,7 +847,10 @@ async fn document_rate_reaches_the_ledger() {
         .await
         .expect("счёт читается")
         .expect("счёт есть");
-    let rate = saved.data().rate.map(|rate| (rate.per_unit_e4(), rate.date()));
+    let rate = saved
+        .data()
+        .rate
+        .map(|rate| (rate.per_unit_e4(), rate.date()));
     if rate != Some((3_880_000, invoice.data().service_date)) {
         wrong.push(format!("курс в базе — {rate:?}"));
     }
@@ -702,8 +874,12 @@ async fn document_rate_reaches_the_ledger() {
 async fn income_row_is_chosen_in_the_ledger_form() {
     crate::store::delete_database(crate::store::DB_NAME).await;
     let mut data = profile();
-    data.activities = ["62.01.0", "74.10.0"].map(|text| ActivityCode::parse(text).expect("код")).to_vec();
-    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    data.activities = ["62.01.0", "74.10.0"]
+        .map(|text| ActivityCode::parse(text).expect("код"))
+        .to_vec();
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     commit(writes).await;
@@ -725,17 +901,35 @@ async fn income_row_is_chosen_in_the_ledger_form() {
     if open() != Some(false) {
         wrong.push(format!("вопрос о строке налога не свёрнут: {:?}", open()));
     }
-    fill_field(&host, t(lang, Key::OpText), "Лицензия программы", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(300_000)), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpText),
+        "Лицензия программы",
+        &mut wrong,
+    );
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(300_000)),
+        &mut wrong,
+    );
     press(&host, t(lang, Key::ProfileSave), &mut wrong);
     sleep(50).await;
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::IncomeActivityMissing)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::IncomeActivityMissing))
+    {
         wrong.push("без кода и без строки форма не сказала, чего не хватает".to_owned());
     }
     if !stored().await.0.is_empty() {
         wrong.push("запись без кода и строки сохранилась".to_owned());
     }
-    match host.query_selector("#ledger details.income-kind summary").ok().flatten() {
+    match host
+        .query_selector("#ledger details.income-kind summary")
+        .ok()
+        .flatten()
+    {
         Some(summary) => summary.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("у вопроса нет заголовка".to_owned()),
     }
@@ -760,7 +954,10 @@ async fn income_row_is_chosen_in_the_ledger_form() {
         [operation] => {
             let data = operation.data();
             if (data.income_kind, data.activity) != (Some(IncomeKind::Rent), None) {
-                wrong.push(format!("в базе: {:?} {:?}", data.income_kind, data.activity));
+                wrong.push(format!(
+                    "в базе: {:?} {:?}",
+                    data.income_kind, data.activity
+                ));
             }
         }
         other => wrong.push(format!("записей: {}", other.len())),
@@ -768,9 +965,16 @@ async fn income_row_is_chosen_in_the_ledger_form() {
     open_entry(&host, "Лицензия программы", &mut wrong);
     sleep(100).await;
     if open() != Some(true) {
-        wrong.push(format!("запись открылась со свёрнутой строкой: {:?}", open()));
+        wrong.push(format!(
+            "запись открылась со свёрнутой строкой: {:?}",
+            open()
+        ));
     }
-    if select(&host, t(lang, Key::IncomeKindLabel), 0).map(|list| list.value()).as_deref() != Some("5") {
+    if select(&host, t(lang, Key::IncomeKindLabel), 0)
+        .map(|list| list.value())
+        .as_deref()
+        != Some("5")
+    {
         wrong.push("запись открылась с другой строкой".to_owned());
     }
     press(&host, t(lang, Key::Cancel), &mut wrong);
@@ -799,7 +1003,9 @@ async fn expense_form_asks_the_code_beside_an_income_row() {
     let code = ActivityCode::parse("74.10.0").expect("код");
     let mut data = profile();
     data.activities = vec![code];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let line = |text: &str| Line::new(text).expect("текст");
     let income = |text: &str, flow: Flow, proof, nature, income_kind| OperationData {
         flow,
@@ -817,11 +1023,27 @@ async fn expense_form_asks_the_code_beside_an_income_row() {
         income_kind,
         attachments: Vec::new(),
     };
-    let sale = Operation::create(income("Продажа ноутбука", Flow::Income, None, None, Some(IncomeKind::Assets)), now)
+    let sale = Operation::create(
+        income(
+            "Продажа ноутбука",
+            Flow::Income,
+            None,
+            None,
+            Some(IncomeKind::Assets),
+        ),
+        now,
+    )
+    .expect("годна");
+    let design = Operation::create(income("Дизайн сайта", Flow::Income, None, None, None), now)
         .expect("годна");
-    let design = Operation::create(income("Дизайн сайта", Flow::Income, None, None, None), now).expect("годна");
     let hosting = Operation::create(
-        income("Хостинг", Flow::Expense, Some(Proof::SettlementInvoice), Some(Nature::Ordinary), None),
+        income(
+            "Хостинг",
+            Flow::Expense,
+            Some(Proof::SettlementInvoice),
+            Some(Nature::Ordinary),
+            None,
+        ),
         now,
     )
     .expect("годна");
@@ -845,8 +1067,11 @@ async fn expense_form_asks_the_code_beside_an_income_row() {
     }
     // Дизайнеру вид «товар общепита без приготовления» не предлагается
     // (задача 94).
-    let uncooked = select(&host, t(lang, Key::OpNature), 0)
-        .and_then(|list| list.query_selector("option[value='non_culinary']").ok().flatten());
+    let uncooked = select(&host, t(lang, Key::OpNature), 0).and_then(|list| {
+        list.query_selector("option[value='non_culinary']")
+            .ok()
+            .flatten()
+    });
     if uncooked.is_some() {
         wrong.push("дизайнеру предложен вид общепита".to_owned());
     }
@@ -866,8 +1091,18 @@ async fn expense_form_asks_the_code_beside_an_income_row() {
     }
     sleep(100).await;
     fill_field(&host, t(lang, Key::OpText), "Бухгалтер", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(100_000)), &mut wrong);
-    choose(&host, t(lang, Key::OpProof), "settlement_invoice", &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(100_000)),
+        &mut wrong,
+    );
+    choose(
+        &host,
+        t(lang, Key::OpProof),
+        "settlement_invoice",
+        &mut wrong,
+    );
     choose(&host, t(lang, Key::OpCost), "overhead", &mut wrong);
     choose(&host, t(lang, Key::OpActivity), "74.10.0", &mut wrong);
     press(&host, t(lang, Key::ProfileSave), &mut wrong);
@@ -877,8 +1112,18 @@ async fn expense_form_asks_the_code_beside_an_income_row() {
     press(&host, t(lang, Key::LedgerAddExpense), &mut wrong);
     sleep(100).await;
     fill_field(&host, t(lang, Key::OpText), "Товар", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(50_000)), &mut wrong);
-    choose(&host, t(lang, Key::OpProof), "settlement_invoice", &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(50_000)),
+        &mut wrong,
+    );
+    choose(
+        &host,
+        t(lang, Key::OpProof),
+        "settlement_invoice",
+        &mut wrong,
+    );
     choose(&host, t(lang, Key::OpCost), "direct", &mut wrong);
     sleep(100).await;
     if select(&host, t(lang, Key::OpActivity), 0).is_none() {
@@ -909,7 +1154,10 @@ async fn expense_form_asks_the_code_beside_an_income_row() {
             .map(|operation| (operation.data().cost, operation.data().activity))
     };
     if data("Бухгалтер") != Some((Some(Cost::Overhead), Some(code))) {
-        wrong.push(format!("сбытовой расход лёг не так: {:?}", data("Бухгалтер")));
+        wrong.push(format!(
+            "сбытовой расход лёг не так: {:?}",
+            data("Бухгалтер")
+        ));
     }
     if data("Товар") != Some((Some(Cost::Direct), Some(code))) {
         wrong.push(format!("прямой расход лёг не так: {:?}", data("Товар")));
@@ -939,7 +1187,9 @@ async fn a_direct_expense_asks_its_code_among_rows() {
     let design = ActivityCode::parse("74.10.0").expect("код");
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("62.01.0").expect("код"), design];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     commit(writes).await;
@@ -953,8 +1203,18 @@ async fn a_direct_expense_asks_its_code_among_rows() {
     press(&host, t(lang, Key::LedgerAddExpense), &mut wrong);
     sleep(100).await;
     fill_field(&host, t(lang, Key::OpText), "Печать каталога", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(80_000)), &mut wrong);
-    choose(&host, t(lang, Key::OpProof), "settlement_invoice", &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(80_000)),
+        &mut wrong,
+    );
+    choose(
+        &host,
+        t(lang, Key::OpProof),
+        "settlement_invoice",
+        &mut wrong,
+    );
     choose(&host, t(lang, Key::OpCost), "direct", &mut wrong);
     press(&host, t(lang, Key::ProfileSave), &mut wrong);
     if !wait_for(&host, t(lang, Key::OpActivityDirect)).await {
@@ -967,7 +1227,11 @@ async fn a_direct_expense_asks_its_code_among_rows() {
     // не нужен, хотя прежний ответ «прямой» в поле остался (ревью задачи 79).
     choose(&host, t(lang, Key::OpNature), "travel", &mut wrong);
     sleep(100).await;
-    if host.text_content().unwrap_or_default().contains(t(lang, Key::OpActivityDirect)) {
+    if host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::OpActivityDirect))
+    {
         wrong.push("у командировки форма требует вид деятельности".to_owned());
     }
     choose(&host, t(lang, Key::OpNature), "ordinary", &mut wrong);
@@ -977,7 +1241,10 @@ async fn a_direct_expense_asks_its_code_among_rows() {
         wrong.push("расход с видом не сохранился".to_owned());
     }
     let (operations, _) = stored().await;
-    let got: Vec<_> = operations.iter().map(|operation| (operation.data().cost, operation.data().activity)).collect();
+    let got: Vec<_> = operations
+        .iter()
+        .map(|operation| (operation.data().cost, operation.data().activity))
+        .collect();
     if got != [(Some(Cost::Direct), Some(design))] {
         wrong.push(format!("записано {got:?}"));
     }
@@ -1000,7 +1267,9 @@ async fn an_expense_of_an_income_row_goes_to_its_row() {
     let today = clock::today().expect("часы с датой");
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let rent = Operation::create(
         OperationData {
             flow: Flow::Income,
@@ -1036,18 +1305,41 @@ async fn an_expense_of_an_income_row_goes_to_its_row() {
     sleep(100).await;
     match select(&host, t(lang, Key::OpActivity), 0) {
         Some(list) => {
-            let has = |value: &str| list.query_selector(&format!("option[value='{value}']")).ok().flatten().is_some();
+            let has = |value: &str| {
+                list.query_selector(&format!("option[value='{value}']"))
+                    .ok()
+                    .flatten()
+                    .is_some()
+            };
             if !has("row-5") || has("row-9") {
-                wrong.push(format!("строки в выборе: аренда {}, продажа {}", has("row-5"), has("row-9")));
+                wrong.push(format!(
+                    "строки в выборе: аренда {}, продажа {}",
+                    has("row-5"),
+                    has("row-9")
+                ));
             }
         }
         None => wrong.push("рядом с арендой форма не спросила вид".to_owned()),
     }
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::OpActivityIncomeRowHint)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::OpActivityIncomeRowHint))
+    {
         wrong.push("нет подсказки о строке дохода".to_owned());
     }
-    fill_field(&host, t(lang, Key::OpText), "Агенту за сдачу квартиры", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(30_000)), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpText),
+        "Агенту за сдачу квартиры",
+        &mut wrong,
+    );
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(30_000)),
+        &mut wrong,
+    );
     choose(&host, t(lang, Key::OpProof), "contract", &mut wrong);
     choose(&host, t(lang, Key::OpCost), "direct", &mut wrong);
     choose(&host, t(lang, Key::OpActivity), "row-5", &mut wrong);
@@ -1063,7 +1355,13 @@ async fn an_expense_of_an_income_row_goes_to_its_row() {
     let got: Vec<_> = operations
         .iter()
         .filter(|operation| operation.data().flow == Flow::Expense)
-        .map(|operation| (operation.data().income_kind, operation.data().activity, operation.data().cost))
+        .map(|operation| {
+            (
+                operation.data().income_kind,
+                operation.data().activity,
+                operation.data().cost,
+            )
+        })
         .collect();
     if got != [(Some(IncomeKind::Rent), None, None)] {
         wrong.push(format!("записано {got:?}"));
@@ -1098,7 +1396,9 @@ async fn a_cafe_marks_goods_sold_uncooked() {
     let mut data = profile();
     data.activities = vec![code];
     data.kinds.insert(code, IncomeKind::Catering);
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let sales = Operation::create(
         OperationData {
             flow: Flow::Income,
@@ -1132,17 +1432,39 @@ async fn a_cafe_marks_goods_sold_uncooked() {
     }
     press(&host, t(lang, Key::LedgerAddExpense), &mut wrong);
     sleep(100).await;
-    let offered = select(&host, t(lang, Key::OpNature), 0)
-        .and_then(|list| list.query_selector("option[value='non_culinary']").ok().flatten());
+    let offered = select(&host, t(lang, Key::OpNature), 0).and_then(|list| {
+        list.query_selector("option[value='non_culinary']")
+            .ok()
+            .flatten()
+    });
     if offered.is_none() {
         wrong.push("кафе не предложен вид «товар без приготовления»".to_owned());
     }
-    if !host.text_content().unwrap_or_default().contains(t(lang, Key::NatureNonCulinaryHint)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::NatureNonCulinaryHint))
+    {
         wrong.push("нет подсказки о товаре без приготовления".to_owned());
     }
-    fill_field(&host, t(lang, Key::OpText), "Напитки в бутылках", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(1_000_000)), &mut wrong);
-    choose(&host, t(lang, Key::OpProof), "settlement_invoice", &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpText),
+        "Напитки в бутылках",
+        &mut wrong,
+    );
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(1_000_000)),
+        &mut wrong,
+    );
+    choose(
+        &host,
+        t(lang, Key::OpProof),
+        "settlement_invoice",
+        &mut wrong,
+    );
     choose(&host, t(lang, Key::OpNature), "non_culinary", &mut wrong);
     sleep(100).await;
     // В вычет такой расход не идёт: прямой ли он, форма не спрашивает.
@@ -1170,7 +1492,10 @@ async fn a_cafe_marks_goods_sold_uncooked() {
     host.remove();
     set_hash("");
     forget_device();
-    assert!(wrong.is_empty(), "товар общепита без приготовления: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "товар общепита без приготовления: {wrong:#?}"
+    );
 }
 
 /// Риелтору платят до продажи квартиры (задача 96): у дизайнера с одним кодом
@@ -1186,7 +1511,9 @@ async fn an_expense_of_a_sale_goes_to_its_row_before_the_sale() {
     let today = clock::today().expect("часы с датой");
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let work = Operation::create(
         OperationData {
             flow: Flow::Income,
@@ -1249,9 +1576,18 @@ async fn an_expense_of_a_sale_goes_to_its_row_before_the_sale() {
     }
     match select(&host, t(lang, Key::OpActivity), 0) {
         Some(list) => {
-            let has = |value: &str| list.query_selector(&format!("option[value='{value}']")).ok().flatten().is_some();
+            let has = |value: &str| {
+                list.query_selector(&format!("option[value='{value}']"))
+                    .ok()
+                    .flatten()
+                    .is_some()
+            };
             if !has("row-5") || !has("row-9") {
-                wrong.push(format!("строки в выборе: аренда {}, продажа {}", has("row-5"), has("row-9")));
+                wrong.push(format!(
+                    "строки в выборе: аренда {}, продажа {}",
+                    has("row-5"),
+                    has("row-9")
+                ));
             }
         }
         None => wrong.push("ссылка не открыла выбор вида".to_owned()),
@@ -1259,8 +1595,18 @@ async fn an_expense_of_a_sale_goes_to_its_row_before_the_sale() {
     if button(&host, &[open]).is_some() {
         wrong.push("ссылка осталась после нажатия".to_owned());
     }
-    fill_field(&host, t(lang, Key::OpText), "Риелтору за продажу квартиры", &mut wrong);
-    fill_field(&host, t(lang, Key::OpAmount), &i18n::amount(lang, amd(200_000)), &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpText),
+        "Риелтору за продажу квартиры",
+        &mut wrong,
+    );
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(200_000)),
+        &mut wrong,
+    );
     choose(&host, t(lang, Key::OpActivity), "row-9", &mut wrong);
     press(&host, t(lang, Key::ProfileSave), &mut wrong);
     if !wait_for(&host, t(lang, Key::LedgerSaved)).await {

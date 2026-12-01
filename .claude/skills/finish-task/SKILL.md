@@ -1,6 +1,6 @@
 ---
 name: finish-task
-description: Конец задачи Kvartik — девять проверок Правила 2, четыре вопроса Правила 5 (версия, формат, README, CLAUDE.md), запись CHANGELOG.md, реестр FEATURE_TASKS.md, коммит и git push origin main, ожидание CI, уборка временного и отчёт. Брать, когда код задачи готов и пора её закрывать или сводить пачку задач (Правила 2, 5, 7, 10, 11, 12 CLAUDE.md).
+description: Конец задачи Kvartik — десять проверок Правила 2, четыре вопроса Правила 5 (версия, формат, README, CLAUDE.md), запись CHANGELOG.md, реестр FEATURE_TASKS.md, коммит и git push origin main, ожидание CI, уборка временного и отчёт. Брать, когда код задачи готов и пора её закрывать или сводить пачку задач (Правила 2, 5, 7, 10, 11, 12 CLAUDE.md).
 ---
 
 # Конец задачи
@@ -15,6 +15,7 @@ FEATURE_TASKS.md ссылаются сюда, а не копируют его �
 ## 1. Проверки Правила 2
 
 ```
+cargo fmt --all --check       # формат — первым: за секунды, до сборки
 cargo build --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --all-targets -- -D warnings
@@ -26,7 +27,7 @@ node tools/browser/check.mjs   # собранный сайт в браузере
 cargo deny check               # в CI всегда, на машине — по желанию
 ```
 
-- Все девять — ровно то, что гоняет CI (`.github/workflows/ci.yml`). Новая
+- Все десять — ровно то, что гоняет CI (`.github/workflows/ci.yml`). Новая
   проверка — сюда и в `ci.yml` вместе.
 - В CI команды cargo — по замку, `--locked`, а после `trunk build` прогон
   сверяет `Cargo.lock` с коммитом (задача 85): Trunk и хук зовут cargo сами,

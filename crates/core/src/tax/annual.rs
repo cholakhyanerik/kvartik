@@ -197,7 +197,10 @@ fn months(person: Option<&Person>, year: u16, regime: Regime) -> Months {
         Regime::Left {
             from,
             why: why @ Leaving::Code(_),
-        } if from.day() == 1 => (Some(from.month() - 1).filter(|month| *month >= 1), Some((from, why))),
+        } if from.day() == 1 => (
+            Some(from.month() - 1).filter(|month| *month >= 1),
+            Some((from, why)),
+        ),
         // Месяц ухода — целиком на налоге с оборота (шапка модуля).
         Regime::Left { from, why } => (Some(from.month()), Some((from, why))),
     };
@@ -382,7 +385,9 @@ fn social(person: Option<&Person>, year: u16, months: &Months) -> Social {
     if !missing.is_empty() {
         return Social::Unknown(missing);
     }
-    let applied = person.and_then(|person| person.pension_applied).filter(|_| voluntary);
+    let applied = person
+        .and_then(|person| person.pension_applied)
+        .filter(|_| voluntary);
     let count = match applied.and_then(|day| day.last_of_month().add_days(1)) {
         Some(start) if start.year() > year => 0,
         Some(start) if start.year() == year => months.count_from(start.month()),
@@ -416,7 +421,12 @@ fn social(person: Option<&Person>, year: u16, months: &Months) -> Social {
 /// у закрытого квартала (`filed`, снимки `tax::closing`) берётся большее
 /// из снимка и книги. Строки — из куска книги `span`. Ошибка — только
 /// переполнение от испорченных данных.
-fn declared(span: &Span<'_>, profile: Option<&ProfileData>, year: u16, filed: &[Closing]) -> Result<Turnover, MoneyError> {
+fn declared(
+    span: &Span<'_>,
+    profile: Option<&ProfileData>,
+    year: u16,
+    filed: &[Closing],
+) -> Result<Turnover, MoneyError> {
     let mut turnover = Turnover::default();
     for number in 1..=4 {
         let Some(quarter) = Quarter::new(year, number) else {
@@ -430,14 +440,19 @@ fn declared(span: &Span<'_>, profile: Option<&ProfileData>, year: u16, filed: &[
         {
             turnover.rows += 1;
             match row.lumas() {
-                Ok(lumas) => lines.entry(turnover::income_kind(profile, row)).or_default().push(lumas),
+                Ok(lumas) => lines
+                    .entry(turnover::income_kind(profile, row))
+                    .or_default()
+                    .push(lumas),
                 Err(MoneyError::RateUnknown) => turnover.unrated += 1,
                 Err(error) => return Err(error),
             }
         }
         let mut live: i64 = 0;
         for line in lines.into_values() {
-            live = live.checked_add(Lumas::total(line)?.drams()).ok_or(MoneyError::Overflow)?;
+            live = live
+                .checked_add(Lumas::total(line)?.drams())
+                .ok_or(MoneyError::Overflow)?;
         }
         let quarter_sum = match Closing::current(filed, quarter) {
             Some(closing) => {
@@ -452,7 +467,10 @@ fn declared(span: &Span<'_>, profile: Option<&ProfileData>, year: u16, filed: &[
             }
             None => live,
         };
-        turnover.drams = turnover.drams.checked_add(quarter_sum).ok_or(MoneyError::Overflow)?;
+        turnover.drams = turnover
+            .drams
+            .checked_add(quarter_sum)
+            .ok_or(MoneyError::Overflow)?;
     }
     Ok(turnover)
 }
@@ -527,8 +545,8 @@ impl Stamp {
 /// шкале отчётного года. Новый ИП и ушедший посреди года платят полную
 /// ступень: пропорции закон не знает (ст. 10, ч. 1; ст. 12, ч. 1).
 fn stamp(person: Option<&Person>, year: u16, months: &Months, base: Turnover) -> Stamp {
-    let Some((rule, due)) =
-        rules::for_year(rules::armenia().stamp_duty(), year).and_then(|rule| Some((rule, rule.due.after(year)?)))
+    let Some((rule, due)) = rules::for_year(rules::armenia().stamp_duty(), year)
+        .and_then(|rule| Some((rule, rule.due.after(year)?)))
     else {
         return Stamp::NoRule;
     };
@@ -708,12 +726,17 @@ fn in_force_before(books: Books<'_>, person: Option<&Person>, starts: Date) -> O
         return Some(true);
     };
     let first_year = earlier.from.year();
-    if person.and_then(|person| person.registered).is_some_and(|day| day.year() >= first_year) {
+    if person
+        .and_then(|person| person.registered)
+        .is_some_and(|day| day.year() >= first_year)
+    {
         return Some(false);
     }
     // Остановка, отложившая и прежний срез, и эту: закон ещё не вступил
     // (ст. 46, ч. 20.1).
-    if stop_on(person, earlier.starts).is_some_and(|stop| stop.until().is_none_or(|until| until > starts)) {
+    if stop_on(person, earlier.starts)
+        .is_some_and(|stop| stop.until().is_none_or(|until| until > starts))
+    {
         return Some(false);
     }
     let year = first_year.checked_sub(1)?;
@@ -731,7 +754,12 @@ fn in_force_before(books: Books<'_>, person: Option<&Person>, starts: Date) -> O
 /// Взнос медстраховки года `year` по записи файла правил на этот год:
 /// кто платит — по профилю, а за 2026 год — ещё и по обороту прошлого года
 /// `previous` ([`declared`], с поданным из снимков закрытых кварталов).
-fn health(books: Books<'_>, person: Option<&Person>, year: u16, previous: Result<Turnover, MoneyError>) -> Health {
+fn health(
+    books: Books<'_>,
+    person: Option<&Person>,
+    year: u16,
+    previous: Result<Turnover, MoneyError>,
+) -> Health {
     let Some(rule) = rules::for_year(rules::armenia().health_insurance(), year) else {
         return Health::NoRule;
     };
@@ -850,7 +878,13 @@ fn health(books: Books<'_>, person: Option<&Person>, year: u16, previous: Result
 /// когда закон начал действовать, или с месяца после возобновления
 /// `resumed` — что позже — по декабрь. Остановка посреди года взноса не
 /// снимает (вопрос 5.7).
-fn monthly(rule: &HealthInsurance, due_day: u8, year: u16, registered: Option<Date>, resumed: Option<Date>) -> Health {
+fn monthly(
+    rule: &HealthInsurance,
+    due_day: u8,
+    year: u16,
+    registered: Option<Date>,
+    resumed: Option<Date>,
+) -> Health {
     let mut first = 1;
     if let Some(day) = registered.filter(|day| day.year() == year) {
         first = first.max(day.month());
@@ -950,9 +984,8 @@ pub struct Total {
 pub fn micro_due(annual: &Annual) -> Option<Date> {
     match annual.stamp {
         Stamp::Due { due, .. } | Stamp::NoTurnover { due, .. } => Some(due),
-        Stamp::Unknown(_) => {
-            rules::for_year(rules::armenia().stamp_duty(), annual.year).and_then(|rule| rule.due.after(annual.year))
-        }
+        Stamp::Unknown(_) => rules::for_year(rules::armenia().stamp_duty(), annual.year)
+            .and_then(|rule| rule.due.after(annual.year)),
         Stamp::Stopped | Stamp::Exempt | Stamp::NoRule => None,
     }
 }
@@ -991,14 +1024,18 @@ impl Total {
         // в итоге его нет, а не ноль, — иначе неизвестный сбор выглядел бы
         // итогом «0» (задача 100).
         let profit = (annual.status != Status::Micro).then(|| annual.profit.amount());
-        let parts: Vec<Option<i64>> = profit.into_iter().chain([social, annual.stamp.amount()]).collect();
+        let parts: Vec<Option<i64>> = profit
+            .into_iter()
+            .chain([social, annual.stamp.amount()])
+            .collect();
         let sum = parts
             .iter()
             .flatten()
             .copied()
             .reduce(|sum, part| sum.saturating_add(part));
         // Строки без курса меняют сбор, только если есть ступень выше.
-        let unrated = matches!(annual.stamp, Stamp::Due { unrated, next: Some(_), .. } if unrated > 0);
+        let unrated =
+            matches!(annual.stamp, Stamp::Due { unrated, next: Some(_), .. } if unrated > 0);
         let complete = parts.iter().all(Option::is_some)
             && !unrated
             && !annual.months.registration_unknown
@@ -1026,7 +1063,10 @@ pub struct Saving {
 /// дня (`tax::deadlines`), как его показывает окно.
 pub fn saving(annual: &Annual, today: Date) -> Option<Saving> {
     let total = Total::of(annual);
-    let due = total.due.map(deadlines::last_day).filter(|due| today <= *due)?;
+    let due = total
+        .due
+        .map(deadlines::last_day)
+        .filter(|due| today <= *due)?;
     let sum = total.sum.filter(|sum| *sum > 0)?;
     let index = |day: Date| u32::from(day.year()) * 12 + u32::from(day.month());
     let months = index(due) - index(today) + 1;
@@ -1062,9 +1102,13 @@ pub fn due_year(today: Date, person: Option<&Person>) -> u16 {
 /// год на каждое изменение данных (Правило 1; замер — тест
 /// `annual_timing`).
 pub fn year(books: Books<'_>, year: u16) -> Annual {
-    let previous_year = year.checked_sub(1).filter(|previous| *previous >= Date::MIN_YEAR);
+    let previous_year = year
+        .checked_sub(1)
+        .filter(|previous| *previous >= Date::MIN_YEAR);
     let (from, until) = (
-        previous_year.or(Some(year)).and_then(|first| Date::new(first, 1, 1)),
+        previous_year
+            .or(Some(year))
+            .and_then(|first| Date::new(first, 1, 1)),
         Date::new(year, 12, 31),
     );
     let span = match (from, until) {
@@ -1082,7 +1126,10 @@ pub fn year(books: Books<'_>, year: u16) -> Annual {
     // Переполнение — только от испорченных данных: месяцы — как на налоге
     // с оборота, а окно говорит, что расчёт неполон.
     let months = months(person, year, regime.unwrap_or(Regime::Turnover));
-    let status = if person.and_then(|person| person.registered).is_some_and(|day| day.year() > year) {
+    let status = if person
+        .and_then(|person| person.registered)
+        .is_some_and(|day| day.year() > year)
+    {
         Status::NotYet
     } else if regime == Ok(Regime::Micro) {
         Status::Micro
@@ -1091,7 +1138,8 @@ pub fn year(books: Books<'_>, year: u16) -> Annual {
     } else {
         Status::Turnover
     };
-    let threshold = Date::new(year, 1, 1).and_then(|day| rules::on(rules::armenia().turnover_threshold(), day));
+    let threshold =
+        Date::new(year, 1, 1).and_then(|day| rules::on(rules::armenia().turnover_threshold(), day));
     let regime_unrated = match (threshold, &base, &previous) {
         (Some(_), Ok(base), Ok(previous)) => base.unrated + previous.unrated,
         _ => 0,
@@ -1109,7 +1157,11 @@ pub fn year(books: Books<'_>, year: u16) -> Annual {
         year,
         rules: all.version(),
         status,
-        profit: fixed(rules::for_year(all.profit_tax(), year), year, months.count()),
+        profit: fixed(
+            rules::for_year(all.profit_tax(), year),
+            year,
+            months.count(),
+        ),
         social: if status == Status::Micro {
             Social::SelfEmployed
         } else {

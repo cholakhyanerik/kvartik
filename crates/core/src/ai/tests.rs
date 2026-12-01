@@ -47,13 +47,23 @@ fn providers_keep_their_codes_and_addresses() {
         }
         let url = provider.url();
         if !url.starts_with("https://") || url.ends_with('/') || url.contains(['?', '#', '*']) {
-            wrong.push(format!("{provider:?}: адрес {url} — не точный путь для CSP"));
+            wrong.push(format!(
+                "{provider:?}: адрес {url} — не точный путь для CSP"
+            ));
         }
-        if Setup::new(provider, "key-0123456789abcdef", provider.model()).map(|s| s.model) != Ok(provider.model().to_owned()) {
-            wrong.push(format!("{provider:?}: модель по умолчанию {} не принимается", provider.model()));
+        if Setup::new(provider, "key-0123456789abcdef", provider.model()).map(|s| s.model)
+            != Ok(provider.model().to_owned())
+        {
+            wrong.push(format!(
+                "{provider:?}: модель по умолчанию {} не принимается",
+                provider.model()
+            ));
         }
         if !provider.key_page().starts_with("https://") {
-            wrong.push(format!("{provider:?}: страница ключа {}", provider.key_page()));
+            wrong.push(format!(
+                "{provider:?}: страница ключа {}",
+                provider.key_page()
+            ));
         }
     }
     assert_eq!(Provider::from_code("openai"), None);
@@ -66,7 +76,10 @@ fn setup_takes_a_clean_key_and_a_default_model() {
     assert_eq!(got.key, "sk-ant-abc123");
     assert_eq!(got.model, "claude-opus-5-5");
     assert_eq!(got.tail(), "c123");
-    assert_eq!(Setup::new(Provider::Claude, "abc", "").map(|s| s.tail().to_owned()), Ok("abc".to_owned()));
+    assert_eq!(
+        Setup::new(Provider::Claude, "abc", "").map(|s| s.tail().to_owned()),
+        Ok("abc".to_owned())
+    );
     let cases = [
         ("", "", SetupProblem::NoKey),
         ("   ", "", SetupProblem::NoKey),
@@ -76,7 +89,11 @@ fn setup_takes_a_clean_key_and_a_default_model() {
         (&"k".repeat(MAX_KEY_CHARS + 1), "", SetupProblem::KeyLong),
         ("sk-1", "gpt 6", SetupProblem::Model),
         ("sk-1", "модель", SetupProblem::Model),
-        ("sk-1", &"m".repeat(MAX_MODEL_CHARS + 1), SetupProblem::Model),
+        (
+            "sk-1",
+            &"m".repeat(MAX_MODEL_CHARS + 1),
+            SetupProblem::Model,
+        ),
     ];
     let mut wrong = Vec::new();
     for (key, model, want) in cases {
@@ -86,8 +103,18 @@ fn setup_takes_a_clean_key_and_a_default_model() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert!(Setup::new(Provider::Gemini, "AIza-x", "models/gemini-3.8-flash:latest_1").is_ok());
-    assert_eq!(Setup::new(Provider::Grok, &"k".repeat(MAX_KEY_CHARS), "").map(|s| s.key.len()), Ok(MAX_KEY_CHARS));
+    assert!(
+        Setup::new(
+            Provider::Gemini,
+            "AIza-x",
+            "models/gemini-3.8-flash:latest_1"
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        Setup::new(Provider::Grok, &"k".repeat(MAX_KEY_CHARS), "").map(|s| s.key.len()),
+        Ok(MAX_KEY_CHARS)
+    );
 }
 
 #[test]
@@ -104,7 +131,8 @@ fn setup_survives_the_device_record_and_rejects_a_broken_one() {
     ] {
         assert_eq!(Setup::parse(broken), None, "«{broken}» прочитан");
     }
-    let empty_model = Setup::parse(r#"{"provider":"gemini","key":"AIza1","model":""}"#).expect("читается");
+    let empty_model =
+        Setup::parse(r#"{"provider":"gemini","key":"AIza1","model":""}"#).expect("читается");
     assert_eq!(empty_model.model, Provider::Gemini.model());
 }
 
@@ -128,7 +156,11 @@ fn body(request: &Request) -> Value {
 }
 
 fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
-    request.headers.iter().find(|(key, _)| *key == name).map(|(_, value)| value.as_str())
+    request
+        .headers
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.as_str())
 }
 
 #[test]
@@ -148,8 +180,14 @@ fn claude_gets_the_messages_api_with_the_direct_browser_header() {
     assert_eq!(request.url, "https://api.anthropic.com/v1/messages");
     assert_eq!(header(&request, "x-api-key"), Some("key-0123456789abcdef"));
     assert_eq!(header(&request, "anthropic-version"), Some("2026-10-21"));
-    assert_eq!(header(&request, "anthropic-dangerous-direct-browser-access"), Some("true"));
-    assert_eq!(header(&request, "anthropic-beta"), Some("server-side-fallback-2026-07-01"));
+    assert_eq!(
+        header(&request, "anthropic-dangerous-direct-browser-access"),
+        Some("true")
+    );
+    assert_eq!(
+        header(&request, "anthropic-beta"),
+        Some("server-side-fallback-2026-07-01")
+    );
     assert_eq!(header(&request, "authorization"), None);
     let body = body(&request);
     assert_eq!(body["model"], "claude-opus-5-5");
@@ -158,14 +196,32 @@ fn claude_gets_the_messages_api_with_the_direct_browser_header() {
     assert_eq!(body["fallbacks"], "default");
     assert_eq!(body["cache_control"]["type"], "ephemeral");
     for gone in ["temperature", "top_p", "top_k", "thinking"] {
-        assert!(body.get(gone).is_none(), "{gone} в теле: с версией 2026-10-21 это 400");
+        assert!(
+            body.get(gone).is_none(),
+            "{gone} в теле: с версией 2026-10-21 это 400"
+        );
     }
-    let roles: Vec<_> = body["messages"].as_array().expect("массив").iter().map(|m| m["role"].clone()).collect();
+    let roles: Vec<_> = body["messages"]
+        .as_array()
+        .expect("массив")
+        .iter()
+        .map(|m| m["role"].clone())
+        .collect();
     assert_eq!(roles, ["user", "assistant", "user"]);
     assert_eq!(body["messages"][2]["content"], "А за IV квартал?");
     let system = body["system"].as_str().expect("наставление строкой");
-    for part in ["Today is 2026-11-19", "in Russian", "«Налог»", "«Числа для расчёта»", rules::armenia_text()] {
-        assert!(system.contains(part), "в наставлении нет «{}»", part.chars().take(40).collect::<String>());
+    for part in [
+        "Today is 2026-11-19",
+        "in Russian",
+        "«Налог»",
+        "«Числа для расчёта»",
+        rules::armenia_text(),
+    ] {
+        assert!(
+            system.contains(part),
+            "в наставлении нет «{}»",
+            part.chars().take(40).collect::<String>()
+        );
     }
 }
 
@@ -183,7 +239,11 @@ fn claude_without_server_fallback_gets_no_beta() {
     let body = body(&request);
     assert!(body.get("fallbacks").is_none());
     let system = body["system"].as_str().expect("строкой");
-    assert!(system.contains("Today is unknown") && system.contains("in Armenian") && system.contains("«Հարկ»"));
+    assert!(
+        system.contains("Today is unknown")
+            && system.contains("in Armenian")
+            && system.contains("«Հարկ»")
+    );
 }
 
 #[test]
@@ -209,10 +269,15 @@ fn the_others_get_chat_completions_with_a_bearer_key() {
             && body.get("store").is_none()
             && messages.len() == 2
             && messages[0]["role"] == "system"
-            && messages[0]["content"].as_str().is_some_and(|text| text.contains(rules::armenia_text()))
+            && messages[0]["content"]
+                .as_str()
+                .is_some_and(|text| text.contains(rules::armenia_text()))
             && messages[1] == json!({ "role": "user", "content": "When is the deadline?" });
         if !fine {
-            wrong.push(format!("{provider:?}: {} {:?}", request.url, request.headers));
+            wrong.push(format!(
+                "{provider:?}: {} {:?}",
+                request.url, request.headers
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -254,10 +319,30 @@ fn claude_stream(stop: &str) -> String {
 #[test]
 fn claude_stream_reads_the_same_however_it_is_cut() {
     let text = "Հարկը՝ до 20-го \"числа\".";
-    let mut wrong = every_cut(Provider::Claude, &claude_stream("end_turn"), text, &End::Done);
-    wrong.extend(every_cut(Provider::Claude, &claude_stream("max_tokens"), text, &End::Long));
-    wrong.extend(every_cut(Provider::Claude, &claude_stream("refusal"), text, &End::Refused));
-    wrong.extend(every_cut(Provider::Claude, &claude_stream("end_turn").replace('\n', "\r\n"), text, &End::Done));
+    let mut wrong = every_cut(
+        Provider::Claude,
+        &claude_stream("end_turn"),
+        text,
+        &End::Done,
+    );
+    wrong.extend(every_cut(
+        Provider::Claude,
+        &claude_stream("max_tokens"),
+        text,
+        &End::Long,
+    ));
+    wrong.extend(every_cut(
+        Provider::Claude,
+        &claude_stream("refusal"),
+        text,
+        &End::Refused,
+    ));
+    wrong.extend(every_cut(
+        Provider::Claude,
+        &claude_stream("end_turn").replace('\n', "\r\n"),
+        text,
+        &End::Done,
+    ));
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -274,7 +359,10 @@ fn claude_stream_without_its_end_is_cut_or_ends_by_the_stop_reason() {
     // Оборванная посреди строки — не «ответ не того вида», а обрыв: текст —
     // что успел прийти (ревью задачи 102).
     let cut_at = full.find(r#""text":"до 20-го"#).expect("есть") + 10;
-    assert_eq!(read(Provider::Claude, &full[..cut_at], 16), ("Հարկը՝ ".to_owned(), Some(End::Cut)));
+    assert_eq!(
+        read(Provider::Claude, &full[..cut_at], 16),
+        ("Հարկը՝ ".to_owned(), Some(End::Cut))
+    );
 }
 
 #[test]
@@ -325,16 +413,41 @@ fn chat_stream_reads_the_same_however_it_is_cut() {
     let text = "Срок — 20 января. Ժամկետ";
     let mut wrong = Vec::new();
     for provider in [Provider::ChatGpt, Provider::Gemini, Provider::Grok] {
-        wrong.extend(every_cut(provider, &chat_stream("stop", true), text, &End::Done));
+        wrong.extend(every_cut(
+            provider,
+            &chat_stream("stop", true),
+            text,
+            &End::Done,
+        ));
     }
-    wrong.extend(every_cut(Provider::ChatGpt, &chat_stream("length", true), text, &End::Long));
-    wrong.extend(every_cut(Provider::Gemini, &chat_stream("content_filter", true), text, &End::Refused));
+    wrong.extend(every_cut(
+        Provider::ChatGpt,
+        &chat_stream("length", true),
+        text,
+        &End::Long,
+    ));
+    wrong.extend(every_cut(
+        Provider::Gemini,
+        &chat_stream("content_filter", true),
+        text,
+        &End::Refused,
+    ));
     // Без `[DONE]` — по причине остановки, а без неё — оборвался.
-    wrong.extend(every_cut(Provider::Grok, &chat_stream("stop", false), text, &End::Done));
+    wrong.extend(every_cut(
+        Provider::Grok,
+        &chat_stream("stop", false),
+        text,
+        &End::Done,
+    ));
     assert!(wrong.is_empty(), "{wrong:#?}");
     let full = chat_stream("stop", false);
-    let no_reason = &full[..full.find(r#"data: {"id":"c1","choices":[{"index":0,"delta":{},"#).expect("есть")];
-    assert_eq!(read(Provider::ChatGpt, no_reason, 32), (text.to_owned(), Some(End::Cut)));
+    let no_reason = &full[..full
+        .find(r#"data: {"id":"c1","choices":[{"index":0,"delta":{},"#)
+        .expect("есть")];
+    assert_eq!(
+        read(Provider::ChatGpt, no_reason, 32),
+        (text.to_owned(), Some(End::Cut))
+    );
 }
 
 #[test]
@@ -360,8 +473,14 @@ fn chat_error_in_the_stream_names_the_fault() {
 #[test]
 fn stream_of_another_kind_is_unreadable_and_bounded() {
     let unreadable = End::Failed(Failure::of(Fault::Unreadable));
-    assert_eq!(read(Provider::ChatGpt, "data: <html>\n\n", 4).1, Some(unreadable.clone()));
-    assert_eq!(read(Provider::Claude, "data: {\"text\":1}\n\n", 4).1, Some(unreadable.clone()));
+    assert_eq!(
+        read(Provider::ChatGpt, "data: <html>\n\n", 4).1,
+        Some(unreadable.clone())
+    );
+    assert_eq!(
+        read(Provider::Claude, "data: {\"text\":1}\n\n", 4).1,
+        Some(unreadable.clone())
+    );
     // Бесконечная строка без переноса не занимает всю память.
     let mut reader = Reader::new(Provider::Claude);
     let block = vec![b'x'; 64 * 1024];
@@ -371,7 +490,10 @@ fn stream_of_another_kind_is_unreadable_and_bounded() {
     assert_eq!(reader.end(), Some(&unreadable));
     assert!(reader.line.len() <= MAX_LINE_BYTES);
     // Ответ длиннее предела кончается словами «дошёл до предела».
-    let chunk = format!(r#"data: {{"choices":[{{"delta":{{"content":"{}"}}}}]}}"#, "а".repeat(10_000));
+    let chunk = format!(
+        r#"data: {{"choices":[{{"delta":{{"content":"{}"}}}}]}}"#,
+        "а".repeat(10_000)
+    );
     let mut reader = Reader::new(Provider::Grok);
     for _ in 0..(MAX_ANSWER_BYTES / 20_000 + 2) {
         reader.feed(chunk.as_bytes());
@@ -402,15 +524,52 @@ fn http_failures_name_what_happened() {
     let cases = [
         (401, anthropic, Fault::Key, Some("invalid x-api-key")),
         (400, gemini, Fault::Key, Some("Please pass a valid API key")),
-        (400, gemini_native, Fault::Key, Some("API key not valid. Please pass a valid API key.")),
-        (400, xai, Fault::Key, Some("Incorrect API key provided. You can obtain an API key from https://console.x.ai.")),
-        (404, openai, Fault::Model, Some("The model `gpt-9` does not exist or you do not have access to it.")),
-        (403, r#"{"error":{"message":"  Country,\n region not supported "}}"#, Fault::Denied, Some("Country, region not supported")),
-        (429, r#"{"message":"Too many requests"}"#, Fault::Limit, Some("Too many requests")),
+        (
+            400,
+            gemini_native,
+            Fault::Key,
+            Some("API key not valid. Please pass a valid API key."),
+        ),
+        (
+            400,
+            xai,
+            Fault::Key,
+            Some(
+                "Incorrect API key provided. You can obtain an API key from https://console.x.ai.",
+            ),
+        ),
+        (
+            404,
+            openai,
+            Fault::Model,
+            Some("The model `gpt-9` does not exist or you do not have access to it."),
+        ),
+        (
+            403,
+            r#"{"error":{"message":"  Country,\n region not supported "}}"#,
+            Fault::Denied,
+            Some("Country, region not supported"),
+        ),
+        (
+            429,
+            r#"{"message":"Too many requests"}"#,
+            Fault::Limit,
+            Some("Too many requests"),
+        ),
         (402, "", Fault::Limit, None),
-        (529, r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#, Fault::Busy, Some("Overloaded")),
+        (
+            529,
+            r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+            Fault::Busy,
+            Some("Overloaded"),
+        ),
         (500, "<html>oops</html>", Fault::Busy, None),
-        (400, r#"{"error":{"message":"messages: at least one message is required"}}"#, Fault::Request, Some("messages: at least one message is required")),
+        (
+            400,
+            r#"{"error":{"message":"messages: at least one message is required"}}"#,
+            Fault::Request,
+            Some("messages: at least one message is required"),
+        ),
         (413, "", Fault::Request, None),
         (302, "", Fault::Other, None),
     ];
@@ -438,13 +597,19 @@ fn plain_drops_markdown_that_models_write_anyway() {
         ("## Срок\n**До 20-го** числа", "Срок\nДо 20-го числа"),
         ("#хэштег и # не заголовок", "#хэштег и # не заголовок"),
         ("###", ""),
-        ("* первый\n  * второй\n- третий", "- первый\n  - второй\n- третий"),
+        (
+            "* первый\n  * второй\n- третий",
+            "- первый\n  - второй\n- третий",
+        ),
         ("Код `62.01.0` и __важно__", "Код 62.01.0 и важно"),
         (
             "См. [ст. 254](https://www.arlis.am/hy/acts/230455) и [https://src.am](https://src.am).",
             "См. ст. 254 (https://www.arlis.am/hy/acts/230455) и https://src.am.",
         ),
-        ("[не ссылка] и [пусто]() и [a](b c)", "[не ссылка] и [пусто]() и [a](b c)"),
+        (
+            "[не ссылка] и [пусто]() и [a](b c)",
+            "[не ссылка] и [пусто]() и [a](b c)",
+        ),
         ("[a] [b](https://x.am)", "[a] b (https://x.am)"),
     ];
     let mut wrong = Vec::new();
@@ -471,9 +636,18 @@ fn links_are_only_to_known_sites() {
             Text(")"),
         ]
     );
-    assert_eq!(pieces("https://kvartik.com/app/"), [Link("https://kvartik.com/app/")]);
-    assert_eq!(pieces("«https://cba.am»"), [Text("«"), Link("https://cba.am"), Text("»")]);
-    assert_eq!(pieces("https://arlis.am.evil.example/"), [Text("https://arlis.am.evil.example/")]);
+    assert_eq!(
+        pieces("https://kvartik.com/app/"),
+        [Link("https://kvartik.com/app/")]
+    );
+    assert_eq!(
+        pieces("«https://cba.am»"),
+        [Text("«"), Link("https://cba.am"), Text("»")]
+    );
+    assert_eq!(
+        pieces("https://arlis.am.evil.example/"),
+        [Text("https://arlis.am.evil.example/")]
+    );
     // С `логин:пароль@` браузер ведёт на сайт после `@` (стандарт URL) —
     // такие адреса только текстом (ревью задачи 102).
     for trap in [
@@ -484,8 +658,14 @@ fn links_are_only_to_known_sites() {
     ] {
         assert_eq!(pieces(trap), [Text(trap)], "{trap}");
     }
-    assert_eq!(pieces("https://arlis.am:443/hy/acts/1"), [Link("https://arlis.am:443/hy/acts/1")]);
-    assert_eq!(pieces("https://arlis.am\\@evil.example"), [Link("https://arlis.am\\@evil.example")]);
+    assert_eq!(
+        pieces("https://arlis.am:443/hy/acts/1"),
+        [Link("https://arlis.am:443/hy/acts/1")]
+    );
+    assert_eq!(
+        pieces("https://arlis.am\\@evil.example"),
+        [Link("https://arlis.am\\@evil.example")]
+    );
     assert_eq!(pieces("https://"), [Text("https://")]);
     assert_eq!(pieces("http://arlis.am"), [Text("http://arlis.am")]);
     assert_eq!(pieces(""), []);
@@ -521,10 +701,18 @@ fn about_me_says_regime_codes_registration_and_citizenship() {
         ..ProfileData::default()
     };
     let words = about_me(Lang::En, &micro, today);
-    assert!(words.contains("2026: micro-entrepreneurship") && words.contains("without a residence status"), "{words}");
+    assert!(
+        words.contains("2026: micro-entrepreneurship")
+            && words.contains("without a residence status"),
+        "{words}"
+    );
     assert_eq!(
         about_me(Lang::Am, &ProfileData::default(), today),
-        format!("{}\n- {}", t(Lang::Am, Key::AiMeTitle), t(Lang::Am, Key::AiMeNoRegime))
+        format!(
+            "{}\n- {}",
+            t(Lang::Am, Key::AiMeTitle),
+            t(Lang::Am, Key::AiMeNoRegime)
+        )
     );
     // Ни ՀՎՀՀ, ни имени — даже когда они в профиле есть.
     let named = ProfileData {

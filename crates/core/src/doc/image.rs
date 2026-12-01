@@ -80,7 +80,9 @@ impl<'a> Picture<'a> {
             ImageFormat::Png => {
                 let bytes = image.bytes();
                 bytes.get(12..16) == Some(b"IHDR".as_slice())
-                    && bytes.get(16..29).is_some_and(|body| Header::read(body).is_ok())
+                    && bytes
+                        .get(16..29)
+                        .is_some_and(|body| Header::read(body).is_ok())
             }
         }
     }

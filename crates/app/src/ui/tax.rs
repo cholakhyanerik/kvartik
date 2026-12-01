@@ -40,14 +40,16 @@ use kvartik_core::tax::deadlines;
 use kvartik_core::tax::opening::Opening;
 use kvartik_core::tax::report;
 use kvartik_core::tax::rules::{self, Percent};
-use kvartik_core::tax::turnover::{self, Books, Leaving, Line, NotYet, QuarterTax, Regime, kind_key};
+use kvartik_core::tax::turnover::{
+    self, Books, Leaving, Line, NotYet, QuarterTax, Regime, kind_key,
+};
 use leptos::prelude::*;
 
 use super::about::AboutPage;
 use super::annual::{AnnualCard, AnnualEntry, AnnualPage};
 use super::assistant::{AssistantEntry, AssistantFrame};
-use super::deadlines::{ApplicationCard, DeadlineReminder, DeadlinesEntry, DeadlinesPage};
 use super::backup::{AutoCards, BackupChip, Backups};
+use super::deadlines::{ApplicationCard, DeadlineReminder, DeadlinesEntry, DeadlinesPage};
 use super::documents::{Documents, SettlementReminder};
 use super::form::Forms;
 use super::icon::{Icon, icon};
@@ -174,7 +176,10 @@ impl Closings {
     /// Сколько записей переноса не читается — отслеживаемое.
     pub(super) fn unreadable_openings(&self) -> usize {
         self.state.with(|state| match state {
-            State::Ready { unreadable_openings, .. } => *unreadable_openings,
+            State::Ready {
+                unreadable_openings,
+                ..
+            } => *unreadable_openings,
             State::Loading | State::Failed(_) => 0,
         })
     }
@@ -189,9 +194,17 @@ impl Closings {
 
     /// Что-то, посчитанное по снимкам и переносу; пока их нет — значение по
     /// умолчанию. Отслеживаемое.
-    pub(super) fn with<T: Default>(&self, read: impl FnOnce(&[Closing], &[Opening], usize) -> T) -> T {
+    pub(super) fn with<T: Default>(
+        &self,
+        read: impl FnOnce(&[Closing], &[Opening], usize) -> T,
+    ) -> T {
         self.state.with(|state| match state {
-            State::Ready { closings, openings, unreadable, .. } => read(closings, openings, *unreadable),
+            State::Ready {
+                closings,
+                openings,
+                unreadable,
+                ..
+            } => read(closings, openings, *unreadable),
             State::Loading | State::Failed(_) => T::default(),
         })
     }
@@ -257,12 +270,14 @@ impl Sources {
 
     /// Снимок квартала, если он закрыт. Отслеживаемое.
     pub(super) fn closing(&self, quarter: Quarter) -> Option<Closing> {
-        self.closings.with(|closings, _, _| Closing::current(closings, quarter).cloned())
+        self.closings
+            .with(|closings, _, _| Closing::current(closings, quarter).cloned())
     }
 
     /// Перенос на начало квартала, если его указали. Отслеживаемое.
     pub(super) fn opening(&self, quarter: Quarter) -> Option<Opening> {
-        self.closings.with(|_, openings, _| Opening::current(openings, quarter).cloned())
+        self.closings
+            .with(|_, openings, _| Opening::current(openings, quarter).cloned())
     }
 
     /// Первый закрытый квартал, чей расчёт разошёлся со снимком, и снимок —
@@ -270,8 +285,10 @@ impl Sources {
     /// даты.
     fn drifted(&self, today: Option<Date>) -> Option<(QuarterTax, Closing)> {
         let today = today?;
-        self.with_books(|books| turnover::drifted(books, today).map(|(tax, closing)| (tax, closing.clone())))
-            .flatten()
+        self.with_books(|books| {
+            turnover::drifted(books, today).map(|(tax, closing)| (tax, closing.clone()))
+        })
+        .flatten()
     }
 
     /// Закрытые кварталы с `first` по `last` с их расчётом — для выгрузки
@@ -279,7 +296,12 @@ impl Sources {
     /// книга, профиль или снимки ещё читаются или не прочитались, или часы
     /// без даты: пустой список читался бы «закрытых кварталов нет» (ревью
     /// задачи 83).
-    pub(super) fn closed_in(&self, today: Option<Date>, first: Quarter, last: Quarter) -> Option<Vec<(QuarterTax, Closing)>> {
+    pub(super) fn closed_in(
+        &self,
+        today: Option<Date>,
+        first: Quarter,
+        last: Quarter,
+    ) -> Option<Vec<(QuarterTax, Closing)>> {
         let today = today?;
         self.with_books(|books| {
             turnover::closed_in(books, today, first..=last)
@@ -317,7 +339,10 @@ pub(super) const fn kind_code(kind: IncomeKind) -> &'static str {
 pub(super) fn kind_label(lang: Lang, kind: IncomeKind, on: Option<Date>) -> String {
     let name = t(lang, kind_key(kind));
     match on.and_then(|on| turnover::rate(kind, on)) {
-        Some(rule) => fill(t(lang, Key::KindWithRate), &[name, &percent(lang, rule.rate)]),
+        Some(rule) => fill(
+            t(lang, Key::KindWithRate),
+            &[name, &percent(lang, rule.rate)],
+        ),
         None => name.to_owned(),
     }
 }
@@ -336,7 +361,8 @@ pub(super) fn drams(lang: Lang, drams: i64) -> String {
 /// квартале до регистрации ИП — нечего: расчёта за него нет, и «к уплате»
 /// на главном было бы неправдой.
 fn has_news(tax: &QuarterTax) -> bool {
-    tax.not_yet.is_none() && (!tax.lines.is_empty() || !tax.gaps.is_empty() || tax.regime != Regime::Turnover)
+    tax.not_yet.is_none()
+        && (!tax.lines.is_empty() || !tax.gaps.is_empty() || tax.regime != Regime::Turnover)
 }
 
 /// Какой квартал показать сразу и к уплате ли он: прошлый — пока он не
@@ -375,7 +401,11 @@ enum Note {
 impl Note {
     fn of(tax: &QuarterTax, due: bool) -> Option<Self> {
         if let Regime::Left { from, why } = tax.regime {
-            return Some(if why.micro() { Self::LeftMicro(from) } else { Self::Left(from) });
+            return Some(if why.micro() {
+                Self::LeftMicro(from)
+            } else {
+                Self::Left(from)
+            });
         }
         if !tax.complete() {
             return Some(Self::Partial);
@@ -386,7 +416,9 @@ impl Note {
     fn text(self, lang: Lang) -> String {
         match self {
             Self::Left(from) => fill(t(lang, Key::TaxLeftShort), &[&i18n::date(lang, from)]),
-            Self::LeftMicro(from) => fill(t(lang, Key::TaxLeftMicroShort), &[&i18n::date(lang, from)]),
+            Self::LeftMicro(from) => {
+                fill(t(lang, Key::TaxLeftMicroShort), &[&i18n::date(lang, from)])
+            }
             Self::Partial => t(lang, Key::TaxPartial).to_owned(),
             Self::Close => t(lang, Key::TaxCloseReminder).to_owned(),
         }
@@ -493,7 +525,12 @@ fn Card(ctx: Ctx) -> impl IntoView {
 /// с ухода с режима налог считает бухгалтер, и ноль был бы неправдой.
 #[component]
 fn DriftCard(ctx: Ctx) -> impl IntoView {
-    let Ctx { lang, sources, today, .. } = ctx;
+    let Ctx {
+        lang,
+        sources,
+        today,
+        ..
+    } = ctx;
     let drifted = Memo::new(move |_| sources.drifted(today));
     move || {
         drifted.get().map(|(tax, closing)| {
@@ -576,7 +613,11 @@ pub(super) fn shown(ctx: Ctx) -> Memo<Quarter> {
             return;
         }
         let drifted = ctx.sources.drifted(ctx.today).map(|(tax, _)| tax);
-        let first = drifted.or_else(|| ctx.today.and_then(|today| shown_quarter(ctx.sources, today)).map(|(tax, _)| tax));
+        let first = drifted.or_else(|| {
+            ctx.today
+                .and_then(|today| shown_quarter(ctx.sources, today))
+                .map(|(tax, _)| tax)
+        });
         if let Some(tax) = first {
             chosen.set(Some(tax.quarter));
         }
@@ -704,7 +745,11 @@ type Command = fn(&Closing, &[Closing], Timestamp) -> Option<Closing>;
 /// Открыть квартал снова или вернуть снимок — снимки читаются и снимок
 /// меняется в одной транзакции. `None` — его или квартал уже поменяли, или
 /// снимок стёрли, в другой вкладке.
-async fn apply(store: &Store, id: RecordId, command: Command) -> Result<Option<Closing>, StoreError> {
+async fn apply(
+    store: &Store,
+    id: RecordId,
+    command: Command,
+) -> Result<Option<Closing>, StoreError> {
     let tx = store.write()?;
     let closings = tx.list::<Closing>().await?.records;
     let Some(closing) = closings.iter().find(|closing| closing.id() == id) else {
@@ -742,8 +787,9 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
     // Числа для расчёта есть — к ним кнопка, как в дизайне (экран 10).
     let numbers = Memo::new(move |_| {
         tax.with(|tax| {
-            tax.as_ref()
-                .is_some_and(|tax| closing.with(|closing| report::report(tax, closing.as_ref()).is_ok()))
+            tax.as_ref().is_some_and(|tax| {
+                closing.with(|closing| report::report(tax, closing.as_ref()).is_ok())
+            })
         })
     });
     // Срок расчёта и налога квартала — пока он не закрыт (задача 21).
@@ -827,11 +873,18 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
     };
     let reopen_quarter = move |_| {
         if let Some(id) = closing.with_untracked(|closing| closing.as_ref().map(Closing::id)) {
-            change(id, |closing, _, now| closing.reopen(now), Notice::Reopened(id));
+            change(
+                id,
+                |closing, _, now| closing.reopen(now),
+                Notice::Reopened(id),
+            );
         }
     };
     // Квартал кончился, но не закрыт: закрыть — или сказать, чего не хватает.
-    let ended = move || ctx.today.is_some_and(|today| quarter.get().last_day() < today);
+    let ended = move || {
+        ctx.today
+            .is_some_and(|today| quarter.get().last_day() < today)
+    };
     // Версия файла правил — его, а не расчёта: пока данные читаются, расчёта
     // нет.
     let rules_version = rules::armenia().version().to_string();
@@ -964,7 +1017,10 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
 /// расчёт обошёл бы молча (Правило 6).
 #[component]
 fn NotYetNotice(lang: ReadSignal<Lang>, not_yet: NotYet) -> impl IntoView {
-    let NotYet { registered, records } = not_yet;
+    let NotYet {
+        registered,
+        records,
+    } = not_yet;
     view! {
         <div class="notice">
             <p>{move || {
@@ -1039,7 +1095,9 @@ fn Quarterly(lang: ReadSignal<Lang>, tax: QuarterTax, closing: Option<Closing>) 
     };
     let alerts = alerts(&tax);
     let hints = hints(&tax);
-    let changed = closing.as_ref().is_some_and(|closing| tax.differs_from(closing));
+    let changed = closing
+        .as_ref()
+        .is_some_and(|closing| tax.differs_from(closing));
     let about_now = closing.is_some() && (changed || !alerts.is_empty());
     let months: Vec<(u16, u8, i64)> = tax
         .months
@@ -1170,7 +1228,10 @@ impl Subtitle {
             Self::NoIncome => t(lang, Key::TaxNoIncome).to_owned(),
             Self::FiledNoIncome => t(lang, Key::TaxFiledNoIncome).to_owned(),
             Self::NotCounted => t(lang, Key::TaxNotCounted).to_owned(),
-            Self::One(income, rate) => fill(t(lang, Key::TaxIncomeTimesRate), &[&drams(lang, income), &percent(lang, rate)]),
+            Self::One(income, rate) => fill(
+                t(lang, Key::TaxIncomeTimesRate),
+                &[&drams(lang, income), &percent(lang, rate)],
+            ),
             Self::Several => t(lang, Key::TaxSeveralLines).to_owned(),
         }
     }
@@ -1181,7 +1242,11 @@ impl Subtitle {
 /// когда чисел нет (`ui/report.rs`).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Alert {
-    Left { from: Date, why: Leaving, threshold: Option<i64> },
+    Left {
+        from: Date,
+        why: Leaving,
+        threshold: Option<i64>,
+    },
     Unrated(usize),
     YearUnrated(usize),
     Unreadable(usize),
@@ -1208,38 +1273,63 @@ impl Alert {
     pub(super) fn text(&self, lang: Lang) -> String {
         let count = |count: usize| i18n::integer(lang, count as i64);
         match self {
-            Self::Left { from, why, threshold } => {
-                let limit = threshold.map(|limit| drams(lang, limit)).unwrap_or_default();
+            Self::Left {
+                from,
+                why,
+                threshold,
+            } => {
+                let limit = threshold
+                    .map(|limit| drams(lang, limit))
+                    .unwrap_or_default();
                 match why {
-                    Leaving::Threshold => fill(t(lang, Key::TaxLeftThreshold), &[&i18n::date(lang, *from), &limit]),
-                    Leaving::Code(code) => {
-                        fill(t(lang, Key::TaxLeftCode), &[&i18n::date(lang, *from), &code.to_string()])
-                    }
+                    Leaving::Threshold => fill(
+                        t(lang, Key::TaxLeftThreshold),
+                        &[&i18n::date(lang, *from), &limit],
+                    ),
+                    Leaving::Code(code) => fill(
+                        t(lang, Key::TaxLeftCode),
+                        &[&i18n::date(lang, *from), &code.to_string()],
+                    ),
                     Leaving::PreviousYear => fill(t(lang, Key::TaxLeftPrevious), &[&limit]),
-                    Leaving::MicroThreshold => {
-                        fill(t(lang, Key::TaxLeftMicroThreshold), &[&i18n::date(lang, *from), &limit])
+                    Leaving::MicroThreshold => fill(
+                        t(lang, Key::TaxLeftMicroThreshold),
+                        &[&i18n::date(lang, *from), &limit],
+                    ),
+                    Leaving::MicroPreviousYear => {
+                        fill(t(lang, Key::TaxLeftMicroPrevious), &[&limit])
                     }
-                    Leaving::MicroPreviousYear => fill(t(lang, Key::TaxLeftMicroPrevious), &[&limit]),
-                    Leaving::MicroCode(code) => {
-                        fill(t(lang, Key::TaxLeftMicroCode), &[&i18n::date(lang, *from), &code.to_string()])
-                    }
+                    Leaving::MicroCode(code) => fill(
+                        t(lang, Key::TaxLeftMicroCode),
+                        &[&i18n::date(lang, *from), &code.to_string()],
+                    ),
                 }
             }
             Self::Unrated(rows) => fill(t(lang, Key::TaxUnrated), &[&count(*rows)]),
             Self::YearUnrated(rows) => fill(t(lang, Key::TaxYearUnrated), &[&count(*rows)]),
-            Self::Unreadable(records) => fill(t(lang, Key::TaxUnreadableRecords), &[&count(*records)]),
-            Self::Previous(quarter) => fill(t(lang, Key::TaxPreviousIncomplete), &[&i18n::quarter(lang, *quarter)]),
+            Self::Unreadable(records) => {
+                fill(t(lang, Key::TaxUnreadableRecords), &[&count(*records)])
+            }
+            Self::Previous(quarter) => fill(
+                t(lang, Key::TaxPreviousIncomplete),
+                &[&i18n::quarter(lang, *quarter)],
+            ),
             Self::Unassigned(rows) => fill(t(lang, Key::TaxUnassigned), &[&count(*rows)]),
             Self::NoCodes => t(lang, Key::TaxNoCodes).to_owned(),
             Self::Unallocated(rows) => fill(t(lang, Key::TaxUnallocated), &[&count(*rows)]),
             Self::Undirected(rows) => fill(t(lang, Key::TaxUndirected), &[&count(*rows)]),
             Self::NoRule(kind) => fill(t(lang, Key::TaxNoRule), &[t(lang, kind_key(*kind))]),
-            Self::Excluded(code, from) => {
-                fill(t(lang, Key::ActivityExcluded), &[code, &i18n::date(lang, *from)])
-            }
-            Self::MicroExcluded(code, from) => fill(t(lang, Key::MicroExcluded), &[code, &i18n::date(lang, *from)]),
+            Self::Excluded(code, from) => fill(
+                t(lang, Key::ActivityExcluded),
+                &[code, &i18n::date(lang, *from)],
+            ),
+            Self::MicroExcluded(code, from) => fill(
+                t(lang, Key::MicroExcluded),
+                &[code, &i18n::date(lang, *from)],
+            ),
             Self::MicroUnrated(rows) => fill(t(lang, Key::TaxMicroUnrated), &[&count(*rows)]),
-            Self::MicroUnreadable(records) => fill(t(lang, Key::TaxMicroUnreadable), &[&count(*records)]),
+            Self::MicroUnreadable(records) => {
+                fill(t(lang, Key::TaxMicroUnreadable), &[&count(*records)])
+            }
             Self::MicroNoCodes => t(lang, Key::TaxMicroNoCodes).to_owned(),
             Self::MicroRent(rows) => fill(t(lang, Key::TaxMicroRent), &[&count(*rows)]),
             Self::CateringPlace => t(lang, Key::TaxCateringPlace).to_owned(),
@@ -1261,13 +1351,21 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
     // и режиме (задача 100).
     let micro = tax.micro();
     if gaps.unrated > 0 {
-        alerts.push(if micro { Alert::MicroUnrated(gaps.unrated) } else { Alert::Unrated(gaps.unrated) });
+        alerts.push(if micro {
+            Alert::MicroUnrated(gaps.unrated)
+        } else {
+            Alert::Unrated(gaps.unrated)
+        });
     }
     if gaps.year_unrated > 0 {
         alerts.push(Alert::YearUnrated(gaps.year_unrated));
     }
     if gaps.unreadable > 0 {
-        alerts.push(if micro { Alert::MicroUnreadable(gaps.unreadable) } else { Alert::Unreadable(gaps.unreadable) });
+        alerts.push(if micro {
+            Alert::MicroUnreadable(gaps.unreadable)
+        } else {
+            Alert::Unreadable(gaps.unreadable)
+        });
     }
     if let Some(quarter) = gaps.previous {
         alerts.push(Alert::Previous(quarter));
@@ -1276,7 +1374,11 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
         alerts.push(Alert::MicroRent(gaps.micro_rent));
     }
     if gaps.no_codes {
-        alerts.push(if micro { Alert::MicroNoCodes } else { Alert::NoCodes });
+        alerts.push(if micro {
+            Alert::MicroNoCodes
+        } else {
+            Alert::NoCodes
+        });
     } else if gaps.unassigned > 0 {
         alerts.push(Alert::Unassigned(gaps.unassigned));
     }
@@ -1314,7 +1416,11 @@ enum Hint {
     Split(usize),
     IncomeRow(usize),
     CateringDeclared,
-    Threshold { year: u16, turnover: i64, threshold: i64 },
+    Threshold {
+        year: u16,
+        turnover: i64,
+        threshold: i64,
+    },
 }
 
 impl Hint {
@@ -1329,15 +1435,26 @@ impl Hint {
             Self::NoBase(rows) => fill(t(lang, Key::TaxRefusedNoBase), &[&count(*rows)]),
             Self::Split(rows) => fill(t(lang, Key::TaxRefusedSplit), &[&count(*rows)]),
             Self::IncomeRow(rows) => fill(t(lang, Key::TaxRefusedIncomeRow), &[&count(*rows)]),
-            Self::CateringDeclared => fill(t(lang, Key::TaxCateringDeclared), &[t(lang, Key::KindCateringOther)]),
-            Self::Threshold { year, turnover, threshold } => {
+            Self::CateringDeclared => fill(
+                t(lang, Key::TaxCateringDeclared),
+                &[t(lang, Key::KindCateringOther)],
+            ),
+            Self::Threshold {
+                year,
+                turnover,
+                threshold,
+            } => {
                 // Доля порога — целыми процентами, с отбросом: «99 %»
                 // у 114,9 млн не обещает лишнего. Меньше процента у
                 // ненулевого оборота — «меньше 1 %», а не «0 %»: ноль читался
                 // бы «оборота нет» (полный прогон 2026-11-10, п. 20).
                 let share = i128::from(*turnover) * 100 / i128::from((*threshold).max(1));
                 let tiny = share == 0 && *turnover > 0;
-                let (year, turnover, threshold) = (year.to_string(), drams(lang, *turnover), drams(lang, *threshold));
+                let (year, turnover, threshold) = (
+                    year.to_string(),
+                    drams(lang, *turnover),
+                    drams(lang, *threshold),
+                );
                 if tiny {
                     // По-армянски порог стоит перед процентом: «շեմի 1%-ից պակաս».
                     let one = i18n::percent(lang, 100);
@@ -1348,7 +1465,10 @@ impl Hint {
                     return fill(t(lang, Key::TaxThresholdUnderOne), &args);
                 }
                 let share = i64::try_from(share).unwrap_or(i64::MAX).saturating_mul(100);
-                fill(t(lang, Key::TaxThreshold), &[&year, &turnover, &i18n::percent(lang, share), &threshold])
+                fill(
+                    t(lang, Key::TaxThreshold),
+                    &[&year, &turnover, &i18n::percent(lang, share), &threshold],
+                )
             }
         }
     }
@@ -1416,26 +1536,44 @@ mod tests {
         let mut wrong = Vec::new();
         for lang in Lang::ALL {
             let one = i18n::percent(lang, 100);
-            let (year, small, limit) = ("2026".to_owned(), drams(lang, 638_205), drams(lang, threshold));
+            let (year, small, limit) = (
+                "2026".to_owned(),
+                drams(lang, 638_205),
+                drams(lang, threshold),
+            );
             let args: [&str; 4] = match lang {
                 Lang::Am => [&year, &small, &limit, &one],
                 Lang::Ru | Lang::En => [&year, &small, &one, &limit],
             };
             let cases = [
-                (hint(638_205), fill(t(lang, Key::TaxThresholdUnderOne), &args)),
+                (
+                    hint(638_205),
+                    fill(t(lang, Key::TaxThresholdUnderOne), &args),
+                ),
                 (
                     hint(0),
-                    fill(t(lang, Key::TaxThreshold), &[&year, &drams(lang, 0), &i18n::percent(lang, 0), &limit]),
+                    fill(
+                        t(lang, Key::TaxThreshold),
+                        &[&year, &drams(lang, 0), &i18n::percent(lang, 0), &limit],
+                    ),
                 ),
                 (
                     hint(1_150_000),
-                    fill(t(lang, Key::TaxThreshold), &[&year, &drams(lang, 1_150_000), &one, &limit]),
+                    fill(
+                        t(lang, Key::TaxThreshold),
+                        &[&year, &drams(lang, 1_150_000), &one, &limit],
+                    ),
                 ),
                 (
                     hint(114_999_999),
                     fill(
                         t(lang, Key::TaxThreshold),
-                        &[&year, &drams(lang, 114_999_999), &i18n::percent(lang, 9_900), &limit],
+                        &[
+                            &year,
+                            &drams(lang, 114_999_999),
+                            &i18n::percent(lang, 9_900),
+                            &limit,
+                        ],
                     ),
                 ),
             ];

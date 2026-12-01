@@ -68,7 +68,8 @@ fn income(date: Date, drams: i64, activity: Option<&str>) -> Operation {
 /// Доход в долларах; `rate_e4` — курс ЦБ в десятитысячных, `None` — нет.
 fn usd_income(date: Date, cents: i64, rate_e4: Option<i64>) -> Operation {
     let rate = rate_e4.map(|e4| {
-        ExchangeRate::new(Currency::Usd, e4, date, RateSource::Manual).expect("в тесте — годный курс")
+        ExchangeRate::new(Currency::Usd, e4, date, RateSource::Manual)
+            .expect("в тесте — годный курс")
     });
     operation(OperationData {
         amount: Money::new(cents, Currency::Usd),
@@ -105,7 +106,11 @@ fn expense(date: Date, drams: i64, activity: Option<&str>) -> Operation {
     })
 }
 
-fn books<'a>(profile: &'a ProfileData, operations: &'a [Operation], closings: &'a [Closing]) -> Books<'a> {
+fn books<'a>(
+    profile: &'a ProfileData,
+    operations: &'a [Operation],
+    closings: &'a [Closing],
+) -> Books<'a> {
     let documents: &[Document] = &[];
     Books {
         documents,
@@ -118,7 +123,12 @@ fn books<'a>(profile: &'a ProfileData, operations: &'a [Operation], closings: &'
 }
 
 /// Налог квартала по этим записям.
-fn tax(profile: &ProfileData, operations: &[Operation], closings: &[Closing], q: Quarter) -> QuarterTax {
+fn tax(
+    profile: &ProfileData,
+    operations: &[Operation],
+    closings: &[Closing],
+    q: Quarter,
+) -> QuarterTax {
     turnover::quarter(books(profile, operations, closings), q)
 }
 
@@ -137,7 +147,11 @@ fn rate(text: &str) -> Value {
 
 /// Поля раздела: номер и число.
 fn fields(section: &Section) -> Vec<(&str, Value)> {
-    section.fields.iter().map(|field| (field.number.as_str(), field.value)).collect()
+    section
+        .fields
+        .iter()
+        .map(|field| (field.number.as_str(), field.value))
+        .collect()
 }
 
 /// Дизайнер (74.10.0) в III квартале 2026 года: доход 1 000 000 ֏, расход
@@ -166,7 +180,10 @@ fn a_line_with_deduction_fills_its_section() {
     let [section] = numbers.sections.as_slice() else {
         panic!("разделы: {:?}", numbers.sections);
     };
-    assert_eq!((section.number.as_str(), section.kind), ("9", IncomeKind::Other));
+    assert_eq!(
+        (section.number.as_str(), section.kind),
+        ("9", IncomeKind::Other)
+    );
     assert_eq!(
         fields(section),
         [
@@ -212,7 +229,13 @@ fn a_line_with_deduction_fills_its_section() {
     );
     // Квартал — первый с записями: перенос из расчётов до программы
     // неизвестен, и окно скажет это у 9.7.
-    assert!(matches!(got.origin, Origin::Calculated { carry_unknown: Some(_), .. }));
+    assert!(matches!(
+        got.origin,
+        Origin::Calculated {
+            carry_unknown: Some(_),
+            ..
+        }
+    ));
     assert_eq!(got.rules, rules::armenia().version());
 }
 
@@ -224,7 +247,10 @@ fn catering_numbers_speak_of_the_place() {
     data.kinds.insert(code("56.10.1"), IncomeKind::Catering);
     let today = Some(day(2026, 11, 2));
     let mut wrong = Vec::new();
-    for (date, q, expected) in [(day(2025, 6, 1), quarter(2025, 2), true), (day(2026, 6, 1), quarter(2026, 2), false)] {
+    for (date, q, expected) in [
+        (day(2025, 6, 1), quarter(2025, 2), true),
+        (day(2026, 6, 1), quarter(2026, 2), false),
+    ] {
         let notes = ready(&tax(&data, &[income(date, 1_000_000, None)], &[], q), None).notes(today);
         if notes.contains(&Key::TaxCateringPlace) != expected {
             wrong.push(format!("{q:?}: {} заметок", notes.len()));
@@ -246,7 +272,11 @@ fn lines_without_deduction_have_only_a_row() {
         expense(day(2026, 9, 1), 400_000, None),
     ];
     let numbers = ready(&tax(&profile, &operations, &[], quarter(2026, 3)), None).numbers;
-    let sections: Vec<&str> = numbers.sections.iter().map(|section| section.number.as_str()).collect();
+    let sections: Vec<&str> = numbers
+        .sections
+        .iter()
+        .map(|section| section.number.as_str())
+        .collect();
     assert_eq!(sections, ["9"]);
     let rows: Vec<(&str, i64, Option<Percent>, i64)> = numbers
         .rows
@@ -255,9 +285,15 @@ fn lines_without_deduction_have_only_a_row() {
         .collect();
     assert_eq!(
         rows,
-        [("19", 3_000_000, Some(percent("1")), 30_000), ("21", 1_000_000, None, 94_000)]
+        [
+            ("19", 3_000_000, Some(percent("1")), 30_000),
+            ("21", 1_000_000, None, 94_000)
+        ]
     );
-    assert_eq!((numbers.total.income, numbers.total.tax), (4_000_000, 124_000));
+    assert_eq!(
+        (numbers.total.income, numbers.total.tax),
+        (4_000_000, 124_000)
+    );
     assert_eq!(numbers.turnover.income, 4_000_000);
 }
 
@@ -296,17 +332,32 @@ fn income_rows_fill_rows_15_and_20() {
             ("20", 200_000, Some(percent("10")), 20_000),
         ]
     );
-    assert_eq!((numbers.total.income, numbers.total.tax), (1_500_000, 60_000));
+    assert_eq!(
+        (numbers.total.income, numbers.total.tax),
+        (1_500_000, 60_000)
+    );
     assert_eq!(numbers.turnover.income, 1_500_000);
     let got = activities(books(&single, &operations, &[]), q);
-    assert_eq!(got.shares, [Share { code: code("62.01.0"), percent: percent("100") }]);
+    assert_eq!(
+        got.shares,
+        [Share {
+            code: code("62.01.0"),
+            percent: percent("100")
+        }]
+    );
 
     let two = profile(&["62.01.0", "74.10.0"]);
     let operations = [
         income(day(2026, 7, 10), 1_000_000, Some("62.01.0")),
         chosen(day(2026, 9, 10), 200_000, IncomeKind::Assets),
     ];
-    assert_eq!(activities(books(&two, &operations, &[]), q), Activities { shares: Vec::new(), unknown: 1 });
+    assert_eq!(
+        activities(books(&two, &operations, &[]), q),
+        Activities {
+            shares: Vec::new(),
+            unknown: 1
+        }
+    );
     assert!(tax(&two, &operations, &[], q).complete());
 }
 
@@ -336,21 +387,31 @@ fn every_kind_has_its_place_in_the_form() {
             continue;
         };
         for (kind, section, row) in expected {
-            let place = form.line(kind).map(|line| (line.section.as_deref(), line.row.as_str()));
+            let place = form
+                .line(kind)
+                .map(|line| (line.section.as_deref(), line.row.as_str()));
             if place != Some((section, row)) {
                 wrong.push(format!("{q:?} {kind:?}: {place:?}"));
             }
-            let deduction = turnover::rate(kind, q.first_day()).map(|rate| rate.deduction.is_some());
+            let deduction =
+                turnover::rate(kind, q.first_day()).map(|rate| rate.deduction.is_some());
             if deduction.is_some_and(|deduction| deduction != section.is_some()) {
-                wrong.push(format!("{q:?} {kind:?}: вычет {deduction:?}, раздел {section:?}"));
+                wrong.push(format!(
+                    "{q:?} {kind:?}: вычет {deduction:?}, раздел {section:?}"
+                ));
             }
         }
         if (form.total.as_str(), form.turnover.as_str()) != ("22", "27") {
-            wrong.push(format!("{q:?}: итог {} и оборот {}", form.total, form.turnover));
+            wrong.push(format!(
+                "{q:?}: итог {} и оборот {}",
+                form.total, form.turnover
+            ));
         }
     }
     if form(quarter(2024, 4)).is_some() {
-        wrong.push("форма 2024 года: номера по редакции 1430-Ն — для периодов с 2025 года".to_owned());
+        wrong.push(
+            "форма 2024 года: номера по редакции 1430-Ն — для периодов с 2025 года".to_owned(),
+        );
     }
     assert!(wrong.is_empty(), "места строк в форме: {wrong:#?}");
 }
@@ -369,7 +430,10 @@ fn the_order_formulas_hold() {
         expense(day(2026, 8, 1), 950_000, None),
         income(day(2026, 10, 15), 1_000_000, None),
     ];
-    let idle = [expense(day(2026, 2, 10), 200_000, None), income(day(2026, 4, 20), 500_000, None)];
+    let idle = [
+        expense(day(2026, 2, 10), 200_000, None),
+        income(day(2026, 4, 20), 500_000, None),
+    ];
     let design = profile(&["74.10.0"]);
     let said = [
         income(day(2026, 7, 15), 1_000_000, None),
@@ -377,11 +441,26 @@ fn the_order_formulas_hold() {
         costed(day(2026, 8, 2), 150_000, Cost::Overhead, None),
     ];
     let cases = [
-        ("дизайн, предел", tax(&designer, &design_books, &[], quarter(2026, 3))),
-        ("перенос в IV квартал", tax(&design, &carry, &[], quarter(2026, 4))),
-        ("квартал без дохода", tax(&design, &idle, &[], quarter(2026, 1))),
-        ("квартал после него", tax(&design, &idle, &[], quarter(2026, 2))),
-        ("прямые и сбытовые", tax(&design, &said, &[], quarter(2026, 3))),
+        (
+            "дизайн, предел",
+            tax(&designer, &design_books, &[], quarter(2026, 3)),
+        ),
+        (
+            "перенос в IV квартал",
+            tax(&design, &carry, &[], quarter(2026, 4)),
+        ),
+        (
+            "квартал без дохода",
+            tax(&design, &idle, &[], quarter(2026, 1)),
+        ),
+        (
+            "квартал после него",
+            tax(&design, &idle, &[], quarter(2026, 2)),
+        ),
+        (
+            "прямые и сбытовые",
+            tax(&design, &said, &[], quarter(2026, 3)),
+        ),
     ];
     let mut wrong = Vec::new();
     for (case, tax) in cases {
@@ -390,7 +469,11 @@ fn the_order_formulas_hold() {
         for section in &numbers.sections {
             let value = |suffix: &str| {
                 let number = format!("{}.{suffix}", section.number);
-                section.fields.iter().find(|field| field.number == number).map(|field| field.value)
+                section
+                    .fields
+                    .iter()
+                    .find(|field| field.number == number)
+                    .map(|field| field.value)
             };
             let amount = |suffix: &str| match value(suffix) {
                 Some(Value::Drams(drams)) => drams,
@@ -413,8 +496,24 @@ fn the_order_formulas_hold() {
                 ("x.4 = x.4.1 + x.4.2", split),
                 ("x.6 = x.4 × x.5", amount("6") == share("5").of(amount("4"))),
                 ("x.8 = x.6 + x.7", total == amount("6") + amount("7")),
-                ("x.10", amount("10") == if gross - total < floor { floor } else { gross - total }),
-                ("x.11", amount("11") == if gross - total < floor { total - (gross - floor) } else { 0 }),
+                (
+                    "x.10",
+                    amount("10")
+                        == if gross - total < floor {
+                            floor
+                        } else {
+                            gross - total
+                        },
+                ),
+                (
+                    "x.11",
+                    amount("11")
+                        == if gross - total < floor {
+                            total - (gross - floor)
+                        } else {
+                            0
+                        },
+                ),
             ];
             for (formula, holds) in formulas {
                 if !holds {
@@ -423,12 +522,27 @@ fn the_order_formulas_hold() {
             }
             let row = numbers.rows.iter().find(|row| row.kind == section.kind);
             if row.map(|row| row.tax) != Some(amount("10")) {
-                wrong.push(format!("{case}: [Գ] строки раздела {} — не его x.10", section.number));
+                wrong.push(format!(
+                    "{case}: [Գ] строки раздела {} — не его x.10",
+                    section.number
+                ));
             }
         }
-        let (income, sum): (i64, i64) = numbers.rows.iter().map(|row| (row.income, row.tax)).fold((0, 0), |(a, b), (c, d)| (a + c, b + d));
-        if (numbers.total.income, numbers.total.tax, numbers.turnover.income) != (income, sum, income) {
-            wrong.push(format!("{case}: итог {:?}, оборот {:?}", numbers.total, numbers.turnover));
+        let (income, sum): (i64, i64) = numbers
+            .rows
+            .iter()
+            .map(|row| (row.income, row.tax))
+            .fold((0, 0), |(a, b), (c, d)| (a + c, b + d));
+        if (
+            numbers.total.income,
+            numbers.total.tax,
+            numbers.turnover.income,
+        ) != (income, sum, income)
+        {
+            wrong.push(format!(
+                "{case}: итог {:?}, оборот {:?}",
+                numbers.total, numbers.turnover
+            ));
         }
     }
     assert!(wrong.is_empty(), "формулы приказа: {wrong:#?}");
@@ -441,7 +555,8 @@ fn a_closed_quarter_reports_its_snapshot() {
     let (profile, mut operations) = designer();
     let q = quarter(2026, 3);
     let before = tax(&profile, &operations, &[], q);
-    let closing = Closing::close(&before, day(2026, 10, 5), at(1_760_000_000_000)).expect("квартал закрывается");
+    let closing = Closing::close(&before, day(2026, 10, 5), at(1_760_000_000_000))
+        .expect("квартал закрывается");
     let closings = [closing.clone()];
     let same = ready(&tax(&profile, &operations, &closings, q), Some(&closing));
     assert_eq!(same.origin, Origin::Closed { changed: false });
@@ -452,17 +567,30 @@ fn a_closed_quarter_reports_its_snapshot() {
     let shares = activities(books(&profile, &operations, &closings), q);
     assert!(!shares.shares.is_empty());
     let closed_text = text(Lang::Ru, &same, Some(&shares), None);
-    assert!(!closed_text.contains(t(Lang::Ru, Key::ReportActivities)), "{closed_text}");
+    assert!(
+        !closed_text.contains(t(Lang::Ru, Key::ReportActivities)),
+        "{closed_text}"
+    );
     operations.push(income(day(2026, 9, 30), 500_000, None));
     let changed = ready(&tax(&profile, &operations, &closings, q), Some(&closing));
     assert_eq!(changed.origin, Origin::Closed { changed: true });
-    assert_eq!((changed.numbers.total.income, changed.numbers.total.tax), (1_000_000, 45_000));
-    assert_eq!(changed.notes(None), [Key::ReportClosed, Key::ReportClosedChanged]);
+    assert_eq!(
+        (changed.numbers.total.income, changed.numbers.total.tax),
+        (1_000_000, 45_000)
+    );
+    assert_eq!(
+        changed.notes(None),
+        [Key::ReportClosed, Key::ReportClosedChanged]
+    );
     // Снимок по прежним правилам — его версия, а не нынешняя.
-    let old: Closing = serde_json::from_str(&serde_json::to_string(&closing).expect("снимок пишется").replace(
-        &format!(r#""rules":"{}""#, rules::armenia().version()),
-        r#""rules":"2026.2""#,
-    ))
+    let old: Closing = serde_json::from_str(
+        &serde_json::to_string(&closing)
+            .expect("снимок пишется")
+            .replace(
+                &format!(r#""rules":"{}""#, rules::armenia().version()),
+                r#""rules":"2026.2""#,
+            ),
+    )
     .expect("снимок читается");
     assert_eq!(ready(&before, Some(&old)).rules.to_string(), "2026.2");
 }
@@ -473,27 +601,49 @@ fn a_closed_quarter_reports_its_snapshot() {
 fn no_numbers_without_a_whole_calculation() {
     let design = profile(&["74.10.0"]);
     let unrated = [usd_income(day(2026, 7, 1), 5_000, None)];
-    assert_eq!(report(&tax(&design, &unrated, &[], quarter(2026, 3)), None), Err(Missing::Incomplete));
+    assert_eq!(
+        report(&tax(&design, &unrated, &[], quarter(2026, 3)), None),
+        Err(Missing::Incomplete)
+    );
     let threshold = [
         income(day(2026, 2, 10), 60_000_000, None),
         income(day(2026, 5, 10), 50_000_000, None),
         income(day(2026, 8, 10), 10_000_000, None),
     ];
-    assert_eq!(report(&tax(&design, &threshold, &[], quarter(2026, 3)), None), Err(Missing::Left));
-    assert_eq!(report(&tax(&design, &[], &[], quarter(2024, 4)), None), Err(Missing::NoForm));
+    assert_eq!(
+        report(&tax(&design, &threshold, &[], quarter(2026, 3)), None),
+        Err(Missing::Left)
+    );
+    assert_eq!(
+        report(&tax(&design, &[], &[], quarter(2024, 4)), None),
+        Err(Missing::NoForm)
+    );
     // Год микропредпринимательства (задача 100) — своим ответом: расчёта налога
     // с оборота у микропредприятия нет вовсе, а ушедшему с него он, может быть,
     // и нужен — налог с оборота по заявлению или НДС, — но готовит его
     // бухгалтер.
     let mut micro = design.clone();
     micro.micro.insert(2026);
-    assert_eq!(report(&tax(&micro, &[], &[], quarter(2026, 3)), None), Err(Missing::Micro));
+    assert_eq!(
+        report(&tax(&micro, &[], &[], quarter(2026, 3)), None),
+        Err(Missing::Micro)
+    );
     let over = [income(day(2026, 2, 10), 30_000_000, None)];
-    assert_eq!(report(&tax(&micro, &over, &[], quarter(2026, 1)), None), Err(Missing::LeftMicro));
+    assert_eq!(
+        report(&tax(&micro, &over, &[], quarter(2026, 1)), None),
+        Err(Missing::LeftMicro)
+    );
     // Квартал без дохода и расходов — нули в итоге, а не «чисел нет».
     let empty = ready(&tax(&design, &[], &[], quarter(2026, 3)), None);
     assert!(empty.numbers.sections.is_empty() && empty.numbers.rows.is_empty());
-    assert_eq!((empty.numbers.total.income, empty.numbers.total.tax, empty.numbers.turnover.income), (0, 0, 0));
+    assert_eq!(
+        (
+            empty.numbers.total.income,
+            empty.numbers.total.tax,
+            empty.numbers.turnover.income
+        ),
+        (0, 0, 0)
+    );
 }
 
 /// Квартал ещё идёт — так и сказано; закончился — нет.
@@ -501,7 +651,10 @@ fn no_numbers_without_a_whole_calculation() {
 fn an_ongoing_quarter_says_so() {
     let (profile, operations) = designer();
     let got = ready(&tax(&profile, &operations, &[], quarter(2026, 3)), None);
-    assert_eq!(got.notes(Some(day(2026, 9, 30))), [Key::ReportOngoing, Key::TaxCarryUnknown]);
+    assert_eq!(
+        got.notes(Some(day(2026, 9, 30))),
+        [Key::ReportOngoing, Key::TaxCarryUnknown]
+    );
     assert_eq!(got.notes(Some(day(2026, 10, 1))), [Key::TaxCarryUnknown]);
 }
 
@@ -515,7 +668,13 @@ fn shares_add_up_to_a_hundred() {
     let single = profile(&["74.10.0"]);
     let operations = [income(day(2026, 7, 1), 1_234_567, None)];
     let got = activities(books(&single, &operations, &[]), q);
-    assert_eq!(got.shares, [Share { code: code("74.10.0"), percent: percent("100") }]);
+    assert_eq!(
+        got.shares,
+        [Share {
+            code: code("74.10.0"),
+            percent: percent("100")
+        }]
+    );
     assert_eq!(lettered(code("74.10.0")), "M74.10.0");
 
     let two = profile(&["62.01.0", "74.10.0"]);
@@ -528,8 +687,14 @@ fn shares_add_up_to_a_hundred() {
     assert_eq!(
         got.shares,
         [
-            Share { code: code("62.01.0"), percent: percent("66.67") },
-            Share { code: code("74.10.0"), percent: percent("33.33") },
+            Share {
+                code: code("62.01.0"),
+                percent: percent("66.67")
+            },
+            Share {
+                code: code("74.10.0"),
+                percent: percent("33.33")
+            },
         ]
     );
 
@@ -543,19 +708,46 @@ fn shares_add_up_to_a_hundred() {
     assert_eq!(
         got.shares,
         [
-            Share { code: code("62.01.0"), percent: percent("33.34") },
-            Share { code: code("62.02.1"), percent: percent("33.33") },
-            Share { code: code("62.09.0"), percent: percent("33.33") },
+            Share {
+                code: code("62.01.0"),
+                percent: percent("33.34")
+            },
+            Share {
+                code: code("62.02.1"),
+                percent: percent("33.33")
+            },
+            Share {
+                code: code("62.09.0"),
+                percent: percent("33.33")
+            },
         ]
     );
 
     let same_row = profile(&["62.01.0", "62.02.1"]);
-    let operations = [income(day(2026, 7, 1), 1_000, Some("62.01.0")), income(day(2026, 7, 2), 1_000, None)];
+    let operations = [
+        income(day(2026, 7, 1), 1_000, Some("62.01.0")),
+        income(day(2026, 7, 2), 1_000, None),
+    ];
     let got = activities(books(&same_row, &operations, &[]), q);
-    assert_eq!(got, Activities { shares: Vec::new(), unknown: 1 });
+    assert_eq!(
+        got,
+        Activities {
+            shares: Vec::new(),
+            unknown: 1
+        }
+    );
     // Налогу код не нужен: оба кода — строка 8.
-    assert!(ready(&tax(&same_row, &operations, &[], q), None).numbers.rows.len() == 1);
-    assert_eq!(activities(books(&single, &[], &[]), q), Activities::default());
+    assert!(
+        ready(&tax(&same_row, &operations, &[], q), None)
+            .numbers
+            .rows
+            .len()
+            == 1
+    );
+    assert_eq!(
+        activities(books(&single, &[], &[]), q),
+        Activities::default()
+    );
 }
 
 /// Текст «Скопировать всё»: каждое поле — номер, слова и число цифрами,
@@ -598,7 +790,10 @@ fn the_text_lists_every_field() {
         }
     }
     assert!(missing.is_empty(), "нет в тексте: {missing:#?}\n{text}");
-    assert!(!text.contains("21 Ставка"), "у строки с разделом ставки нет — «X»:\n{text}");
+    assert!(
+        !text.contains("21 Ставка"),
+        "у строки с разделом ставки нет — «X»:\n{text}"
+    );
     let mut wrong = Vec::new();
     for lang in Lang::ALL {
         let text = super::text(lang, &got, Some(&shares), None);
@@ -617,8 +812,14 @@ fn the_text_lists_every_field() {
 fn plain_numbers_are_what_the_form_takes() {
     assert_eq!(Value::Drams(1_234_567).plain().as_deref(), Some("1234567"));
     assert_eq!(Value::Drams(0).plain().as_deref(), Some("0"));
-    assert_eq!(Value::Percent(percent("4.5")).plain().as_deref(), Some("4.5%"));
-    assert_eq!(Value::Percent(percent("66.67")).plain().as_deref(), Some("66.67%"));
+    assert_eq!(
+        Value::Percent(percent("4.5")).plain().as_deref(),
+        Some("4.5%")
+    );
+    assert_eq!(
+        Value::Percent(percent("66.67")).plain().as_deref(),
+        Some("66.67%")
+    );
     assert_eq!(Value::Unknown.plain(), None);
 }
 
@@ -662,7 +863,14 @@ fn unsaid_expenses_are_not_split_into_direct_and_overhead() {
             ("5.11", drams(0)),
         ]
     );
-    assert_eq!(third.rows.iter().map(|row| row.number.as_str()).collect::<Vec<_>>(), ["11"]);
+    assert_eq!(
+        third
+            .rows
+            .iter()
+            .map(|row| row.number.as_str())
+            .collect::<Vec<_>>(),
+        ["11"]
+    );
     let fourth = ready(&tax(&trader, &operations, &[], quarter(2026, 4)), None).numbers;
     let direct: Vec<(&str, Value)> = fourth.sections[0]
         .fields
@@ -710,18 +918,44 @@ fn expenses_said_direct_fill_both_fields() {
     let numbers = ready(&live, None).numbers;
     assert_eq!(fields(&numbers.sections[0]), expected);
     // У торговли 5.4.1 — не прямые расходы, а стоимость товаров (п. 10).
-    assert_eq!((What::Direct.key_in(IncomeKind::Trade), What::Direct.key_in(IncomeKind::Other)), (Key::ReportGoods, Key::ReportDirect));
+    assert_eq!(
+        (
+            What::Direct.key_in(IncomeKind::Trade),
+            What::Direct.key_in(IncomeKind::Other)
+        ),
+        (Key::ReportGoods, Key::ReportDirect)
+    );
     let copied = text(Lang::Ru, &ready(&live, None), None, None);
-    assert!(copied.contains(&format!("5.4.1 {}: 6000000", t(Lang::Ru, Key::ReportGoods))), "{copied}");
+    assert!(
+        copied.contains(&format!("5.4.1 {}: 6000000", t(Lang::Ru, Key::ReportGoods))),
+        "{copied}"
+    );
 
-    let closing = Closing::close(&live, day(2026, 10, 5), at(1_760_000_000_000)).expect("квартал закрывается");
-    let filed = ready(&tax(&trader, &operations, std::slice::from_ref(&closing), q), Some(&closing)).numbers;
+    let closing = Closing::close(&live, day(2026, 10, 5), at(1_760_000_000_000))
+        .expect("квартал закрывается");
+    let filed = ready(
+        &tax(&trader, &operations, std::slice::from_ref(&closing), q),
+        Some(&closing),
+    )
+    .numbers;
     assert_eq!(fields(&filed.sections[0]), expected);
     let before: Closing = serde_json::from_str(
-        &serde_json::to_string(&closing).expect("снимок пишется").replace(r#""direct":6000000,"#, ""),
+        &serde_json::to_string(&closing)
+            .expect("снимок пишется")
+            .replace(r#""direct":6000000,"#, ""),
     )
     .expect("снимок без деления читается");
-    let old = ready(&tax(&trader, &operations, std::slice::from_ref(&before), q), Some(&before)).numbers;
-    let split: Vec<(&str, Value)> = fields(&old.sections[0]).into_iter().filter(|(number, _)| number.starts_with("5.4.")).collect();
-    assert_eq!(split, [("5.4.1", Value::Unknown), ("5.4.2", Value::Unknown)]);
+    let old = ready(
+        &tax(&trader, &operations, std::slice::from_ref(&before), q),
+        Some(&before),
+    )
+    .numbers;
+    let split: Vec<(&str, Value)> = fields(&old.sections[0])
+        .into_iter()
+        .filter(|(number, _)| number.starts_with("5.4."))
+        .collect();
+    assert_eq!(
+        split,
+        [("5.4.1", Value::Unknown), ("5.4.2", Value::Unknown)]
+    );
 }

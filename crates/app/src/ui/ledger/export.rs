@@ -99,7 +99,10 @@ fn quarters(quarter: Quarter, period: Period) -> (Quarter, Quarter) {
         Period::Quarter => (quarter, quarter),
         Period::Year => {
             let year = quarter.year();
-            (Quarter::new(year, 1).unwrap_or(quarter), Quarter::new(year, 4).unwrap_or(quarter))
+            (
+                Quarter::new(year, 1).unwrap_or(quarter),
+                Quarter::new(year, 4).unwrap_or(quarter),
+            )
         }
     }
 }
@@ -150,13 +153,17 @@ fn build(
         ctx.documents.with(|documents, _, _| {
             ctx.operations.with(|operations, _| {
                 ctx.clients.with(|clients, _| {
-                    let ledger = || export::ledger_sheet(lang, documents, operations, clients, from, until);
+                    let ledger =
+                        || export::ledger_sheet(lang, documents, operations, clients, from, until);
                     let issued = || export::documents_sheet(lang, documents, from, until, today);
                     let bytes = match what {
                         What::Book => {
                             let closings = closed.with(|closed| {
                                 let closed = closed.as_ref()?;
-                                Some(export::closings_sheet(lang, closed.iter().map(|(tax, closing)| (tax, closing))))
+                                Some(export::closings_sheet(
+                                    lang,
+                                    closed.iter().map(|(tax, closing)| (tax, closing)),
+                                ))
                             })?;
                             export::xlsx(&[ledger(), issued(), closings])
                         }
@@ -182,7 +189,11 @@ pub(super) fn Export(ctx: Ctx, quarter: Memo<Quarter>) -> impl IntoView {
     let failed = RwSignal::new(false);
     // Ссылки — по `NodeRef`, а не `currentTarget` события: Leptos слушает
     // нажатия выше по дереву (`ui/deadlines.rs`).
-    let nodes = [NodeRef::<A>::new(), NodeRef::<A>::new(), NodeRef::<A>::new()];
+    let nodes = [
+        NodeRef::<A>::new(),
+        NodeRef::<A>::new(),
+        NodeRef::<A>::new(),
+    ];
     // Снять адреса прежних файлов: ссылки снова ведут на экран, а файл
     // отпущен.
     let reset = move || {
@@ -213,7 +224,8 @@ pub(super) fn Export(ctx: Ctx, quarter: Memo<Quarter>) -> impl IntoView {
     let unrated = Memo::new(move |_| {
         let (from, until, _) = span(quarter.get(), period.get());
         ctx.documents.with(|documents, _, _| {
-            ctx.operations.with(|operations, _| export::unrated(documents, operations, from, until))
+            ctx.operations
+                .with(|operations, _| export::unrated(documents, operations, from, until))
         })
     });
     // Нечитаемые записи в выгрузку не попадают, и окно говорит, сколько их:
@@ -260,7 +272,8 @@ pub(super) fn Export(ctx: Ctx, quarter: Memo<Quarter>) -> impl IntoView {
         let shown = closing.quarter();
         let chosen = ctx.tax_quarter;
         let (then, rules) = (closing.data().rules, now.rules);
-        let versions = (role == "alert" && rules != then).then(|| (then.to_string(), rules.to_string()));
+        let versions =
+            (role == "alert" && rules != then).then(|| (then.to_string(), rules.to_string()));
         Some(view! {
             <div class="notice-row">
                 <p role=role>{move || {
@@ -281,9 +294,17 @@ pub(super) fn Export(ctx: Ctx, quarter: Memo<Quarter>) -> impl IntoView {
         let node = nodes[at];
         let click = move |event: MouseEvent| {
             reset();
-            let made = build(ctx, quarter.get_untracked(), period.get_untracked(), what, closed);
+            let made = build(
+                ctx,
+                quarter.get_untracked(),
+                period.get_untracked(),
+                what,
+                closed,
+            );
             match (made, node.get_untracked()) {
-                (Some(download), Some(node)) if node.set_attribute("href", download.url()).is_ok() => {
+                (Some(download), Some(node))
+                    if node.set_attribute("href", download.url()).is_ok() =>
+                {
                     failed.set(false);
                     file.set_value(Some(download));
                 }
@@ -293,7 +314,11 @@ pub(super) fn Export(ctx: Ctx, quarter: Memo<Quarter>) -> impl IntoView {
                 }
             }
         };
-        let class = if what == What::Book { "button" } else { "button secondary" };
+        let class = if what == What::Book {
+            "button"
+        } else {
+            "button secondary"
+        };
         view! {
             <a
                 class=class

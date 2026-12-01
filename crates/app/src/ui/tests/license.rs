@@ -14,12 +14,12 @@ use kvartik_core::format::Stored;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::license::{self, License, OfficeLicense, Plan};
 use kvartik_core::model::activity::ActivityCode;
-use kvartik_core::model::office::Ip;
 use kvartik_core::model::client::Client;
 use kvartik_core::model::date::Date;
 use kvartik_core::model::document::Document;
 use kvartik_core::model::ledger::{Flow, Operation, OperationData};
 use kvartik_core::model::money::{Currency, Money};
+use kvartik_core::model::office::Ip;
 use kvartik_core::model::profile::Profile;
 use kvartik_core::model::record::Timestamp;
 use kvartik_core::model::text::Line;
@@ -70,7 +70,9 @@ fn enter_key(host: &HtmlElement, lang: Lang, text: &str) -> bool {
     match host.query_selector("#license textarea").ok().flatten() {
         Some(area) => {
             type_into(&area.unchecked_into::<HtmlInputElement>(), text);
-            button(host, &[t(lang, Key::LicenseEnter)]).map(|button| button.click()).is_some()
+            button(host, &[t(lang, Key::LicenseEnter)])
+                .map(|button| button.click())
+                .is_some()
         }
         None => false,
     }
@@ -83,7 +85,11 @@ async fn forget_office_bases() {
         && let Ok(listed) = crate::store::office::list(&office).await
     {
         drop(office);
-        for ip in listed.records.iter().filter(|ip| ip.base() != crate::store::DB_NAME) {
+        for ip in listed
+            .records
+            .iter()
+            .filter(|ip| ip.base() != crate::store::DB_NAME)
+        {
             crate::store::delete_database(ip.base()).await;
         }
     }
@@ -109,7 +115,9 @@ fn pro_text(tin: &str, until: Date, seats: u8) -> String {
 /// часть и о конце какого сказано окном (задача 92), — и письмо о пробном
 /// ключе (задача 113).
 pub(super) fn forget_trial() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         for name in [
             "kvartik.trial",
             "kvartik.trial_data",
@@ -129,7 +137,9 @@ pub(super) fn forget_trial() {
 /// ли окну о конце срока. Проверка «окно не встало» без этого могла успеть
 /// раньше части и пропустить окно (ревью задачи 93).
 fn forget_found_term() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.license");
     }
 }
@@ -146,7 +156,13 @@ fn license_text(host: &HtmlElement) -> String {
 /// Число дней — как его пишет окно: «365 дней», «1 день».
 fn days(lang: Lang, n: i32) -> String {
     fill(
-        i18n::plural(lang, u64::from(n.unsigned_abs()), Key::DaysOne, Key::DaysFew, Key::DaysMany),
+        i18n::plural(
+            lang,
+            u64::from(n.unsigned_abs()),
+            Key::DaysOne,
+            Key::DaysFew,
+            Key::DaysMany,
+        ),
         &[&i18n::integer(lang, i64::from(n))],
     )
 }
@@ -162,7 +178,11 @@ fn plan_until(lang: Lang, plan: Key, until: Date) -> String {
     let today = clock::today().expect("часы с датой");
     fill(
         t(lang, Key::LicenseKeyUntil),
-        &[t(lang, plan), &i18n::date(lang, until), &days(lang, until.days_since(today) + 1)],
+        &[
+            t(lang, plan),
+            &i18n::date(lang, until),
+            &days(lang, until.days_since(today) + 1),
+        ],
     )
 }
 
@@ -175,8 +195,11 @@ async fn store_key(until: Date) {
 /// Записать в базу ключ «Стандарт» на ՀՎՀՀ профиля, выданный `issued`, до
 /// `until`, подписанный парой проб.
 async fn store_key_from(issued: Date, until: Date) {
-    let key = license::Key::read(&key_text_from(SEED, TIN, issued, until), &signer().verifying_key().to_bytes())
-        .expect("ключ пары проб");
+    let key = license::Key::read(
+        &key_text_from(SEED, TIN, issued, until),
+        &signer().verifying_key().to_bytes(),
+    )
+    .expect("ключ пары проб");
     // Момент записи — на два дня вперёд, как у `base_with_draft`: день данных
     // его не берёт, и пробного периода без ключа тест не получит ни в какой
     // день запуска.
@@ -190,10 +213,13 @@ async fn store_key_from(issued: Date, until: Date) {
 /// Метка срока в разделе `scope` — по адресу экрана лицензии; рядом бывает
 /// метка копии.
 fn term_chip(host: &HtmlElement, scope: &str) -> Option<HtmlElement> {
-    host.query_selector(&format!("{scope} a.chip[href=\"{}\"]", Screen::License.href()))
-        .ok()
-        .flatten()
-        .map(JsCast::unchecked_into)
+    host.query_selector(&format!(
+        "{scope} a.chip[href=\"{}\"]",
+        Screen::License.href()
+    ))
+    .ok()
+    .flatten()
+    .map(JsCast::unchecked_into)
 }
 
 /// Подождать метку срока в `scope` с текстом `text`; `None` — не дождались
@@ -227,7 +253,9 @@ async fn base_with_draft() -> Document {
     let mut data = profile();
     data.tin = Some(Tin::parse(TIN).expect("годный ՀՎՀՀ"));
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let client = Client::create(acme(), now).expect("годный клиент");
     let draft = Document::create(invoice_data(&client), now).expect("черновик");
     let income = Operation::create(
@@ -294,7 +322,11 @@ async fn use_up_free_documents() {
 async fn open_draft(host: &HtmlElement) -> bool {
     set_hash("#/documents");
     for _ in 0..50 {
-        if let Some(entry) = host.query_selector("a.entry[href=\"#/documents\"]").ok().flatten() {
+        if let Some(entry) = host
+            .query_selector("a.entry[href=\"#/documents\"]")
+            .ok()
+            .flatten()
+        {
             entry.unchecked_into::<HtmlElement>().click();
             sleep(200).await;
             return true;
@@ -335,7 +367,10 @@ async fn an_ended_key_locks_issuing_and_numbers() {
         wrong.push("на главном нет карточки о конце ключа".to_owned());
     }
     let link = host
-        .query_selector(&format!("#home .notice a.button[href=\"{}\"]", Screen::License.href()))
+        .query_selector(&format!(
+            "#home .notice a.button[href=\"{}\"]",
+            Screen::License.href()
+        ))
         .ok()
         .flatten()
         .and_then(|link| link.text_content())
@@ -357,7 +392,10 @@ async fn an_ended_key_locks_issuing_and_numbers() {
     }
 
     set_hash("#/report");
-    let open = fill(t(lang, Key::LicenseQuartersOpen), &[&i18n::date(lang, last)]);
+    let open = fill(
+        t(lang, Key::LicenseQuartersOpen),
+        &[&i18n::date(lang, last)],
+    );
     if !wait_for(&host, t(lang, Key::ReportLocked)).await {
         wrong.push(format!("числа за {previous:?} не заперты"));
     }
@@ -379,13 +417,25 @@ async fn an_ended_key_locks_issuing_and_numbers() {
         wrong.push("экран лицензии не сказал, что заперто".to_owned());
     }
     let screen = license_text(&host);
-    let until = fill(t(lang, Key::LicenseAlwaysReportUntil), &[&i18n::date(lang, last)]);
+    let until = fill(
+        t(lang, Key::LicenseAlwaysReportUntil),
+        &[&i18n::date(lang, last)],
+    );
     for (said, what) in [
         (until.as_str(), "с каким днём открыты числа кварталов"),
-        (t(lang, Key::LicenseLockedShort), "что заперто, одной строкой"),
+        (
+            t(lang, Key::LicenseLockedShort),
+            "что заперто, одной строкой",
+        ),
         (t(lang, Key::LicenseHaveKey), "«Уже купили ключ?»"),
-        (t(lang, Key::LicenseDevicesData), "что данные сами не переходят"),
-        (t(lang, Key::LicenseAlwaysUpdates), "что обновления — и без ключа"),
+        (
+            t(lang, Key::LicenseDevicesData),
+            "что данные сами не переходят",
+        ),
+        (
+            t(lang, Key::LicenseAlwaysUpdates),
+            "что обновления — и без ключа",
+        ),
     ] {
         if !screen.contains(said) {
             wrong.push(format!("экран лицензии не сказал {what}"));
@@ -424,13 +474,18 @@ async fn without_a_key_a_trial_key_is_offered() {
     let all = license::FREE_DOCUMENTS.to_string();
     let free = &fill(t(lang, Key::LicenseChipFree), &[&all, &all]);
     match wait_chip(&host, "nav", free).await {
-        Ok(chip) if chip.class_list().contains("due") => wrong.push("без ключа метка цвета напоминания".to_owned()),
+        Ok(chip) if chip.class_list().contains("due") => {
+            wrong.push("без ключа метка цвета напоминания".to_owned())
+        }
         Ok(_) => {}
         Err(seen) => wrong.push(format!("метка «{seen}», а не «{free}»")),
     }
     sleep(300).await;
     if shown_screens(&host) != ["home"] {
-        wrong.push(format!("без ключа запуск увёл с главного: видны {:?}", shown_screens(&host)));
+        wrong.push(format!(
+            "без ключа запуск увёл с главного: видны {:?}",
+            shown_screens(&host)
+        ));
     }
     if super::section_text(&host, "home").contains(t(lang, Key::LicenseLockedShort)) {
         wrong.push("на главном — карточка о конце срока".to_owned());
@@ -448,12 +503,19 @@ async fn without_a_key_a_trial_key_is_offered() {
         wrong.push("в списке нет черновика".to_owned());
     }
     if free_in_form(&host).await.as_deref() != Some(free.as_str()) {
-        wrong.push(format!("над «Выпустить» не «{free}»: {:?}", free_in_form(&host).await));
+        wrong.push(format!(
+            "над «Выпустить» не «{free}»: {:?}",
+            free_in_form(&host).await
+        ));
     }
     if button(&host, &[t(lang, Key::DocIssue)]).is_none() {
         wrong.push("первый документ без ключа — а «Выпустить» нет".to_owned());
     }
-    if host.text_content().unwrap_or_default().contains(t(lang, Key::DocIssueLocked)) {
+    if host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::DocIssueLocked))
+    {
         wrong.push("первый документ без ключа — а слова о запертом выпуске".to_owned());
     }
 
@@ -461,22 +523,34 @@ async fn without_a_key_a_trial_key_is_offered() {
     if !wait_for(&host, t(lang, Key::ReportLocked)).await {
         wrong.push("числа без ключа не заперты".to_owned());
     }
-    let open = t(lang, Key::LicenseQuartersOpen).split("{}").next().unwrap_or_default();
+    let open = t(lang, Key::LicenseQuartersOpen)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if super::section_text(&host, "report").contains(open) {
         wrong.push("без срока экран чисел назвал открытые кварталы".to_owned());
     }
 
     set_hash("#/license");
-    let about = fill(t(lang, Key::LicenseTrialKeyAbout), &[&days(lang, license::TRIAL_KEY_DAYS)]);
+    let about = fill(
+        t(lang, Key::LicenseTrialKeyAbout),
+        &[&days(lang, license::TRIAL_KEY_DAYS)],
+    );
     if !wait_for(&host, &about).await {
-        wrong.push(format!("на экране лицензии нет слов о пробном ключе: «{}»", license_text(&host)));
+        wrong.push(format!(
+            "на экране лицензии нет слов о пробном ключе: «{}»",
+            license_text(&host)
+        ));
     }
     let screen = license_text(&host);
     let left = fill(t(lang, Key::LicenseFreeLeft), &[&all, &all]);
     for (said, what) in [
         (t(lang, Key::LicenseNone), "что ключа нет"),
         (left.as_str(), "сколько документов ещё без ключа"),
-        (t(lang, Key::LicenseTrialKeyTelegram), "о Telegram для вопросов"),
+        (
+            t(lang, Key::LicenseTrialKeyTelegram),
+            "о Telegram для вопросов",
+        ),
     ] {
         if !screen.contains(said) {
             wrong.push(format!("экран лицензии не сказал {what}"));
@@ -488,14 +562,29 @@ async fn without_a_key_a_trial_key_is_offered() {
     if screen.contains(t(lang, Key::LicenseTrialKeyNoTin)) {
         wrong.push("ИНН в профиле есть, а экран говорит, что нет".to_owned());
     }
-    let mail = host.query_selector("#license .trial-key a.button").ok().flatten();
-    let href = mail.as_ref().and_then(|mail| mail.get_attribute("href")).unwrap_or_default();
-    let subject = format!("subject={}", kvartik_core::release::mailto_part(t(lang, Key::TrialMailSubject)));
+    let mail = host
+        .query_selector("#license .trial-key a.button")
+        .ok()
+        .flatten();
+    let href = mail
+        .as_ref()
+        .and_then(|mail| mail.get_attribute("href"))
+        .unwrap_or_default();
+    let subject = format!(
+        "subject={}",
+        kvartik_core::release::mailto_part(t(lang, Key::TrialMailSubject))
+    );
     for (piece, what) in [
-        (format!("mailto:{}?", kvartik_core::release::EMAIL), "адрес продавца"),
+        (
+            format!("mailto:{}?", kvartik_core::release::EMAIL),
+            "адрес продавца",
+        ),
         (subject, "тема"),
         (kvartik_core::release::mailto_part(TIN), "ИНН профиля"),
-        (kvartik_core::release::mailto_part(t(lang, Key::BuyAccept)), "слова согласия"),
+        (
+            kvartik_core::release::mailto_part(t(lang, Key::BuyAccept)),
+            "слова согласия",
+        ),
     ] {
         if !href.contains(&piece) {
             wrong.push(format!("в письме нет: {what} ({href})"));
@@ -503,17 +592,26 @@ async fn without_a_key_a_trial_key_is_offered() {
     }
     // Нажатие — без перехода по `mailto:`: почты в браузере тестов нет, а
     // обработчик нажатия окна всё равно срабатывает.
-    let stop = wasm_bindgen::closure::Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| {
-        event.prevent_default();
-    });
+    let stop =
+        wasm_bindgen::closure::Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| {
+            event.prevent_default();
+        });
     if let Some(window) = web_sys::window() {
-        let _ = window.add_event_listener_with_callback_and_bool("click", stop.as_ref().unchecked_ref(), true);
+        let _ = window.add_event_listener_with_callback_and_bool(
+            "click",
+            stop.as_ref().unchecked_ref(),
+            true,
+        );
     }
     if let Some(mail) = &mail {
         mail.unchecked_ref::<HtmlElement>().click();
     }
     if let Some(window) = web_sys::window() {
-        let _ = window.remove_event_listener_with_callback_and_bool("click", stop.as_ref().unchecked_ref(), true);
+        let _ = window.remove_event_listener_with_callback_and_bool(
+            "click",
+            stop.as_ref().unchecked_ref(),
+            true,
+        );
     }
     if !wait_until(|| Device::new().trial_key_asked(crate::store::DB_NAME)).await {
         wrong.push("устройство не запомнило письмо о пробном ключе".to_owned());
@@ -531,7 +629,11 @@ async fn without_a_key_a_trial_key_is_offered() {
 /// метки нет. Ждёт её до двух секунд: форма встаёт после списка.
 async fn free_in_form(host: &HtmlElement) -> Option<String> {
     for _ in 0..40 {
-        if let Some(chip) = host.query_selector("#documents .issue-free .chip").ok().flatten() {
+        if let Some(chip) = host
+            .query_selector("#documents .issue-free .chip")
+            .ok()
+            .flatten()
+        {
             return chip.text_content().map(|text| text.trim().to_owned());
         }
         sleep(50).await;
@@ -543,7 +645,11 @@ async fn free_in_form(host: &HtmlElement) -> Option<String> {
 async fn issued_in_base() -> usize {
     let store = Store::open(|_| {}).await.expect("база открыта");
     let tx = store.read().expect("транзакция чтения");
-    let documents = tx.list::<Document>().await.expect("документы читаются").records;
+    let documents = tx
+        .list::<Document>()
+        .await
+        .expect("документы читаются")
+        .records;
     license::issued(&documents)
 }
 
@@ -566,7 +672,9 @@ async fn the_fourth_document_needs_a_key() {
     let now = Timestamp::from_unix_millis(clock::now().unix_millis() + 2 * 86_400_000);
     let mut data = profile();
     data.tin = Some(Tin::parse(TIN).expect("годный ՀՎՀՀ"));
-    let saved = Profile::save(None, data.clone(), now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data.clone(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let client = Client::create(acme(), now).expect("годный клиент");
     let first = Document::create(invoice_data(&client), now)
         .expect("черновик")
@@ -574,7 +682,14 @@ async fn the_fourth_document_needs_a_key() {
         .expect("выпущен");
     let second = Document::create(invoice_data(&client), now)
         .expect("черновик")
-        .issue(std::slice::from_ref(&first), 0, Some(&data), Some(None), &client, now)
+        .issue(
+            std::slice::from_ref(&first),
+            0,
+            Some(&data),
+            Some(None),
+            &client,
+            now,
+        )
         .expect("выпущен");
     let mut writes = Writes::default();
     writes.insert(&saved);
@@ -597,7 +712,10 @@ async fn the_fourth_document_needs_a_key() {
         wrong.push("в списке нет черновика".to_owned());
     }
     if free_in_form(&host).await.as_deref() != Some(one.as_str()) {
-        wrong.push(format!("над «Выпустить» не «{one}»: {:?}", free_in_form(&host).await));
+        wrong.push(format!(
+            "над «Выпустить» не «{one}»: {:?}",
+            free_in_form(&host).await
+        ));
     }
     match button(&host, &[t(lang, Key::DocIssue)]) {
         Some(issue) => issue.click(),
@@ -632,17 +750,28 @@ async fn the_fourth_document_needs_a_key() {
     if button(&host, &[t(lang, Key::DocIssue)]).is_some() {
         wrong.push("«Выпустить» у четвёртого без ключа".to_owned());
     }
-    if host.query_selector("#documents .issue-free").ok().flatten().is_some() {
+    if host
+        .query_selector("#documents .issue-free")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("метка документов без ключа после третьего".to_owned());
     }
     let link = host
-        .query_selector(&format!("#documents .notice a.button[href=\"{}\"]", Screen::License.href()))
+        .query_selector(&format!(
+            "#documents .notice a.button[href=\"{}\"]",
+            Screen::License.href()
+        ))
         .ok()
         .flatten()
         .and_then(|link| link.text_content())
         .unwrap_or_default();
     if link.trim() != t(lang, Key::LicenseGetTrial) {
-        wrong.push(format!("у слов о запертом выпуске кнопка «{}»", link.trim()));
+        wrong.push(format!(
+            "у слов о запертом выпуске кнопка «{}»",
+            link.trim()
+        ));
     }
     if button(&host, &[t(lang, Key::DocSaveDraft)]).is_none() {
         wrong.push("«Сохранить черновик» пропало".to_owned());
@@ -652,8 +781,13 @@ async fn the_fourth_document_needs_a_key() {
     // Те же слова есть и в форме, спрятанной на экране документов, — ждать
     // их на экране лицензии.
     let locked = t(lang, Key::LicenseLockedShort);
-    if !wait_until(|| license_text(&host).contains(&used) && license_text(&host).contains(locked)).await {
-        wrong.push(format!("экран лицензии не сказал «{used}» и что заперто: «{}»", license_text(&host)));
+    if !wait_until(|| license_text(&host).contains(&used) && license_text(&host).contains(locked))
+        .await
+    {
+        wrong.push(format!(
+            "экран лицензии не сказал «{used}» и что заперто: «{}»",
+            license_text(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -661,7 +795,9 @@ async fn the_fourth_document_needs_a_key() {
     // Открыли снова — документов без ключа не прибавилось.
     let (host, mounted) = launch_at("#/");
     if let Err(seen) = wait_chip(&host, "nav", none).await {
-        wrong.push(format!("после нового открытия метка «{seen}», а не «{none}»"));
+        wrong.push(format!(
+            "после нового открытия метка «{seen}», а не «{none}»"
+        ));
     }
     drop(mounted);
     host.remove();
@@ -685,7 +821,9 @@ async fn a_stale_tab_does_not_issue_past_the_free_documents() {
     let now = Timestamp::from_unix_millis(clock::now().unix_millis() + 2 * 86_400_000);
     let mut data = profile();
     data.tin = Some(Tin::parse(TIN).expect("годный ՀՎՀՀ"));
-    let saved = Profile::save(None, data.clone(), now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data.clone(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let client = Client::create(acme(), now).expect("годный клиент");
     let mut issued: Vec<Document> = Vec::new();
     for _ in 0..2 {
@@ -731,7 +869,10 @@ async fn a_stale_tab_does_not_issue_past_the_free_documents() {
         wrong.push(format!("отказ — а форма не встала со словами «{used}»"));
     }
     if issued_in_base().await != 3 {
-        wrong.push(format!("выпущено {} — четвёртый без ключа", issued_in_base().await));
+        wrong.push(format!(
+            "выпущено {} — четвёртый без ключа",
+            issued_in_base().await
+        ));
     }
     if button(&host, &[t(lang, Key::DocIssue)]).is_some() {
         wrong.push("после отказа «Выпустить» осталось".to_owned());
@@ -755,7 +896,9 @@ fn button_in(host: &HtmlElement, scope: &str, label: &str) -> Option<HtmlElement
     (0..buttons.length())
         .filter_map(|at| buttons.item(at))
         .map(JsCast::unchecked_into::<HtmlElement>)
-        .find(|button| button.text_content().unwrap_or_default().trim() == label && button.offset_width() > 0)
+        .find(|button| {
+            button.text_content().unwrap_or_default().trim() == label && button.offset_width() > 0
+        })
 }
 
 /// Ключи окно читает и после того, как первой их прочитала форма,
@@ -812,7 +955,10 @@ async fn a_restored_key_is_read_after_the_form_that_read_keys_first() {
         Some(restore) => restore.click(),
         None => wrong.push("нет кнопки «Восстановить»".to_owned()),
     }
-    let done = t(lang, Key::BackupRestored).split("{}").next().unwrap_or_default();
+    let done = t(lang, Key::BackupRestored)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, done).await {
         wrong.push("восстановление не завершилось".to_owned());
     }
@@ -858,7 +1004,9 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
         match area {
             Some(area) => {
                 type_into(&area.unchecked_into::<HtmlInputElement>(), text);
-                button(&host, &[t(lang, Key::LicenseEnter)]).map(|button| button.click()).is_some()
+                button(&host, &[t(lang, Key::LicenseEnter)])
+                    .map(|button| button.click())
+                    .is_some()
             }
             None => false,
         }
@@ -872,7 +1020,9 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
         }
     }
     let good = key_text(SEED, TIN, until);
-    if !enter(&good.to_lowercase().replace('-', " ")) || !wait_for(&host, t(lang, Key::LicenseEntered)).await {
+    if !enter(&good.to_lowercase().replace('-', " "))
+        || !wait_for(&host, t(lang, Key::LicenseEntered)).await
+    {
         wrong.push("годный ключ не введён".to_owned());
     }
     let term = key_until(lang, until);
@@ -882,7 +1032,8 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
     // Ключ идёт: ни «Уже купили ключ?», ни «сейчас закрыто».
     let open = wait_until(|| {
         let screen = license_text(&host);
-        !screen.contains(t(lang, Key::LicenseHaveKey)) && !screen.contains(t(lang, Key::LicenseClosedNow))
+        !screen.contains(t(lang, Key::LicenseHaveKey))
+            && !screen.contains(t(lang, Key::LicenseClosedNow))
     })
     .await;
     if !open {
@@ -899,7 +1050,9 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
     };
     // День выдачи и последний день — порознь, а не промежутком: ключ,
     // оплаченный заранее, считается со дня после прежнего (условия, п. 4.1).
-    let facts = entry().and_then(|entry| entry.text_content()).unwrap_or_default();
+    let facts = entry()
+        .and_then(|entry| entry.text_content())
+        .unwrap_or_default();
     for fact in [
         fill(t(lang, Key::LicenseIssuedOn), &[&i18n::date(lang, today)]),
         fill(t(lang, Key::LicenseLastDay), &[&i18n::date(lang, until)]),
@@ -920,13 +1073,24 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
     };
     super::report::stub_clipboard(false);
     match copy() {
-        Some(button) if button.text_content().is_some_and(|text| text.trim() == t(lang, Key::LicenseCopy)) => {
+        Some(button)
+            if button
+                .text_content()
+                .is_some_and(|text| text.trim() == t(lang, Key::LicenseCopy)) =>
+        {
             button.click();
-            if !wait_for(&host, t(lang, Key::ReportCopied)).await || super::report::copied().as_deref() != Some(good.as_str()) {
-                wrong.push(format!("скопировано {:?}, а не ключ", super::report::copied()));
+            if !wait_for(&host, t(lang, Key::ReportCopied)).await
+                || super::report::copied().as_deref() != Some(good.as_str())
+            {
+                wrong.push(format!(
+                    "скопировано {:?}, а не ключ",
+                    super::report::copied()
+                ));
             }
         }
-        other => wrong.push(format!("у введённого ключа нет «Скопировать ключ»: {other:?}")),
+        other => wrong.push(format!(
+            "у введённого ключа нет «Скопировать ключ»: {other:?}"
+        )),
     }
     super::report::stub_clipboard(true);
     if let Some(button) = copy() {
@@ -937,8 +1101,13 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
                 .flatten()
                 .and_then(|node| node.text_content())
         };
-        if !wait_for(&host, t(lang, Key::LicenseCopyFailed)).await || shown().as_deref() != Some(good.as_str()) {
-            wrong.push(format!("не скопировалось, а ключ на экране — {:?}", shown()));
+        if !wait_for(&host, t(lang, Key::LicenseCopyFailed)).await
+            || shown().as_deref() != Some(good.as_str())
+        {
+            wrong.push(format!(
+                "не скопировалось, а ключ на экране — {:?}",
+                shown()
+            ));
         }
     }
     super::report::unstub_clipboard();
@@ -966,10 +1135,16 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
     if !open_draft(&host).await {
         wrong.push("в списке нет черновика".to_owned());
     }
-    if !wait_for(&host, t(lang, Key::DocIssueHint)).await || button(&host, &[t(lang, Key::DocIssue)]).is_none() {
+    if !wait_for(&host, t(lang, Key::DocIssueHint)).await
+        || button(&host, &[t(lang, Key::DocIssue)]).is_none()
+    {
         wrong.push("с ключом «Выпустить» не вернулось".to_owned());
     }
-    if host.text_content().unwrap_or_default().contains(t(lang, Key::DocIssueLocked)) {
+    if host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(lang, Key::DocIssueLocked))
+    {
         wrong.push("с ключом выпуск всё ещё заперт".to_owned());
     }
 
@@ -1071,7 +1246,9 @@ async fn the_term_is_always_on_view() {
     let three = fill(t(lang, Key::LicenseChipKey), &[&days(lang, 3)]);
     let (host, mounted) = mount_at("#/");
     match wait_chip(&host, "nav", &three).await {
-        Ok(chip) if !chip.class_list().contains("due") => wrong.push("за три дня метка тихая".to_owned()),
+        Ok(chip) if !chip.class_list().contains("due") => {
+            wrong.push("за три дня метка тихая".to_owned())
+        }
         Ok(_) => {}
         Err(seen) => wrong.push(format!("меню: метка «{seen}», а не «{three}»")),
     }
@@ -1081,14 +1258,19 @@ async fn the_term_is_always_on_view() {
         let wanted = !matches!(screen, Screen::Home | Screen::License);
         let mut seen = false;
         for _ in 0..100 {
-            if shown_screens(&host) == [screen.id()] && term_chip(&host, ABOVE).is_some() == wanted {
+            if shown_screens(&host) == [screen.id()] && term_chip(&host, ABOVE).is_some() == wanted
+            {
                 seen = true;
                 break;
             }
             sleep(20).await;
         }
         if !seen {
-            let what = if wanted { "нет метки над экраном" } else { "метка над экраном лишняя" };
+            let what = if wanted {
+                "нет метки над экраном"
+            } else {
+                "метка над экраном лишняя"
+            };
             wrong.push(format!("{screen:?}: за три дня {what}"));
         }
     }
@@ -1129,11 +1311,19 @@ async fn an_ended_term_opens_the_license_screen_at_launch() {
     Device::new().set_ui_lang(lang);
     let today = clock::today().expect("часы с датой");
     let mut wrong = Vec::new();
-    store_key_from(today.add_days(-60).expect("дата"), today.add_days(-30).expect("дата")).await;
+    store_key_from(
+        today.add_days(-60).expect("дата"),
+        today.add_days(-30).expect("дата"),
+    )
+    .await;
 
     let (host, mounted) = launch_at("#/");
     if !shows(&host, "license").await || hash() != Screen::License.href() {
-        wrong.push(format!("запуск: видны {:?}, адрес {}", shown_screens(&host), hash()));
+        wrong.push(format!(
+            "запуск: видны {:?}, адрес {}",
+            shown_screens(&host),
+            hash()
+        ));
     }
     if let Some(window) = web_sys::window() {
         let _ = window.history().map(|history| history.back());
@@ -1151,7 +1341,10 @@ async fn an_ended_term_opens_the_license_screen_at_launch() {
     }
     sleep(300).await;
     if shown_screens(&host) != ["clients"] {
-        wrong.push(format!("перезагрузка увела с экрана: видны {:?}", shown_screens(&host)));
+        wrong.push(format!(
+            "перезагрузка увела с экрана: видны {:?}",
+            shown_screens(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1168,7 +1361,10 @@ async fn an_ended_term_opens_the_license_screen_at_launch() {
     }
     sleep(300).await;
     if shown_screens(&host) != ["home"] {
-        wrong.push(format!("срок идёт, а запуск увёл с главного: видны {:?}", shown_screens(&host)));
+        wrong.push(format!(
+            "срок идёт, а запуск увёл с главного: видны {:?}",
+            shown_screens(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1211,10 +1407,16 @@ async fn the_trial_travels_with_the_data() {
     let last = license::trial_last(data).expect("дата");
     let ended = fill(t(lang, Key::LicenseTrialEnded), &[&i18n::date(lang, last)]);
     if !wait_until(|| license_text(&host).contains(&ended)).await {
-        wrong.push(format!("экран лицензии: «{}», а ждали «{ended}»", license_text(&host)));
+        wrong.push(format!(
+            "экран лицензии: «{}», а ждали «{ended}»",
+            license_text(&host)
+        ));
     }
     if !wait_until(|| Device::new().trial_data() == Some(data)).await {
-        wrong.push(format!("устройство помнит день данных как {:?}", Device::new().trial_data()));
+        wrong.push(format!(
+            "устройство помнит день данных как {:?}",
+            Device::new().trial_data()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1248,7 +1450,9 @@ async fn a_remembered_server_day_still_counts() {
     Device::new().set_ui_lang(lang);
     let mut data = profile();
     data.tin = Some(Tin::parse(TIN).expect("годный ՀՎՀՀ"));
-    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     commit(writes).await;
@@ -1264,7 +1468,10 @@ async fn a_remembered_server_day_still_counts() {
     let last = license::trial_last(first).expect("дата");
     let ended = fill(t(lang, Key::LicenseTrialEnded), &[&i18n::date(lang, last)]);
     if !wait_until(|| license_text(&host).contains(&ended)).await {
-        wrong.push(format!("экран лицензии: «{}», а ждали «{ended}»", license_text(&host)));
+        wrong.push(format!(
+            "экран лицензии: «{}», а ждали «{ended}»",
+            license_text(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1289,9 +1496,17 @@ async fn a_key_ending_within_a_week_asks_once() {
     let today = clock::today().expect("часы с датой");
     let until = today.add_days(4).expect("дата");
     store_key(until).await;
-    let words = fill(t(lang, Key::LicenseSoonText), &[&days(lang, 5), &i18n::date(lang, until)]);
+    let words = fill(
+        t(lang, Key::LicenseSoonText),
+        &[&days(lang, 5), &i18n::date(lang, until)],
+    );
     let body = super::document().body().expect("есть <body>");
-    let dialog = || body.query_selector("[role=dialog]").ok().flatten().is_some();
+    let dialog = || {
+        body.query_selector("[role=dialog]")
+            .ok()
+            .flatten()
+            .is_some()
+    };
     let inert = |host: &HtmlElement| {
         host.query_selector(".app")
             .ok()
@@ -1335,7 +1550,9 @@ async fn a_key_ending_within_a_week_asks_once() {
     drop(mounted);
     host.remove();
 
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.license_told");
     }
     let (host, mounted) = mount_at("#/");
@@ -1347,7 +1564,11 @@ async fn a_key_ending_within_a_week_asks_once() {
         None => wrong.push("нет «Продлить»".to_owned()),
     }
     if !shows(&host, "license").await || dialog() || inert(&host) {
-        wrong.push(format!("«Продлить»: видны {:?}, окно — {}", shown_screens(&host), dialog()));
+        wrong.push(format!(
+            "«Продлить»: видны {:?}, окно — {}",
+            shown_screens(&host),
+            dialog()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1381,7 +1602,10 @@ async fn a_pro_key_goes_to_the_office() {
         wrong.push("экран лицензии не открылся запертым".to_owned());
     }
     let pro = pro_text("07654321", until, 3);
-    let entered = fill(t(lang, Key::LicenseProEntered), &["3", t(lang, Key::OfficeTitle)]);
+    let entered = fill(
+        t(lang, Key::LicenseProEntered),
+        &["3", t(lang, Key::OfficeTitle)],
+    );
     if !enter_key(&host, lang, &pro) || !wait_for(&host, &entered).await {
         wrong.push(format!("ключ Pro не введён: «{}»", license_text(&host)));
     }
@@ -1391,14 +1615,28 @@ async fn a_pro_key_goes_to_the_office() {
     // Слова о вводе и срок встают раньше карточки ключа: её окно рисует,
     // когда части перечитают ключи конторы (`Licenses::load`), — в CI
     // Firefox карточки ещё не было (2026-11-18). Ждать её, а не читать сразу.
-    let facts = [fill(t(lang, Key::LicenseSeats), &["3"]), t(lang, Key::LicenseForOffice).to_owned()];
-    wait_until(|| facts.iter().all(|fact| license_text(&host).contains(fact.as_str()))).await;
+    let facts = [
+        fill(t(lang, Key::LicenseSeats), &["3"]),
+        t(lang, Key::LicenseForOffice).to_owned(),
+    ];
+    wait_until(|| {
+        facts
+            .iter()
+            .all(|fact| license_text(&host).contains(fact.as_str()))
+    })
+    .await;
     let screen = license_text(&host);
     let mismatch = fill(t(lang, Key::LicenseOtherTin), &["07654321", TIN]);
     for (what, found) in [
         ("«ключ на другой ИНН»", screen.contains(&mismatch)),
-        ("«не тот ИНН»", screen.contains(t(lang, Key::LicenseNotProfileTin))),
-        ("«сейчас закрыто»", screen.contains(t(lang, Key::LicenseClosedNow))),
+        (
+            "«не тот ИНН»",
+            screen.contains(t(lang, Key::LicenseNotProfileTin)),
+        ),
+        (
+            "«сейчас закрыто»",
+            screen.contains(t(lang, Key::LicenseClosedNow)),
+        ),
     ] {
         if found {
             wrong.push(format!("у ключа Pro — {what}"));
@@ -1415,9 +1653,15 @@ async fn a_pro_key_goes_to_the_office() {
     // Ключ «Pro» без ИНН — подарок на пробу (`license::NO_TIN`): у него
     // «без ИНН», а не номер из нулей, и мест — сколько в нём.
     let gift = pro_text(license::NO_TIN, until, 100);
-    let gift_entered = fill(t(lang, Key::LicenseProEntered), &["100", t(lang, Key::OfficeTitle)]);
+    let gift_entered = fill(
+        t(lang, Key::LicenseProEntered),
+        &["100", t(lang, Key::OfficeTitle)],
+    );
     if !enter_key(&host, lang, &gift) || !wait_for(&host, &gift_entered).await {
-        wrong.push(format!("ключ Pro без ИНН не введён: «{}»", license_text(&host)));
+        wrong.push(format!(
+            "ключ Pro без ИНН не введён: «{}»",
+            license_text(&host)
+        ));
     }
     let hundred = fill(t(lang, Key::LicenseSeats), &["100"]);
     wait_until(|| {
@@ -1428,26 +1672,43 @@ async fn a_pro_key_goes_to_the_office() {
     let screen = license_text(&host);
     let zeros = fill(t(lang, Key::TinShort), &[license::NO_TIN]);
     if !screen.contains(t(lang, Key::LicenseKeyNoTin)) || screen.contains(&zeros) {
-        wrong.push(format!("у ключа без ИНН нет «{}» или есть «{zeros}»", t(lang, Key::LicenseKeyNoTin)));
+        wrong.push(format!(
+            "у ключа без ИНН нет «{}» или есть «{zeros}»",
+            t(lang, Key::LicenseKeyNoTin)
+        ));
     }
     if !screen.contains(&hundred) {
         wrong.push("у ключа без ИНН нет «мест: 100»".to_owned());
     }
 
     let office = Store::open_office(|_| {}).await.expect("контора открыта");
-    let ips = crate::store::office::list(&office).await.expect("список читается");
-    let keys = crate::store::office::keys(&office).await.expect("ключи читаются");
+    let ips = crate::store::office::list(&office)
+        .await
+        .expect("список читается");
+    let keys = crate::store::office::keys(&office)
+        .await
+        .expect("ключи читаются");
     drop(office);
     let bases: Vec<&str> = ips.records.iter().map(Ip::base).collect();
     // Два ключа: на ИНН бухгалтера и подарочный без ИНН.
     if keys.records.len() != 2 || bases != [crate::store::DB_NAME] {
-        wrong.push(format!("в конторе ключей {}, а ИП {bases:?}", keys.records.len()));
+        wrong.push(format!(
+            "в конторе ключей {}, а ИП {bases:?}",
+            keys.records.len()
+        ));
     }
     if !Device::new().office() {
         wrong.push("устройство не помнит контору".to_owned());
     }
     let store = Store::open(|_| {}).await.expect("база открыта");
-    let in_base = store.read().expect("чтение").list::<License>().await.expect("ключи").records.len();
+    let in_base = store
+        .read()
+        .expect("чтение")
+        .list::<License>()
+        .await
+        .expect("ключи")
+        .records
+        .len();
     drop(store);
     if in_base != 0 {
         wrong.push(format!("ключ Pro лёг в базу ИП: записей ключей {in_base}"));
@@ -1456,7 +1717,9 @@ async fn a_pro_key_goes_to_the_office() {
     if !open_draft(&host).await {
         wrong.push("в списке нет черновика".to_owned());
     }
-    if !wait_for(&host, t(lang, Key::DocIssueHint)).await || button(&host, &[t(lang, Key::DocIssue)]).is_none() {
+    if !wait_for(&host, t(lang, Key::DocIssueHint)).await
+        || button(&host, &[t(lang, Key::DocIssue)]).is_none()
+    {
         wrong.push("с ключом Pro «Выпустить» не вернулось".to_owned());
     }
 
@@ -1485,15 +1748,23 @@ async fn a_pro_key_opens_only_its_seats() {
     let until = today.add_days(365).expect("дата");
     let earlier = Ip::new(today.add_days(-2).expect("дата"), now);
     let open = Ip::first(None, today, now);
-    let key = license::Key::read(&pro_text("07654321", until, 1), &signer().verifying_key().to_bytes())
-        .expect("ключ пары проб");
+    let key = license::Key::read(
+        &pro_text("07654321", until, 1),
+        &signer().verifying_key().to_bytes(),
+    )
+    .expect("ключ пары проб");
     let pro = OfficeLicense::enter(key, &[], now).expect("ключ Pro");
     let office = Store::open_office(|_| {}).await.expect("контора открыта");
     let mut writes = Writes::default();
     writes.insert(&earlier);
     writes.insert(&open);
     writes.insert(&pro);
-    office.write().expect("транзакция").commit(writes).await.expect("записано");
+    office
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
     drop(office);
     device.set_office();
     device.set_base(crate::store::DB_NAME);
@@ -1502,7 +1773,10 @@ async fn a_pro_key_opens_only_its_seats() {
     let mut wrong = Vec::new();
     let no_seat = t(lang, Key::LicenseProNoSeat).to_owned();
     if !wait_for(&host, &no_seat).await {
-        wrong.push(format!("нет слов, что места нет: «{}»", license_text(&host)));
+        wrong.push(format!(
+            "нет слов, что места нет: «{}»",
+            license_text(&host)
+        ));
     }
     if !license_text(&host).contains(t(lang, Key::LicenseClosedNow)) {
         wrong.push("без места выпуск не заперт".to_owned());
@@ -1525,7 +1799,9 @@ async fn a_pro_key_opens_only_its_seats() {
         Some(remove) => remove.click(),
         None => wrong.push("у раннего ИП нет «Убрать из списка»".to_owned()),
     }
-    let freed = wait_until(|| !super::section_text(&host, "office").contains(t(lang, Key::OfficeNoSeat))).await;
+    let freed =
+        wait_until(|| !super::section_text(&host, "office").contains(t(lang, Key::OfficeNoSeat)))
+            .await;
     if !freed {
         wrong.push("убранный ранний ИП не освободил место".to_owned());
     }
@@ -1568,17 +1844,29 @@ async fn an_own_key_leaves_its_seat_to_the_next() {
     let own_tin = "07654321";
     let mut data = profile();
     data.tin = Some(Tin::parse(own_tin).expect("годный ՀՎՀՀ"));
-    let own_profile = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let own_profile = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let mut earlier = Ip::new(today.add_days(-2).expect("дата"), now);
     earlier.copy_profile(&own_profile, now);
-    let key = license::Key::read(&key_text(SEED, own_tin, until), &signer().verifying_key().to_bytes())
-        .expect("ключ пары проб");
+    let key = license::Key::read(
+        &key_text(SEED, own_tin, until),
+        &signer().verifying_key().to_bytes(),
+    )
+    .expect("ключ пары проб");
     let own_key = License::enter(key, &[], now).expect("новый ключ");
-    let store = Store::open_base(earlier.base(), |_| {}).await.expect("база раннего ИП");
+    let store = Store::open_base(earlier.base(), |_| {})
+        .await
+        .expect("база раннего ИП");
     let mut writes = Writes::default();
     writes.insert(&own_profile);
     writes.insert(&own_key);
-    store.write().expect("транзакция").commit(writes).await.expect("записано");
+    store
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
     drop(store);
     let open = Ip::first(None, today, now);
     office_with_pro(&[&earlier, &open], &pro_text("09876541", until, 1)).await;
@@ -1587,7 +1875,10 @@ async fn an_own_key_leaves_its_seat_to_the_next() {
     let (host, mounted) = mount_at("#/license");
     let mut wrong = Vec::new();
     if !wait_for(&host, &plan_until(lang, Key::PlanPro, until)).await {
-        wrong.push(format!("открытому ИП места не досталось: «{}»", license_text(&host)));
+        wrong.push(format!(
+            "открытому ИП места не досталось: «{}»",
+            license_text(&host)
+        ));
     }
     let screen = license_text(&host);
     for (what, words) in [
@@ -1603,10 +1894,16 @@ async fn an_own_key_leaves_its_seat_to_the_next() {
     let own_name = own_profile.data().name.ru.as_str().to_owned();
     let row_says = |text: &str| {
         let section = super::section_text(&host, "office");
-        section.contains(&format!("{own_name}{}", fill(t(lang, Key::TinShort), &[own_tin]))) && section.contains(text)
+        section.contains(&format!(
+            "{own_name}{}",
+            fill(t(lang, Key::TinShort), &[own_tin])
+        )) && section.contains(text)
     };
     if !wait_until(|| row_says(t(lang, Key::OfficeOwnKey))).await {
-        wrong.push(format!("экран ИП не назвал раннего «свой ключ»: «{}»", super::section_text(&host, "office")));
+        wrong.push(format!(
+            "экран ИП не назвал раннего «свой ключ»: «{}»",
+            super::section_text(&host, "office")
+        ));
     }
     if super::section_text(&host, "office").contains(t(lang, Key::OfficeNoSeat)) {
         wrong.push("на экране ИП — «без места»".to_owned());
@@ -1624,7 +1921,8 @@ async fn an_own_key_leaves_its_seat_to_the_next() {
 /// Записать в контору список и ключ «Pro» в обход окна — так их оставила
 /// бы другая вкладка — и метку устройства.
 async fn office_with_pro(ips: &[&Ip], key: &str) {
-    let key = license::Key::read(key, &signer().verifying_key().to_bytes()).expect("ключ пары проб");
+    let key =
+        license::Key::read(key, &signer().verifying_key().to_bytes()).expect("ключ пары проб");
     let pro = OfficeLicense::enter(key, &[], clock::now()).expect("ключ Pro");
     let office = Store::open_office(|_| {}).await.expect("контора открыта");
     let mut writes = Writes::default();
@@ -1632,7 +1930,12 @@ async fn office_with_pro(ips: &[&Ip], key: &str) {
         writes.insert(*ip);
     }
     writes.insert(&pro);
-    office.write().expect("транзакция").commit(writes).await.expect("записано");
+    office
+        .write()
+        .expect("транзакция")
+        .commit(writes)
+        .await
+        .expect("записано");
     Device::new().set_office();
 }
 
@@ -1659,7 +1962,10 @@ async fn a_known_pro_key_brings_the_office_in() {
         wrong.push("тот же ключ Pro — не «уже введён»".to_owned());
     }
     if !wait_for(&host, &plan_until(lang, Key::PlanPro, until)).await {
-        wrong.push(format!("после «уже введён» срок — не «Pro»: «{}»", license_text(&host)));
+        wrong.push(format!(
+            "после «уже введён» срок — не «Pro»: «{}»",
+            license_text(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1685,7 +1991,11 @@ async fn the_summary_opens_with_a_pro_key() {
     let (today, now) = (clock::today().expect("часы с датой"), clock::now());
     let until = today.add_days(365).expect("дата");
     let other = Ip::new(today, now);
-    office_with_pro(&[&Ip::first(None, today, now), &other], &pro_text("07654321", until, 30)).await;
+    office_with_pro(
+        &[&Ip::first(None, today, now), &other],
+        &pro_text("07654321", until, 30),
+    )
+    .await;
     device.set_base(crate::store::DB_NAME);
     let (host, mounted) = mount_at("#/office");
     let mut wrong = Vec::new();
@@ -1695,13 +2005,19 @@ async fn the_summary_opens_with_a_pro_key() {
             .unwrap_or(0)
     };
     if !wait_until(|| rows() == 2).await {
-        wrong.push(format!("в сводке не два ИП: {}", super::section_text(&host, "office")));
+        wrong.push(format!(
+            "в сводке не два ИП: {}",
+            super::section_text(&host, "office")
+        ));
     }
     if super::section_text(&host, "office").contains(t(lang, Key::OfficeSummaryLocked)) {
         wrong.push("под ключом «Pro» — «сводка в пробный период и с ключом»".to_owned());
     }
     if !super::section_text(&host, "office").contains(t(lang, Key::OfficeSummaryEmpty)) {
-        wrong.push(format!("у ИП с пустой базой — не «данных пока нет»: {}", super::section_text(&host, "office")));
+        wrong.push(format!(
+            "у ИП с пустой базой — не «данных пока нет»: {}",
+            super::section_text(&host, "office")
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1731,16 +2047,26 @@ async fn an_empty_base_with_a_pro_seat_opens_home() {
     device.set_trial_start(license::LAST_TRIAL_START.add_days(-30).expect("дата"));
     let today = clock::today().expect("часы с датой");
     let until = today.add_days(365).expect("дата");
-    office_with_pro(&[&Ip::first(None, today, clock::now())], &pro_text("07654321", until, 1)).await;
+    office_with_pro(
+        &[&Ip::first(None, today, clock::now())],
+        &pro_text("07654321", until, 1),
+    )
+    .await;
     device.set_base(crate::store::DB_NAME);
     let (host, mounted) = launch_at("#/");
     let mut wrong = Vec::new();
-    let chip = fill(t(lang, Key::LicenseChipKey), &[&days(lang, until.days_since(today) + 1)]);
+    let chip = fill(
+        t(lang, Key::LicenseChipKey),
+        &[&days(lang, until.days_since(today) + 1)],
+    );
     if let Err(seen) = wait_chip(&host, "nav", &chip).await {
         wrong.push(format!("метка «{seen}», а не «{chip}»"));
     }
     if shown_screens(&host) != ["home"] {
-        wrong.push(format!("запуск увёл с главного: {:?}", shown_screens(&host)));
+        wrong.push(format!(
+            "запуск увёл с главного: {:?}",
+            shown_screens(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -1762,7 +2088,11 @@ async fn a_trial_key_is_not_asked_to_be_renewed_at_once() {
     let mut wrong = Vec::new();
     for (issued, until, renew) in [
         (today, today.add_days(29).expect("дата"), false),
-        (today.add_days(-340).expect("дата"), today.add_days(20).expect("дата"), true),
+        (
+            today.add_days(-340).expect("дата"),
+            today.add_days(20).expect("дата"),
+            true,
+        ),
     ] {
         base_with_draft().await;
         forget_trial();
@@ -1772,10 +2102,16 @@ async fn a_trial_key_is_not_asked_to_be_renewed_at_once() {
         let (host, mounted) = mount_at(&href);
         let term = key_until(lang, until);
         if !wait_until(|| license_text(&host).contains(&term)).await {
-            wrong.push(format!("ключ до {until:?}: экран — «{}»", license_text(&host)));
+            wrong.push(format!(
+                "ключ до {until:?}: экран — «{}»",
+                license_text(&host)
+            ));
         }
         if license_text(&host).contains(t(lang, Key::LicenseRenew)) != renew {
-            wrong.push(format!("ключ с {issued:?} до {until:?}: «продлите» — {}", !renew));
+            wrong.push(format!(
+                "ключ с {issued:?} до {until:?}: «продлите» — {}",
+                !renew
+            ));
         }
         drop(mounted);
         host.remove();
@@ -1802,9 +2138,12 @@ async fn a_key_over_the_limit_is_refused() {
     let later = Timestamp::from_unix_millis(clock::now().unix_millis() + 2 * 86_400_000);
     let mut writes = Writes::default();
     for n in 0..license::MAX_KEYS {
-        let until = today.add_days(i32::try_from(n).expect("число") + 1).expect("дата");
+        let until = today
+            .add_days(i32::try_from(n).expect("число") + 1)
+            .expect("дата");
         let tin = Tin::parse("07654321").expect("годный ՀՎՀՀ");
-        let key = license::Key::signed(tin, Plan::Standard, today, until, None, [0; 64]).expect("ключ");
+        let key =
+            license::Key::signed(tin, Plan::Standard, today, until, None, [0; 64]).expect("ключ");
         writes.insert(&License::enter(key, &[], later).expect("ключ"));
     }
     commit(writes).await;
@@ -1813,7 +2152,10 @@ async fn a_key_over_the_limit_is_refused() {
     if !wait_for(&host, t(lang, Key::LicenseClosedNow)).await {
         wrong.push("экран лицензии не открылся".to_owned());
     }
-    let full = fill(t(lang, Key::LicenseKeysFull), &[&i18n::integer(lang, license::MAX_KEYS as i64)]);
+    let full = fill(
+        t(lang, Key::LicenseKeysFull),
+        &[&i18n::integer(lang, license::MAX_KEYS as i64)],
+    );
     let good = key_text(SEED, TIN, today.add_days(365).expect("дата"));
     if !enter_key(&host, lang, &good) || !wait_for(&host, &full).await {
         wrong.push(format!("нет «{full}»: «{}»", license_text(&host)));

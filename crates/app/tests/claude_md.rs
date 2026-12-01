@@ -96,7 +96,9 @@ fn claude_md_imports_nothing() {
         })
         .filter(|line| {
             let plain = without_code(line);
-            plain.split_whitespace().any(|word| word.starts_with('@') && word.len() > 1)
+            plain
+                .split_whitespace()
+                .any(|word| word.starts_with('@') && word.len() > 1)
         })
         .map(str::to_owned)
         .collect();
@@ -109,7 +111,8 @@ fn every_rule_file_loads_only_by_its_paths() {
     assert!(files.len() > 1, "в .claude/rules/ не нашлось файлов правил");
     let mut wrong = Vec::new();
     for file in &files {
-        let bytes = fs::read(root().join(".claude/rules").join(file)).expect("файл правил читается");
+        let bytes =
+            fs::read(root().join(".claude/rules").join(file)).expect("файл правил читается");
         if bytes.starts_with(b"\xEF\xBB\xBF") {
             wrong.push(format!("{file}: BOM перед шапкой"));
             continue;
@@ -119,7 +122,9 @@ fn every_rule_file_loads_only_by_its_paths() {
         }
         let text = String::from_utf8(bytes).expect("файл правил — UTF-8");
         if paths_of(&text).is_none() {
-            wrong.push(format!("{file}: нет шапки `---` / `paths:` / `  - \"…\"` / `---`"));
+            wrong.push(format!(
+                "{file}: нет шапки `---` / `paths:` / `  - \"…\"` / `---`"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -130,14 +135,30 @@ fn every_rule_file_is_in_the_claude_md_table() {
     let claude = claude_md();
     let listed: Vec<&str> = claude
         .lines()
-        .filter_map(|line| line.strip_prefix("| `")?.split_once("` |").map(|(file, _)| file))
+        .filter_map(|line| {
+            line.strip_prefix("| `")?
+                .split_once("` |")
+                .map(|(file, _)| file)
+        })
         .filter(|file| file.ends_with(".md"))
         .collect();
     let files = rule_files();
-    let missing: Vec<&String> = files.iter().filter(|f| !listed.contains(&f.as_str())).collect();
-    let stale: Vec<&&str> = listed.iter().filter(|f| !files.iter().any(|g| g == **f)).collect();
-    assert!(missing.is_empty(), "файлы .claude/rules/, которых нет в таблице CLAUDE.md: {missing:#?}");
-    assert!(stale.is_empty(), "в таблице CLAUDE.md файлы, которых нет в .claude/rules/: {stale:#?}");
+    let missing: Vec<&String> = files
+        .iter()
+        .filter(|f| !listed.contains(&f.as_str()))
+        .collect();
+    let stale: Vec<&&str> = listed
+        .iter()
+        .filter(|f| !files.iter().any(|g| g == **f))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "файлы .claude/rules/, которых нет в таблице CLAUDE.md: {missing:#?}"
+    );
+    assert!(
+        stale.is_empty(),
+        "в таблице CLAUDE.md файлы, которых нет в .claude/rules/: {stale:#?}"
+    );
 }
 
 #[test]
@@ -146,7 +167,8 @@ fn rule_paths_still_name_real_files() {
     // переименованная папка иначе молча выключила бы правило.
     let mut wrong = Vec::new();
     for file in rule_files() {
-        let text = fs::read_to_string(root().join(".claude/rules").join(&file)).expect("файл правил читается");
+        let text = fs::read_to_string(root().join(".claude/rules").join(&file))
+            .expect("файл правил читается");
         for glob in paths_of(&text).unwrap_or_default() {
             let literal = glob.split(['*', '{', '[']).next().unwrap_or_default();
             if !literal.is_empty() && !root().join(literal).exists() {
@@ -161,10 +183,17 @@ fn rule_paths_still_name_real_files() {
 #[test]
 fn paths_header_is_read_strictly() {
     let good = "---\npaths:\n  - \"crates/**\"\n  - \"Cargo.toml\"\n---\n\n# Текст\n";
-    assert_eq!(paths_of(good), Some(vec!["crates/**".to_owned(), "Cargo.toml".to_owned()]));
+    assert_eq!(
+        paths_of(good),
+        Some(vec!["crates/**".to_owned(), "Cargo.toml".to_owned()])
+    );
     assert_eq!(paths_of("# Текст без шапки\n"), None);
     assert_eq!(paths_of("---\npaths:\n---\n"), None, "пустой список");
     assert_eq!(paths_of("---\ndescription: x\n---\n"), None, "без paths");
-    assert_eq!(paths_of("---\npaths:\n  - crates/**\n---\n"), None, "без кавычек");
+    assert_eq!(
+        paths_of("---\npaths:\n  - crates/**\n---\n"),
+        None,
+        "без кавычек"
+    );
     assert_eq!(without_code("до `@путь` после"), "до   после");
 }

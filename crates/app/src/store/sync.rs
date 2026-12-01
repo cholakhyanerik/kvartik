@@ -6,9 +6,9 @@
 //! как у файла копии. Ложатся принятые записи тем же путём, что копия:
 //! `store::backup::restore` — одной транзакцией, со сверкой ИП.
 
+use kvartik_core::format::backup::Tally;
 use kvartik_core::format::backup::{IV_BYTES, Lock};
 use kvartik_core::format::office as route;
-use kvartik_core::format::backup::Tally;
 use kvartik_core::format::sync::{self, Code, CodeError, Echo, Header, Picked, Sealed, TooLarge};
 
 use super::backup::{Failure, newer};
@@ -71,13 +71,22 @@ pub struct Sealing<'a> {
 /// транзакцией чтения, — сжать, зашифровать и запечатать. У кода файлов
 /// (`Header::files`) — файлы книги и логотипы (задача 116).
 pub async fn make(store: &Store, sealing: &Sealing<'_>) -> Result<Made, Unmade> {
-    let dumped = store.read().map_err(Failure::from)?.dump().await.map_err(Failure::from)?;
+    let dumped = store
+        .read()
+        .map_err(Failure::from)?
+        .dump()
+        .await
+        .map_err(Failure::from)?;
     let picked = pick(&dumped, sealing.header.since(), sealing.header.files()).await?;
     seal(picked, sealing).await
 }
 
 /// Что из выгрузки базы идёт в код: изменения или файлы.
-async fn pick(dumped: &[Dumped], since: Option<kvartik_core::model::record::Timestamp>, files: bool) -> Result<Picked, Unmade> {
+async fn pick(
+    dumped: &[Dumped],
+    since: Option<kvartik_core::model::record::Timestamp>,
+    files: bool,
+) -> Result<Picked, Unmade> {
     let raw = dumped.iter().map(Dumped::raw);
     let picked = if files {
         sync::pick_files_sliced(raw, since, &mut breathe).await
@@ -92,9 +101,19 @@ async fn pick(dumped: &[Dumped], since: Option<kvartik_core::model::record::Time
 /// открытого ИП (`open_name`) читается его соединением, остальные
 /// открываются по одной; каждая — своей транзакцией. ИП, добавленный после
 /// начала кода, — всеми записями (шапка `format::sync`, «Код конторы»).
-pub async fn make_all(open: &Store, open_name: &str, office_store: &Store, sealing: &Sealing<'_>) -> Result<Made, Unmade> {
+pub async fn make_all(
+    open: &Store,
+    open_name: &str,
+    office_store: &Store,
+    sealing: &Sealing<'_>,
+) -> Result<Made, Unmade> {
     let since = sealing.header.since();
-    let dumped = office_store.read().map_err(Failure::from)?.dump().await.map_err(Failure::from)?;
+    let dumped = office_store
+        .read()
+        .map_err(Failure::from)?
+        .dump()
+        .await
+        .map_err(Failure::from)?;
     let mut picked = sync::pick_office(dumped.iter().map(Dumped::raw), since).map_err(newer)?;
     for ip in route::ips(picked.entries()).map_err(newer)? {
         let new = since.is_some_and(|since| ip.added_at().is_some_and(|at| at >= since));
@@ -102,11 +121,23 @@ pub async fn make_all(open: &Store, open_name: &str, office_store: &Store, seali
         let store = if ip.base() == open_name {
             open
         } else {
-            other = Store::open_base(ip.base(), |_| {}).await.map_err(Failure::from)?;
+            other = Store::open_base(ip.base(), |_| {})
+                .await
+                .map_err(Failure::from)?;
             &other
         };
-        let dumped = store.read().map_err(Failure::from)?.dump().await.map_err(Failure::from)?;
-        let base = pick(&dumped, if new { None } else { since }, sealing.header.files()).await?;
+        let dumped = store
+            .read()
+            .map_err(Failure::from)?
+            .dump()
+            .await
+            .map_err(Failure::from)?;
+        let base = pick(
+            &dumped,
+            if new { None } else { since },
+            sealing.header.files(),
+        )
+        .await?;
         picked.absorb(base.in_base(ip.id()));
     }
     seal(picked, sealing).await
@@ -122,7 +153,8 @@ async fn seal(picked: Picked, sealing: &Sealing<'_>) -> Result<Made, Unmade> {
         .await
         .map_err(Unmade::TooLarge)?;
     let iv = crypto::random(IV_BYTES)?;
-    let lock = Lock::new(sealing.iterations, sealing.salt.to_vec(), iv).ok_or(CryptoError::Failed)?;
+    let lock =
+        Lock::new(sealing.iterations, sealing.salt.to_vec(), iv).ok_or(CryptoError::Failed)?;
     let ciphertext = crypto::encrypt(sealing.key, lock.iv(), packed).await?;
     Ok(Made {
         code: sync::seal(&lock, &ciphertext),
@@ -162,5 +194,7 @@ pub async fn unlock_with(sealed: &Sealed, key: &Key) -> Result<Code, Unread> {
     let plain = crypto::decrypt(key, lock.iv(), sealed.ciphertext())
         .await
         .map_err(Unread::Crypto)?;
-    sync::read_sliced(sealed, &plain, &mut breathe).await.map_err(Unread::Code)
+    sync::read_sliced(sealed, &plain, &mut breathe)
+        .await
+        .map_err(Unread::Code)
 }

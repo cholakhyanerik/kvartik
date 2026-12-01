@@ -74,7 +74,8 @@ fn income_as(date: Date, drams: i64, kind: IncomeKind) -> Operation {
 /// Доход в долларах; `rate_e4` — курс ЦБ в десятитысячных, `None` — нет.
 fn usd_income(date: Date, cents: i64, rate_e4: Option<i64>) -> Operation {
     let rate = rate_e4.map(|e4| {
-        ExchangeRate::new(Currency::Usd, e4, date, RateSource::Manual).expect("в тесте — годный курс")
+        ExchangeRate::new(Currency::Usd, e4, date, RateSource::Manual)
+            .expect("в тесте — годный курс")
     });
     operation(OperationData {
         amount: Money::new(cents, Currency::Usd),
@@ -84,7 +85,13 @@ fn usd_income(date: Date, cents: i64, rate_e4: Option<i64>) -> Operation {
 }
 
 /// Расход в драмах.
-fn expense(date: Date, drams: i64, proof: Proof, nature: Nature, activity: Option<&str>) -> Operation {
+fn expense(
+    date: Date,
+    drams: i64,
+    proof: Proof,
+    nature: Nature,
+    activity: Option<&str>,
+) -> Operation {
     operation(OperationData {
         flow: Flow::Expense,
         date,
@@ -105,11 +112,22 @@ fn expense(date: Date, drams: i64, proof: Proof, nature: Nature, activity: Optio
 
 /// Обычный расход по «հաշիվ վավերագիր», общий для всех видов.
 fn ordinary(date: Date, drams: i64) -> Operation {
-    expense(date, drams, Proof::SettlementInvoice, Nature::Ordinary, None)
+    expense(
+        date,
+        drams,
+        Proof::SettlementInvoice,
+        Nature::Ordinary,
+        None,
+    )
 }
 
 /// Налог квартала по этим записям.
-fn tax(profile: Option<&ProfileData>, operations: &[Operation], closings: &[Closing], q: Quarter) -> QuarterTax {
+fn tax(
+    profile: Option<&ProfileData>,
+    operations: &[Operation],
+    closings: &[Closing],
+    q: Quarter,
+) -> QuarterTax {
     quarter_of(&[], profile, operations, closings, q)
 }
 
@@ -187,7 +205,10 @@ fn high_tech_is_one_percent_without_deduction() {
     let profile = profile(&["62.01.0"]);
     let books = [income(day(2026, 8, 15), 4_321_987, None)];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    assert_eq!(got.lines, [plain(IncomeKind::HighTech, 4_321_987, "1", 43_219)]);
+    assert_eq!(
+        got.lines,
+        [plain(IncomeKind::HighTech, 4_321_987, "1", 43_219)]
+    );
     assert_eq!(got.tax, 43_219);
     assert!(got.complete());
     assert_eq!(got.regime, Regime::Turnover);
@@ -200,7 +221,10 @@ fn services_without_expenses_pay_the_rate() {
     let profile = profile(&["74.10.0"]);
     let books = [income(day(2026, 7, 1), 1_234_567, None)];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    assert_eq!(got.lines, [other(1_234_567, 123_456, 0, 0, 0, 55_555, 123_456, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_234_567, 123_456, 0, 0, 0, 55_555, 123_456, 0)]
+    );
     assert_eq!(got.tax, 123_456);
 }
 
@@ -220,24 +244,43 @@ fn the_floor_holds_and_the_rest_carries_over() {
         income(day(2026, 10, 15), 1_000_000, None),
     ];
     let third = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    assert_eq!(third.lines, [other(1_000_000, 100_000, 950_000, 57_000, 0, 45_000, 45_000, 2_000)]);
-    assert_eq!(third.carry_out(), BTreeMap::from([(IncomeKind::Other, 2_000)]));
+    assert_eq!(
+        third.lines,
+        [other(
+            1_000_000, 100_000, 950_000, 57_000, 0, 45_000, 45_000, 2_000
+        )]
+    );
+    assert_eq!(
+        third.carry_out(),
+        BTreeMap::from([(IncomeKind::Other, 2_000)])
+    );
     // Квартал — первый с записями: перенос из расчётов до программы неизвестен,
     // и неизвестным он тянется дальше по цепочке.
     assert_eq!(third.carry_unknown, Some(quarter(2026, 3)));
     let fourth = tax(Some(&profile), &books, &[], quarter(2026, 4));
-    assert_eq!(fourth.lines, [other(1_000_000, 100_000, 0, 0, 2_000, 45_000, 98_000, 0)]);
+    assert_eq!(
+        fourth.lines,
+        [other(1_000_000, 100_000, 0, 0, 2_000, 45_000, 98_000, 0)]
+    );
     assert_eq!(fourth.carry_unknown, Some(quarter(2026, 3)));
 }
 
 /// Запись переноса на начало квартала `q`: прочая деятельность.
 fn carried(q: Quarter, drams: i64) -> Opening {
     let carry = BTreeMap::from([(IncomeKind::Other, drams)]);
-    Opening::save(None, q, carry, at(1_770_000_000_000)).expect("годный перенос").expect("новая запись")
+    Opening::save(None, q, carry, at(1_770_000_000_000))
+        .expect("годный перенос")
+        .expect("новая запись")
 }
 
 /// Налог квартала с указанным переносом.
-fn tax_from(profile: &ProfileData, operations: &[Operation], closings: &[Closing], opening: &Opening, q: Quarter) -> QuarterTax {
+fn tax_from(
+    profile: &ProfileData,
+    operations: &[Operation],
+    closings: &[Closing],
+    opening: &Opening,
+    q: Quarter,
+) -> QuarterTax {
     super::quarter(
         Books {
             openings: std::slice::from_ref(opening),
@@ -254,17 +297,31 @@ fn tax_from(profile: &ProfileData, operations: &[Operation], closings: &[Closing
 fn the_chain_starts_from_the_carry_given() {
     let profile = profile(&["74.10.0"]);
     let (third, fourth) = (quarter(2026, 3), quarter(2026, 4));
-    let books = [income(day(2026, 7, 15), 1_000_000, None), income(day(2026, 10, 15), 1_000_000, None)];
+    let books = [
+        income(day(2026, 7, 15), 1_000_000, None),
+        income(day(2026, 10, 15), 1_000_000, None),
+    ];
 
     let got = tax_from(&profile, &books, &[], &carried(third, 12_000), third);
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]
+    );
     assert_eq!(got.carry_unknown, None);
 
     let opening = carried(third, 60_000);
     let got = tax_from(&profile, &books, &[], &opening, third);
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 60_000, 45_000, 45_000, 5_000)]);
+    assert_eq!(
+        got.lines,
+        [other(
+            1_000_000, 100_000, 0, 0, 60_000, 45_000, 45_000, 5_000
+        )]
+    );
     let got = tax_from(&profile, &books, &[], &opening, fourth);
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 5_000, 45_000, 95_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_000_000, 100_000, 0, 0, 5_000, 45_000, 95_000, 0)]
+    );
     assert_eq!(got.carry_unknown, None);
 }
 
@@ -277,7 +334,10 @@ fn no_carry_is_an_answer() {
     let asked = tax(Some(&profile), &books, &[], q);
     assert_eq!(asked.carry_unknown, Some(q));
     let answered = tax_from(&profile, &books, &[], &carried(q, 0), q);
-    assert_eq!((answered.carry_unknown, &answered.lines), (None, &asked.lines));
+    assert_eq!(
+        (answered.carry_unknown, &answered.lines),
+        (None, &asked.lines)
+    );
 }
 
 /// Перенос указан раньше первой записи — он доходит через квартал без дохода
@@ -289,14 +349,27 @@ fn the_opening_passes_empty_quarters_and_ends_earlier_chains() {
     let (first, second, third) = (quarter(2026, 1), quarter(2026, 2), quarter(2026, 3));
     let books = [income(day(2026, 7, 15), 1_000_000, None)];
     let got = tax_from(&profile, &books, &[], &carried(second, 12_000), third);
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]
+    );
 
-    let earlier = [ordinary(day(2026, 2, 10), 950_000), income(day(2026, 7, 15), 1_000_000, None)];
+    let earlier = [
+        ordinary(day(2026, 2, 10), 950_000),
+        income(day(2026, 7, 15), 1_000_000, None),
+    ];
     let opening = carried(third, 12_000);
     let before = tax_from(&profile, &earlier, &[], &opening, second);
-    assert_eq!(before.carry_unknown, Some(first), "до указанного — своя цепочка");
+    assert_eq!(
+        before.carry_unknown,
+        Some(first),
+        "до указанного — своя цепочка"
+    );
     let got = tax_from(&profile, &earlier, &[], &opening, third);
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]
+    );
 }
 
 /// Снимок и указанный перенос: цепочка идёт от более позднего, а на одном
@@ -315,14 +388,32 @@ fn the_later_of_snapshot_and_opening_starts_the_chain() {
     // I квартал: 100 000 − 57 000 = 43 000 — меньше предела, налог 45 000,
     // перенос 2 000.
     let closings = [closed(&profile, &books, &[], first, 1_770_000_000_000)];
-    assert_eq!(closings[0].carry_out(), BTreeMap::from([(IncomeKind::Other, 2_000)]));
+    assert_eq!(
+        closings[0].carry_out(),
+        BTreeMap::from([(IncomeKind::Other, 2_000)])
+    );
 
-    let on_the_same = tax_from(&profile, &books, &closings, &carried(second, 30_000), second);
-    assert_eq!(on_the_same.lines, [other(1_000_000, 100_000, 0, 0, 30_000, 45_000, 70_000, 0)]);
+    let on_the_same = tax_from(
+        &profile,
+        &books,
+        &closings,
+        &carried(second, 30_000),
+        second,
+    );
+    assert_eq!(
+        on_the_same.lines,
+        [other(1_000_000, 100_000, 0, 0, 30_000, 45_000, 70_000, 0)]
+    );
     let older = tax_from(&profile, &books, &closings, &carried(first, 30_000), second);
-    assert_eq!(older.lines, [other(1_000_000, 100_000, 0, 0, 2_000, 45_000, 98_000, 0)]);
+    assert_eq!(
+        older.lines,
+        [other(1_000_000, 100_000, 0, 0, 2_000, 45_000, 98_000, 0)]
+    );
     let later = tax_from(&profile, &books, &closings, &carried(third, 30_000), third);
-    assert_eq!(later.lines, [other(1_000_000, 100_000, 0, 0, 30_000, 45_000, 70_000, 0)]);
+    assert_eq!(
+        later.lines,
+        [other(1_000_000, 100_000, 0, 0, 30_000, 45_000, 70_000, 0)]
+    );
 }
 
 /// Снимок без строк с вычетом о переносе не знает ничего: человек закрыл
@@ -336,16 +427,28 @@ fn an_empty_snapshot_does_not_answer_the_question() {
     let books = [income(day(2026, 7, 15), 1_000_000, None)];
     let closings = [closed(&profile, &[], &[], second, 1_770_000_000_000)];
     assert_eq!(closings[0].data().lines, []);
-    assert_eq!(tax(Some(&profile), &books, &closings, third).carry_unknown, Some(third));
+    assert_eq!(
+        tax(Some(&profile), &books, &closings, third).carry_unknown,
+        Some(third)
+    );
     let got = tax_from(&profile, &books, &closings, &carried(third, 12_000), third);
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]
+    );
     assert_eq!(got.carry_unknown, None);
 
     // Снимок со строкой с вычетом — поданный расчёт: дальше цепочка от него.
     let fourth = quarter(2026, 4);
     let filed = [closed(&profile, &books, &[], third, 1_770_000_000_000)];
-    let books = [income(day(2026, 7, 15), 1_000_000, None), income(day(2026, 10, 15), 1_000_000, None)];
-    assert_eq!(tax(Some(&profile), &books, &filed, fourth).carry_unknown, None);
+    let books = [
+        income(day(2026, 7, 15), 1_000_000, None),
+        income(day(2026, 10, 15), 1_000_000, None),
+    ];
+    assert_eq!(
+        tax(Some(&profile), &books, &filed, fourth).carry_unknown,
+        None
+    );
 }
 
 /// Тихий квартал закрыт пустым, а I квартал уже закрыт со строкой с вычетом:
@@ -354,13 +457,25 @@ fn an_empty_snapshot_does_not_answer_the_question() {
 fn a_quiet_closed_quarter_keeps_what_was_filed() {
     let profile = profile(&["74.10.0"]);
     let (first, second, third) = (quarter(2026, 1), quarter(2026, 2), quarter(2026, 3));
-    let books = [income(day(2026, 1, 15), 1_000_000, None), income(day(2026, 7, 15), 1_000_000, None)];
+    let books = [
+        income(day(2026, 1, 15), 1_000_000, None),
+        income(day(2026, 7, 15), 1_000_000, None),
+    ];
     let mut closings = vec![closed(&profile, &books, &[], first, 1_770_000_000_000)];
-    closings.push(closed(&profile, &books, &closings, second, 1_770_000_000_001));
+    closings.push(closed(
+        &profile,
+        &books,
+        &closings,
+        second,
+        1_770_000_000_001,
+    ));
     assert_eq!(closings[1].data().lines, []);
     let got = tax(Some(&profile), &books, &closings, third);
     assert_eq!(got.carry_unknown, None);
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)]
+    );
 }
 
 /// Пустой снимок задолго до книги: вопрос — о первом квартале с записями,
@@ -372,7 +487,10 @@ fn the_question_is_about_the_first_quarter_with_records() {
     let (first, third) = (quarter(2026, 1), quarter(2026, 3));
     let books = [income(day(2026, 7, 15), 1_000_000, None)];
     let closings = [closed(&profile, &[], &[], first, 1_770_000_000_000)];
-    assert_eq!(tax(Some(&profile), &books, &closings, third).carry_unknown, Some(third));
+    assert_eq!(
+        tax(Some(&profile), &books, &closings, third).carry_unknown,
+        Some(third)
+    );
 }
 
 /// После ухода с режима спрашивать о переносе не о чем: в новом году от него
@@ -385,8 +503,14 @@ fn leaving_ends_the_question() {
         income(day(2026, 11, 20), 300_000, Some("70.22.0")),
         income(day(2027, 1, 15), 1_000_000, Some("74.10.0")),
     ];
-    assert_eq!(tax(Some(&profile), &books, &[], quarter(2026, 3)).carry_unknown, Some(quarter(2026, 3)));
-    assert_eq!(tax(Some(&profile), &books, &[], quarter(2027, 1)).carry_unknown, None);
+    assert_eq!(
+        tax(Some(&profile), &books, &[], quarter(2026, 3)).carry_unknown,
+        Some(quarter(2026, 3))
+    );
+    assert_eq!(
+        tax(Some(&profile), &books, &[], quarter(2027, 1)).carry_unknown,
+        None
+    );
 }
 
 /// Зарегистрированный в первом квартале книги или позже расчётов до него не
@@ -409,7 +533,10 @@ fn a_new_entrepreneur_is_not_asked() {
 fn records_of_two_quarters_both_stand() {
     let profile = profile(&["74.10.0"]);
     let (second, third) = (quarter(2026, 2), quarter(2026, 3));
-    let books = [income(day(2026, 5, 15), 1_000_000, None), income(day(2026, 7, 15), 1_000_000, None)];
+    let books = [
+        income(day(2026, 5, 15), 1_000_000, None),
+        income(day(2026, 7, 15), 1_000_000, None),
+    ];
     let openings = [carried(third, 12_000), carried(second, 30_000)];
     let of = |q| {
         super::quarter(
@@ -420,8 +547,14 @@ fn records_of_two_quarters_both_stand() {
             q,
         )
     };
-    assert_eq!(of(second).lines, [other(1_000_000, 100_000, 0, 0, 30_000, 45_000, 70_000, 0)]);
-    assert_eq!(of(third).lines, [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]);
+    assert_eq!(
+        of(second).lines,
+        [other(1_000_000, 100_000, 0, 0, 30_000, 45_000, 70_000, 0)]
+    );
+    assert_eq!(
+        of(third).lines,
+        [other(1_000_000, 100_000, 0, 0, 12_000, 45_000, 88_000, 0)]
+    );
 }
 
 /// Уход с режима обрывает перенос и указанный (НК, ст. 264, ч. 4): в новом
@@ -436,11 +569,19 @@ fn leaving_drops_the_carry_given() {
     ];
     let opening = carried(quarter(2026, 3), 60_000);
     let got = tax_from(&profile, &books, &[], &opening, quarter(2026, 3));
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 0, 0, 60_000, 45_000, 45_000, 5_000)]);
+    assert_eq!(
+        got.lines,
+        [other(
+            1_000_000, 100_000, 0, 0, 60_000, 45_000, 45_000, 5_000
+        )]
+    );
     let left = tax_from(&profile, &books, &[], &opening, quarter(2026, 4));
     assert!(matches!(left.regime, Regime::Left { .. }));
     let next = tax_from(&profile, &books, &[], &opening, quarter(2027, 1));
-    assert_eq!(next.lines, [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)]);
+    assert_eq!(
+        next.lines,
+        [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)]
+    );
 }
 
 /// На начало 2025 года перенос мог быть только у торговли (ՀՕ-285-Ն, ст. 16,
@@ -454,11 +595,17 @@ fn the_carry_is_asked_only_where_it_could_be() {
     let first = quarter(2025, 1);
     let books = [income(day(2025, 1, 15), 1_000_000, None)];
     assert_eq!(tax(Some(&design), &books, &[], first).carry_unknown, None);
-    assert_eq!(tax(Some(&trade), &books, &[], first).carry_unknown, Some(first));
+    assert_eq!(
+        tax(Some(&trade), &books, &[], first).carry_unknown,
+        Some(first)
+    );
 
     let later = quarter(2025, 2);
     let books = [income(day(2025, 4, 15), 1_000_000, None)];
-    assert_eq!(tax(Some(&design), &books, &[], later).carry_unknown, Some(later));
+    assert_eq!(
+        tax(Some(&design), &books, &[], later).carry_unknown,
+        Some(later)
+    );
     let it = profile(&["62.01.0"]);
     assert_eq!(tax(Some(&it), &books, &[], later).carry_unknown, None);
 }
@@ -489,12 +636,18 @@ fn a_carry_given_after_closing_is_a_drift() {
 #[test]
 fn a_quarter_without_income_carries_the_whole_deduction() {
     let profile = profile(&["74.10.0"]);
-    let books = [ordinary(day(2026, 2, 10), 200_000), income(day(2026, 4, 20), 500_000, None)];
+    let books = [
+        ordinary(day(2026, 2, 10), 200_000),
+        income(day(2026, 4, 20), 500_000, None),
+    ];
     let first = tax(Some(&profile), &books, &[], quarter(2026, 1));
     assert_eq!(first.lines, [other(0, 0, 200_000, 12_000, 0, 0, 0, 12_000)]);
     assert_eq!(first.tax, 0);
     let second = tax(Some(&profile), &books, &[], quarter(2026, 2));
-    assert_eq!(second.lines, [other(500_000, 50_000, 0, 0, 12_000, 22_500, 38_000, 0)]);
+    assert_eq!(
+        second.lines,
+        [other(500_000, 50_000, 0, 0, 12_000, 22_500, 38_000, 0)]
+    );
 }
 
 /// IT и дизайн: две строки, а общие расходы делятся по весу дохода
@@ -527,13 +680,26 @@ fn attributed_expenses_go_to_their_line() {
     let books = [
         income(day(2026, 7, 10), 3_000_000, Some("62.01.0")),
         income(day(2026, 8, 10), 1_000_000, Some("74.10.0")),
-        expense(day(2026, 9, 1), 400_000, Proof::SettlementInvoice, Nature::Ordinary, Some("74.10.0")),
+        expense(
+            day(2026, 9, 1),
+            400_000,
+            Proof::SettlementInvoice,
+            Nature::Ordinary,
+            Some("74.10.0"),
+        ),
     ];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    let design = got.lines.iter().find(|line| line.kind == IncomeKind::Other).expect("строка дизайна");
+    let design = got
+        .lines
+        .iter()
+        .find(|line| line.kind == IncomeKind::Other)
+        .expect("строка дизайна");
     let deduction = design.deduction.expect("вычет есть");
     // 6 % от 400 000 = 24 000; 100 000 − 24 000 = 76 000.
-    assert_eq!((deduction.attributed, deduction.shared, deduction.current), (400_000, 0, 24_000));
+    assert_eq!(
+        (deduction.attributed, deduction.shared, deduction.current),
+        (400_000, 0, 24_000)
+    );
     assert_eq!(design.tax, 76_000);
 }
 
@@ -573,7 +739,10 @@ fn the_threshold_splits_the_crossing_sale() {
     assert_eq!(first.regime, Regime::Turnover);
     assert_eq!(first.tax, 6_000_000);
     let third = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    assert_eq!(third.lines, [other(5_000_000, 500_000, 0, 0, 0, 225_000, 500_000, 0)]);
+    assert_eq!(
+        third.lines,
+        [other(5_000_000, 500_000, 0, 0, 0, 225_000, 500_000, 0)]
+    );
     assert_eq!(
         third.regime,
         Regime::Left {
@@ -581,7 +750,10 @@ fn the_threshold_splits_the_crossing_sale() {
             why: Leaving::Threshold
         }
     );
-    assert_eq!((third.year_turnover, third.threshold), (123_000_000, Some(115_000_000)));
+    assert_eq!(
+        (third.year_turnover, third.threshold),
+        (123_000_000, Some(115_000_000))
+    );
     let mut later = books.to_vec();
     later.push(income(day(2026, 11, 1), 1_000, None));
     let fourth = tax(Some(&profile), &later, &[], quarter(2026, 4));
@@ -594,7 +766,10 @@ fn the_threshold_splits_the_crossing_sale() {
 fn exactly_the_threshold_is_not_over_it() {
     let profile = profile(&["74.10.0"]);
     let books = [income(day(2026, 3, 1), 115_000_000, None)];
-    assert_eq!(tax(Some(&profile), &books, &[], quarter(2026, 1)).regime, Regime::Turnover);
+    assert_eq!(
+        tax(Some(&profile), &books, &[], quarter(2026, 1)).regime,
+        Regime::Turnover
+    );
 }
 
 /// Доход по коду 70.22 — со дня этой услуги до конца года налога с оборота
@@ -608,7 +783,10 @@ fn income_under_an_excluded_code_ends_the_regime() {
         income(day(2026, 9, 1), 500_000, Some("62.01.0")),
     ];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    assert_eq!(got.lines, [plain(IncomeKind::HighTech, 1_000_000, "1", 10_000)]);
+    assert_eq!(
+        got.lines,
+        [plain(IncomeKind::HighTech, 1_000_000, "1", 10_000)]
+    );
     assert_eq!(
         got.regime,
         Regime::Left {
@@ -641,7 +819,10 @@ fn the_only_profile_code_is_the_income_code() {
 #[test]
 fn last_year_over_the_threshold_closes_this_year() {
     let profile = profile(&["74.10.0"]);
-    let books = [income(day(2025, 6, 10), 120_000_000, None), income(day(2026, 2, 1), 1_000_000, None)];
+    let books = [
+        income(day(2025, 6, 10), 120_000_000, None),
+        income(day(2026, 2, 1), 1_000_000, None),
+    ];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 1));
     assert!(got.lines.is_empty());
     assert_eq!(
@@ -663,13 +844,36 @@ fn only_documented_expenses_are_deducted() {
     let profile = profile(&["74.10.0"]);
     let books = [
         income(day(2026, 7, 1), 1_000_000, None),
-        expense(day(2026, 7, 2), 100_000, Proof::BankPayment, Nature::Ordinary, None),
-        expense(day(2026, 7, 3), 50_000, Proof::BankPayment, Nature::Levy, None),
+        expense(
+            day(2026, 7, 2),
+            100_000,
+            Proof::BankPayment,
+            Nature::Ordinary,
+            None,
+        ),
+        expense(
+            day(2026, 7, 3),
+            50_000,
+            Proof::BankPayment,
+            Nature::Levy,
+            None,
+        ),
         expense(day(2026, 7, 4), 30_000, Proof::None, Nature::Ordinary, None),
-        expense(day(2026, 7, 5), 20_000, Proof::SettlementInvoice, Nature::Travel, None),
+        expense(
+            day(2026, 7, 5),
+            20_000,
+            Proof::SettlementInvoice,
+            Nature::Travel,
+            None,
+        ),
     ];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    assert_eq!(got.lines, [other(1_000_000, 100_000, 50_000, 3_000, 0, 45_000, 97_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(
+            1_000_000, 100_000, 50_000, 3_000, 0, 45_000, 97_000, 0
+        )]
+    );
     assert_eq!(
         got.refused,
         Refused {
@@ -691,18 +895,39 @@ fn only_documented_expenses_are_deducted() {
 #[test]
 fn shared_expense_without_a_deduction_row_is_named() {
     let profile = profile(&["62.01.0", "74.10.0"]);
-    let accountant = expense(day(2026, 8, 1), 400_000, Proof::SettlementInvoice, Nature::Ordinary, None);
+    let accountant = expense(
+        day(2026, 8, 1),
+        400_000,
+        Proof::SettlementInvoice,
+        Nature::Ordinary,
+        None,
+    );
     let it = income(day(2026, 7, 1), 3_000_000, Some("62.01.0"));
     let design = income(day(2026, 7, 2), 1_000_000, Some("74.10.0"));
-    let only_it = tax(Some(&profile), &[it.clone(), accountant.clone()], &[], quarter(2026, 3));
+    let only_it = tax(
+        Some(&profile),
+        &[it.clone(), accountant.clone()],
+        &[],
+        quarter(2026, 3),
+    );
     assert_eq!(only_it.refused.no_base, 1);
     assert_eq!(only_it.tax, 30_000);
     assert_eq!(only_it.carry_out(), BTreeMap::new());
-    let both = tax(Some(&profile), &[it.clone(), design, accountant.clone()], &[], quarter(2026, 3));
+    let both = tax(
+        Some(&profile),
+        &[it.clone(), design, accountant.clone()],
+        &[],
+        quarter(2026, 3),
+    );
     assert_eq!(both.refused.no_base, 0);
     // Только IT в профиле: вычета нет вовсе, и говорить не о чем.
     let it_alone = self::profile(&["62.01.0"]);
-    let pure = tax(Some(&it_alone), &[income(day(2026, 7, 1), 3_000_000, None), accountant], &[], quarter(2026, 3));
+    let pure = tax(
+        Some(&it_alone),
+        &[income(day(2026, 7, 1), 3_000_000, None), accountant],
+        &[],
+        quarter(2026, 3),
+    );
     assert_eq!(pure.refused.no_base, 0);
     assert_eq!(pure.tax, 30_000);
 }
@@ -732,7 +957,11 @@ fn deductible_follows_the_rules_file() {
     assert!(wrong.is_empty(), "вычет: {wrong:#?}");
     // До 2025 года правила вычета нет.
     assert_eq!(
-        deductible(Proof::SettlementInvoice, Nature::Ordinary, day(2024, 12, 31)),
+        deductible(
+            Proof::SettlementInvoice,
+            Nature::Ordinary,
+            day(2024, 12, 31)
+        ),
         Err(Refusal::NoRule)
     );
 }
@@ -742,7 +971,10 @@ fn deductible_follows_the_rules_file() {
 #[test]
 fn gaps_are_named_not_hidden() {
     let profile = profile(&["62.01.0", "74.10.0"]);
-    let books = [income(day(2026, 7, 1), 1_000_000, None), usd_income(day(2026, 7, 2), 10_000, None)];
+    let books = [
+        income(day(2026, 7, 1), 1_000_000, None),
+        usd_income(day(2026, 7, 2), 10_000, None),
+    ];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
     assert!(got.lines.is_empty());
     assert_eq!((got.gaps.unassigned, got.gaps.unrated), (1, 1));
@@ -757,13 +989,31 @@ fn gaps_are_named_not_hidden() {
 #[test]
 fn no_rule_is_a_gap_not_a_guess() {
     let services = profile(&["74.10.0"]);
-    let before = tax(Some(&services), &[income(day(2024, 11, 10), 1_000_000, None)], &[], quarter(2024, 4));
+    let before = tax(
+        Some(&services),
+        &[income(day(2024, 11, 10), 1_000_000, None)],
+        &[],
+        quarter(2024, 4),
+    );
     assert_eq!(before.gaps.no_rule, [IncomeKind::Other]);
     assert!(before.lines.is_empty());
     let it = profile(&["62.01.0"]);
-    let last = tax(Some(&it), &[income(day(2031, 12, 31), 1_000_000, None)], &[], quarter(2031, 4));
-    assert_eq!(last.lines, [plain(IncomeKind::HighTech, 1_000_000, "1", 10_000)]);
-    let after = tax(Some(&it), &[income(day(2032, 1, 1), 1_000_000, None)], &[], quarter(2032, 1));
+    let last = tax(
+        Some(&it),
+        &[income(day(2031, 12, 31), 1_000_000, None)],
+        &[],
+        quarter(2031, 4),
+    );
+    assert_eq!(
+        last.lines,
+        [plain(IncomeKind::HighTech, 1_000_000, "1", 10_000)]
+    );
+    let after = tax(
+        Some(&it),
+        &[income(day(2032, 1, 1), 1_000_000, None)],
+        &[],
+        quarter(2032, 1),
+    );
     assert_eq!(after.gaps.no_rule, [IncomeKind::HighTech]);
 }
 
@@ -776,7 +1026,10 @@ fn no_rule_is_a_gap_not_a_guess() {
 fn the_kind_chosen_in_the_profile_wins() {
     let mut shop = profile(&["47.91.0"]);
     shop.kinds.insert(code("47.91.0"), IncomeKind::Trade);
-    let books = [income(day(2026, 7, 1), 1_000_000, None), ordinary(day(2026, 7, 2), 960_000)];
+    let books = [
+        income(day(2026, 7, 1), 1_000_000, None),
+        ordinary(day(2026, 7, 2), 960_000),
+    ];
     let got = tax(Some(&shop), &books, &[], quarter(2026, 3));
     let trade = Line {
         kind: IncomeKind::Trade,
@@ -812,7 +1065,10 @@ fn default_kinds_follow_the_list() {
     assert_eq!(default_kind(&code("62.02.9"), today), IncomeKind::HighTech);
     assert_eq!(default_kind(&code("74.10.0"), today), IncomeKind::Other);
     assert_eq!(default_kind(&code("47.91.0"), today), IncomeKind::Other);
-    assert_eq!(default_kind(&code("62.01.0"), day(2024, 12, 31)), IncomeKind::Other);
+    assert_eq!(
+        default_kind(&code("62.01.0"), day(2024, 12, 31)),
+        IncomeKind::Other
+    );
 }
 
 /// Закрытый квартал отдаёт перенос из снимка: правка его данных после
@@ -821,9 +1077,13 @@ fn default_kinds_follow_the_list() {
 #[test]
 fn a_closed_quarter_keeps_its_carry() {
     let profile = profile(&["74.10.0"]);
-    let mut books = vec![ordinary(day(2026, 2, 10), 200_000), income(day(2026, 4, 20), 500_000, None)];
+    let mut books = vec![
+        ordinary(day(2026, 2, 10), 200_000),
+        income(day(2026, 4, 20), 500_000, None),
+    ];
     let first = tax(Some(&profile), &books, &[], quarter(2026, 1));
-    let closing = Closing::close(&first, day(2026, 4, 15), at(1_770_000_000_000)).expect("квартал кончился");
+    let closing =
+        Closing::close(&first, day(2026, 4, 15), at(1_770_000_000_000)).expect("квартал кончился");
     let closings = [closing];
     // Расход I квартала внесли после закрытия.
     books.push(ordinary(day(2026, 3, 1), 100_000));
@@ -831,15 +1091,24 @@ fn a_closed_quarter_keeps_its_carry() {
     assert!(live.differs_from(&closings[0]));
     let second = tax(Some(&profile), &books, &closings, quarter(2026, 2));
     // Перенос — 12 000 из снимка, а не 18 000 пересчитанных.
-    assert_eq!(second.lines, [other(500_000, 50_000, 0, 0, 12_000, 22_500, 38_000, 0)]);
+    assert_eq!(
+        second.lines,
+        [other(500_000, 50_000, 0, 0, 12_000, 22_500, 38_000, 0)]
+    );
     // Открыли снова — перенос пересчитан: 50 000 − 18 000 = 32 000.
-    let reopened = [closings[0].reopen(at(1_770_000_000_001)).expect("был закрыт")];
+    let reopened = [closings[0]
+        .reopen(at(1_770_000_000_001))
+        .expect("был закрыт")];
     let again = tax(Some(&profile), &books, &reopened, quarter(2026, 2));
     assert_eq!(again.tax, 32_000);
 }
 
 /// Книга для поиска расхождения: только эти записи и снимки.
-fn drift_books<'a>(profile: &'a ProfileData, operations: &'a [Operation], closings: &'a [Closing]) -> Books<'a> {
+fn drift_books<'a>(
+    profile: &'a ProfileData,
+    operations: &'a [Operation],
+    closings: &'a [Closing],
+) -> Books<'a> {
     Books {
         documents: &[],
         operations,
@@ -856,9 +1125,16 @@ fn scan(books: Books<'_>) -> Option<(QuarterTax, &Closing)> {
 }
 
 /// Снимок квартала по этим записям и снимкам, как его кладёт «Закрыть».
-fn closed(profile: &ProfileData, operations: &[Operation], closings: &[Closing], q: Quarter, now: i64) -> Closing {
+fn closed(
+    profile: &ProfileData,
+    operations: &[Operation],
+    closings: &[Closing],
+    q: Quarter,
+    now: i64,
+) -> Closing {
     let today = day(2030, 1, 2);
-    Closing::close(&tax(Some(profile), operations, closings, q), today, at(now)).expect("квартал кончился и посчитан")
+    Closing::close(&tax(Some(profile), operations, closings, q), today, at(now))
+        .expect("квартал кончился и посчитан")
 }
 
 /// Забытый доход в закрытом квартале находится, и расчёт — тот же, что
@@ -879,22 +1155,54 @@ fn the_first_drifted_quarter_is_found() {
         ordinary(day(2026, 5, 10), 200_000),
     ];
     let mut closings = vec![closed(&profile, &books, &[], first, 1_770_000_000_000)];
-    closings.push(closed(&profile, &books, &closings, second, 1_770_000_000_001));
-    assert_eq!(scan(drift_books(&profile, &books, &[])), None, "снимков нет");
-    assert_eq!(scan(drift_books(&profile, &books, &closings)), None, "данные те же");
+    closings.push(closed(
+        &profile,
+        &books,
+        &closings,
+        second,
+        1_770_000_000_001,
+    ));
+    assert_eq!(
+        scan(drift_books(&profile, &books, &[])),
+        None,
+        "снимков нет"
+    );
+    assert_eq!(
+        scan(drift_books(&profile, &books, &closings)),
+        None,
+        "данные те же"
+    );
 
     books.push(income(day(2026, 6, 1), 300_000, None));
-    let (found, closing) = scan(drift_books(&profile, &books, &closings)).expect("II квартал разошёлся");
+    let (found, closing) =
+        scan(drift_books(&profile, &books, &closings)).expect("II квартал разошёлся");
     assert_eq!(found, tax(Some(&profile), &books, &closings, second));
-    assert_eq!(found.lines, [other(800_000, 80_000, 200_000, 12_000, 0, 36_000, 68_000, 0)]);
-    assert_eq!((found.tax, closing.data().tax, closing.quarter()), (68_000, 38_000, second));
+    assert_eq!(
+        found.lines,
+        [other(
+            800_000, 80_000, 200_000, 12_000, 0, 36_000, 68_000, 0
+        )]
+    );
+    assert_eq!(
+        (found.tax, closing.data().tax, closing.quarter()),
+        (68_000, 38_000, second)
+    );
 
     books.push(income(day(2026, 3, 1), 100_000, None));
-    let (found, closing) = scan(drift_books(&profile, &books, &closings)).expect("I квартал разошёлся");
+    let (found, closing) =
+        scan(drift_books(&profile, &books, &closings)).expect("I квартал разошёлся");
     assert_eq!(found, tax(Some(&profile), &books, &closings, first));
-    assert_eq!((found.quarter, found.tax, closing.data().tax), (first, 110_000, 100_000));
+    assert_eq!(
+        (found.quarter, found.tax, closing.data().tax),
+        (first, 110_000, 100_000)
+    );
 
-    let reopened = [closings[0].reopen(at(1_770_000_000_002)).expect("был закрыт"), closings[1].clone()];
+    let reopened = [
+        closings[0]
+            .reopen(at(1_770_000_000_002))
+            .expect("был закрыт"),
+        closings[1].clone(),
+    ];
     let (found, _) = scan(drift_books(&profile, &books, &reopened)).expect("II квартал разошёлся");
     assert_eq!(found, tax(Some(&profile), &books, &reopened, second));
     assert_eq!(found.quarter, second);
@@ -918,8 +1226,20 @@ fn every_closed_quarter_of_a_period_is_listed() {
         income(day(2026, 7, 15), 700_000, None),
     ];
     let mut closings = vec![closed(&profile, &books, &[], first, 1_770_000_000_000)];
-    closings.push(closed(&profile, &books, &closings, second, 1_770_000_000_001));
-    closings.push(closed(&profile, &books, &closings, third, 1_770_000_000_002));
+    closings.push(closed(
+        &profile,
+        &books,
+        &closings,
+        second,
+        1_770_000_000_001,
+    ));
+    closings.push(closed(
+        &profile,
+        &books,
+        &closings,
+        third,
+        1_770_000_000_002,
+    ));
     books.push(income(day(2026, 3, 1), 100_000, None));
     books.push(income(day(2026, 9, 1), 200_000, None));
     let books = drift_books(&profile, &books, &closings);
@@ -928,20 +1248,58 @@ fn every_closed_quarter_of_a_period_is_listed() {
     let year = closed_in(books, today, first..=quarter(2026, 4));
     let got: Vec<(Quarter, i64, i64, bool)> = year
         .iter()
-        .map(|(now, closing)| (now.quarter, now.tax, closing.data().tax, now.drifted_from(closing)))
+        .map(|(now, closing)| {
+            (
+                now.quarter,
+                now.tax,
+                closing.data().tax,
+                now.drifted_from(closing),
+            )
+        })
         .collect();
     assert_eq!(
         got,
-        [(first, 110_000, 100_000, true), (second, 50_000, 50_000, false), (third, 90_000, 70_000, true)]
+        [
+            (first, 110_000, 100_000, true),
+            (second, 50_000, 50_000, false),
+            (third, 90_000, 70_000, true)
+        ]
     );
     for (now, _) in &year {
-        assert_eq!(*now, super::quarter(books, now.quarter), "расчёт {:?} — как у quarter", now.quarter);
+        assert_eq!(
+            *now,
+            super::quarter(books, now.quarter),
+            "расчёт {:?} — как у quarter",
+            now.quarter
+        );
     }
-    let quarters = |list: &[(QuarterTax, &Closing)]| list.iter().map(|(now, _)| now.quarter).collect::<Vec<_>>();
-    assert_eq!(quarters(&closed_in(books, today, second..=third)), [second, third], "период — II и III");
-    assert!(quarters(&closed_in(books, today, quarter(2026, 4)..=quarter(2026, 4))).is_empty(), "IV не закрыт");
-    assert_eq!(quarters(&closed_in(books, day(2026, 9, 30), ..)), [first, second], "III ещё идёт");
-    assert_eq!(scan(books).map(|(now, _)| now.quarter), Some(first), "первый разошедшийся — I");
+    let quarters = |list: &[(QuarterTax, &Closing)]| {
+        list.iter().map(|(now, _)| now.quarter).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        quarters(&closed_in(books, today, second..=third)),
+        [second, third],
+        "период — II и III"
+    );
+    assert!(
+        quarters(&closed_in(
+            books,
+            today,
+            quarter(2026, 4)..=quarter(2026, 4)
+        ))
+        .is_empty(),
+        "IV не закрыт"
+    );
+    assert_eq!(
+        quarters(&closed_in(books, day(2026, 9, 30), ..)),
+        [first, second],
+        "III ещё идёт"
+    );
+    assert_eq!(
+        scan(books).map(|(now, _)| now.quarter),
+        Some(first),
+        "первый разошедшийся — I"
+    );
 }
 
 /// Цепочка идёт от предыдущего снимка и сквозь открытые кварталы между
@@ -965,14 +1323,35 @@ fn the_drift_chain_starts_at_the_previous_snapshot() {
         income(day(2026, 7, 15), 1_000_000, None),
     ];
     let mut closings = vec![closed(&profile, &books, &[], first, 1_770_000_000_000)];
-    closings.push(closed(&profile, &books, &closings, third, 1_770_000_000_001));
-    assert_eq!(closings[1].data().lines, [other(1_000_000, 100_000, 0, 0, 59_500, 45_000, 45_000, 4_500)]);
-    assert_eq!(scan(drift_books(&profile, &books, &closings)), None, "данные те же");
+    closings.push(closed(
+        &profile,
+        &books,
+        &closings,
+        third,
+        1_770_000_000_001,
+    ));
+    assert_eq!(
+        closings[1].data().lines,
+        [other(
+            1_000_000, 100_000, 0, 0, 59_500, 45_000, 45_000, 4_500
+        )]
+    );
+    assert_eq!(
+        scan(drift_books(&profile, &books, &closings)),
+        None,
+        "данные те же"
+    );
 
     books.push(ordinary(day(2026, 5, 10), 1_000_000));
-    let (found, closing) = scan(drift_books(&profile, &books, &closings)).expect("III квартал разошёлся");
+    let (found, closing) =
+        scan(drift_books(&profile, &books, &closings)).expect("III квартал разошёлся");
     assert_eq!(found, tax(Some(&profile), &books, &closings, third));
-    assert_eq!(found.lines, [other(1_000_000, 100_000, 0, 0, 119_500, 45_000, 45_000, 64_500)]);
+    assert_eq!(
+        found.lines,
+        [other(
+            1_000_000, 100_000, 0, 0, 119_500, 45_000, 45_000, 64_500
+        )]
+    );
     assert_eq!((found.tax, closing.data().tax), (45_000, 45_000));
     books.pop();
 
@@ -997,10 +1376,17 @@ fn an_incomplete_calculation_is_no_drift() {
     let two = profile(&["74.10.0", "62.01.0"]);
     let live = tax(Some(&two), &books, &closings, q);
     assert!(live.differs_from(&closings[0]) && live.known().is_none());
-    assert_eq!(scan(drift_books(&two, &books, &closings)), None, "второй код в профиле");
+    assert_eq!(
+        scan(drift_books(&two, &books, &closings)),
+        None,
+        "второй код в профиле"
+    );
 
     books.push(income(day(2026, 3, 1), 100_000, None));
-    assert!(scan(drift_books(&one, &books, &closings)).is_some(), "забытый доход");
+    assert!(
+        scan(drift_books(&one, &books, &closings)).is_some(),
+        "забытый доход"
+    );
     let unreadable = Books {
         unreadable: 1,
         ..drift_books(&one, &books, &closings)
@@ -1018,10 +1404,22 @@ fn only_a_whole_calculation_has_a_sum() {
     let amd = income(day(2026, 1, 15), 1_000_000, None);
     let usd = usd_income(day(2026, 1, 20), 10_000, None);
     assert_eq!(tax(Some(&one), &[], &[], q).known(), Some(0), "дохода нет");
-    assert_eq!(tax(Some(&one), std::slice::from_ref(&amd), &[], q).known(), Some(100_000), "доход посчитан");
+    assert_eq!(
+        tax(Some(&one), std::slice::from_ref(&amd), &[], q).known(),
+        Some(100_000),
+        "доход посчитан"
+    );
     let both = tax(Some(&one), &[amd.clone(), usd.clone()], &[], q);
-    assert_eq!((both.tax, both.known()), (100_000, None), "часть дохода без курса");
-    assert_eq!(tax(Some(&one), std::slice::from_ref(&usd), &[], q).known(), None, "весь доход без курса");
+    assert_eq!(
+        (both.tax, both.known()),
+        (100_000, None),
+        "часть дохода без курса"
+    );
+    assert_eq!(
+        tax(Some(&one), std::slice::from_ref(&usd), &[], q).known(),
+        None,
+        "весь доход без курса"
+    );
     assert_eq!(tax(None, &[amd], &[], q).known(), None, "кодов нет");
 }
 
@@ -1034,11 +1432,27 @@ fn a_new_split_of_expenses_is_no_drift() {
     let q = quarter(2026, 1);
     let sale = income(day(2026, 1, 15), 1_000_000, None);
     let shared = ordinary(day(2026, 2, 10), 200_000);
-    let closings = [closed(&profile, &[sale.clone(), shared], &[], q, 1_770_000_000_000)];
-    let attributed = expense(day(2026, 2, 10), 200_000, Proof::SettlementInvoice, Nature::Ordinary, Some("74.10.0"));
+    let closings = [closed(
+        &profile,
+        &[sale.clone(), shared],
+        &[],
+        q,
+        1_770_000_000_000,
+    )];
+    let attributed = expense(
+        day(2026, 2, 10),
+        200_000,
+        Proof::SettlementInvoice,
+        Nature::Ordinary,
+        Some("74.10.0"),
+    );
     let books = [sale, attributed];
     let live = tax(Some(&profile), &books, &closings, q);
-    assert_ne!(live.lines, closings[0].data().lines, "расходы разделились иначе");
+    assert_ne!(
+        live.lines,
+        closings[0].data().lines,
+        "расходы разделились иначе"
+    );
     assert!(!live.differs_from(&closings[0]));
     assert_eq!(scan(drift_books(&profile, &books, &closings)), None);
 }
@@ -1052,7 +1466,11 @@ fn leaving_after_closing_is_a_drift() {
     let q = quarter(2026, 4);
     let mut books = vec![income(day(2026, 10, 5), 1_000_000, Some("74.10.0"))];
     let closings = [closed(&profile, &books, &[], q, 1_770_000_000_000)];
-    assert_eq!(scan(drift_books(&profile, &books, &closings)), None, "данные те же");
+    assert_eq!(
+        scan(drift_books(&profile, &books, &closings)),
+        None,
+        "данные те же"
+    );
     books.push(income(day(2026, 12, 20), 300_000, Some("70.22.0")));
     let (got, closing) = scan(drift_books(&profile, &books, &closings)).expect("квартал разошёлся");
     assert!(matches!(got.regime, Regime::Left { .. }));
@@ -1068,8 +1486,15 @@ fn a_quarter_still_going_is_not_compared() {
     let q = quarter(2026, 1);
     let books = [income(day(2026, 1, 15), 1_000_000, None)];
     let closings = [closed(&profile, &books, &[], q, 1_770_000_000_000)];
-    assert_eq!(drifted(drift_books(&profile, &[], &closings), day(2026, 3, 31)), None, "последний день квартала");
-    assert!(drifted(drift_books(&profile, &[], &closings), day(2026, 4, 1)).is_some(), "квартал кончился");
+    assert_eq!(
+        drifted(drift_books(&profile, &[], &closings), day(2026, 3, 31)),
+        None,
+        "последний день квартала"
+    );
+    assert!(
+        drifted(drift_books(&profile, &[], &closings), day(2026, 4, 1)).is_some(),
+        "квартал кончился"
+    );
 }
 
 /// Живых снимков квартала два (слияние копий, задача 41): сверяется
@@ -1085,7 +1510,8 @@ fn the_latest_snapshot_is_the_one_compared() {
     let closings = [newer.clone(), older];
     assert_eq!(scan(drift_books(&profile, &books, &closings)), None);
     books.pop();
-    let (found, closing) = scan(drift_books(&profile, &books, &closings)).expect("разошёлся с новым");
+    let (found, closing) =
+        scan(drift_books(&profile, &books, &closings)).expect("разошёлся с новым");
     assert_eq!((found.tax, closing.id()), (100_000, newer.id()));
 }
 
@@ -1103,7 +1529,11 @@ fn a_quarter_before_the_rules_does_not_close() {
     assert!(first.closable(today));
     let closing = Closing::close(&first, today, at(1)).expect("квартал правил закрывается");
     let text = serde_json::to_string(&closing).expect("снимок пишется");
-    assert_eq!(serde_json::from_str::<Closing>(&text).ok(), Some(closing), "снимок читается обратно");
+    assert_eq!(
+        serde_json::from_str::<Closing>(&text).ok(),
+        Some(closing),
+        "снимок читается обратно"
+    );
 }
 
 /// Закрыть можно только кончившийся и посчитанный целиком квартал.
@@ -1167,7 +1597,12 @@ fn a_quarter_before_registration_is_not_the_entrepreneurs() {
     let mut failures = Vec::new();
 
     let before = tax(Some(&november), &[], &[], third);
-    if before.not_yet != Some(NotYet { registered: day(2026, 11, 6), records: 0 }) {
+    if before.not_yet
+        != Some(NotYet {
+            registered: day(2026, 11, 6),
+            records: 0,
+        })
+    {
         failures.push(format!("III квартал до регистрации: {:?}", before.not_yet));
     }
     if before.closable(today) {
@@ -1184,16 +1619,23 @@ fn a_quarter_before_registration_is_not_the_entrepreneurs() {
 
     // Квартал регистрации — обычный: закрывается, когда кончился.
     let own = tax(Some(&november), &[], &[], fourth);
-    if own.not_yet.is_some() || !own.closable(day(2027, 1, 10)) || report::report(&own, None).is_err() {
+    if own.not_yet.is_some()
+        || !own.closable(day(2027, 1, 10))
+        || report::report(&own, None).is_err()
+    {
         failures.push(format!("IV квартал регистрации: {:?}", own.not_yet));
     }
 
     // Граница — последний день квартала: регистрация в нём делает квартал
     // своим, а 1 октября — уже следующим.
     for (on, expected) in [(day(2026, 9, 30), false), (day(2026, 10, 1), true)] {
-        let got = tax(Some(&registered(Some(on))), &[], &[], third).not_yet.is_some();
+        let got = tax(Some(&registered(Some(on))), &[], &[], third)
+            .not_yet
+            .is_some();
         if got != expected {
-            failures.push(format!("регистрация {on:?}: «ещё не ИП» — {got}, а ждали {expected}"));
+            failures.push(format!(
+                "регистрация {on:?}: «ещё не ИП» — {got}, а ждали {expected}"
+            ));
         }
     }
 
@@ -1205,17 +1647,24 @@ fn a_quarter_before_registration_is_not_the_entrepreneurs() {
     }
 
     // Доход и расход до регистрации — названы числом.
-    let books = [income(day(2026, 8, 15), 100_000, None), ordinary(day(2026, 9, 1), 20_000)];
+    let books = [
+        income(day(2026, 8, 15), 100_000, None),
+        ordinary(day(2026, 9, 1), 20_000),
+    ];
     let with_records = tax(Some(&november), &books, &[], third);
     if with_records.not_yet.map(|not_yet| not_yet.records) != Some(2) {
         failures.push(format!("записи до регистрации: {:?}", with_records.not_yet));
     }
 
     // Закрытый раньше, когда дня регистрации в профиле не было, — его снимок.
-    let closing = Closing::close(&plain, today, at(1)).expect("без дня регистрации квартал закрывается");
+    let closing =
+        Closing::close(&plain, today, at(1)).expect("без дня регистрации квартал закрывается");
     let closings = [closing.clone()];
     let after = tax(Some(&november), &[], &closings, third);
-    if !matches!(report::report(&after, Some(&closing)), Ok(report::Ready { .. })) {
+    if !matches!(
+        report::report(&after, Some(&closing)),
+        Ok(report::Ready { .. })
+    ) {
         failures.push("снимок, закрытый до дня регистрации, не отдаёт числа".to_owned());
     }
 
@@ -1237,7 +1686,10 @@ fn turnover_for_the_threshold_misses_unrated_income() {
     let first = tax(Some(&profile), &last_year, &[], quarter(2026, 1));
     assert_eq!(first.gaps.year_unrated, 1);
     assert!(!first.complete());
-    let this_year = [usd_income(day(2026, 3, 10), 30_000_000, None), income(day(2026, 5, 10), 10_000_000, None)];
+    let this_year = [
+        usd_income(day(2026, 3, 10), 30_000_000, None),
+        income(day(2026, 5, 10), 10_000_000, None),
+    ];
     let second = tax(Some(&profile), &this_year, &[], quarter(2026, 2));
     assert_eq!(second.gaps.year_unrated, 1);
     assert!(!second.complete());
@@ -1247,7 +1699,12 @@ fn turnover_for_the_threshold_misses_unrated_income() {
         usd_income(day(2025, 12, 15), 5_000_000, None),
         income(day(2026, 2, 1), 1_000_000, None),
     ];
-    assert_eq!(tax(Some(&profile), &over, &[], quarter(2026, 1)).gaps.year_unrated, 0);
+    assert_eq!(
+        tax(Some(&profile), &over, &[], quarter(2026, 1))
+            .gaps
+            .year_unrated,
+        0
+    );
 }
 
 /// Нечитаемая запись — неизвестный доход или расход: квартал не посчитан
@@ -1306,8 +1763,14 @@ fn with_id(operation: Operation, id: &str) -> Operation {
 fn the_day_of_an_excluded_code_is_wholly_outside() {
     let profile = profile(&["62.01.0", "70.22.0"]);
     let books = [
-        with_id(income(day(2026, 8, 1), 1_000_000, Some("62.01.0")), "00000000-0000-4000-8000-000000000000"),
-        with_id(income(day(2026, 8, 1), 200_000, Some("70.22.0")), "ffffffff-ffff-4fff-bfff-ffffffffffff"),
+        with_id(
+            income(day(2026, 8, 1), 1_000_000, Some("62.01.0")),
+            "00000000-0000-4000-8000-000000000000",
+        ),
+        with_id(
+            income(day(2026, 8, 1), 200_000, Some("70.22.0")),
+            "ffffffff-ffff-4fff-bfff-ffffffffffff",
+        ),
     ];
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
     assert!(got.lines.is_empty(), "строки: {:?}", got.lines);
@@ -1346,8 +1809,14 @@ fn an_excluded_code_needs_the_income_code() {
     assert!(!got.complete());
     assert!(activity_needed(Some(&profile), day(2026, 8, 1)));
     assert!(!activity_needed(Some(&profile), day(2025, 6, 30)));
-    assert!(!activity_needed(Some(&self::profile(&["74.10.0", "73.11.0"])), day(2026, 8, 1)));
-    assert!(activity_needed(Some(&self::profile(&["62.01.0", "73.11.0"])), day(2026, 8, 1)));
+    assert!(!activity_needed(
+        Some(&self::profile(&["74.10.0", "73.11.0"])),
+        day(2026, 8, 1)
+    ));
+    assert!(activity_needed(
+        Some(&self::profile(&["62.01.0", "73.11.0"])),
+        day(2026, 8, 1)
+    ));
 }
 
 /// Выпущенный акт на 1 500 000 ֏ за дизайн с кодом 74.10.0.
@@ -1371,7 +1840,10 @@ fn documents_bring_their_activity() {
     let act: Document = serde_json::from_str(ISSUED_ACT).expect("акт читается");
     let profile = profile(&["62.01.0", "74.10.0"]);
     let got = quarter_of(&[act], Some(&profile), &[], &[], quarter(2026, 4));
-    assert_eq!(got.lines, [other(1_500_000, 150_000, 0, 0, 0, 67_500, 150_000, 0)]);
+    assert_eq!(
+        got.lines,
+        [other(1_500_000, 150_000, 0, 0, 0, 67_500, 150_000, 0)]
+    );
 }
 
 /// Строка налога дохода важнее строки кода (ст. 258, ч. 1): у IT 1 % на
@@ -1405,11 +1877,18 @@ fn the_income_row_beats_the_row_of_the_code() {
 /// у него есть.
 #[test]
 fn documents_bring_their_income_row() {
-    let text = ISSUED_ACT.replacen(r#""activity":"74.10.0""#, r#""activity":"74.10.0","income_kind":"assets""#, 1);
+    let text = ISSUED_ACT.replacen(
+        r#""activity":"74.10.0""#,
+        r#""activity":"74.10.0","income_kind":"assets""#,
+        1,
+    );
     let act: Document = serde_json::from_str(&text).expect("акт читается");
     let profile = profile(&["62.01.0", "74.10.0"]);
     let got = quarter_of(&[act], Some(&profile), &[], &[], quarter(2026, 4));
-    assert_eq!(got.lines, [plain(IncomeKind::Assets, 1_500_000, "10", 150_000)]);
+    assert_eq!(
+        got.lines,
+        [plain(IncomeKind::Assets, 1_500_000, "10", 150_000)]
+    );
 }
 
 /// Продажа имущества — в обороте всех видов: её вес уменьшает долю общих
@@ -1450,8 +1929,15 @@ fn an_income_row_weighs_in_the_split_of_shared_expenses() {
 fn an_expense_with_its_code_keeps_out_of_the_split() {
     let mut profile = profile(&["47.91.0"]);
     profile.kinds.insert(code("47.91.0"), IncomeKind::Trade);
-    let sales = [income(day(2026, 7, 10), 1_000_000, None), income_as(day(2026, 8, 10), 1_000_000, IncomeKind::Assets)];
-    let shared = [sales[0].clone(), sales[1].clone(), ordinary(day(2026, 9, 1), 900_000)];
+    let sales = [
+        income(day(2026, 7, 10), 1_000_000, None),
+        income_as(day(2026, 8, 10), 1_000_000, IncomeKind::Assets),
+    ];
+    let shared = [
+        sales[0].clone(),
+        sales[1].clone(),
+        ordinary(day(2026, 9, 1), 900_000),
+    ];
     let got = tax(Some(&profile), &shared, &[], quarter(2026, 3));
     assert_eq!(got.tax, 157_250);
     assert_eq!(got.refused.split, 1);
@@ -1460,7 +1946,13 @@ fn an_expense_with_its_code_keeps_out_of_the_split() {
     let own = [
         sales[0].clone(),
         sales[1].clone(),
-        expense(day(2026, 9, 1), 900_000, Proof::SettlementInvoice, Nature::Ordinary, Some("47.91.0")),
+        expense(
+            day(2026, 9, 1),
+            900_000,
+            Proof::SettlementInvoice,
+            Nature::Ordinary,
+            Some("47.91.0"),
+        ),
     ];
     let got = tax(Some(&profile), &own, &[], quarter(2026, 3));
     assert_eq!(got.tax, 114_500);
@@ -1480,10 +1972,27 @@ fn only_an_income_row_leaves_shared_expenses_without_a_base() {
     assert_eq!((got.refused.no_base, got.refused.split), (1, 0));
     assert!(got.complete());
 
-    let own = [sale, expense(day(2026, 9, 1), 500_000, Proof::SettlementInvoice, Nature::Ordinary, Some("74.10.0"))];
+    let own = [
+        sale,
+        expense(
+            day(2026, 9, 1),
+            500_000,
+            Proof::SettlementInvoice,
+            Nature::Ordinary,
+            Some("74.10.0"),
+        ),
+    ];
     let got = tax(Some(&design), &own, &[], quarter(2026, 3));
-    let line = got.lines.iter().find(|line| line.kind == IncomeKind::Other).expect("строка прочей деятельности");
-    assert_eq!(line.deduction.map(|deduction| (deduction.current, deduction.carry_out)), Some((30_000, 30_000)));
+    let line = got
+        .lines
+        .iter()
+        .find(|line| line.kind == IncomeKind::Other)
+        .expect("строка прочей деятельности");
+    assert_eq!(
+        line.deduction
+            .map(|deduction| (deduction.current, deduction.carry_out)),
+        Some((30_000, 30_000))
+    );
     assert_eq!(got.refused.no_base, 0);
 }
 
@@ -1513,9 +2022,19 @@ fn the_expense_form_asks_the_code_only_beside_an_income_row() {
     let design = profile(&["74.10.0"]);
     let it = profile(&["62.01.0"]);
     assert!(expense_activity_needed(&[], &sold, Some(&design), day_of));
-    assert!(!expense_activity_needed(&[], &sold, Some(&design), day(2026, 10, 1)));
+    assert!(!expense_activity_needed(
+        &[],
+        &sold,
+        Some(&design),
+        day(2026, 10, 1)
+    ));
     assert!(!expense_activity_needed(&[], &sold, Some(&it), day_of));
-    assert!(!expense_activity_needed(&[], &plain_income, Some(&design), day_of));
+    assert!(!expense_activity_needed(
+        &[],
+        &plain_income,
+        Some(&design),
+        day_of
+    ));
     assert!(!expense_activity_needed(&[], &sold, None, day_of));
 }
 
@@ -1523,13 +2042,22 @@ fn the_expense_form_asks_the_code_only_beside_an_income_row() {
 fn costed(date: Date, drams: i64, cost: Cost, activity: Option<&str>) -> Operation {
     operation(OperationData {
         cost: Some(cost),
-        ..expense(date, drams, Proof::SettlementInvoice, Nature::Ordinary, activity).data().clone()
+        ..expense(
+            date,
+            drams,
+            Proof::SettlementInvoice,
+            Nature::Ordinary,
+            activity,
+        )
+        .data()
+        .clone()
     })
 }
 
 /// Расход в долларах по курсу ЦБ — прямой, сбытовой или не сказано.
 fn usd_expense(date: Date, cents: i64, rate_e4: i64, cost: Option<Cost>) -> Operation {
-    let rate = ExchangeRate::new(Currency::Usd, rate_e4, date, RateSource::Manual).expect("в тесте — годный курс");
+    let rate = ExchangeRate::new(Currency::Usd, rate_e4, date, RateSource::Manual)
+        .expect("в тесте — годный курс");
     operation(OperationData {
         amount: Money::new(cents, Currency::Usd),
         rate: Some(rate),
@@ -1556,22 +2084,71 @@ fn split_of(got: &QuarterTax, kind: IncomeKind) -> Option<(Option<i64>, i64)> {
 fn a_direct_expense_goes_to_its_row_whole() {
     let mut shop = profile(&["47.91.0"]);
     shop.kinds.insert(code("47.91.0"), IncomeKind::Trade);
-    let sales = [income(day(2026, 7, 10), 1_000_000, None), income_as(day(2026, 8, 10), 1_000_000, IncomeKind::Assets)];
+    let sales = [
+        income(day(2026, 7, 10), 1_000_000, None),
+        income_as(day(2026, 8, 10), 1_000_000, IncomeKind::Assets),
+    ];
     let with = |expense: Operation| vec![sales[0].clone(), sales[1].clone(), expense];
     let alone = |expense: Operation| vec![sales[0].clone(), expense];
     let mut wrong = Vec::new();
     for (name, books, tax_due, split, known) in [
-        ("прямой с кодом", with(costed(day(2026, 9, 1), 900_000, Cost::Direct, Some("47.91.0"))), 114_500, 0, Some(Some(900_000))),
-        ("прямой без кода", with(costed(day(2026, 9, 1), 900_000, Cost::Direct, None)), 157_250, 1, Some(None)),
-        ("сбытовой", with(costed(day(2026, 9, 1), 900_000, Cost::Overhead, None)), 157_250, 1, Some(Some(0))),
-        ("не сказано", with(ordinary(day(2026, 9, 1), 900_000)), 157_250, 1, Some(None)),
-        ("прямой без продажи", alone(costed(day(2026, 9, 1), 900_000, Cost::Direct, None)), 14_500, 0, Some(Some(900_000))),
-        ("сбытовой без продажи", alone(costed(day(2026, 9, 1), 900_000, Cost::Overhead, None)), 14_500, 0, Some(Some(0))),
+        (
+            "прямой с кодом",
+            with(costed(
+                day(2026, 9, 1),
+                900_000,
+                Cost::Direct,
+                Some("47.91.0"),
+            )),
+            114_500,
+            0,
+            Some(Some(900_000)),
+        ),
+        (
+            "прямой без кода",
+            with(costed(day(2026, 9, 1), 900_000, Cost::Direct, None)),
+            157_250,
+            1,
+            Some(None),
+        ),
+        (
+            "сбытовой",
+            with(costed(day(2026, 9, 1), 900_000, Cost::Overhead, None)),
+            157_250,
+            1,
+            Some(Some(0)),
+        ),
+        (
+            "не сказано",
+            with(ordinary(day(2026, 9, 1), 900_000)),
+            157_250,
+            1,
+            Some(None),
+        ),
+        (
+            "прямой без продажи",
+            alone(costed(day(2026, 9, 1), 900_000, Cost::Direct, None)),
+            14_500,
+            0,
+            Some(Some(900_000)),
+        ),
+        (
+            "сбытовой без продажи",
+            alone(costed(day(2026, 9, 1), 900_000, Cost::Overhead, None)),
+            14_500,
+            0,
+            Some(Some(0)),
+        ),
     ] {
         let got = tax(Some(&shop), &books, &[], quarter(2026, 3));
         let direct = split_of(&got, IncomeKind::Trade).map(|(direct, _)| direct);
         if (got.tax, got.refused.split, direct, got.complete()) != (tax_due, split, known, true) {
-            wrong.push(format!("{name}: налог {}, доля {}, x.4.1 {direct:?}, полон {}", got.tax, got.refused.split, got.complete()));
+            wrong.push(format!(
+                "{name}: налог {}, доля {}, x.4.1 {direct:?}, полон {}",
+                got.tax,
+                got.refused.split,
+                got.complete()
+            ));
         }
     }
     assert!(wrong.is_empty(), "прямой расход: {wrong:#?}");
@@ -1584,25 +2161,45 @@ fn a_direct_expense_goes_to_its_row_whole() {
 #[test]
 fn a_direct_expense_needs_its_code_among_rows() {
     let two = profile(&["62.01.0", "74.10.0"]);
-    let incomes = [income(day(2026, 7, 10), 300_000, Some("62.01.0")), income(day(2026, 7, 20), 300_000, Some("74.10.0"))];
-    let books = [incomes[0].clone(), incomes[1].clone(), costed(day(2026, 9, 1), 100_000, Cost::Direct, None)];
+    let incomes = [
+        income(day(2026, 7, 10), 300_000, Some("62.01.0")),
+        income(day(2026, 7, 20), 300_000, Some("74.10.0")),
+    ];
+    let books = [
+        incomes[0].clone(),
+        incomes[1].clone(),
+        costed(day(2026, 9, 1), 100_000, Cost::Direct, None),
+    ];
     let got = tax(Some(&two), &books, &[], quarter(2026, 3));
     assert_eq!(got.gaps.undirected, 1);
     assert!(!got.complete());
     assert_eq!(split_of(&got, IncomeKind::Other), Some((Some(0), 0)));
     assert!(direct_activity_needed(Some(&two), day(2026, 9, 1)));
 
-    let coded = [incomes[0].clone(), incomes[1].clone(), costed(day(2026, 9, 1), 100_000, Cost::Direct, Some("74.10.0"))];
+    let coded = [
+        incomes[0].clone(),
+        incomes[1].clone(),
+        costed(day(2026, 9, 1), 100_000, Cost::Direct, Some("74.10.0")),
+    ];
     let got = tax(Some(&two), &coded, &[], quarter(2026, 3));
     assert!(got.complete());
-    assert_eq!(split_of(&got, IncomeKind::Other), Some((Some(100_000), 100_000)));
+    assert_eq!(
+        split_of(&got, IncomeKind::Other),
+        Some((Some(100_000), 100_000))
+    );
 
     let one_row = profile(&["74.10.0", "73.11.0"]);
     assert!(!direct_activity_needed(Some(&one_row), day(2026, 9, 1)));
-    let books = [income(day(2026, 7, 20), 300_000, Some("74.10.0")), costed(day(2026, 9, 1), 100_000, Cost::Direct, None)];
+    let books = [
+        income(day(2026, 7, 20), 300_000, Some("74.10.0")),
+        costed(day(2026, 9, 1), 100_000, Cost::Direct, None),
+    ];
     let got = tax(Some(&one_row), &books, &[], quarter(2026, 3));
     assert!(got.complete());
-    assert_eq!(split_of(&got, IncomeKind::Other), Some((Some(100_000), 100_000)));
+    assert_eq!(
+        split_of(&got, IncomeKind::Other),
+        Some((Some(100_000), 100_000))
+    );
 }
 
 /// x.4.1 и x.4.2 известны, только когда у каждого расхода строки сказано,
@@ -1620,11 +2217,23 @@ fn the_split_is_known_only_when_every_expense_says() {
         costed(day(2026, 8, 3), 50_000, Cost::Overhead, None),
     ];
     let got = tax(Some(&design), &said, &[], quarter(2026, 3));
-    assert_eq!(split_of(&got, IncomeKind::Other), Some((Some(130_000), 180_000)));
+    assert_eq!(
+        split_of(&got, IncomeKind::Other),
+        Some((Some(130_000), 180_000))
+    );
     let mut wrong = Vec::new();
     for (name, extra) in [
         ("без вида", ordinary(day(2026, 8, 4), 20_000)),
-        ("с кодом", expense(day(2026, 8, 4), 20_000, Proof::SettlementInvoice, Nature::Ordinary, Some("74.10.0"))),
+        (
+            "с кодом",
+            expense(
+                day(2026, 8, 4),
+                20_000,
+                Proof::SettlementInvoice,
+                Nature::Ordinary,
+                Some("74.10.0"),
+            ),
+        ),
     ] {
         let mut books = said.clone();
         books.push(extra);
@@ -1657,7 +2266,10 @@ fn marking_expenses_does_not_move_the_total() {
     let old = tax(Some(&design), &before, &[], q);
     let new = tax(Some(&design), &after, &[], q);
     assert_eq!(split_of(&old, IncomeKind::Other), Some((None, 7_767)));
-    assert_eq!(split_of(&new, IncomeKind::Other), Some((Some(3_883), 7_767)));
+    assert_eq!(
+        split_of(&new, IncomeKind::Other),
+        Some((Some(3_883), 7_767))
+    );
     assert_eq!(old.tax, new.tax);
 }
 
@@ -1669,8 +2281,14 @@ fn a_changed_split_after_closing_is_a_drift() {
     let design = profile(&["74.10.0"]);
     let q = quarter(2026, 1);
     let sale = income(day(2026, 1, 15), 1_000_000, None);
-    let direct = [sale.clone(), costed(day(2026, 2, 10), 200_000, Cost::Direct, None)];
-    let overhead = [sale.clone(), costed(day(2026, 2, 10), 200_000, Cost::Overhead, None)];
+    let direct = [
+        sale.clone(),
+        costed(day(2026, 2, 10), 200_000, Cost::Direct, None),
+    ];
+    let overhead = [
+        sale.clone(),
+        costed(day(2026, 2, 10), 200_000, Cost::Overhead, None),
+    ];
     let closings = [closed(&design, &direct, &[], q, 1_770_000_000_000)];
     assert!(!tax(Some(&design), &direct, &closings, q).differs_from(&closings[0]));
     let live = tax(Some(&design), &overhead, &closings, q);
@@ -1679,7 +2297,12 @@ fn a_changed_split_after_closing_is_a_drift() {
 
     let unsaid = [sale, ordinary(day(2026, 2, 10), 200_000)];
     let before = [closed(&design, &unsaid, &[], q, 1_770_000_000_000)];
-    assert_eq!(before[0].data().lines[0].deduction.and_then(|deduction| deduction.direct), None);
+    assert_eq!(
+        before[0].data().lines[0]
+            .deduction
+            .and_then(|deduction| deduction.direct),
+        None
+    );
     assert!(!tax(Some(&design), &direct, &before, q).differs_from(&before[0]));
     assert!(!tax(Some(&design), &overhead, &before, q).differs_from(&before[0]));
 }
@@ -1699,20 +2322,90 @@ fn the_expense_form_asks_whether_direct_only_where_it_counts() {
     let bill = Some(Proof::SettlementInvoice);
     let mut wrong = Vec::new();
     for (name, profile, proof, nature, day_of, expected) in [
-        ("прочая деятельность", Some(&design), bill, Nature::Ordinary, on, true),
-        ("документ не выбран", Some(&design), None, Nature::Ordinary, on, true),
-        ("зарплата платежом банка", Some(&design), Some(Proof::BankPayment), Nature::Levy, on, true),
+        (
+            "прочая деятельность",
+            Some(&design),
+            bill,
+            Nature::Ordinary,
+            on,
+            true,
+        ),
+        (
+            "документ не выбран",
+            Some(&design),
+            None,
+            Nature::Ordinary,
+            on,
+            true,
+        ),
+        (
+            "зарплата платежом банка",
+            Some(&design),
+            Some(Proof::BankPayment),
+            Nature::Levy,
+            on,
+            true,
+        ),
         ("IT и прочая", Some(&both), bill, Nature::Ordinary, on, true),
         ("кодов нет", Some(&none), bill, Nature::Ordinary, on, true),
         ("профиля нет", None, bill, Nature::Ordinary, on, true),
         ("IT", Some(&it), bill, Nature::Ordinary, on, false),
-        ("командировка", Some(&design), bill, Nature::Travel, on, false),
-        ("командировка без документа", Some(&design), None, Nature::Travel, on, false),
-        ("основное средство", Some(&design), bill, Nature::Asset, on, false),
-        ("документа нет", Some(&design), Some(Proof::None), Nature::Ordinary, on, false),
-        ("товар общепита без приготовления", Some(&design), bill, Nature::NonCulinary, on, false),
-        ("покупка платежом банка", Some(&design), Some(Proof::BankPayment), Nature::Ordinary, on, false),
-        ("до правил", Some(&design), bill, Nature::Ordinary, day(2024, 8, 20), false),
+        (
+            "командировка",
+            Some(&design),
+            bill,
+            Nature::Travel,
+            on,
+            false,
+        ),
+        (
+            "командировка без документа",
+            Some(&design),
+            None,
+            Nature::Travel,
+            on,
+            false,
+        ),
+        (
+            "основное средство",
+            Some(&design),
+            bill,
+            Nature::Asset,
+            on,
+            false,
+        ),
+        (
+            "документа нет",
+            Some(&design),
+            Some(Proof::None),
+            Nature::Ordinary,
+            on,
+            false,
+        ),
+        (
+            "товар общепита без приготовления",
+            Some(&design),
+            bill,
+            Nature::NonCulinary,
+            on,
+            false,
+        ),
+        (
+            "покупка платежом банка",
+            Some(&design),
+            Some(Proof::BankPayment),
+            Nature::Ordinary,
+            on,
+            false,
+        ),
+        (
+            "до правил",
+            Some(&design),
+            bill,
+            Nature::Ordinary,
+            day(2024, 8, 20),
+            false,
+        ),
     ] {
         if cost_needed(profile, proof, nature, day_of) != expected {
             wrong.push(name);
@@ -1740,19 +2433,62 @@ fn of_income(date: Date, drams: i64, proof: Proof, nature: Nature, kind: IncomeK
 #[test]
 fn an_expense_of_an_income_row_is_not_deducted() {
     let design = profile(&["74.10.0"]);
-    let incomes = [income(day(2026, 7, 10), 1_000_000, None), income_as(day(2026, 8, 1), 250_000, IncomeKind::Rent)];
+    let incomes = [
+        income(day(2026, 7, 10), 1_000_000, None),
+        income_as(day(2026, 8, 1), 250_000, IncomeKind::Rent),
+    ];
     let with = |expense: Operation| vec![incomes[0].clone(), incomes[1].clone(), expense];
-    let fee = |activity| expense(day(2026, 8, 5), 100_000, Proof::Contract, Nature::Ordinary, activity);
-    let own = of_income(day(2026, 8, 5), 100_000, Proof::Contract, Nature::Ordinary, IncomeKind::Rent);
+    let fee = |activity| {
+        expense(
+            day(2026, 8, 5),
+            100_000,
+            Proof::Contract,
+            Nature::Ordinary,
+            activity,
+        )
+    };
+    let own = of_income(
+        day(2026, 8, 5),
+        100_000,
+        Proof::Contract,
+        Nature::Ordinary,
+        IncomeKind::Rent,
+    );
     let mut wrong = Vec::new();
     for (name, books, tax_due, refused, split) in [
-        ("к строке аренды", with(own), 125_000, Refused { income_row: 1, ..Refused::default() }, (Some(0), 0)),
-        ("общий", with(fee(None)), 120_200, Refused { split: 1, ..Refused::default() }, (None, 80_000)),
-        ("с кодом дизайна", with(fee(Some("74.10.0"))), 119_000, Refused::default(), (None, 100_000)),
+        (
+            "к строке аренды",
+            with(own),
+            125_000,
+            Refused {
+                income_row: 1,
+                ..Refused::default()
+            },
+            (Some(0), 0),
+        ),
+        (
+            "общий",
+            with(fee(None)),
+            120_200,
+            Refused {
+                split: 1,
+                ..Refused::default()
+            },
+            (None, 80_000),
+        ),
+        (
+            "с кодом дизайна",
+            with(fee(Some("74.10.0"))),
+            119_000,
+            Refused::default(),
+            (None, 100_000),
+        ),
     ] {
         let got = tax(Some(&design), &books, &[], quarter(2026, 3));
         let got_split = split_of(&got, IncomeKind::Other);
-        if (got.tax, got.refused, got_split, got.complete()) != (tax_due, refused, Some(split), true) {
+        if (got.tax, got.refused, got_split, got.complete())
+            != (tax_due, refused, Some(split), true)
+        {
             wrong.push(format!(
                 "{name}: налог {}, {:?}, x.4.1 и x.4 {got_split:?}, полон {}",
                 got.tax,
@@ -1761,7 +2497,10 @@ fn an_expense_of_an_income_row_is_not_deducted() {
             ));
         }
     }
-    assert!(wrong.is_empty(), "расход дохода со своей строкой: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "расход дохода со своей строкой: {wrong:#?}"
+    );
 }
 
 /// Расход дохода со своей строкой назван один раз и своей причиной (задача 95):
@@ -1774,18 +2513,45 @@ fn an_expense_of_an_income_row_is_named_once() {
     let design = profile(&["74.10.0"]);
     let books = [
         income(day(2026, 7, 10), 1_000_000, None),
-        of_income(day(2026, 8, 5), 30_000, Proof::None, Nature::Ordinary, IncomeKind::Rent),
-        of_income(day(2026, 8, 6), 20_000, Proof::SettlementInvoice, Nature::Travel, IncomeKind::Assets),
+        of_income(
+            day(2026, 8, 5),
+            30_000,
+            Proof::None,
+            Nature::Ordinary,
+            IncomeKind::Rent,
+        ),
+        of_income(
+            day(2026, 8, 6),
+            20_000,
+            Proof::SettlementInvoice,
+            Nature::Travel,
+            IncomeKind::Assets,
+        ),
     ];
     let got = tax(Some(&design), &books, &[], quarter(2026, 3));
-    assert_eq!(got.refused, Refused { income_row: 2, ..Refused::default() });
+    assert_eq!(
+        got.refused,
+        Refused {
+            income_row: 2,
+            ..Refused::default()
+        }
+    );
     assert_eq!(got.tax, 100_000);
     assert!(got.complete());
     let before = [
         income(day(2024, 11, 10), 1_000_000, None),
-        of_income(day(2024, 11, 15), 30_000, Proof::SettlementInvoice, Nature::Ordinary, IncomeKind::Rent),
+        of_income(
+            day(2024, 11, 15),
+            30_000,
+            Proof::SettlementInvoice,
+            Nature::Ordinary,
+            IncomeKind::Rent,
+        ),
     ];
-    assert_eq!(tax(Some(&design), &before, &[], quarter(2024, 4)).refused, Refused::default());
+    assert_eq!(
+        tax(Some(&design), &before, &[], quarter(2024, 4)).refused,
+        Refused::default()
+    );
 }
 
 /// Форма расхода предлагает рядом с кодами строки доходов квартала (задача 95):
@@ -1799,15 +2565,51 @@ fn the_expense_form_offers_the_income_rows_of_the_quarter() {
     let it = profile(&["62.01.0"]);
     let rent = income_as(day(2026, 7, 10), 300_000, IncomeKind::Rent);
     let sale = income_as(day(2026, 9, 10), 400_000, IncomeKind::Assets);
-    let fee = of_income(day(2026, 8, 5), 30_000, Proof::Contract, Nature::Ordinary, IncomeKind::Rent);
+    let fee = of_income(
+        day(2026, 8, 5),
+        30_000,
+        Proof::Contract,
+        Nature::Ordinary,
+        IncomeKind::Rent,
+    );
     let mut wrong = Vec::new();
     for (name, operations, profile, day_of, expected) in [
-        ("аренда", vec![rent.clone()], Some(&design), on, vec![IncomeKind::Rent]),
-        ("продажа и аренда", vec![sale, rent.clone()], Some(&design), on, vec![IncomeKind::Rent, IncomeKind::Assets]),
-        ("другой квартал", vec![rent.clone()], Some(&design), day(2026, 10, 1), Vec::new()),
-        ("IT без вычета", vec![rent.clone()], Some(&it), on, Vec::new()),
+        (
+            "аренда",
+            vec![rent.clone()],
+            Some(&design),
+            on,
+            vec![IncomeKind::Rent],
+        ),
+        (
+            "продажа и аренда",
+            vec![sale, rent.clone()],
+            Some(&design),
+            on,
+            vec![IncomeKind::Rent, IncomeKind::Assets],
+        ),
+        (
+            "другой квартал",
+            vec![rent.clone()],
+            Some(&design),
+            day(2026, 10, 1),
+            Vec::new(),
+        ),
+        (
+            "IT без вычета",
+            vec![rent.clone()],
+            Some(&it),
+            on,
+            Vec::new(),
+        ),
         ("профиля нет", vec![rent], None, on, Vec::new()),
-        ("только расход аренды", vec![fee], Some(&design), on, Vec::new()),
+        (
+            "только расход аренды",
+            vec![fee],
+            Some(&design),
+            on,
+            Vec::new(),
+        ),
     ] {
         let got = expense_rows(&[], &operations, profile, day_of);
         let asked = expense_activity_needed(&[], &operations, profile, day_of);
@@ -1815,7 +2617,10 @@ fn the_expense_form_offers_the_income_rows_of_the_quarter() {
             wrong.push(format!("{name}: {got:?}, вид спрошен: {asked}"));
         }
     }
-    assert!(wrong.is_empty(), "строки доходов у формы расхода: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "строки доходов у формы расхода: {wrong:#?}"
+    );
 }
 
 /// Риелтору платят во II квартале за квартиру, проданную в III (задача 96;
@@ -1843,12 +2648,32 @@ fn the_expense_form_offers_every_income_row_on_request() {
         }
     }
     assert!(wrong.is_empty(), "строки по просьбе: {wrong:#?}");
-    assert_eq!(expense_rows(&[], std::slice::from_ref(&work), Some(&design), on), Vec::new());
-    let realtor = of_income(on, 200_000, Proof::Contract, Nature::Ordinary, IncomeKind::Assets);
+    assert_eq!(
+        expense_rows(&[], std::slice::from_ref(&work), Some(&design), on),
+        Vec::new()
+    );
+    let realtor = of_income(
+        on,
+        200_000,
+        Proof::Contract,
+        Nature::Ordinary,
+        IncomeKind::Assets,
+    );
     let shared = expense(on, 200_000, Proof::Contract, Nature::Ordinary, None);
-    let attributed = tax(Some(&design), &[work.clone(), realtor], &[], quarter(2026, 2));
-    assert_eq!((attributed.tax, attributed.refused.income_row), (100_000, 1));
-    assert_eq!(tax(Some(&design), &[work, shared], &[], quarter(2026, 2)).tax, 88_000);
+    let attributed = tax(
+        Some(&design),
+        &[work.clone(), realtor],
+        &[],
+        quarter(2026, 2),
+    );
+    assert_eq!(
+        (attributed.tax, attributed.refused.income_row),
+        (100_000, 1)
+    );
+    assert_eq!(
+        tax(Some(&design), &[work, shared], &[], quarter(2026, 2)).tax,
+        88_000
+    );
 }
 
 /// Кафе перепродаёт напитки в бутылках (задача 94; ревью задачи 79): их
@@ -1868,17 +2693,42 @@ fn goods_a_cafe_sells_uncooked_are_not_deducted() {
             "без приготовления",
             Nature::NonCulinary,
             600_000,
-            Refused { non_culinary: 1, ..Refused::default() },
+            Refused {
+                non_culinary: 1,
+                ..Refused::default()
+            },
         ),
-        ("командировка", Nature::Travel, 600_000, Refused { excluded: 1, ..Refused::default() }),
+        (
+            "командировка",
+            Nature::Travel,
+            600_000,
+            Refused {
+                excluded: 1,
+                ..Refused::default()
+            },
+        ),
     ] {
-        let drinks = expense(day(2026, 8, 1), 1_000_000, Proof::SettlementInvoice, nature, None);
+        let drinks = expense(
+            day(2026, 8, 1),
+            1_000_000,
+            Proof::SettlementInvoice,
+            nature,
+            None,
+        );
         let got = tax(Some(&cafe), &[sales.clone(), drinks], &[], quarter(2026, 3));
         if (got.tax, got.refused, got.complete()) != (tax_due, refused, true) {
-            wrong.push(format!("{name}: налог {}, {:?}, полон {}", got.tax, got.refused, got.complete()));
+            wrong.push(format!(
+                "{name}: налог {}, {:?}, полон {}",
+                got.tax,
+                got.refused,
+                got.complete()
+            ));
         }
     }
-    assert!(wrong.is_empty(), "товар общепита без приготовления: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "товар общепита без приготовления: {wrong:#?}"
+    );
 }
 
 /// Вид «товар без приготовления» форма предлагает только у кода со строкой
@@ -1911,7 +2761,10 @@ fn only_catering_is_offered_goods_sold_uncooked() {
 #[test]
 fn an_income_row_without_codes_leaves_expenses_unknown() {
     let none = profile(&[]);
-    let books = [income_as(day(2026, 8, 10), 400_000, IncomeKind::Rent), ordinary(day(2026, 9, 1), 500_000)];
+    let books = [
+        income_as(day(2026, 8, 10), 400_000, IncomeKind::Rent),
+        ordinary(day(2026, 9, 1), 500_000),
+    ];
     let got = tax(Some(&none), &books, &[], quarter(2026, 3));
     assert!(got.gaps.no_codes);
     assert!(!got.complete());
@@ -1930,9 +2783,15 @@ fn an_income_row_counts_towards_the_threshold() {
         income(day(2026, 8, 10), 2_000_000, None),
     ];
     let first = tax(Some(&profile), &books, &[], quarter(2026, 1));
-    assert_eq!(first.lines, [plain(IncomeKind::Assets, 114_000_000, "10", 11_400_000)]);
+    assert_eq!(
+        first.lines,
+        [plain(IncomeKind::Assets, 114_000_000, "10", 11_400_000)]
+    );
     let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
-    assert_eq!(got.lines, [plain(IncomeKind::HighTech, 1_000_000, "1", 10_000)]);
+    assert_eq!(
+        got.lines,
+        [plain(IncomeKind::HighTech, 1_000_000, "1", 10_000)]
+    );
     assert_eq!(
         got.regime,
         Regime::Left {
@@ -1973,7 +2832,10 @@ fn an_income_row_does_not_decide_the_regime() {
     let sold = [income_as(day(2026, 8, 1), 1_000_000, IncomeKind::Assets)];
     let got = tax(Some(&only), &sold, &[], quarter(2026, 3));
     assert_eq!(got.regime, Regime::Turnover);
-    assert_eq!(got.lines, [plain(IncomeKind::Assets, 1_000_000, "10", 100_000)]);
+    assert_eq!(
+        got.lines,
+        [plain(IncomeKind::Assets, 1_000_000, "10", 100_000)]
+    );
 
     let coded = [operation(OperationData {
         activity: Some(code("70.22.0")),
@@ -1997,18 +2859,28 @@ fn an_income_row_does_not_decide_the_regime() {
 fn a_catering_declaration_leaves_only_its_two_rows() {
     let mut declared = profile(&["56.10.1", "47.91.0"]);
     declared.kinds.insert(code("56.10.1"), IncomeKind::Catering);
-    declared.kinds.insert(code("47.91.0"), IncomeKind::CateringOther);
+    declared
+        .kinds
+        .insert(code("47.91.0"), IncomeKind::CateringOther);
     let books = [
         income_as(day(2026, 8, 1), 1_000_000, IncomeKind::Assets),
         income_as(day(2026, 8, 2), 500_000, IncomeKind::Rent),
     ];
     let got = tax(Some(&declared), &books, &[], quarter(2026, 3));
-    assert_eq!(got.lines, [plain(IncomeKind::CateringOther, 1_500_000, "20", 300_000)]);
+    assert_eq!(
+        got.lines,
+        [plain(IncomeKind::CateringOther, 1_500_000, "20", 300_000)]
+    );
 
     let mut plain_catering = profile(&["56.10.1"]);
-    plain_catering.kinds.insert(code("56.10.1"), IncomeKind::Catering);
+    plain_catering
+        .kinds
+        .insert(code("56.10.1"), IncomeKind::Catering);
     let got = tax(Some(&plain_catering), &books[..1], &[], quarter(2026, 3));
-    assert_eq!(got.lines, [plain(IncomeKind::Assets, 1_000_000, "10", 100_000)]);
+    assert_eq!(
+        got.lines,
+        [plain(IncomeKind::Assets, 1_000_000, "10", 100_000)]
+    );
 }
 
 /// Общепит в 2025 году: только вне Еревана считали по прежним правилам
@@ -2020,8 +2892,20 @@ fn catering_before_2026_says_the_place_matters() {
     let mut catering = profile(&["56.10.1"]);
     catering.kinds.insert(code("56.10.1"), IncomeKind::Catering);
     let cases = [
-        ("IV квартал 2025 года", &catering, day(2025, 12, 31), quarter(2025, 4), true),
-        ("I квартал 2026 года", &catering, day(2026, 1, 1), quarter(2026, 1), false),
+        (
+            "IV квартал 2025 года",
+            &catering,
+            day(2025, 12, 31),
+            quarter(2025, 4),
+            true,
+        ),
+        (
+            "I квартал 2026 года",
+            &catering,
+            day(2026, 1, 1),
+            quarter(2026, 1),
+            false,
+        ),
     ];
     let other = profile(&["74.10.0"]);
     let mut wrong = Vec::new();
@@ -2034,7 +2918,14 @@ fn catering_before_2026_says_the_place_matters() {
             wrong.push(format!("{case}: квартал не закрывается: {:?}", got.gaps));
         }
     }
-    if tax(Some(&other), &[income(day(2025, 6, 1), 1_000_000, None)], &[], quarter(2025, 2)).place_unknown() {
+    if tax(
+        Some(&other),
+        &[income(day(2025, 6, 1), 1_000_000, None)],
+        &[],
+        quarter(2025, 2),
+    )
+    .place_unknown()
+    {
         wrong.push("прочая деятельность в 2025 году".to_owned());
     }
     if tax(Some(&catering), &[], &[], quarter(2025, 2)).place_unknown() {
@@ -2053,7 +2944,9 @@ fn a_second_row_next_to_catering_asks_about_the_declaration() {
     catering.kinds.insert(code("56.10.1"), IncomeKind::Catering);
     let mut declared = catering.clone();
     declared.activities.push(code("47.91.0"));
-    declared.kinds.insert(code("47.91.0"), IncomeKind::CateringOther);
+    declared
+        .kinds
+        .insert(code("47.91.0"), IncomeKind::CateringOther);
     let books = [
         income(day(2026, 8, 1), 1_000_000, Some("56.10.1")),
         income_as(day(2026, 8, 2), 500_000, IncomeKind::Rent),
@@ -2089,13 +2982,20 @@ fn a_second_row_next_to_catering_asks_about_the_declaration() {
 fn choosing_the_row_after_closing_is_a_drift() {
     let profile = profile(&["62.01.0"]);
     let before = [income(day(2026, 8, 1), 1_000_000, None)];
-    let closings = [closed(&profile, &before, &[], quarter(2026, 3), 1_760_000_001_000)];
+    let closings = [closed(
+        &profile,
+        &before,
+        &[],
+        quarter(2026, 3),
+        1_760_000_001_000,
+    )];
     assert_eq!(scan(drift_books(&profile, &before, &closings)), None);
     let after = [operation(OperationData {
         income_kind: Some(IncomeKind::Rent),
         ..before[0].data().clone()
     })];
-    let (found, closing) = scan(drift_books(&profile, &after, &closings)).expect("расхождение найдено");
+    let (found, closing) =
+        scan(drift_books(&profile, &after, &closings)).expect("расхождение найдено");
     assert_eq!(found.tax, 100_000);
     assert_eq!(closing.data().tax, 10_000);
 }
@@ -2105,7 +3005,14 @@ fn choosing_the_row_after_closing_is_a_drift() {
 #[test]
 fn percents_are_written_as_the_law_writes_them() {
     let mut wrong = Vec::new();
-    for (text, hundredths) in [("10", 1000), ("4.5", 450), ("1.5", 150), ("0.5", 50), ("100", 10_000), ("9.25", 925)] {
+    for (text, hundredths) in [
+        ("10", 1000),
+        ("4.5", 450),
+        ("1.5", 150),
+        ("0.5", 50),
+        ("100", 10_000),
+        ("9.25", 925),
+    ] {
         if Percent::parse(text).map(Percent::hundredths) != Some(hundredths) {
             wrong.push(format!("«{text}» не прочитан"));
         }
@@ -2113,7 +3020,9 @@ fn percents_are_written_as_the_law_writes_them() {
             wrong.push(format!("«{text}» записан не так"));
         }
     }
-    for text in ["", "4,5", "04.5", "4.50", "10.0", "100.5", "1000", "-1", "4.", ".5", " 10", "4.555"] {
+    for text in [
+        "", "4,5", "04.5", "4.50", "10.0", "100.5", "1000", "-1", "4.", ".5", " 10", "4.555",
+    ] {
         if let Some(found) = Percent::parse(text) {
             wrong.push(format!("«{text}» принят как {found}"));
         }
@@ -2132,9 +3041,19 @@ fn chain_timing() {
     let (documents, operations) = five_years();
     let profile = profile(&["74.10.0"]);
     let started = std::time::Instant::now();
-    let got = quarter_of(&documents, Some(&profile), &operations, &[], quarter(2029, 4));
+    let got = quarter_of(
+        &documents,
+        Some(&profile),
+        &operations,
+        &[],
+        quarter(2029, 4),
+    );
     let elapsed = started.elapsed();
-    println!("цепочка 20 кварталов, {} записей: {elapsed:?}, налог {}", documents.len() + operations.len(), got.tax);
+    println!(
+        "цепочка 20 кварталов, {} записей: {elapsed:?}, налог {}",
+        documents.len() + operations.len(),
+        got.tax
+    );
 }
 
 /// Замер: все 20 кварталов закрыты, и поиск расхождения проходит их все —
@@ -2152,7 +3071,10 @@ fn drift_timing() {
     let mut closings = Vec::new();
     for q in &quarters {
         let tax = quarter_of(&documents, Some(&profile), &operations, &closings, *q);
-        closings.push(Closing::close(&tax, day(2030, 1, 2), at(1_770_000_000_000)).expect("квартал кончился и посчитан"));
+        closings.push(
+            Closing::close(&tax, day(2030, 1, 2), at(1_770_000_000_000))
+                .expect("квартал кончился и посчитан"),
+        );
     }
     let books = Books {
         documents: &documents,
@@ -2166,7 +3088,10 @@ fn drift_timing() {
     let got = drifted(books, day(2030, 1, 2));
     let once = started.elapsed();
     let started = std::time::Instant::now();
-    let empty = quarters.iter().filter(|q| super::quarter(books, **q).lines.is_empty()).count();
+    let empty = quarters
+        .iter()
+        .filter(|q| super::quarter(books, **q).lines.is_empty())
+        .count();
     let apart = started.elapsed();
     assert!(got.is_none(), "данные те же, а расчёт разошёлся со снимком");
     println!(
@@ -2246,10 +3171,17 @@ fn a_micro_year_has_no_tax_and_its_own_threshold() {
         wrong.push(format!("строки {:?}, налог {}", got.lines, got.tax));
     }
     if (got.year_turnover, got.threshold) != (24_000_000, Some(24_000_000)) {
-        wrong.push(format!("оборот и порог {:?}", (got.year_turnover, got.threshold)));
+        wrong.push(format!(
+            "оборот и порог {:?}",
+            (got.year_turnover, got.threshold)
+        ));
     }
     if !got.complete() || got.closable(day(2026, 11, 14)) {
-        wrong.push(format!("полнота {}, закрывается {}", got.complete(), got.closable(day(2026, 11, 14))));
+        wrong.push(format!(
+            "полнота {}, закрывается {}",
+            got.complete(),
+            got.closable(day(2026, 11, 14))
+        ));
     }
     // Прошлый год не отмечен — налог с оборота, прочая деятельность: 10 %.
     let before = tax(Some(&profile), &books, &[], quarter(2025, 2));
@@ -2281,7 +3213,10 @@ fn the_micro_regime_ends_over_its_threshold() {
         }
     );
     assert!(third.micro() && third.lines.is_empty() && third.tax == 0);
-    assert_eq!((third.year_turnover, third.threshold), (26_000_000, Some(24_000_000)));
+    assert_eq!(
+        (third.year_turnover, third.threshold),
+        (26_000_000, Some(24_000_000))
+    );
     let next = tax(Some(&profile), &books, &[], quarter(2027, 1));
     assert_eq!(
         next.regime,
@@ -2330,22 +3265,41 @@ fn income_under_a_code_closed_to_micro_ends_it() {
 fn a_micro_quarter_misses_what_decides_the_regime() {
     let mut wrong = Vec::new();
     let codeless = micro(&[], &[2026]);
-    let books = [usd_income(day(2026, 4, 2), 100_000, None), ordinary(day(2026, 4, 3), 50_000)];
+    let books = [
+        usd_income(day(2026, 4, 2), 100_000, None),
+        ordinary(day(2026, 4, 3), 50_000),
+    ];
     let got = tax(Some(&codeless), &books, &[], quarter(2026, 2));
     if got.gaps.unrated != 1 || !got.gaps.no_codes || got.gaps.unallocated != 0 || got.complete() {
         wrong.push(format!("без кодов: {:?}", got.gaps));
     }
     let closing_code = micro(&["90.01.0", "70.22.0"], &[2026]);
-    let got = tax(Some(&closing_code), &[income(day(2026, 5, 4), 200_000, None)], &[], quarter(2026, 2));
+    let got = tax(
+        Some(&closing_code),
+        &[income(day(2026, 5, 4), 200_000, None)],
+        &[],
+        quarter(2026, 2),
+    );
     if got.gaps.unassigned != 1 || got.regime != Regime::Micro || got.complete() {
-        wrong.push(format!("закрывающий код рядом: {:?}, {:?}", got.regime, got.gaps));
+        wrong.push(format!(
+            "закрывающий код рядом: {:?}, {:?}",
+            got.regime, got.gaps
+        ));
     }
     let singer = micro(&["90.01.0"], &[2026]);
-    let got = tax(Some(&singer), &[income(day(2026, 5, 4), 200_000, None)], &[], quarter(2026, 2));
+    let got = tax(
+        Some(&singer),
+        &[income(day(2026, 5, 4), 200_000, None)],
+        &[],
+        quarter(2026, 2),
+    );
     if !got.gaps.is_empty() || !got.complete() {
         wrong.push(format!("один код: {:?}", got.gaps));
     }
-    let rent = [income_as(day(2026, 2, 1), 300_000, IncomeKind::Rent), income(day(2026, 5, 4), 200_000, None)];
+    let rent = [
+        income_as(day(2026, 2, 1), 300_000, IncomeKind::Rent),
+        income(day(2026, 5, 4), 200_000, None),
+    ];
     for (number, count) in [(1, 1), (2, 1)] {
         let got = tax(Some(&singer), &rent, &[], quarter(2026, number));
         if got.gaps.micro_rent != count || got.complete() || got.regime != Regime::Micro {
@@ -2353,9 +3307,17 @@ fn a_micro_quarter_misses_what_decides_the_regime() {
         }
     }
     // Год налога с оборота — как раньше: строка 5, пропуска нет.
-    let before = tax(Some(&singer), &[income_as(day(2025, 2, 1), 300_000, IncomeKind::Rent)], &[], quarter(2025, 1));
+    let before = tax(
+        Some(&singer),
+        &[income_as(day(2025, 2, 1), 300_000, IncomeKind::Rent)],
+        &[],
+        quarter(2025, 1),
+    );
     if before.gaps.micro_rent != 0 || before.tax != 30_000 {
         wrong.push(format!("2025: {:?}, налог {}", before.gaps, before.tax));
     }
-    assert!(wrong.is_empty(), "пропуски года микропредпринимательства: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "пропуски года микропредпринимательства: {wrong:#?}"
+    );
 }

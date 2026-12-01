@@ -82,7 +82,10 @@ pub fn pending(documents: &[Document]) -> Vec<Pending<'_>> {
 /// Сколько документов в день `today` пора выписать — для напоминания на
 /// главном экране.
 pub fn due_count(documents: &[Document], today: Date) -> usize {
-    pending(documents).iter().filter(|item| item.due_by(today)).count()
+    pending(documents)
+        .iter()
+        .filter(|item| item.due_by(today))
+        .count()
 }
 
 /// Квартал выписки, когда расчётный документ вида `kind` выписан днём
@@ -140,7 +143,11 @@ pub fn early(
         SettlementKind::System => true,
         SettlementKind::Receipt => false,
     };
-    if quarter >= data.service_date.quarter() || foreign || !confirmed || document.annulled().is_some() {
+    if quarter >= data.service_date.quarter()
+        || foreign
+        || !confirmed
+        || document.annulled().is_some()
+    {
         return None;
     }
     let kind = match data.income_kind {
@@ -159,7 +166,13 @@ pub fn early(
         }
     };
     let confirmed_moves = match kind {
-        Some(IncomeKind::Catering | IncomeKind::CateringOther | IncomeKind::HighTech | IncomeKind::Other) | None => true,
+        Some(
+            IncomeKind::Catering
+            | IncomeKind::CateringOther
+            | IncomeKind::HighTech
+            | IncomeKind::Other,
+        )
+        | None => true,
         Some(
             IncomeKind::Trade
             | IncomeKind::Recyclables

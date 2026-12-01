@@ -13,23 +13,28 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::HtmlElement;
 
-use super::documents::{acme, commit, forget_device, fresh_base_with_client, invoice_data, profile, wait_until};
+use super::documents::{
+    acme, commit, forget_device, fresh_base_with_client, invoice_data, profile, wait_until,
+};
 use super::{
-    button, choice_card, document, field, mount_at, section_text, select, sleep, stored_profile, type_into, wait_for,
+    button, choice_card, document, field, mount_at, section_text, select, sleep, stored_profile,
+    type_into, wait_for,
 };
 use crate::platform::pwa::Browser;
 use crate::platform::{clock, hash};
 use crate::store::Writes;
 use crate::store::device::Device;
-use crate::ui::license::RealTerms;
 use crate::ui::lang::WindowLang;
+use crate::ui::license::RealTerms;
 use crate::ui::onboarding::Welcome;
 use crate::ui::pwa::Program;
 use crate::ui::route::Router;
 
 /// Забыть, что первые шаги скрыты: тесты делят одно хранилище устройства.
 fn forget_steps() {
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
         let _ = storage.remove_item("kvartik.steps_hidden");
         // Собранный PDF (задача 135) — шаг «PDF счёта» пройден.
         let _ = storage.remove_item("kvartik.pdf_made");
@@ -38,14 +43,21 @@ fn forget_steps() {
 
 /// Сколько шагов карточки отмечены пройденными.
 fn done_steps(host: &HtmlElement) -> u32 {
-    host.query_selector_all("#home .first-steps li.done").map_or(0, |rows| rows.length())
+    host.query_selector_all("#home .first-steps li.done")
+        .map_or(0, |rows| rows.length())
 }
 
 /// Шаги перечитывают записи устройства, когда человек вернулся на главный:
 /// уйти с него и вернуться.
 async fn come_back_home(host: &HtmlElement) {
     crate::platform::set_hash("#/clients");
-    let _ = wait_until(|| host.query_selector("#clients:not([hidden])").ok().flatten().is_some()).await;
+    let _ = wait_until(|| {
+        host.query_selector("#clients:not([hidden])")
+            .ok()
+            .flatten()
+            .is_some()
+    })
+    .await;
     crate::platform::set_hash("#/");
 }
 
@@ -64,7 +76,9 @@ fn hand_off(handed: Handoff) {
 
 /// Осталась ли запись калькулятора.
 fn handoff_left() -> bool {
-    local_storage().and_then(|storage| storage.get_item(HANDOFF_KEY).ok().flatten()).is_some()
+    local_storage()
+        .and_then(|storage| storage.get_item(HANDOFF_KEY).ok().flatten())
+        .is_some()
 }
 
 fn forget_handoff() {
@@ -75,7 +89,10 @@ fn forget_handoff() {
 
 /// Текст предложения калькулятора на главном экране; нет его — `None`.
 fn handoff_card(host: &HtmlElement) -> Option<String> {
-    host.query_selector("#home .handoff").ok().flatten().and_then(|card| card.text_content())
+    host.query_selector("#home .handoff")
+        .ok()
+        .flatten()
+        .and_then(|card| card.text_content())
 }
 
 /// Строка предложения «что: значение» — по шаблону строки калькулятора.
@@ -131,7 +148,9 @@ async fn the_trial_key_step_follows_the_first_pdf() {
     let now = clock::now();
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("62.01.0").expect("код")];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let client = Client::create(acme(), now).expect("годный клиент");
     let issued = Document::create(invoice_data(&client), now)
         .expect("черновик")
@@ -147,20 +166,32 @@ async fn the_trial_key_step_follows_the_first_pdf() {
     let (host, mounted) = mount_at("#/");
     let mut wrong = Vec::new();
     if !wait_step(&host, lang, Key::StepPdf).await {
-        wrong.push(format!("счёт выпущен без ключа, а шаг — {:?}", current_step(&host)));
+        wrong.push(format!(
+            "счёт выпущен без ключа, а шаг — {:?}",
+            current_step(&host)
+        ));
     }
     if done_steps(&host) != 4 {
-        wrong.push(format!("до PDF пройдено шагов: {}, а не 4", done_steps(&host)));
+        wrong.push(format!(
+            "до PDF пройдено шагов: {}, а не 4",
+            done_steps(&host)
+        ));
     }
     // PDF собран — его сборку помнит устройство (`Device::pdf_made`; что её
     // пишет сама сборка, проверяет тест PDF в `ui/tests/documents.rs`).
     Device::new().set_pdf_made(crate::store::DB_NAME);
     come_back_home(&host).await;
     if !wait_step(&host, lang, Key::StepKey).await {
-        wrong.push(format!("после PDF — не пробный ключ: {:?}", current_step(&host)));
+        wrong.push(format!(
+            "после PDF — не пробный ключ: {:?}",
+            current_step(&host)
+        ));
     }
     if done_steps(&host) != 5 {
-        wrong.push(format!("до ключа пройдено шагов: {}, а не 5", done_steps(&host)));
+        wrong.push(format!(
+            "до ключа пройдено шагов: {}, а не 5",
+            done_steps(&host)
+        ));
     }
     press(&host, "home", lang, Key::LicenseGetTrial, &mut wrong);
     if !wait_until(|| hash() == crate::ui::route::Screen::License.href()).await {
@@ -169,7 +200,10 @@ async fn the_trial_key_step_follows_the_first_pdf() {
     Device::new().set_trial_key_asked(crate::store::DB_NAME);
     crate::platform::set_hash("#/");
     if !wait_until(|| done_steps(&host) == 6).await {
-        wrong.push(format!("письмо отправлено, а пройдено шагов: {}", done_steps(&host)));
+        wrong.push(format!(
+            "письмо отправлено, а пройдено шагов: {}",
+            done_steps(&host)
+        ));
     }
     let finish = host
         .query_selector("#home .first-steps button:not(.link)")
@@ -178,7 +212,10 @@ async fn the_trial_key_step_follows_the_first_pdf() {
         .and_then(|button| button.text_content())
         .unwrap_or_default();
     if finish.trim() != t(lang, Key::StepsFinish) {
-        wrong.push(format!("все шаги пройдены, а главная кнопка — «{}»", finish.trim()));
+        wrong.push(format!(
+            "все шаги пройдены, а главная кнопка — «{}»",
+            finish.trim()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -214,7 +251,12 @@ async fn first_steps_lead_from_an_empty_base_to_the_invoice() {
         wrong.push("короткая форма не открылась".to_owned());
     }
     let form = section_text(&host, "profile");
-    for hidden in [Key::ProfileRegistration, Key::ProfilePhone, Key::ProfilePerson, Key::ProfileLogo] {
+    for hidden in [
+        Key::ProfileRegistration,
+        Key::ProfilePhone,
+        Key::ProfilePerson,
+        Key::ProfileLogo,
+    ] {
         if form.contains(t(lang, hidden)) {
             wrong.push(format!("в короткой форме есть «{}»", t(lang, hidden)));
         }
@@ -225,7 +267,10 @@ async fn first_steps_lead_from_an_empty_base_to_the_invoice() {
     }
     press(&host, "profile", lang, Key::ProfileSave, &mut wrong);
     if !wait_step(&host, lang, Key::StepActivity).await {
-        wrong.push(format!("после имени — не вид деятельности: {:?}", current_step(&host)));
+        wrong.push(format!(
+            "после имени — не вид деятельности: {:?}",
+            current_step(&host)
+        ));
     }
     if hash() != "#/" {
         wrong.push(format!("после формы не на главном: {}", hash()));
@@ -239,7 +284,10 @@ async fn first_steps_lead_from_an_empty_base_to_the_invoice() {
         Some(input) => type_into(&input, "62.01.0"),
         None => wrong.push("в короткой форме нет поля кода".to_owned()),
     }
-    let said = t(lang, Key::ActivityRateDue).split("{}").next().unwrap_or_default();
+    let said = t(lang, Key::ActivityRateDue)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     if !wait_for(&host, said).await {
         wrong.push("код не назвал ставку и срок".to_owned());
     }
@@ -250,7 +298,10 @@ async fn first_steps_lead_from_an_empty_base_to_the_invoice() {
     match stored_profile().await {
         Ok(Some(saved)) => {
             let data = saved.data();
-            if data.name.ru.as_str() != "ИП Арам Петросян" || data.activities.len() != 1 || !data.accounts.is_empty() {
+            if data.name.ru.as_str() != "ИП Арам Петросян"
+                || data.activities.len() != 1
+                || !data.accounts.is_empty()
+            {
                 wrong.push(format!("в базе не то: {data:?}"));
             }
         }
@@ -261,13 +312,20 @@ async fn first_steps_lead_from_an_empty_base_to_the_invoice() {
     if !wait_for(&host, t(lang, Key::ClientNew)).await {
         wrong.push("форма клиента не открылась".to_owned());
     }
-    match host.query_selector("form.client .wizard-head button.round").ok().flatten() {
+    match host
+        .query_selector("form.client .wizard-head button.round")
+        .ok()
+        .flatten()
+    {
         Some(back) => back.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("у формы клиента нет «назад»".to_owned()),
     }
     sleep(100).await;
     if hash() != "#/" {
-        wrong.push(format!("передумавший в форме клиента не на главном: {}", hash()));
+        wrong.push(format!(
+            "передумавший в форме клиента не на главном: {}",
+            hash()
+        ));
     }
     press(&host, "home", lang, Key::ClientAdd, &mut wrong);
     if !wait_for(&host, t(lang, Key::ClientNew)).await {
@@ -286,7 +344,10 @@ async fn first_steps_lead_from_an_empty_base_to_the_invoice() {
     sleep(50).await;
     press(&host, "clients", lang, Key::ProfileSave, &mut wrong);
     if !wait_step(&host, lang, Key::StepInvoice).await {
-        wrong.push(format!("после клиента — не счёт: {:?}", current_step(&host)));
+        wrong.push(format!(
+            "после клиента — не счёт: {:?}",
+            current_step(&host)
+        ));
     }
     sleep(100).await;
     if hash() != "#/" {
@@ -345,11 +406,19 @@ async fn the_last_step_opens_the_invoice_and_finishes() {
     Device::new().set_pdf_made(crate::store::DB_NAME);
     crate::platform::set_hash("#/");
     if !wait_until(|| done_steps(&host) == 6).await {
-        wrong.push(format!("PDF собран, а пройдено шагов: {}", done_steps(&host)));
+        wrong.push(format!(
+            "PDF собран, а пройдено шагов: {}",
+            done_steps(&host)
+        ));
     }
     press(&host, "home", lang, Key::StepsFinish, &mut wrong);
     sleep(100).await;
-    if host.query_selector("#home .first-steps").ok().flatten().is_some() {
+    if host
+        .query_selector("#home .first-steps")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("«Готово» не убрало карточку".to_owned());
     }
     drop(mounted);
@@ -360,7 +429,12 @@ async fn the_last_step_opens_the_invoice_and_finishes() {
         wrong.push("окно не открылось снова".to_owned());
     }
     sleep(300).await;
-    if host.query_selector("#home .first-steps").ok().flatten().is_some() {
+    if host
+        .query_selector("#home .first-steps")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("скрытые шаги вернулись после нового открытия".to_owned());
     }
     drop(mounted);
@@ -384,7 +458,14 @@ async fn a_settled_entrepreneur_sees_no_first_steps() {
         .expect("выпущен");
     let second = Document::create(invoice_data(&client), now)
         .expect("черновик")
-        .issue(std::slice::from_ref(&first), 0, Some(&profile()), Some(None), &client, now)
+        .issue(
+            std::slice::from_ref(&first),
+            0,
+            Some(&profile()),
+            Some(None),
+            &client,
+            now,
+        )
         .expect("выпущен");
     let mut writes = Writes::default();
     writes.insert(&first);
@@ -397,7 +478,12 @@ async fn a_settled_entrepreneur_sees_no_first_steps() {
     let mut wrong = Vec::new();
     // Весь путь чтения базы: карточка не мелькает и до чтения документов.
     for _ in 0..100 {
-        if host.query_selector("#home .first-steps").ok().flatten().is_some() {
+        if host
+            .query_selector("#home .first-steps")
+            .ok()
+            .flatten()
+            .is_some()
+        {
             wrong.push("первые шаги у того, у кого есть документы".to_owned());
             break;
         }
@@ -439,7 +525,11 @@ async fn the_calculator_handoff_is_taken_through_the_form() {
     }
     let card = handoff_card(&host).unwrap_or_default();
     for line in [
-        handoff_row(lang, Key::ActivityKind, t(lang, turnover::kind_key(IncomeKind::Trade))),
+        handoff_row(
+            lang,
+            Key::ActivityKind,
+            t(lang, turnover::kind_key(IncomeKind::Trade)),
+        ),
         handoff_row(lang, Key::BirthYear, "1961"),
         handoff_row(lang, Key::ProfileResidency, t(lang, Key::ResidencyCitizen)),
         t(lang, Key::HandoffPensionNo).to_owned(),
@@ -498,7 +588,13 @@ async fn the_calculator_handoff_is_taken_through_the_form() {
                 person.resident,
                 saved.data().kinds.get(&code).copied(),
             );
-            let want = (None, Some(Residency::Citizen), Some(false), Some(true), Some(IncomeKind::Trade));
+            let want = (
+                None,
+                Some(Residency::Citizen),
+                Some(false),
+                Some(true),
+                Some(IncomeKind::Trade),
+            );
             if got != want {
                 wrong.push(format!("в базе {got:?}, а ждали {want:?}"));
             }
@@ -531,7 +627,9 @@ async fn a_declined_handoff_writes_nothing() {
         ActivityCode::parse("47.11.0").expect("годный код"),
         ActivityCode::parse("62.01.0").expect("годный код"),
     ];
-    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     commit(writes).await;
@@ -549,12 +647,20 @@ async fn a_declined_handoff_writes_nothing() {
         wrong.push("нет предложения калькулятора".to_owned());
     }
     let card = handoff_card(&host).unwrap_or_default();
-    if !card.contains(&handoff_row(lang, Key::ProfileResidency, t(lang, Key::ResidencyCitizen))) {
+    if !card.contains(&handoff_row(
+        lang,
+        Key::ProfileResidency,
+        t(lang, Key::ResidencyCitizen),
+    )) {
         wrong.push(format!("в предложении нет гражданства: {card}"));
     }
     for absent in [
         handoff_row(lang, Key::BirthYear, "1961"),
-        handoff_row(lang, Key::ActivityKind, t(lang, turnover::kind_key(IncomeKind::Trade))),
+        handoff_row(
+            lang,
+            Key::ActivityKind,
+            t(lang, turnover::kind_key(IncomeKind::Trade)),
+        ),
     ] {
         if card.contains(&absent) {
             wrong.push(format!("предложено то, что профиль уже решил: «{absent}»"));
@@ -612,16 +718,37 @@ async fn the_card_waits_for_the_first_screen() {
         wrong.push("нет экрана первого запуска".to_owned());
     }
     sleep(500).await;
-    if host.query_selector("#home .first-steps").ok().flatten().is_some() {
+    if host
+        .query_selector("#home .first-steps")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("карточка раньше экрана первого запуска".to_owned());
     }
     let shown = WindowLang::remembered().unwrap_or(lang);
-    match button(&host, &[t(shown, Key::WelcomeContinue), t(Lang::Am, Key::WelcomeContinue), t(Lang::En, Key::WelcomeContinue)]) {
+    match button(
+        &host,
+        &[
+            t(shown, Key::WelcomeContinue),
+            t(Lang::Am, Key::WelcomeContinue),
+            t(Lang::En, Key::WelcomeContinue),
+        ],
+    ) {
         Some(found) => found.click(),
         None => wrong.push("нет кнопки «Продолжить»".to_owned()),
     }
-    if !wait_step(&host, Device::new().ui_lang().unwrap_or(lang), Key::StepRequisites).await {
-        wrong.push(format!("после экрана нет карточки: {:?}", current_step(&host)));
+    if !wait_step(
+        &host,
+        Device::new().ui_lang().unwrap_or(lang),
+        Key::StepRequisites,
+    )
+    .await
+    {
+        wrong.push(format!(
+            "после экрана нет карточки: {:?}",
+            current_step(&host)
+        ));
     }
     drop(mounted);
     host.remove();
@@ -633,14 +760,23 @@ async fn the_card_waits_for_the_first_screen() {
 /// Экран первого запуска отдельно от окна, в браузере `browser`.
 fn mount_welcome(browser: Browser) -> (HtmlElement, impl Sized) {
     let page = document();
-    let host: HtmlElement = page.create_element("div").expect("создаётся").unchecked_into();
-    page.body().expect("есть <body>").append_child(&host).expect("вставляется");
+    let host: HtmlElement = page
+        .create_element("div")
+        .expect("создаётся")
+        .unchecked_into();
+    page.body()
+        .expect("есть <body>")
+        .append_child(&host)
+        .expect("вставляется");
     let mounted = leptos::mount::mount_to(host.clone(), move || {
         let window_lang = WindowLang::start();
         let router = Router::start();
         let open = RwSignal::new(true);
         let program = Program::new().in_browser(browser);
-        move || open.get().then(|| view! { <Welcome window_lang open router program /> })
+        move || {
+            open.get()
+                .then(|| view! { <Welcome window_lang open router program /> })
+        }
     });
     (host, mounted)
 }
@@ -654,8 +790,16 @@ fn mount_welcome(browser: Browser) -> (HtmlElement, impl Sized) {
 async fn install_comes_before_data_where_the_app_does_not_see_them() {
     let lang = Lang::Ru;
     let mut wrong = Vec::new();
-    for browser in [Browser::SafariTouch, Browser::OtherTouch, Browser::SafariMac] {
-        for first in [Key::WelcomeContinue, Key::WelcomeHaveBackup, Key::WelcomeFromDevice] {
+    for browser in [
+        Browser::SafariTouch,
+        Browser::OtherTouch,
+        Browser::SafariMac,
+    ] {
+        for first in [
+            Key::WelcomeContinue,
+            Key::WelcomeHaveBackup,
+            Key::WelcomeFromDevice,
+        ] {
             forget_device();
             Device::new().set_ui_lang(lang);
             let (host, mounted) = mount_welcome(browser);
@@ -665,10 +809,19 @@ async fn install_comes_before_data_where_the_app_does_not_see_them() {
                 None => wrong.push(format!("{case}: нет кнопки")),
             }
             sleep(50).await;
-            if !host.text_content().unwrap_or_default().contains(t(lang, Key::InstallTitle)) {
+            if !host
+                .text_content()
+                .unwrap_or_default()
+                .contains(t(lang, Key::InstallTitle))
+            {
                 wrong.push(format!("{case}: нет шага установки"));
             }
-            if host.query_selector(".welcome-first:not([hidden])").ok().flatten().is_some() {
+            if host
+                .query_selector(".welcome-first:not([hidden])")
+                .ok()
+                .flatten()
+                .is_some()
+            {
                 wrong.push(format!("{case}: выбор языка остался на шаге установки"));
             }
             match button(&host, &[t(lang, Key::WelcomeInstallLater)]) {
@@ -706,7 +859,10 @@ async fn install_comes_before_data_where_the_app_does_not_see_them() {
     }
     let sync = crate::ui::route::Screen::Sync.href();
     if !wait_until(|| hash() == sync).await {
-        wrong.push(format!("«Перенести с другого устройства» открыло «{}»", hash()));
+        wrong.push(format!(
+            "«Перенести с другого устройства» открыло «{}»",
+            hash()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -723,8 +879,11 @@ async fn a_returning_person_continues_from_the_data() {
     forget_steps();
     let now = clock::now();
     let mut data = profile();
-    data.activities = vec![kvartik_core::model::activity::ActivityCode::parse("62.01.0").expect("код")];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    data.activities =
+        vec![kvartik_core::model::activity::ActivityCode::parse("62.01.0").expect("код")];
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let client = Client::create(acme(), now).expect("годный клиент");
     let mut writes = Writes::default();
     writes.insert(&saved);
@@ -765,13 +924,21 @@ async fn the_landing_language_is_offered_and_kept_on_continue() {
     };
     let mut wrong = Vec::new();
     let browser = Lang::preferred(crate::platform::languages().iter().map(String::as_str));
-    let site = if browser == Lang::Ru { Lang::En } else { Lang::Ru };
+    let site = if browser == Lang::Ru {
+        Lang::En
+    } else {
+        Lang::Ru
+    };
 
     forget_device();
     address(&format!("?lang={}", site.code()));
     let (host, mounted) = mount_welcome(Browser::Chrome);
     sleep(100).await;
-    if !host.text_content().unwrap_or_default().contains(t(site, Key::WelcomeContinue)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(site, Key::WelcomeContinue))
+    {
         wrong.push(format!("экран первого запуска не на языке сайта {site:?}"));
     }
     if Device::new().ui_lang().is_some() {
@@ -783,7 +950,10 @@ async fn the_landing_language_is_offered_and_kept_on_continue() {
     }
     sleep(100).await;
     if Device::new().ui_lang() != Some(site) {
-        wrong.push(format!("«Продолжить» запомнило {:?}, а не {site:?}", Device::new().ui_lang()));
+        wrong.push(format!(
+            "«Продолжить» запомнило {:?}, а не {site:?}",
+            Device::new().ui_lang()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -792,8 +962,14 @@ async fn the_landing_language_is_offered_and_kept_on_continue() {
     address("?lang=xx");
     let (host, mounted) = mount_welcome(Browser::Chrome);
     sleep(100).await;
-    if !host.text_content().unwrap_or_default().contains(t(browser, Key::WelcomeContinue)) {
-        wrong.push(format!("с незнакомым языком в адресе — не язык браузера {browser:?}"));
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(browser, Key::WelcomeContinue))
+    {
+        wrong.push(format!(
+            "с незнакомым языком в адресе — не язык браузера {browser:?}"
+        ));
     }
     drop(mounted);
     host.remove();
@@ -837,7 +1013,10 @@ async fn a_language_chosen_on_the_site_wins_over_the_remembered_one() {
     address(&format!("?lang={}", Lang::Am.code()));
     let (host, mounted) = mount_welcome(Browser::Chrome);
     if html.get_attribute("lang").as_deref() != Some(Lang::En.code()) {
-        wrong.push(format!("выбранный на сайте не взят: окно на {:?}", html.get_attribute("lang")));
+        wrong.push(format!(
+            "выбранный на сайте не взят: окно на {:?}",
+            html.get_attribute("lang")
+        ));
     }
     if Device::new().ui_lang() != Some(Lang::En) || site_record().is_some() {
         wrong.push(format!(
@@ -852,7 +1031,9 @@ async fn a_language_chosen_on_the_site_wins_over_the_remembered_one() {
     // Выбора на сайте нет — язык страницы в адресе выбранного в окне не меняет.
     address(&format!("?lang={}", Lang::Am.code()));
     let (host, mounted) = mount_welcome(Browser::Chrome);
-    if html.get_attribute("lang").as_deref() != Some(Lang::En.code()) || Device::new().ui_lang() != Some(Lang::En) {
+    if html.get_attribute("lang").as_deref() != Some(Lang::En.code())
+        || Device::new().ui_lang() != Some(Lang::En)
+    {
         wrong.push(format!(
             "язык страницы без выбора на сайте сменил выбранный: окно на {:?}, помнит {:?}",
             html.get_attribute("lang"),
@@ -868,7 +1049,11 @@ async fn a_language_chosen_on_the_site_wins_over_the_remembered_one() {
     let _ = storage.set_item("kvartik.site_lang", Lang::En.code());
     address(&format!("?lang={}", Lang::Ru.code()));
     let (host, mounted) = mount_welcome(Browser::Chrome);
-    if !host.text_content().unwrap_or_default().contains(t(Lang::En, Key::WelcomeContinue)) {
+    if !host
+        .text_content()
+        .unwrap_or_default()
+        .contains(t(Lang::En, Key::WelcomeContinue))
+    {
         wrong.push("первый запуск предложил не язык, выбранный на сайте".to_owned());
     }
     if Device::new().ui_lang().is_some() || site_record().is_none() {
@@ -878,7 +1063,11 @@ async fn a_language_chosen_on_the_site_wins_over_the_remembered_one() {
             site_record()
         ));
     }
-    match host.query_selector(".welcome label[lang=\"hy\"]").ok().flatten() {
+    match host
+        .query_selector(".welcome label[lang=\"hy\"]")
+        .ok()
+        .flatten()
+    {
         Some(armenian) => armenian.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет армянского среди языков".to_owned()),
     }

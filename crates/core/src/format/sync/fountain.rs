@@ -197,9 +197,16 @@ mod tests {
         let mut mix = Mix(0);
         assert_eq!(
             [mix.next(), mix.next(), mix.next()],
-            [0xE220_A839_7B1D_CDAF, 0x6E78_9E6A_A1B9_65F4, 0x06C4_5D18_8009_454F]
+            [
+                0xE220_A839_7B1D_CDAF,
+                0x6E78_9E6A_A1B9_65F4,
+                0x06C4_5D18_8009_454F
+            ]
         );
-        assert_eq!(mask(0x1234_5678, 70, 100), vec![0x2519_88B4_67AF_8AAB, 0x20]);
+        assert_eq!(
+            mask(0x1234_5678, 70, 100),
+            vec![0x2519_88B4_67AF_8AAB, 0x20]
+        );
         // Первые K символов — по куску: 5-й из 70 — бит 5.
         assert_eq!(mask(0x1234_5678, 70, 5), vec![1 << 5, 0]);
     }

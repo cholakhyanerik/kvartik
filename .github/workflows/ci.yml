@@ -87,7 +87,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
         with:
           toolchain: stable
-          components: clippy
+          components: clippy, rustfmt
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
@@ -165,6 +165,12 @@ jobs:
       # видел, и сайт с ними ушёл бы всем (Правило 13). На машине флага нет:
       # там замок догоняет `Cargo.toml` сборкой перед коммитом (skill
       # `finish-task`).
+      #
+      # Формат — первым (решение человека 2026-12-01): код, который rustfmt
+      # переписал бы, останавливает прогон за секунды, до сборки. До 0.0.223
+      # проект под rustfmt не держался, и `cargo fmt` на машине переписывал
+      # около 190 файлов разом.
+      - run: cargo fmt --all --check
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --all-targets --locked -- -D warnings

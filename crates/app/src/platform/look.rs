@@ -44,7 +44,10 @@ const COPY_MARK: &str = "Kvartik-Mark";
 
 /// Вопрос о тёмной теме устройства.
 fn dark_query() -> Option<MediaQueryList> {
-    web_sys::window()?.match_media("(prefers-color-scheme: dark)").ok().flatten()
+    web_sys::window()?
+        .match_media("(prefers-color-scheme: dark)")
+        .ok()
+        .flatten()
 }
 
 fn scheme_of(query: Option<&MediaQueryList>) -> Scheme {
@@ -205,7 +208,10 @@ pub async fn keep_copy(sheet: &Sheet) {
     let Ok(cache) = caches.open(COPY_CACHE).await else {
         return;
     };
-    let _ = cache.unchecked_into::<Cache>().put_with_str(COPY_FILE, &response).await;
+    let _ = cache
+        .unchecked_into::<Cache>()
+        .put_with_str(COPY_FILE, &response)
+        .await;
 }
 
 /// Убрать копию палитры: своих цветов больше нет, и первый кадр — в цветах
@@ -234,6 +240,9 @@ mod tests {
         ] {
             assert!(sw.contains(&needed), "в sw.js нет {needed}");
         }
-        assert!(!COPY_CACHE.starts_with("kvartik-"), "кэш копии удалила бы новая версия");
+        assert!(
+            !COPY_CACHE.starts_with("kvartik-"),
+            "кэш копии удалила бы новая версия"
+        );
     }
 }

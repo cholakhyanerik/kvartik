@@ -74,7 +74,8 @@ fn income(date: Date, drams: i64) -> Operation {
 /// Доход в долларах; `rate_e4` — курс ЦБ в десятитысячных, `None` — нет.
 fn usd_income(date: Date, cents: i64, rate_e4: Option<i64>) -> Operation {
     let rate = rate_e4.map(|e4| {
-        ExchangeRate::new(Currency::Usd, e4, date, RateSource::Manual).expect("в тесте — годный курс")
+        ExchangeRate::new(Currency::Usd, e4, date, RateSource::Manual)
+            .expect("в тесте — годный курс")
     });
     operation(OperationData {
         amount: Money::new(cents, Currency::Usd),
@@ -83,7 +84,11 @@ fn usd_income(date: Date, cents: i64, rate_e4: Option<i64>) -> Operation {
     })
 }
 
-fn books<'a>(profile: Option<&'a ProfileData>, operations: &'a [Operation], closings: &'a [Closing]) -> Books<'a> {
+fn books<'a>(
+    profile: Option<&'a ProfileData>,
+    operations: &'a [Operation],
+    closings: &'a [Closing],
+) -> Books<'a> {
     let documents: &[Document] = &[];
     Books {
         documents,
@@ -156,15 +161,64 @@ fn months_count_from_registration_to_leaving_without_whole_stops() {
     let code = ActivityCode::parse("70.22.0").expect("код");
     // Случай: что, чей профиль и режим года — и сколько месяцев, с какого
     // по какой и без каких.
-    type Case = (&'static str, Option<Person>, Regime, u8, Option<(u8, u8)>, Vec<u8>);
+    type Case = (
+        &'static str,
+        Option<Person>,
+        Regime,
+        u8,
+        Option<(u8, u8)>,
+        Vec<u8>,
+    );
     let cases: Vec<Case> = vec![
-        ("зарегистрирован давно — весь год", Some(base.clone()), Regime::Turnover, 12, Some((1, 12)), vec![]),
+        (
+            "зарегистрирован давно — весь год",
+            Some(base.clone()),
+            Regime::Turnover,
+            12,
+            Some((1, 12)),
+            vec![],
+        ),
         // Ответ 3.1: учёт 12 марта — март целиком, 10 месяцев.
-        ("учёт 12 марта", Some(registered(day(2026, 3, 12))), Regime::Turnover, 10, Some((3, 12)), vec![]),
-        ("учёт 31 декабря", Some(registered(day(2026, 12, 31))), Regime::Turnover, 1, Some((12, 12)), vec![]),
-        ("учёт в следующем году", Some(registered(day(2027, 1, 1))), Regime::Turnover, 0, None, vec![]),
-        ("дня регистрации нет — с января", Some(unknown.clone()), Regime::Turnover, 12, Some((1, 12)), vec![]),
-        ("профиля нет — с января", None, Regime::Turnover, 12, Some((1, 12)), vec![]),
+        (
+            "учёт 12 марта",
+            Some(registered(day(2026, 3, 12))),
+            Regime::Turnover,
+            10,
+            Some((3, 12)),
+            vec![],
+        ),
+        (
+            "учёт 31 декабря",
+            Some(registered(day(2026, 12, 31))),
+            Regime::Turnover,
+            1,
+            Some((12, 12)),
+            vec![],
+        ),
+        (
+            "учёт в следующем году",
+            Some(registered(day(2027, 1, 1))),
+            Regime::Turnover,
+            0,
+            None,
+            vec![],
+        ),
+        (
+            "дня регистрации нет — с января",
+            Some(unknown.clone()),
+            Regime::Turnover,
+            12,
+            Some((1, 12)),
+            vec![],
+        ),
+        (
+            "профиля нет — с января",
+            None,
+            Regime::Turnover,
+            12,
+            Some((1, 12)),
+            vec![],
+        ),
         // Ответ 3.8: порог превышен 5 августа — август целиком, 8 месяцев.
         (
             "ушёл по порогу 5 августа",
@@ -176,14 +230,49 @@ fn months_count_from_registration_to_leaving_without_whole_stops() {
         ),
         // Порог превышен 1 марта: часть сделки этого дня — ещё налог
         // с оборота, март целиком.
-        ("ушёл по порогу 1 марта", Some(base.clone()), left(day(2026, 3, 1), Leaving::Threshold), 3, Some((1, 3)), vec![]),
+        (
+            "ушёл по порогу 1 марта",
+            Some(base.clone()),
+            left(day(2026, 3, 1), Leaving::Threshold),
+            3,
+            Some((1, 3)),
+            vec![],
+        ),
         // Доход по закрывающему коду 10 марта: март неполный — целиком.
-        ("ушёл по коду 10 марта", Some(base.clone()), left(day(2026, 3, 10), Leaving::Code(code)), 3, Some((1, 3)), vec![]),
+        (
+            "ушёл по коду 10 марта",
+            Some(base.clone()),
+            left(day(2026, 3, 10), Leaving::Code(code)),
+            3,
+            Some((1, 3)),
+            vec![],
+        ),
         // Доход по коду 1 марта: весь март вне режима — январь и февраль.
-        ("ушёл по коду 1 марта", Some(base.clone()), left(day(2026, 3, 1), Leaving::Code(code)), 2, Some((1, 2)), vec![]),
+        (
+            "ушёл по коду 1 марта",
+            Some(base.clone()),
+            left(day(2026, 3, 1), Leaving::Code(code)),
+            2,
+            Some((1, 2)),
+            vec![],
+        ),
         // Доход по коду 1 января: ни дня режима за весь год.
-        ("ушёл по коду 1 января", Some(base.clone()), left(day(2026, 1, 1), Leaving::Code(code)), 0, None, vec![]),
-        ("прошлый год сверх порога", Some(base.clone()), left(day(2026, 1, 1), Leaving::PreviousYear), 0, None, vec![]),
+        (
+            "ушёл по коду 1 января",
+            Some(base.clone()),
+            left(day(2026, 1, 1), Leaving::Code(code)),
+            0,
+            None,
+            vec![],
+        ),
+        (
+            "прошлый год сверх порога",
+            Some(base.clone()),
+            left(day(2026, 1, 1), Leaving::PreviousYear),
+            0,
+            None,
+            vec![],
+        ),
         // Остановлена 1 марта, возобновлена 1 июня: март, апрель, май — целые.
         (
             "остановка с 1 марта по 1 июня",
@@ -206,7 +295,10 @@ fn months_count_from_registration_to_leaving_without_whole_stops() {
         // По 30 июня: 30 июня уже рабочий — июнь не целый, 10 месяцев.
         (
             "остановка с 10 марта по 30 июня",
-            Some(stopped(vec![stop(day(2026, 3, 10), Some(day(2026, 6, 30)))])),
+            Some(stopped(vec![stop(
+                day(2026, 3, 10),
+                Some(day(2026, 6, 30)),
+            )])),
             Regime::Turnover,
             10,
             Some((1, 12)),
@@ -222,7 +314,10 @@ fn months_count_from_registration_to_leaving_without_whole_stops() {
         ),
         (
             "остановка с прошлого года по 1 февраля",
-            Some(stopped(vec![stop(day(2025, 11, 20), Some(day(2026, 2, 1)))])),
+            Some(stopped(vec![stop(
+                day(2025, 11, 20),
+                Some(day(2026, 2, 1)),
+            )])),
             Regime::Turnover,
             11,
             Some((1, 12)),
@@ -256,7 +351,9 @@ fn months_count_from_registration_to_leaving_without_whole_stops() {
     for (case, person, regime, count, span, stopped) in cases {
         let got = months(person.as_ref(), 2026, regime);
         if got.count() != count || got.span != span || got.stopped != stopped {
-            wrong.push(format!("{case}: {got:?}, а не {count} месяцев {span:?} без {stopped:?}"));
+            wrong.push(format!(
+                "{case}: {got:?}, а не {count} месяцев {span:?} без {stopped:?}"
+            ));
         }
     }
     let got = months(Some(&unknown), 2026, Regime::Turnover);
@@ -343,8 +440,16 @@ fn an_ordinary_year() {
     {
         wrong.push(format!("итог: {total:?}"));
     }
-    if saving(&got, day(2026, 10, 20)) != Some(Saving { months: 7, per_month: 18_858 }) {
-        wrong.push(format!("откладывать с 20.10.2026: {:?}", saving(&got, day(2026, 10, 20))));
+    if saving(&got, day(2026, 10, 20))
+        != Some(Saving {
+            months: 7,
+            per_month: 18_858,
+        })
+    {
+        wrong.push(format!(
+            "откладывать с 20.10.2026: {:?}",
+            saving(&got, day(2026, 10, 20))
+        ));
     }
     assert!(wrong.is_empty(), "обычный год: {wrong:#?}");
 }
@@ -387,7 +492,11 @@ fn the_total_is_partial_when_something_is_unknown() {
     ];
     let got = annual(Some(&data), &unrated, 2026);
     if got.regime_unrated != 1 || Total::of(&got).complete {
-        wrong.push(format!("без курса у порога: {}, {:?}", got.regime_unrated, Total::of(&got)));
+        wrong.push(format!(
+            "без курса у порога: {}, {:?}",
+            got.regime_unrated,
+            Total::of(&got)
+        ));
     }
     // Остановка с 1 марта без возобновления, а доход 15 июня: месяцы
     // остановки под вопросом.
@@ -397,7 +506,11 @@ fn the_total_is_partial_when_something_is_unknown() {
     });
     let got = annual(Some(&stopped), &[income(day(2026, 6, 15), 2_000_000)], 2026);
     if got.stop_income != Some(day(2026, 6, 15)) || Total::of(&got).complete {
-        wrong.push(format!("доход в остановке: {:?}, {:?}", got.stop_income, Total::of(&got)));
+        wrong.push(format!(
+            "доход в остановке: {:?}, {:?}",
+            got.stop_income,
+            Total::of(&got)
+        ));
     }
     // Ничего не известно — суммы нет, а не ноль.
     let old = annual(Some(&data), &[], 2024);
@@ -502,7 +615,12 @@ fn stamp_without_turnover_and_exemptions() {
     let data = profile(person());
     for (year, cautious) in [(2025, 18_000), (2026, 12_000)] {
         let got = annual(Some(&data), &[], year);
-        if got.stamp != (Stamp::NoTurnover { cautious, due: day(year + 1, 4, 20) }) {
+        if got.stamp
+            != (Stamp::NoTurnover {
+                cautious,
+                due: day(year + 1, 4, 20),
+            })
+        {
             wrong.push(format!("{year} без дохода: {:?}", got.stamp));
         }
         let total = Total::of(&got);
@@ -516,11 +634,19 @@ fn stamp_without_turnover_and_exemptions() {
     });
     let got = annual(Some(&stopped), &[], 2026);
     if got.stamp != Stamp::Stopped || got.profit.amount() != Some(0) {
-        wrong.push(format!("весь год остановки: {:?}, {:?}", got.stamp, got.profit));
+        wrong.push(format!(
+            "весь год остановки: {:?}, {:?}",
+            got.stamp, got.profit
+        ));
     }
     let got = annual(Some(&stopped), &[income(day(2026, 3, 1), 1_000_000)], 2026);
-    if !matches!(got.stamp, Stamp::Due { amount: 12_000, .. }) || got.stop_income != Some(day(2026, 3, 1)) {
-        wrong.push(format!("остановка на весь год, а доход есть: {:?}, {:?}", got.stamp, got.stop_income));
+    if !matches!(got.stamp, Stamp::Due { amount: 12_000, .. })
+        || got.stop_income != Some(day(2026, 3, 1))
+    {
+        wrong.push(format!(
+            "остановка на весь год, а доход есть: {:?}, {:?}",
+            got.stamp, got.stop_income
+        ));
     }
     let foreign = profile(Person {
         residency: Some(Residency::ForeignWithoutStatus),
@@ -562,19 +688,49 @@ fn stamp_without_turnover_and_exemptions() {
 #[test]
 fn unrated_income_leaves_the_stamp_open_below_the_top() {
     let data = profile(person());
-    let below = [income(day(2026, 3, 1), 11_000_000), usd_income(day(2026, 4, 1), 500_000, None)];
+    let below = [
+        income(day(2026, 3, 1), 11_000_000),
+        usd_income(day(2026, 4, 1), 500_000, None),
+    ];
     let got = annual(Some(&data), &below, 2026);
     let mut wrong = Vec::new();
-    if !matches!(got.stamp, Stamp::Due { amount: 12_000, unrated: 1, next: Some(_), .. }) || Total::of(&got).complete {
-        wrong.push(format!("ниже границы: {:?}, {:?}", got.stamp, Total::of(&got)));
+    if !matches!(
+        got.stamp,
+        Stamp::Due {
+            amount: 12_000,
+            unrated: 1,
+            next: Some(_),
+            ..
+        }
+    ) || Total::of(&got).complete
+    {
+        wrong.push(format!(
+            "ниже границы: {:?}, {:?}",
+            got.stamp,
+            Total::of(&got)
+        ));
     }
-    let above = [income(day(2026, 3, 1), 13_000_000), usd_income(day(2026, 4, 1), 500_000, None)];
+    let above = [
+        income(day(2026, 3, 1), 13_000_000),
+        usd_income(day(2026, 4, 1), 500_000, None),
+    ];
     let got = annual(Some(&data), &above, 2026);
-    if !matches!(got.stamp, Stamp::Due { amount: 120_000, unrated: 1, next: None, .. })
-        || got.regime_unrated != 1
+    if !matches!(
+        got.stamp,
+        Stamp::Due {
+            amount: 120_000,
+            unrated: 1,
+            next: None,
+            ..
+        }
+    ) || got.regime_unrated != 1
         || Total::of(&got).complete
     {
-        wrong.push(format!("выше границы: {:?}, {:?}", got.stamp, Total::of(&got)));
+        wrong.push(format!(
+            "выше границы: {:?}, {:?}",
+            got.stamp,
+            Total::of(&got)
+        ));
     }
     assert!(wrong.is_empty(), "строки без курса: {wrong:#?}");
 }
@@ -604,7 +760,11 @@ fn social_payment_by_birth_year_and_choice() {
     let cases = [
         ("1974 — обязательно", with(Some(1974), None), paying(false)),
         ("1970, вступил", with(Some(1970), Some(true)), paying(true)),
-        ("1970, не вступал", with(Some(1970), Some(false)), Social::Out(SocialOut::NotJoined)),
+        (
+            "1970, не вступал",
+            with(Some(1970), Some(false)),
+            Social::Out(SocialOut::NotJoined),
+        ),
         (
             "1970, без ответа",
             with(Some(1970), None),
@@ -659,12 +819,36 @@ fn social_payment_starts_the_month_after_the_application() {
     };
     let december = day(2026, 12, 5);
     let cases = [
-        ("март этого года", with(1970, true, march), due(9, Some(march))),
-        ("прошлый год", with(1970, true, day(2024, 2, 1)), due(12, Some(day(2024, 2, 1)))),
-        ("31 декабря прошлого года", with(1970, true, day(2025, 12, 31)), due(12, Some(day(2025, 12, 31)))),
-        ("ноябрь: остался декабрь", with(1970, true, day(2026, 11, 30)), due(1, Some(day(2026, 11, 30)))),
-        ("декабрь: за год нет", with(1970, true, december), Social::Out(SocialOut::Later(december))),
-        ("следующий год", with(1970, true, day(2027, 2, 1)), Social::Out(SocialOut::Later(day(2027, 2, 1)))),
+        (
+            "март этого года",
+            with(1970, true, march),
+            due(9, Some(march)),
+        ),
+        (
+            "прошлый год",
+            with(1970, true, day(2024, 2, 1)),
+            due(12, Some(day(2024, 2, 1))),
+        ),
+        (
+            "31 декабря прошлого года",
+            with(1970, true, day(2025, 12, 31)),
+            due(12, Some(day(2025, 12, 31))),
+        ),
+        (
+            "ноябрь: остался декабрь",
+            with(1970, true, day(2026, 11, 30)),
+            due(1, Some(day(2026, 11, 30))),
+        ),
+        (
+            "декабрь: за год нет",
+            with(1970, true, december),
+            Social::Out(SocialOut::Later(december)),
+        ),
+        (
+            "следующий год",
+            with(1970, true, day(2027, 2, 1)),
+            Social::Out(SocialOut::Later(day(2027, 2, 1))),
+        ),
         (
             "с остановкой мая и июня",
             Person {
@@ -689,7 +873,11 @@ fn social_payment_starts_the_month_after_the_application() {
             },
             due(7, Some(march)),
         ),
-        ("не вступал", with(1970, false, march), Social::Out(SocialOut::NotJoined)),
+        (
+            "не вступал",
+            with(1970, false, march),
+            Social::Out(SocialOut::NotJoined),
+        ),
         (
             "по закону: день не значит ничего",
             with(1974, true, march),
@@ -717,7 +905,10 @@ fn social_payment_starts_the_month_after_the_application() {
     if total.sum != Some(72_000) || !total.complete {
         wrong.push(format!("итог без соцплатежа: {total:?}"));
     }
-    assert!(wrong.is_empty(), "соцплатёж с месяца после заявления: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "соцплатёж с месяца после заявления: {wrong:#?}"
+    );
 }
 
 /// Закрытые кварталы 2025 года — по профилю с кодом (иначе квартал не
@@ -727,7 +918,8 @@ fn closed_2025(data: &ProfileData, operations: &[Operation]) -> Vec<Closing> {
         .map(|number| {
             let quarter = Quarter::new(2025, number).expect("квартал");
             let tax = turnover::quarter(books(Some(data), operations, &[]), quarter);
-            Closing::close(&tax, day(2026, 10, 20), at(1_760_000_000_000)).expect("квартал закрывается")
+            Closing::close(&tax, day(2026, 10, 20), at(1_760_000_000_000))
+                .expect("квартал закрывается")
         })
         .collect()
 }
@@ -774,7 +966,10 @@ fn health_insurance_for_2026() {
     if got != Health::Unclear(expected) {
         wrong.push(format!("без записей за 2025 год: {got:?}"));
     }
-    let unrated = [income(day(2025, 3, 1), 1_000_000), usd_income(day(2025, 4, 1), 100_000, None)];
+    let unrated = [
+        income(day(2025, 3, 1), 1_000_000),
+        usd_income(day(2025, 4, 1), 100_000, None),
+    ];
     let got = annual(Some(&data), &unrated, 2026).health;
     if got
         != Health::Unclear(HealthUnclear::PreviousUnrated {
@@ -793,7 +988,10 @@ fn health_insurance_for_2026() {
     });
     let got = annual(Some(&new), &[], 2026);
     if got.health != Health::Unclear(HealthUnclear::NewIe) || got.profit.amount() != Some(50_000) {
-        wrong.push(format!("новый ИП 2026 года: {:?}, {:?}", got.health, got.profit));
+        wrong.push(format!(
+            "новый ИП 2026 года: {:?}, {:?}",
+            got.health, got.profit
+        ));
     }
     let stopped = profile(Person {
         stops: vec![stop(day(2025, 11, 1), None)],
@@ -821,7 +1019,13 @@ fn health_insurance_for_2026() {
     let closings = closed_2025(&coded, &filed);
     let reduced = [income(day(2025, 2, 1), 2_300_000)];
     let got = super::year(books(Some(&coded), &reduced, &closings), 2026).health;
-    if !matches!(got, Health::Year { income: 2_500_000, .. }) {
+    if !matches!(
+        got,
+        Health::Year {
+            income: 2_500_000,
+            ..
+        }
+    ) {
         wrong.push(format!("уменьшено после поданного расчёта: {got:?}"));
     }
     assert!(wrong.is_empty(), "медстраховка 2026: {wrong:#?}");
@@ -857,7 +1061,12 @@ fn health_insurance_from_2027_is_monthly() {
     let since = day(2022, 5, 12);
     let cases: Vec<(&str, ProfileData, &[Operation], Health)> = vec![
         ("весь год", with(since, vec![]), &low, month(12, None)),
-        ("учёт 5 марта", with(day(2027, 3, 5), vec![]), &[], month(10, None)),
+        (
+            "учёт 5 марта",
+            with(day(2027, 3, 5), vec![]),
+            &[],
+            month(10, None),
+        ),
         (
             "группа 2027 года, возобновил 15 апреля",
             with(since, vec![stop(day(2026, 11, 1), Some(day(2027, 4, 15)))]),
@@ -951,10 +1160,26 @@ fn health_insurance_and_age() {
         after: None,
     };
     let cases = [
-        ("гражданин 1960 года", with(Some(1960), Residency::Citizen), Health::Unclear(HealthUnclear::Elderly(65))),
-        ("гражданин 1961 года", with(Some(1961), Residency::Citizen), Health::Unclear(HealthUnclear::TurnsAge(65))),
-        ("резидент 1960 года", answered(1960, true), Health::Out(HealthOut::StatePays(65))),
-        ("резидент 1961 года", answered(1961, true), Health::Unclear(HealthUnclear::TurnsAge(65))),
+        (
+            "гражданин 1960 года",
+            with(Some(1960), Residency::Citizen),
+            Health::Unclear(HealthUnclear::Elderly(65)),
+        ),
+        (
+            "гражданин 1961 года",
+            with(Some(1961), Residency::Citizen),
+            Health::Unclear(HealthUnclear::TurnsAge(65)),
+        ),
+        (
+            "резидент 1960 года",
+            answered(1960, true),
+            Health::Out(HealthOut::StatePays(65)),
+        ),
+        (
+            "резидент 1961 года",
+            answered(1961, true),
+            Health::Unclear(HealthUnclear::TurnsAge(65)),
+        ),
         (
             "иностранец с ответом «резидент»",
             profile(Person {
@@ -963,7 +1188,11 @@ fn health_insurance_and_age() {
             }),
             month,
         ),
-        ("иностранец 1950 года", with(Some(1950), Residency::ForeignWithStatus), month),
+        (
+            "иностранец 1950 года",
+            with(Some(1950), Residency::ForeignWithStatus),
+            month,
+        ),
         (
             "гражданин без года рождения",
             with(None, Residency::Citizen),
@@ -975,14 +1204,21 @@ fn health_insurance_and_age() {
     ];
     let mut wrong = Vec::new();
     for (case, data, expected) in cases {
-        let year = if matches!(expected, Health::Month { .. }) { 2027 } else { 2026 };
+        let year = if matches!(expected, Health::Month { .. }) {
+            2027
+        } else {
+            2026
+        };
         let got = annual(Some(&data), &[], year).health;
         if got != expected {
             wrong.push(format!("{case}: {got:?}"));
         }
     }
     // Нерезидент платит сам в любом возрасте: и уже в 65, и в год 65-летия.
-    for (case, data) in [("1960", answered(1960, false)), ("1962", answered(1962, false))] {
+    for (case, data) in [
+        ("1960", answered(1960, false)),
+        ("1962", answered(1962, false)),
+    ] {
         let got = annual(Some(&data), &[], 2027).health;
         if got != month {
             wrong.push(format!("нерезидент {case}: {got:?}"));
@@ -994,9 +1230,18 @@ fn health_insurance_and_age() {
     if got != Health::Out(HealthOut::StatePays(65)) {
         wrong.push(format!("резидент в 2027 году: {got:?}"));
     }
-    let due = deadlines::between(books(Some(&data), &[], &[]), day(2026, 11, 2), day(2027, 12, 31));
-    if due.iter().any(|deadline| matches!(deadline.kind, deadlines::Kind::HealthMonth { .. })) {
-        wrong.push(format!("сроки взноса у того, за кого платит государство: {due:?}"));
+    let due = deadlines::between(
+        books(Some(&data), &[], &[]),
+        day(2026, 11, 2),
+        day(2027, 12, 31),
+    );
+    if due
+        .iter()
+        .any(|deadline| matches!(deadline.kind, deadlines::Kind::HealthMonth { .. }))
+    {
+        wrong.push(format!(
+            "сроки взноса у того, за кого платит государство: {due:?}"
+        ));
     }
     assert!(wrong.is_empty(), "медстраховка и возраст: {wrong:#?}");
 }
@@ -1020,7 +1265,10 @@ fn years_outside_the_turnover_regime_and_the_rules() {
     };
     let by_code = annual(Some(&coded), &[income(day(2026, 1, 1), 1_000_000)], 2026);
     if by_code.status != Status::General || by_code.profit.amount() != Some(0) {
-        wrong.push(format!("код 1 января: {:?}, {:?}", by_code.status, by_code.profit));
+        wrong.push(format!(
+            "код 1 января: {:?}, {:?}",
+            by_code.status, by_code.profit
+        ));
     }
     let later = profile(Person {
         registered: Some(day(2027, 2, 1)),
@@ -1032,7 +1280,11 @@ fn years_outside_the_turnover_regime_and_the_rules() {
         wrong.push(format!("ещё не ИП: {:?}, {total:?}", not_yet.status));
     }
     let old = annual(Some(&data), &[], 2024);
-    if old.profit != Fixed::NoRule || old.social != Social::NoRule || old.stamp != Stamp::NoRule || old.health != Health::NoRule {
+    if old.profit != Fixed::NoRule
+        || old.social != Social::NoRule
+        || old.stamp != Stamp::NoRule
+        || old.health != Health::NoRule
+    {
         wrong.push(format!("2024 год: {old:?}"));
     }
     if annual(Some(&data), &[], 2025).health != Health::NoRule {
@@ -1051,10 +1303,28 @@ fn saving_and_the_year_due_next() {
     let got = annual(Some(&data), &[income(day(2026, 3, 1), 1_000_000)], 2026);
     let mut wrong = Vec::new();
     for (today, expected) in [
-        (day(2027, 4, 20), Some(Saving { months: 1, per_month: 132_000 })),
+        (
+            day(2027, 4, 20),
+            Some(Saving {
+                months: 1,
+                per_month: 132_000,
+            }),
+        ),
         (day(2027, 4, 21), None),
-        (day(2026, 12, 31), Some(Saving { months: 5, per_month: 26_400 })),
-        (day(2026, 1, 1), Some(Saving { months: 16, per_month: 8_250 })),
+        (
+            day(2026, 12, 31),
+            Some(Saving {
+                months: 5,
+                per_month: 26_400,
+            }),
+        ),
+        (
+            day(2026, 1, 1),
+            Some(Saving {
+                months: 16,
+                per_month: 8_250,
+            }),
+        ),
     ] {
         if saving(&got, today) != expected {
             wrong.push(format!("{today:?}: {:?}", saving(&got, today)));
@@ -1072,7 +1342,10 @@ fn saving_and_the_year_due_next() {
         (day(2027, 3, 1), None, 2026),
     ] {
         if due_year(today, person.as_ref()) != expected {
-            wrong.push(format!("год на {today:?}: {}", due_year(today, person.as_ref())));
+            wrong.push(format!(
+                "год на {today:?}: {}",
+                due_year(today, person.as_ref())
+            ));
         }
     }
     assert!(wrong.is_empty(), "откладывать: {wrong:#?}");
@@ -1096,9 +1369,12 @@ fn annual_timing() {
     let started = std::time::Instant::now();
     let got = annual(Some(&data), &operations, 2029);
     let elapsed = started.elapsed();
-    println!("год 2029, {} записей: {elapsed:?}, к сроку {:?}", operations.len(), Total::of(&got).sum);
+    println!(
+        "год 2029, {} записей: {elapsed:?}, к сроку {:?}",
+        operations.len(),
+        Total::of(&got).sum
+    );
 }
-
 
 /// Год микропредпринимательства (задача 100): налога на прибыль нет — месяцев
 /// налога с оборота ноль (НК, ст. 269, ч. 1), — соцплатёж самозанятого —
@@ -1137,11 +1413,16 @@ fn a_micro_year_pays_stamp_duty_and_asks_about_the_social_payment() {
     // ч. 1, п. 2); порог режима 24 000 000 не перейдён.
     let upper = annual(Some(&profile), &[income(day(2026, 3, 1), 13_000_000)], 2026);
     if upper.status != Status::Micro || upper.stamp.amount() != Some(120_000) {
-        wrong.push(format!("верхняя ступень: {:?}, {:?}", upper.status, upper.stamp));
+        wrong.push(format!(
+            "верхняя ступень: {:?}, {:?}",
+            upper.status, upper.stamp
+        ));
     }
     // Срок — гербового сбора, в срок налога на прибыль по кодексу (закон
     // ՀՕ-245-Ն, ст. 15, ч. 2): 20 апреля следующего года.
-    if Total::of(&upper).due != Some(day(2027, 4, 20)) || micro_due(&upper) != Some(day(2027, 4, 20)) {
+    if Total::of(&upper).due != Some(day(2027, 4, 20))
+        || micro_due(&upper) != Some(day(2027, 4, 20))
+    {
         wrong.push(format!("срок: {:?}", Total::of(&upper).due));
     }
     // Сбор не известен (нет статуса проживания) — итога нет, а не «0» налога
@@ -1157,8 +1438,15 @@ fn a_micro_year_pays_stamp_duty_and_asks_about_the_social_payment() {
     let mut foreign = profile.clone();
     foreign.person.residency = Some(Residency::ForeignWithoutStatus);
     let exempt = annual(Some(&foreign), &operations, 2026);
-    if exempt.stamp != Stamp::Exempt || Total::of(&exempt).due.is_some() || micro_due(&exempt).is_some() {
-        wrong.push(format!("освобождённый: {:?}, срок {:?}", exempt.stamp, Total::of(&exempt).due));
+    if exempt.stamp != Stamp::Exempt
+        || Total::of(&exempt).due.is_some()
+        || micro_due(&exempt).is_some()
+    {
+        wrong.push(format!(
+            "освобождённый: {:?}, срок {:?}",
+            exempt.stamp,
+            Total::of(&exempt).due
+        ));
     }
     assert!(wrong.is_empty(), "год микропредпринимательства: {wrong:#?}");
 }

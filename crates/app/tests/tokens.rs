@@ -361,8 +361,10 @@ fn manifest() -> PathBuf {
     app_dir().join("public/manifest.webmanifest")
 }
 
-const MANIFEST_COLORS: [(&str, &str); 2] =
-    [("theme_color", "--accent"), ("background_color", "--surface")];
+const MANIFEST_COLORS: [(&str, &str); 2] = [
+    ("theme_color", "--accent"),
+    ("background_color", "--surface"),
+];
 
 /// Текст файла без комментариев: `/* … */` везде и `// …` в Rust. Цвет или
 /// `var(--…)` в комментарии — пример, а не использование. `//` в Rust и JS
@@ -462,7 +464,10 @@ fn manifest_colors_copy_tokens() {
             wrong.push(format!("{field}: {got:?}, а {token} — {expected}"));
         }
     }
-    assert!(wrong.is_empty(), "цвета манифеста разошлись с tokens.css: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "цвета манифеста разошлись с tokens.css: {wrong:#?}"
+    );
 }
 
 /// Опечатка в имени переменной не даёт ошибки: свойство с `var(--surfce)`
@@ -496,13 +501,19 @@ fn own_colors_read_the_same_palette() {
     let (light, dark) = read_themes();
     let text = fs::read_to_string(app_dir().join("style/tokens.css")).expect("tokens.css читается");
     let (own_light, own_dark) = palettes(&text);
-    for (theme, tokens, own) in [("светлая", &light, &own_light), ("тёмная", &dark, &own_dark)] {
+    for (theme, tokens, own) in [
+        ("светлая", &light, &own_light),
+        ("тёмная", &dark, &own_dark),
+    ] {
         let colors: BTreeMap<String, String> = tokens
             .iter()
             .filter(|(_, token)| matches!(hex(&token.value), Some(Ok(_))))
             .map(|(name, token)| (name.clone(), token.value.to_ascii_lowercase()))
             .collect();
-        let read: BTreeMap<String, String> = own.iter().map(|(name, color)| (name.to_owned(), color.hex())).collect();
+        let read: BTreeMap<String, String> = own
+            .iter()
+            .map(|(name, color)| (name.to_owned(), color.hex()))
+            .collect();
         assert_eq!(read, colors, "{theme} тема");
     }
 }
@@ -519,14 +530,20 @@ fn own_colors_keep_every_derived_pair() {
     let (light, dark) = palettes(&text);
     let rgb = Rgb::from_u32;
     let backgrounds: Vec<Option<u32>> = [
-        0xffffff, 0xf5ead8, 0xe8f0ff, 0xfff3b0, 0xc0c0c0, 0x8a8a8a, 0x767676, 0x777777, 0x3366cc, 0xcc3333,
-        0x2e7d32, 0x1d1b18, 0x0b1d33, 0x000000,
+        0xffffff, 0xf5ead8, 0xe8f0ff, 0xfff3b0, 0xc0c0c0, 0x8a8a8a, 0x767676, 0x777777, 0x3366cc,
+        0xcc3333, 0x2e7d32, 0x1d1b18, 0x0b1d33, 0x000000,
     ]
     .into_iter()
     .map(Some)
     .chain([None])
     .collect();
-    let buttons = [None, Some(0x2266cc), Some(0xffd400), Some(0x111111), Some(0xf5f5f5)];
+    let buttons = [
+        None,
+        Some(0x2266cc),
+        Some(0xffd400),
+        Some(0x111111),
+        Some(0xf5f5f5),
+    ];
     let texts = [None, Some(0x101010), Some(0xf0f0f0)];
     let mut choices = Vec::new();
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -586,7 +603,9 @@ fn own_colors_keep_every_derived_pair() {
                 continue;
             };
             let pairs: Vec<(String, f64)> = match need(name) {
-                Some(Need::OnSurfaces(min)) => surfaces.iter().map(|s| ((*s).clone(), min)).collect(),
+                Some(Need::OnSurfaces(min)) => {
+                    surfaces.iter().map(|s| ((*s).clone(), min)).collect()
+                }
                 Some(Need::On(fill, min)) => vec![(on_fill(&fill, &colors), min)],
                 Some(Need::Surface | Need::Fill | Need::Decorative) | None => Vec::new(),
             };
@@ -596,12 +615,18 @@ fn own_colors_keep_every_derived_pair() {
                 };
                 let ratio = contrast(rgb, back);
                 if ratio < min && !chosen(name, &background) {
-                    wrong.push(format!("{choice:?}: {name} на {background} — {ratio:.2}, порог {min}"));
+                    wrong.push(format!(
+                        "{choice:?}: {name} на {background} — {ratio:.2}, порог {min}"
+                    ));
                 }
             }
         }
     }
-    assert!(choices.len() > 500, "перебор слишком мал: {}", choices.len());
+    assert!(
+        choices.len() > 500,
+        "перебор слишком мал: {}",
+        choices.len()
+    );
     assert!(
         wrong.is_empty(),
         "{} провалов из {} выборов: {:#?}",
@@ -631,9 +656,15 @@ fn pdf_colors_copy_tokens() {
         let pdf = format!("#{r:02x}{g:02x}{b:02x}");
         match light.get(token) {
             Some(declared) if declared.value == pdf => {}
-            Some(declared) => wrong.push(format!("{ink:?}: в PDF {pdf}, а {token} — {}", declared.value)),
+            Some(declared) => wrong.push(format!(
+                "{ink:?}: в PDF {pdf}, а {token} — {}",
+                declared.value
+            )),
             None => wrong.push(format!("{ink:?}: {token} нет в tokens.css")),
         }
     }
-    assert!(wrong.is_empty(), "цвета PDF разошлись с tokens.css: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "цвета PDF разошлись с tokens.css: {wrong:#?}"
+    );
 }

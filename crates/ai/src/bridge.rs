@@ -41,7 +41,11 @@ thread_local! {
 /// Написать окну.
 pub fn post(message: &FromFrame) {
     match *message {
-        FromFrame::Busy { busy, talk } if BUSY.replace(Some((busy, talk))) == Some((busy, talk)) => return,
+        FromFrame::Busy { busy, talk }
+            if BUSY.replace(Some((busy, talk))) == Some((busy, talk)) =>
+        {
+            return;
+        }
         FromFrame::Height { px } if HEIGHT.replace(Some(px)) == Some(px) => return,
         _ => {}
     }
@@ -51,7 +55,8 @@ pub fn post(message: &FromFrame) {
         let Some(origin) = parent else {
             return;
         };
-        let Some(target) = web_sys::window().and_then(|window| window.parent().ok().flatten()) else {
+        let Some(target) = web_sys::window().and_then(|window| window.parent().ok().flatten())
+        else {
             return;
         };
         let _ = target.post_message(&JsValue::from_str(&message.to_text()), origin);
@@ -75,7 +80,10 @@ pub fn reset() {
 /// Паника: окну — что рамка не занята.
 pub fn release() {
     BUSY.set(None);
-    post(&FromFrame::Busy { busy: false, talk: false });
+    post(&FromFrame::Busy {
+        busy: false,
+        talk: false,
+    });
 }
 
 /// Что рамка знает об окне — сигналами для экрана.
@@ -158,7 +166,10 @@ fn accept(event: &MessageEvent, parent: &str) -> Option<ToFrame> {
 /// Высоту содержимого — окну, при каждом её изменении: окно растит рамку
 /// под неё, и своей прокрутки внутри экрана у рамки нет.
 fn watch_height() {
-    let Some(body) = web_sys::window().and_then(|window| window.document()).and_then(|document| document.body()) else {
+    let Some(body) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.body())
+    else {
         return;
     };
     let measured = body.clone();
@@ -166,7 +177,11 @@ fn watch_height() {
         let px = measured.get_bounding_client_rect().height().ceil();
         // Высота — неотрицательная и не больше предела ядра: иначе окно
         // сообщение отвергнет.
-        let px = if px.is_finite() && px > 0.0 { px.min(200_000.0) as u32 } else { 0 };
+        let px = if px.is_finite() && px > 0.0 {
+            px.min(200_000.0) as u32
+        } else {
+            0
+        };
         post(&FromFrame::Height { px });
     });
     if let Ok(observer) = web_sys::ResizeObserver::new(changed.as_ref().unchecked_ref()) {

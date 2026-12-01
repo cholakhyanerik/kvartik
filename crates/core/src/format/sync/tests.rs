@@ -5,13 +5,13 @@
 use super::*;
 use crate::format::encode;
 use crate::format::qr;
+use crate::i18n::Lang;
 use crate::model::attachment::FileBytes;
 use crate::model::client::{Client, ClientData};
 use crate::model::country::Country;
 use crate::model::money::Currency;
 use crate::model::profile::ProfileData;
 use crate::model::text::{Line, Lines};
-use crate::i18n::Lang;
 
 fn at(millis: i64) -> Timestamp {
     Timestamp::from_unix_millis(millis)
@@ -41,7 +41,9 @@ fn client(name: &str, modified: i64) -> Client {
 fn profile(name: &str, modified: i64) -> Profile {
     let mut data = ProfileData::default();
     data.name.ru = line(name);
-    Profile::save(None, data, at(modified)).expect("годный").expect("новый")
+    Profile::save(None, data, at(modified))
+        .expect("годный")
+        .expect("новый")
 }
 
 /// База, как её отдаёт хранилище: вид, идентификатор, текст записи.
@@ -49,7 +51,8 @@ struct Base(Vec<(&'static str, String, String)>);
 
 impl Base {
     fn put<T: Stored>(&mut self, record: &T) {
-        self.0.push((T::KIND, record.meta().id().to_string(), encode(record)));
+        self.0
+            .push((T::KIND, record.meta().id().to_string(), encode(record)));
     }
 
     fn raw(&self) -> Vec<Raw<'_>> {
@@ -73,8 +76,17 @@ fn sample() -> (Base, Profile) {
     base.put(&client("Старый", 1_000));
     base.put(&client("Новый", 5_000));
     let file = FileBytes::new(b"%PDF-1.4 sample".to_vec()).expect("годный PDF");
-    base.put(&Attachment::create(RecordId::random(), "чек.pdf", file, at(6_000)));
-    base.0.push((Client::KIND, RecordId::random().to_string(), "{не json".to_owned()));
+    base.put(&Attachment::create(
+        RecordId::random(),
+        "чек.pdf",
+        file,
+        at(6_000),
+    ));
+    base.0.push((
+        Client::KIND,
+        RecordId::random().to_string(),
+        "{не json".to_owned(),
+    ));
     (base, ip)
 }
 
@@ -89,9 +101,17 @@ fn a_delta_takes_changes_and_the_live_profile() {
     assert_eq!(picked.entries()[1].meta().id(), ip.id());
     assert_eq!(picked.skipped(), 1);
     assert_eq!(picked.unreadable(), 1);
-    assert_eq!(picked.changed(Some(at(4_000))), 1, "профиль не в счёт изменённых");
+    assert_eq!(
+        picked.changed(Some(at(4_000))),
+        1,
+        "профиль не в счёт изменённых"
+    );
     let all = pick(base.raw(), None).expect("собрано");
-    assert_eq!(all.entries().len(), 3, "все записи, кроме файла и нечитаемой");
+    assert_eq!(
+        all.entries().len(),
+        3,
+        "все записи, кроме файла и нечитаемой"
+    );
     let none = pick(base.raw(), Some(at(9_000))).expect("собрано");
     assert_eq!(none.entries().len(), 1, "только профиль");
     assert_eq!(none.skipped(), 0);
@@ -102,7 +122,9 @@ fn a_delta_takes_changes_and_the_live_profile() {
 #[test]
 fn a_deletion_travels() {
     let mut base = Base(Vec::new());
-    let gone = client("Удалённый", 1_000).delete(at(7_000)).expect("удаляется");
+    let gone = client("Удалённый", 1_000)
+        .delete(at(7_000))
+        .expect("удаляется");
     base.put(&gone);
     let picked = pick(base.raw(), Some(at(6_000))).expect("собрано");
     assert_eq!(picked.entries().len(), 1);
@@ -117,9 +139,15 @@ fn a_newer_record_refuses_the_code() {
     base.0.push((
         Client::KIND,
         RecordId::random().to_string(),
-        format!(r#"{{"format_version":{},"record":{{}}}}"#, FORMAT_VERSION + 1),
+        format!(
+            r#"{{"format_version":{},"record":{{}}}}"#,
+            FORMAT_VERSION + 1
+        ),
     ));
-    assert!(matches!(pick(base.raw(), None), Err(FormatError::Newer { .. })));
+    assert!(matches!(
+        pick(base.raw(), None),
+        Err(FormatError::Newer { .. })
+    ));
 }
 
 fn lock() -> Lock {
@@ -140,7 +168,12 @@ fn a_code_reads_back() {
     assert_eq!(sealed.lock(), &lock());
     let read = read(&sealed, sealed.ciphertext()).expect("читается");
     assert_eq!(read.header(), &header);
-    let ids = |entries: &[Entry]| entries.iter().map(|entry| (entry.kind(), entry.meta().id())).collect::<Vec<_>>();
+    let ids = |entries: &[Entry]| {
+        entries
+            .iter()
+            .map(|entry| (entry.kind(), entry.meta().id()))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(ids(read.entries()), ids(picked.entries()));
 }
 
@@ -163,7 +196,10 @@ fn foreign_newer_and_broken_codes() {
     assert!(matches!(open(&zero), Err(CodeError::Damaged(_))));
     // Расшифрованное — не сжатый текст или не тот: порча, а не паника.
     let sealed = open(&code).expect("открывается");
-    assert!(matches!(read(&sealed, &[1, 2, 3]), Err(CodeError::Damaged(_))));
+    assert!(matches!(
+        read(&sealed, &[1, 2, 3]),
+        Err(CodeError::Damaged(_))
+    ));
 }
 
 /// Запись конторы и двойная запись в коде — порча всего кода.
@@ -176,11 +212,17 @@ fn office_records_and_doubles_are_refused() {
     doubled.push(doubled[0].clone());
     let packed = pack(&header, &doubled).expect("помещается");
     let sealed = open(&seal(&lock(), &packed)).expect("открывается");
-    assert!(matches!(read(&sealed, sealed.ciphertext()), Err(CodeError::Damaged(_))));
+    assert!(matches!(
+        read(&sealed, sealed.ciphertext()),
+        Err(CodeError::Damaged(_))
+    ));
     let office = r#"{"file":"kvartik-sync","format_version":25,"app_version":"0.0.166","created":1,"device":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","since":null,"records":[{"kind":"ip","record":{}}]}"#;
     let packed = miniz_oxide::deflate::compress_to_vec(office.as_bytes(), 6);
     let sealed = open(&seal(&lock(), &packed)).expect("открывается");
-    assert!(matches!(read(&sealed, sealed.ciphertext()), Err(CodeError::Damaged(_))));
+    assert!(matches!(
+        read(&sealed, sealed.ciphertext()),
+        Err(CodeError::Damaged(_))
+    ));
 }
 
 /// Изменений больше предела — отказ с числом байтов, а не код, который
@@ -222,12 +264,22 @@ fn frames_collect_in_any_order() {
     for (step, &i) in order.iter().enumerate() {
         assert!(collector.whole().is_none() || step >= frames.len());
         let took = collector.take(frame(&frames[i]).expect("кадр"));
-        assert_eq!(took, if step < frames.len() { Took::New } else { Took::Again });
+        assert_eq!(
+            took,
+            if step < frames.len() {
+                Took::New
+            } else {
+                Took::Again
+            }
+        );
     }
     assert_eq!(collector.got(), frames.len());
     assert_eq!(collector.whole(), Some(code.clone()));
     let other = super::frames(&code, QR_CHUNK, 78);
-    assert_eq!(collector.take(frame(&other[1]).expect("кадр")), Took::Restarted);
+    assert_eq!(
+        collector.take(frame(&other[1]).expect("кадр")),
+        Took::Restarted
+    );
     assert_eq!((collector.got(), collector.count()), (1, other.len()));
     assert_eq!(collector.whole(), None);
 }
@@ -283,7 +335,11 @@ fn text_parts_survive_a_messenger() {
     assert_eq!(parts.len(), 3);
     for part in &parts {
         assert!(part.starts_with(TEXT_PREFIX));
-        assert!(part.chars().count() + 100 <= 4_096, "кусок длиннее сообщения: {}", part.len());
+        assert!(
+            part.chars().count() + 100 <= 4_096,
+            "кусок длиннее сообщения: {}",
+            part.len()
+        );
         assert!(part.bytes().all(|b| b.is_ascii_alphanumeric()));
     }
     let pasted = format!(
@@ -295,7 +351,11 @@ fn text_parts_survive_a_messenger() {
         collector.take(found.expect("кадр"));
     }
     assert_eq!(collector.whole(), Some(code));
-    assert!(frames_in_text("KVARTIK KVARTIKzz обычный текст").iter().all(Result::is_err));
+    assert!(
+        frames_in_text("KVARTIK KVARTIKzz обычный текст")
+            .iter()
+            .all(Result::is_err)
+    );
     // Слово длиннее куска не разбирается вовсе.
     let huge = format!("{TEXT_PREFIX}{}", "a".repeat(MAX_TEXT_WORD));
     assert!(frames_in_text(&huge).is_empty());
@@ -307,14 +367,30 @@ fn text_parts_survive_a_messenger() {
 fn base62_round_trips() {
     for len in 0..40 {
         let bytes: Vec<u8> = (0..len).map(|i| (i * 97 + 255) as u8).collect();
-        assert_eq!(base62::decode(&base62::encode(&bytes)), Some(bytes.clone()), "длина {len}");
+        assert_eq!(
+            base62::decode(&base62::encode(&bytes)),
+            Some(bytes.clone()),
+            "длина {len}"
+        );
         let full = vec![255u8; len];
-        assert_eq!(base62::decode(&base62::encode(&full)), Some(full), "длина {len}, все 255");
+        assert_eq!(
+            base62::decode(&base62::encode(&full)),
+            Some(full),
+            "длина {len}, все 255"
+        );
     }
     assert_eq!(base62::encode(&[0; 8]).len(), 11);
     assert_eq!(base62::decode("abc-"), None);
-    assert_eq!(base62::decode("a"), None, "хвоста из одного знака не бывает");
-    assert_eq!(base62::decode("zzz"), None, "3 знака — два байта, а zzz больше 65 535");
+    assert_eq!(
+        base62::decode("a"),
+        None,
+        "хвоста из одного знака не бывает"
+    );
+    assert_eq!(
+        base62::decode("zzz"),
+        None,
+        "3 знака — два байта, а zzz больше 65 535"
+    );
 }
 
 /// Принятое помнится по отправителю, только растёт, не больше предела,
@@ -347,7 +423,10 @@ fn continuity_names_the_gap() {
     assert_eq!(continuity(None, Some(at(1))), Continuity::Whole);
     assert_eq!(continuity(Some(at(5)), Some(at(5))), Continuity::Whole);
     assert_eq!(continuity(Some(at(4)), Some(at(5))), Continuity::Whole);
-    assert_eq!(continuity(Some(at(6)), Some(at(5))), Continuity::Gap { got: at(5) });
+    assert_eq!(
+        continuity(Some(at(6)), Some(at(5))),
+        Continuity::Gap { got: at(5) }
+    );
     assert_eq!(continuity(Some(at(6)), None), Continuity::First);
 }
 
@@ -371,7 +450,10 @@ fn days_back_from_moments() {
     let covering = day_covering(got).expect("день");
     assert_eq!(covering, Date::new(2026, 11, 20).expect("дата"));
     assert!(since_day(covering) <= got);
-    assert_eq!(continuity(Some(since_day(covering)), Some(got)), Continuity::Whole);
+    assert_eq!(
+        continuity(Some(since_day(covering)), Some(got)),
+        Continuity::Whole
+    );
 }
 
 /// День по умолчанию — прошлого кода, а легли записи старше — их день, не
@@ -380,9 +462,17 @@ fn days_back_from_moments() {
 fn the_default_day() {
     let d = |n: u8| Date::new(2026, 11, n).expect("дата");
     assert_eq!(default_day(Some(d(10)), None, d(21)), Some(d(10)));
-    assert_eq!(default_day(Some(d(10)), Some(d(3)), d(21)), Some(d(3)), "легли записи старше");
+    assert_eq!(
+        default_day(Some(d(10)), Some(d(3)), d(21)),
+        Some(d(3)),
+        "легли записи старше"
+    );
     assert_eq!(default_day(Some(d(10)), Some(d(15)), d(21)), Some(d(10)));
-    assert_eq!(default_day(Some(d(25)), None, d(21)), Some(d(21)), "часы убегали вперёд");
+    assert_eq!(
+        default_day(Some(d(25)), None, d(21)),
+        Some(d(21)),
+        "часы убегали вперёд"
+    );
     assert_eq!(default_day(None, Some(d(3)), d(21)), None);
     assert_eq!(default_day(None, None, d(21)), None);
 }
@@ -398,7 +488,11 @@ fn a_receipt_says_what_was_taken() {
     for (name, continuity, expected) in [
         ("ряд цел", Continuity::Whole, Acked::Whole),
         ("впервые", Continuity::First, Acked::First),
-        ("дыра", Continuity::Gap { got: at(3_000) }, Acked::Gap { got: at(3_000) }),
+        (
+            "дыра",
+            Continuity::Gap { got: at(3_000) },
+            Acked::Gap { got: at(3_000) },
+        ),
     ] {
         let receipt = Receipt::new(&header, them, continuity);
         let back = Receipt::read(&receipt.plain());
@@ -408,17 +502,26 @@ fn a_receipt_says_what_was_taken() {
         if acked(&receipt, me, at(9_000)) != expected {
             wrong.push(format!("{name}: не то"));
         }
-        if acked(&receipt, them, at(9_000)) != Acked::Other || acked(&receipt, me, at(9_001)) != Acked::Other {
+        if acked(&receipt, them, at(9_000)) != Acked::Other
+            || acked(&receipt, me, at(9_001)) != Acked::Other
+        {
             wrong.push(format!("{name}: чужая квитанция своя"));
         }
     }
-    let receipt = String::from_utf8(Receipt::new(&header, them, Continuity::Whole).plain()).expect("текст");
-    assert!(receipt.contains(r#""taken":"whole""#), "вид квитанции: {receipt}");
+    let receipt =
+        String::from_utf8(Receipt::new(&header, them, Continuity::Whole).plain()).expect("текст");
+    assert!(
+        receipt.contains(r#""taken":"whole""#),
+        "вид квитанции: {receipt}"
+    );
     for broken in [
         receipt.replace(r#""taken":"whole""#, r#""taken":"partly""#),
         receipt.replace("kvartik-receipt", "kvartik-sync"),
         receipt.replace(r#""taken":"whole""#, r#""taken":"whole","extra":1"#),
-        receipt.replace(r#""taken":"whole""#, r#""taken":{"gap":{"got":1,"extra":2}}"#),
+        receipt.replace(
+            r#""taken":"whole""#,
+            r#""taken":{"gap":{"got":1,"extra":2}}"#,
+        ),
         "не JSON".to_owned(),
     ] {
         if Receipt::read(broken.as_bytes()).is_ok() {
@@ -433,38 +536,67 @@ fn a_receipt_says_what_was_taken() {
 #[test]
 fn a_receipt_is_one_qr_code() {
     let header = Header::new("0.0.172", at(1_795_346_426_590), RecordId::random(), None);
-    let plain = Receipt::new(&header, RecordId::random(), Continuity::Gap { got: at(1_795_346_000_000) }).plain();
+    let plain = Receipt::new(
+        &header,
+        RecordId::random(),
+        Continuity::Gap {
+            got: at(1_795_346_000_000),
+        },
+    )
+    .plain();
     // «Шифротекст» — того же размера, что даст AES-GCM: текст и метка.
     let ciphertext = vec![7u8; plain.len() + backup::TAG_BYTES];
     let iv = [1u8; backup::IV_BYTES];
     let sealed = seal_receipt(&iv, &ciphertext);
-    assert_eq!(sync_frames(&sealed), 1, "квитанция — не один кадр: {} Б", sealed.len());
+    assert_eq!(
+        sync_frames(&sealed),
+        1,
+        "квитанция — не один кадр: {} Б",
+        sealed.len()
+    );
     assert_eq!(qr_codes(&sealed, 1).len(), 1);
     // Своим QR-кодом — меньше кода передачи, и сканер ядра его читает.
     let small = receipt_qr(&sealed, 1).expect("помещается");
     let big = qr_codes(&sealed, 1).remove(0);
-    assert!(small.side() < big.side(), "квитанция не меньше кода: {} против {}", small.side(), big.side());
+    assert!(
+        small.side() < big.side(),
+        "квитанция не меньше кода: {} против {}",
+        small.side(),
+        big.side()
+    );
     let pixels: Vec<u8> = (0..(small.side() + 8).pow(2))
         .map(|i| {
             let side = small.side() + 8;
             let (x, y) = (i % side, i / side);
-            let dark = x >= 4 && y >= 4 && x - 4 < small.side() && y - 4 < small.side() && small.dark(x - 4, y - 4);
+            let dark = x >= 4
+                && y >= 4
+                && x - 4 < small.side()
+                && y - 4 < small.side()
+                && small.dark(x - 4, y - 4);
             if dark { 0 } else { 255 }
         })
         .collect();
     let side = small.side() + 8;
-    let scaled: Vec<u8> = (0..(side * 4).pow(2)).map(|i| pixels[(i / (side * 4) / 4) * side + (i % (side * 4)) / 4]).collect();
+    let scaled: Vec<u8> = (0..(side * 4).pow(2))
+        .map(|i| pixels[(i / (side * 4) / 4) * side + (i % (side * 4)) / 4])
+        .collect();
     let found = qr::scan(&qr::Gray {
         width: side * 4,
         height: side * 4,
         pixels: &scaled,
     });
     assert_eq!(found.len(), 1, "сканер не прочёл QR-код квитанции");
-    assert_eq!(frame(&found[0]).map(|frame| frame.chunk), Ok(sealed.clone()));
+    assert_eq!(
+        frame(&found[0]).map(|frame| frame.chunk),
+        Ok(sealed.clone())
+    );
     assert_eq!(text_parts(&sealed, 1).len(), 1);
     assert_eq!(payload(&sealed), Payload::Receipt);
     let opened = open_receipt(&sealed).expect("открывается");
-    assert_eq!((opened.iv(), opened.ciphertext()), (&iv[..], &ciphertext[..]));
+    assert_eq!(
+        (opened.iv(), opened.ciphertext()),
+        (&iv[..], &ciphertext[..])
+    );
 
     let code = seal(&lock(), &[9; 40]);
     assert_eq!(payload(&code), Payload::Code);
@@ -475,9 +607,15 @@ fn a_receipt_is_one_qr_code() {
     assert_eq!(open_receipt(&newer), Err(CodeError::Newer));
     let mut wrong = Vec::new();
     for (name, bytes) in [
-        ("без шифротекста", sealed[..4 + backup::IV_BYTES + 3].to_vec()),
+        (
+            "без шифротекста",
+            sealed[..4 + backup::IV_BYTES + 3].to_vec(),
+        ),
         ("версия 0", [&sealed[..3], &[0], &sealed[4..]].concat()),
-        ("длиннее предела", [sealed.clone(), vec![0; MAX_RECEIPT_BYTES]].concat()),
+        (
+            "длиннее предела",
+            [sealed.clone(), vec![0; MAX_RECEIPT_BYTES]].concat(),
+        ),
     ] {
         if !matches!(open_receipt(&bytes), Err(CodeError::Damaged(_))) {
             wrong.push(name);
@@ -505,7 +643,11 @@ fn an_office_code_carries_every_ip() {
     office_base.put(&second);
     let office_picked = pick_office(office_base.raw(), Some(at(4_000))).expect("собрано");
     assert_eq!(office_picked.entries().len(), 2, "записи ИП — всегда");
-    assert_eq!(office_picked.changed(Some(at(4_000))), 0, "неизменённые ИП не в счёт");
+    assert_eq!(
+        office_picked.changed(Some(at(4_000))),
+        0,
+        "неизменённые ИП не в счёт"
+    );
 
     let (base_one, ip_one) = sample();
     let mut base_two = Base(Vec::new());
@@ -513,9 +655,21 @@ fn an_office_code_carries_every_ip() {
     base_two.put(&ip_two);
     base_two.put(&client("Клиент Вахе", 7_000));
     let mut picked = office_picked;
-    picked.absorb(pick(base_one.raw(), Some(at(4_000))).expect("собрано").in_base(first.id()));
-    picked.absorb(pick(base_two.raw(), Some(at(4_000))).expect("собрано").in_base(second.id()));
-    assert_eq!(picked.changed(Some(at(4_000))), 2, "по клиенту в каждой базе");
+    picked.absorb(
+        pick(base_one.raw(), Some(at(4_000)))
+            .expect("собрано")
+            .in_base(first.id()),
+    );
+    picked.absorb(
+        pick(base_two.raw(), Some(at(4_000)))
+            .expect("собрано")
+            .in_base(second.id()),
+    );
+    assert_eq!(
+        picked.changed(Some(at(4_000))),
+        2,
+        "по клиенту в каждой базе"
+    );
     assert_eq!(picked.skipped(), 1);
 
     let header = Header::new("0.0.173", at(9_000), RecordId::random(), Some(at(4_000)));
@@ -524,14 +678,27 @@ fn an_office_code_carries_every_ip() {
     let code = read(&sealed, sealed.ciphertext()).expect("читается");
     assert!(backup::is_full(code.entries()), "код всех ИП");
     let bases: Vec<Option<RecordId>> = code.entries().iter().map(Entry::base).collect();
-    assert_eq!(bases.iter().filter(|base| base.is_none()).count(), 2, "записи ИП — без метки");
+    assert_eq!(
+        bases.iter().filter(|base| base.is_none()).count(),
+        2,
+        "записи ИП — без метки"
+    );
     let route = office::route(code.into_entries(), &[], None).expect("маршрут");
-    let landed: Vec<usize> = route.bases.iter().map(|landing| landing.entries.len()).collect();
+    let landed: Vec<usize> = route
+        .bases
+        .iter()
+        .map(|landing| landing.entries.len())
+        .collect();
     assert_eq!(landed, [2, 2], "в каждую базу — клиент и профиль");
     let profiles: Vec<RecordId> = route
         .bases
         .iter()
-        .flat_map(|landing| landing.entries.iter().filter(|entry| entry.kind() == Profile::KIND))
+        .flat_map(|landing| {
+            landing
+                .entries
+                .iter()
+                .filter(|entry| entry.kind() == Profile::KIND)
+        })
         .map(|entry| entry.meta().id())
         .collect();
     assert_eq!(profiles, [ip_one.id(), ip_two.id()]);
@@ -544,10 +711,18 @@ fn an_office_code_without_its_ips_is_refused() {
     use crate::model::office::Ip;
     let (base, _) = sample();
     let header = Header::new("0.0.173", at(9_000), RecordId::random(), None);
-    let tagged = pick(base.raw(), None).expect("собрано").in_base(RecordId::random());
+    let tagged = pick(base.raw(), None)
+        .expect("собрано")
+        .in_base(RecordId::random());
     let packed = pack(&header, tagged.entries()).expect("помещается");
     let sealed = open(&seal(&lock(), &packed)).expect("открывается");
-    assert!(matches!(read(&sealed, sealed.ciphertext()), Err(CodeError::Damaged(_))), "метка без своего ИП");
+    assert!(
+        matches!(
+            read(&sealed, sealed.ciphertext()),
+            Err(CodeError::Damaged(_))
+        ),
+        "метка без своего ИП"
+    );
 
     let mut office_base = Base(Vec::new());
     office_base.put(&Ip::new(Date::new(2026, 11, 1).expect("дата"), at(500)));
@@ -555,7 +730,13 @@ fn an_office_code_without_its_ips_is_refused() {
     mixed.absorb(pick(base.raw(), None).expect("собрано"));
     let packed = pack(&header, mixed.entries()).expect("помещается");
     let sealed = open(&seal(&lock(), &packed)).expect("открывается");
-    assert!(matches!(read(&sealed, sealed.ciphertext()), Err(CodeError::Damaged(_))), "контора с записями без метки");
+    assert!(
+        matches!(
+            read(&sealed, sealed.ciphertext()),
+            Err(CodeError::Damaged(_))
+        ),
+        "контора с записями без метки"
+    );
 }
 
 /// ИП кода «с дня», которого здесь нет, — назван, если он не новый: новый
@@ -570,17 +751,29 @@ fn an_unknown_ip_of_a_delta_is_named() {
     let mut office_base = Base(Vec::new());
     office_base.put(&old);
     office_base.put(&new);
-    let entries = pick_office(office_base.raw(), None).expect("собрано").entries().to_vec();
+    let entries = pick_office(office_base.raw(), None)
+        .expect("собрано")
+        .entries()
+        .to_vec();
     let missing = office::missing(&entries, &[], Some(at(4_000))).expect("читается");
-    assert_eq!(missing.map(|ip| ip.id()), Some(old.id()), "старый ИП, которого здесь нет");
-    assert_eq!(office::missing(&entries, std::slice::from_ref(&old), Some(at(4_000))).expect("читается"), None);
+    assert_eq!(
+        missing.map(|ip| ip.id()),
+        Some(old.id()),
+        "старый ИП, которого здесь нет"
+    );
+    assert_eq!(
+        office::missing(&entries, std::slice::from_ref(&old), Some(at(4_000))).expect("читается"),
+        None
+    );
     assert_eq!(
         office::missing(&entries, &[], Some(at(400))).expect("читается"),
         None,
         "оба добавлены после начала кода"
     );
     assert!(
-        office::missing(&entries, std::slice::from_ref(&old), None).expect("читается").is_some(),
+        office::missing(&entries, std::slice::from_ref(&old), None)
+            .expect("читается")
+            .is_some(),
         "коду файлов новых нет"
     );
     // Тот же ИНН, но свой профиль и своя запись ИП — данных того устройства
@@ -590,14 +783,29 @@ fn an_unknown_ip_of_a_delta_is_named() {
         tin: crate::model::tin::Tin::parse("07654321").ok(),
         ..ProfileData::default()
     };
-    theirs.copy_profile(&Profile::save(None, data.clone(), at(500)).expect("годный").expect("новый"), at(600));
+    theirs.copy_profile(
+        &Profile::save(None, data.clone(), at(500))
+            .expect("годный")
+            .expect("новый"),
+        at(600),
+    );
     let mut ours = Ip::new(day, at(500));
-    ours.copy_profile(&Profile::save(None, data, at(500)).expect("годный").expect("новый"), at(600));
+    ours.copy_profile(
+        &Profile::save(None, data, at(500))
+            .expect("годный")
+            .expect("новый"),
+        at(600),
+    );
     let mut office_base = Base(Vec::new());
     office_base.put(&theirs);
-    let entries = pick_office(office_base.raw(), None).expect("собрано").entries().to_vec();
+    let entries = pick_office(office_base.raw(), None)
+        .expect("собрано")
+        .entries()
+        .to_vec();
     assert_eq!(
-        office::missing(&entries, &[ours], Some(at(4_000))).expect("читается").map(|ip| ip.id()),
+        office::missing(&entries, &[ours], Some(at(4_000)))
+            .expect("читается")
+            .map(|ip| ip.id()),
         Some(theirs.id()),
         "совпал только ИНН"
     );
@@ -608,7 +816,9 @@ fn noisy_file(len: usize, modified: i64) -> Attachment {
     let mut seed = len as u64 + 7;
     let mut bytes = b"%PDF-1.4 ".to_vec();
     bytes.extend((0..len).map(|_| {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 56) as u8
     }));
     let file = FileBytes::new(bytes).expect("годный PDF");
@@ -626,7 +836,11 @@ fn files_travel_as_a_series() {
     base.put(&old);
     let picked = pick_files(base.raw(), Some(at(4_000))).expect("собрано");
     let kinds: Vec<&str> = picked.entries().iter().map(Entry::kind).collect();
-    assert_eq!(kinds, [Attachment::KIND, Attachment::KIND, Profile::KIND], "два изменённых файла и профиль");
+    assert_eq!(
+        kinds,
+        [Attachment::KIND, Attachment::KIND, Profile::KIND],
+        "два изменённых файла и профиль"
+    );
     assert_eq!(picked.entries()[2].meta().id(), ip.id());
 
     let header = Header::new("0.0.174", at(9_000), RecordId::random(), Some(at(4_000))).for_files();
@@ -635,8 +849,15 @@ fn files_travel_as_a_series() {
     assert!(code.len() > MAX_CODE_BYTES, "в один код не поместился бы");
     let parts = segments(&code, 77);
     assert_eq!(parts.len(), code.len().div_ceil(SEGMENT_BYTES));
-    assert!(parts.iter().all(|part| part.len() <= MAX_CODE_BYTES && payload(part) == Payload::Segment));
-    assert!(parts.iter().all(|part| sync_frames(part) <= MAX_FRAMES), "часть — обычный круг кадров");
+    assert!(
+        parts
+            .iter()
+            .all(|part| part.len() <= MAX_CODE_BYTES && payload(part) == Payload::Segment)
+    );
+    assert!(
+        parts.iter().all(|part| sync_frames(part) <= MAX_FRAMES),
+        "часть — обычный круг кадров"
+    );
 
     let mut series = Series::default();
     for part in parts.iter().rev().chain(parts.iter()) {
@@ -645,7 +866,12 @@ fn files_travel_as_a_series() {
     assert_eq!((series.got(), series.count()), (parts.len(), parts.len()));
     let whole = series.whole().expect("собран");
     assert_eq!(whole, code);
-    assert_eq!(open(&whole).err(), Some(CodeError::Damaged("конверт кода не той версии или длины".to_owned())));
+    assert_eq!(
+        open(&whole).err(),
+        Some(CodeError::Damaged(
+            "конверт кода не той версии или длины".to_owned()
+        ))
+    );
     let sealed = open_series(&whole).expect("открывается");
     let read = read(&sealed, sealed.ciphertext()).expect("читается");
     assert!(read.header().files());
@@ -671,14 +897,20 @@ fn a_series_is_whole_or_refused() {
     assert_eq!(series.take(&newer), Err(FrameError::Newer));
     assert_eq!(series.take(b"KVF\x01"), Err(FrameError::NotFrame));
     let mut too_many = first[0].clone();
-    too_many[10..12].copy_from_slice(&u16::try_from(MAX_SEGMENTS + 1).expect("число").to_be_bytes());
+    too_many[10..12].copy_from_slice(
+        &u16::try_from(MAX_SEGMENTS + 1)
+            .expect("число")
+            .to_be_bytes(),
+    );
     assert_eq!(series.take(&too_many), Err(FrameError::NotFrame));
 
     let mut base = Base(Vec::new());
     base.put(&noisy_file(MAX_SERIES_BYTES, 7_000));
     let picked = pick_files(base.raw(), None).expect("собрано");
     let header = Header::new("0.0.174", at(9_000), RecordId::random(), None).for_files();
-    assert!(matches!(pack(&header, picked.entries()), Err(TooLarge { bytes }) if bytes > MAX_SERIES_BYTES));
+    assert!(
+        matches!(pack(&header, picked.entries()), Err(TooLarge { bytes }) if bytes > MAX_SERIES_BYTES)
+    );
 }
 
 /// Встречный код (задача 124, п. 14) не возвращает отправителю его записей:
@@ -705,7 +937,13 @@ fn the_back_code_leaves_the_echo_out() {
     here.put(&ip);
     here.put(&echoed);
     let later = edited
-        .edit(ClientData { name: line("Правленный здесь позже"), ..edited.data().clone() }, at(9_000))
+        .edit(
+            ClientData {
+                name: line("Правленный здесь позже"),
+                ..edited.data().clone()
+            },
+            at(9_000),
+        )
         .expect("годный")
         .expect("правка");
     here.put(&later);
@@ -718,15 +956,30 @@ fn the_back_code_leaves_the_echo_out() {
     let picked = pick(here.raw(), since).expect("собрано");
     assert_eq!(picked.changed(since), 5, "без эха — всё изменённое");
     let picked = picked.without_echo(&echo);
-    let ids: Vec<RecordId> = picked.entries().iter().map(|entry| entry.meta().id()).collect();
+    let ids: Vec<RecordId> = picked
+        .entries()
+        .iter()
+        .map(|entry| entry.meta().id())
+        .collect();
     assert!(!ids.contains(&echoed.id()), "эхо не идёт обратно");
-    for (record, why) in [(later.id(), "правка здесь позже"), (mixed.id(), "слитая по полям"), (own.id(), "своя"), (ip.id(), "профиль")] {
+    for (record, why) in [
+        (later.id(), "правка здесь позже"),
+        (mixed.id(), "слитая по полям"),
+        (own.id(), "своя"),
+        (ip.id(), "профиль"),
+    ] {
         assert!(ids.contains(&record), "нет записи: {why}");
     }
-    assert_eq!(picked.changed(since), 3, "профиль-эхо — в коде, но не в счёт");
+    assert_eq!(
+        picked.changed(since),
+        3,
+        "профиль-эхо — в коде, но не в счёт"
+    );
     assert_eq!(picked.tally(since).clients, 3);
     // Пустое эхо ничего не трогает.
-    let all = pick(here.raw(), since).expect("собрано").without_echo(&Echo::default());
+    let all = pick(here.raw(), since)
+        .expect("собрано")
+        .without_echo(&Echo::default());
     assert_eq!(all.changed(since), 5);
 }
 
@@ -741,16 +994,33 @@ fn the_echo_knows_the_base() {
     let mut came = Base(Vec::new());
     came.put(&ip);
     came.put(&echoed);
-    let echo = Echo::of(pick(came.raw(), None).expect("собрано").in_base(first).entries());
+    let echo = Echo::of(
+        pick(came.raw(), None)
+            .expect("собрано")
+            .in_base(first)
+            .entries(),
+    );
     let mut back = pick(came.raw(), None).expect("собрано").in_base(first);
     back.absorb(pick(came.raw(), None).expect("собрано").in_base(second));
     let back = back.without_echo(&echo);
-    let left: Vec<(Option<RecordId>, &str)> = back.entries().iter().map(|entry| (entry.base(), entry.kind())).collect();
+    let left: Vec<(Option<RecordId>, &str)> = back
+        .entries()
+        .iter()
+        .map(|entry| (entry.base(), entry.kind()))
+        .collect();
     assert_eq!(
         left,
-        [(Some(first), Profile::KIND), (Some(second), Profile::KIND), (Some(second), Client::KIND)]
+        [
+            (Some(first), Profile::KIND),
+            (Some(second), Profile::KIND),
+            (Some(second), Client::KIND)
+        ]
     );
-    assert_eq!(back.changed(None), 2, "профиль второй базы и её клиент; эхо первой — не в счёт");
+    assert_eq!(
+        back.changed(None),
+        2,
+        "профиль второй базы и её клиент; эхо первой — не в счёт"
+    );
 }
 
 /// Оценка кода файлов до него (задача 124): у несжимаемого файла — не меньше
@@ -767,8 +1037,14 @@ fn the_files_estimate_is_close_and_not_below() {
         let files = pick_files(base.raw(), None).expect("собрано");
         let header = Header::new("0.0.191", at(9_000), RecordId::random(), None).for_files();
         let packed = pack(&header, files.entries()).expect("помещается").len();
-        assert!(estimate + 1_000 >= packed, "оценка {estimate} меньше кода {packed}");
-        assert!(estimate <= packed + packed / 10, "оценка {estimate} много больше кода {packed}");
+        assert!(
+            estimate + 1_000 >= packed,
+            "оценка {estimate} меньше кода {packed}"
+        );
+        assert!(
+            estimate <= packed + packed / 10,
+            "оценка {estimate} много больше кода {packed}"
+        );
         assert!(files_fit(estimate), "{len} байтов помещаются");
     }
     let mut base = Base(Vec::new());
@@ -785,7 +1061,10 @@ fn the_files_estimate_is_close_and_not_below() {
 fn a_device_name_is_cleaned_and_cut() {
     assert_eq!(device_name("  Ноутбук\u{7} "), Some("Ноутбук".to_owned()));
     // Знаки направления письма перевернули бы фразу окна вокруг имени.
-    assert_eq!(device_name("\u{202E}MacBook\u{2067} Pro\u{200F}\u{2028}"), Some("MacBook Pro".to_owned()));
+    assert_eq!(
+        device_name("\u{202E}MacBook\u{2067} Pro\u{200F}\u{2028}"),
+        Some("MacBook Pro".to_owned())
+    );
     assert_eq!(device_name("\u{202E} \u{200E}"), None);
     // А ZWNJ остаётся.
     assert_eq!(device_name("a\u{200C}b"), Some("a\u{200C}b".to_owned()));
@@ -804,7 +1083,8 @@ fn a_device_name_is_cleaned_and_cut() {
 fn the_header_names_the_device() {
     let (base, _) = sample();
     let picked = pick(base.raw(), None).expect("собрано");
-    let header = Header::new("0.0.197", at(9_000), RecordId::random(), None).from_device(" iPhone Анны ", false);
+    let header = Header::new("0.0.197", at(9_000), RecordId::random(), None)
+        .from_device(" iPhone Анны ", false);
     let packed = pack(&header, picked.entries()).expect("помещается");
     let code = seal(&lock(), &packed);
     let got = read(&open(&code).expect("открыт"), &packed).expect("прочитан");
@@ -840,14 +1120,20 @@ fn a_receipt_names_the_receiver() {
     let receiver = RecordId::random();
     let receipt = Receipt::new(&header, receiver, Continuity::Whole).from_device("Ноутбук", true);
     let read = Receipt::read(&receipt.plain()).expect("читается");
-    assert_eq!((read.receiver(), read.name(), read.issues()), (receiver, Some("Ноутбук"), Some(true)));
+    assert_eq!(
+        (read.receiver(), read.name(), read.issues()),
+        (receiver, Some("Ноутбук"), Some(true))
+    );
     let old = format!(
         r#"{{"file":"kvartik-receipt","sender":"{}","receiver":"{receiver}","code":9000,"taken":"whole"}}"#,
         header.device()
     );
     let read = Receipt::read(old.as_bytes()).expect("прежняя читается");
     assert_eq!((read.name(), read.issues()), (None, None));
-    let bidi = old.replace(r#""taken":"whole""#, r#""taken":"whole","name":"\u202eiPad ""#);
+    let bidi = old.replace(
+        r#""taken":"whole""#,
+        r#""taken":"whole","name":"\u202eiPad ""#,
+    );
     let read = Receipt::read(bidi.as_bytes()).expect("чистится, а не отвергается");
     assert_eq!(read.name(), Some("iPad"));
     let sealed = seal_receipt(&[0; 12], &[1; 40]);
@@ -855,7 +1141,10 @@ fn a_receipt_names_the_receiver() {
     assert!(open_receipt(&sealed).is_ok());
     let mut first = sealed.clone();
     first[3] = 1;
-    assert!(open_receipt(&first).is_ok(), "квитанцию версии 1 программа читает");
+    assert!(
+        open_receipt(&first).is_ok(),
+        "квитанцию версии 1 программа читает"
+    );
     let mut newer = sealed;
     newer[3] = 3;
     assert_eq!(open_receipt(&newer), Err(CodeError::Newer));
@@ -869,7 +1158,9 @@ fn a_receipt_names_the_receiver() {
 #[test]
 fn a_named_receipt_is_still_one_qr_code() {
     let header = Header::new("0.0.197", at(1_795_346_426_590), RecordId::random(), None);
-    let gap = Continuity::Gap { got: at(1_795_346_000_000) };
+    let gap = Continuity::Gap {
+        got: at(1_795_346_000_000),
+    };
     let mut wrong = Vec::new();
     for (name, issues) in [
         ("Ա".repeat(MAX_NAME_BYTES), true),
@@ -881,7 +1172,10 @@ fn a_named_receipt_is_still_one_qr_code() {
         let ciphertext = [receipt.plain(), vec![0; backup::TAG_BYTES]].concat();
         let sealed = seal_receipt(&[0; backup::IV_BYTES], &ciphertext);
         if receipt_qr(&sealed, 1).is_none() {
-            wrong.push(format!("«{name}»: квитанция {} байтов не легла в QR-код", sealed.len()));
+            wrong.push(format!(
+                "«{name}»: квитанция {} байтов не легла в QR-код",
+                sealed.len()
+            ));
         }
         if receipt.name() != device_name(&name).as_deref() {
             wrong.push(format!("«{name}»: имя {:?}", receipt.name()));
@@ -900,7 +1194,10 @@ fn peers_remember_names_and_issuing() {
     peers.note(b, Some("iPhone"), at(2_000), Some(false));
     peers.note(a, None, at(3_000), None);
     let first = &peers.list()[0];
-    assert_eq!((first.id, first.name.as_deref(), first.last, first.issues), (a, Some("Ноутбук"), at(3_000), Some(true)));
+    assert_eq!(
+        (first.id, first.name.as_deref(), first.last, first.issues),
+        (a, Some("Ноутбук"), at(3_000), Some(true))
+    );
     assert_eq!(Peers::parse(&peers.to_text()), peers);
     for n in 0..MAX_PEERS + 2 {
         peers.note(RecordId::random(), None, at(4_000 + n as i64), None);
@@ -910,9 +1207,11 @@ fn peers_remember_names_and_issuing() {
     // Записанное прежде правило имени не стирает соседа, а чистит имя.
     let old = format!(r#"[{{"id":"{a}","name":"\u202eНоутбук","last":5}}]"#);
     let parsed = Peers::parse(&old);
-    assert_eq!(parsed.list().first().and_then(|peer| peer.name.as_deref()), Some("Ноутбук"));
+    assert_eq!(
+        parsed.list().first().and_then(|peer| peer.name.as_deref()),
+        Some("Ноутбук")
+    );
 }
-
 
 /// Генератор тестов: свой, чтобы прогоны были повторимы.
 struct Dice(u64);
@@ -987,7 +1286,9 @@ fn any_k_and_a_few_frames_make_the_code() {
         match collector.whole() {
             Some(whole) if whole == code => extra += taken - k,
             Some(_) => wrong.push(format!("код {len} Б собрался не тем")),
-            None => wrong.push(format!("код {len} Б ({k} кусков) не собрался из {taken} кадров")),
+            None => wrong.push(format!(
+                "код {len} Б ({k} кусков) не собрался из {taken} кадров"
+            )),
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -1025,10 +1326,18 @@ fn a_broken_fountain_frame_is_not_a_frame() {
     assert!(frame(&good).is_ok());
     let mut tiny = good[..FRAME_HEADER + 1].to_vec();
     tiny[8..10].copy_from_slice(&u16::try_from(MAX_CODE_BYTES).unwrap().to_be_bytes());
-    assert_eq!(frame(&tiny).map(|_| ()), Err(FrameError::NotFrame), "кусков больше предела");
+    assert_eq!(
+        frame(&tiny).map(|_| ()),
+        Err(FrameError::NotFrame),
+        "кусков больше предела"
+    );
     let mut empty = good.clone();
     empty[8..10].copy_from_slice(&0u16.to_be_bytes());
-    assert_eq!(frame(&empty).map(|_| ()), Err(FrameError::NotFrame), "пустой код");
+    assert_eq!(
+        frame(&empty).map(|_| ()),
+        Err(FrameError::NotFrame),
+        "пустой код"
+    );
     let mut newer = good;
     newer[3] = 3;
     assert_eq!(frame(&newer).map(|_| ()), Err(FrameError::Newer));
@@ -1076,11 +1385,18 @@ fn fountain_timing() {
     for esi in 0..200u16 {
         assert!(qr_code(&code, 3, 1_000 + esi).is_some());
     }
-    println!("QR-код нового кадра: {:.2} мс", started.elapsed().as_secs_f64() * 1000.0 / 200.0);
+    println!(
+        "QR-код нового кадра: {:.2} мс",
+        started.elapsed().as_secs_f64() * 1000.0 / 200.0
+    );
     for (name, list) in [("круг", &mut before), ("fountain", &mut after)] {
         list.sort_unstable();
         let mean = list.iter().sum::<usize>() as f64 / list.len() as f64;
         let p95 = list[list.len() * 95 / 100];
-        println!("{name}: K = {k}, кадров в среднем {mean:.1} ({:.1} с), 95 % — {p95} ({:.1} с)", mean / 2.0, p95 as f64 / 2.0);
+        println!(
+            "{name}: K = {k}, кадров в среднем {mean:.1} ({:.1} с), 95 % — {p95} ({:.1} с)",
+            mean / 2.0,
+            p95 as f64 / 2.0
+        );
     }
 }

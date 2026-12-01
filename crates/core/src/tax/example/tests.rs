@@ -50,7 +50,10 @@ fn high_tech_pays_one_percent() {
     assert_eq!(got.quarter.known(), Some(10_000));
     assert_eq!(got.quarter.lines.len(), 1);
     let line = &got.quarter.lines[0];
-    assert_eq!((line.kind, line.income, line.gross, line.deduction), (IncomeKind::HighTech, 1_000_000, 10_000, None));
+    assert_eq!(
+        (line.kind, line.income, line.gross, line.deduction),
+        (IncomeKind::HighTech, 1_000_000, 10_000, None)
+    );
 }
 
 /// Прочая деятельность: 100 000 − 6 % от 300 000 = 82 000, больше предела
@@ -59,9 +62,16 @@ fn high_tech_pays_one_percent() {
 fn other_activities_deduct_expenses() {
     let got = example(&input(IncomeKind::Other, 1_000_000, 300_000), today());
     assert_eq!(got.quarter.known(), Some(82_000));
-    let deduction = got.quarter.lines[0].deduction.expect("у строки 10 есть вычет");
+    let deduction = got.quarter.lines[0]
+        .deduction
+        .expect("у строки 10 есть вычет");
     assert_eq!(
-        (deduction.expenses, deduction.current, deduction.carry_in, deduction.floor),
+        (
+            deduction.expenses,
+            deduction.current,
+            deduction.carry_in,
+            deduction.floor
+        ),
         (300_000, 18_000, 0, 45_000)
     );
 }
@@ -73,9 +83,14 @@ fn other_activities_deduct_expenses() {
 fn the_floor_holds_and_carries_over() {
     let got = example(&input(IncomeKind::Other, 1_000_000, 950_000), today());
     assert_eq!(got.quarter.known(), Some(45_000));
-    let deduction = got.quarter.lines[0].deduction.expect("у строки 10 есть вычет");
+    let deduction = got.quarter.lines[0]
+        .deduction
+        .expect("у строки 10 есть вычет");
     assert_eq!((deduction.current, deduction.carry_in), (57_000, 14_000));
-    assert_eq!(got.quarter.carry_unknown, None, "перенос до программы — «не было»");
+    assert_eq!(
+        got.quarter.carry_unknown, None,
+        "перенос до программы — «не было»"
+    );
 }
 
 /// Аренда — строка самого дохода: 10 % без вычета (ст. 258, ч. 1, строка 5;
@@ -95,7 +110,15 @@ fn chosen_lines_reach_the_quarter() {
     let mut wrong = Vec::new();
     for kind in KINDS {
         let got = example(&input(kind, 1_000_000, 0), today());
-        if got.quarter.lines.iter().map(|line| line.kind).collect::<Vec<_>>() != [kind] || got.quarter.known().is_none() {
+        if got
+            .quarter
+            .lines
+            .iter()
+            .map(|line| line.kind)
+            .collect::<Vec<_>>()
+            != [kind]
+            || got.quarter.known().is_none()
+        {
             wrong.push(format!("{kind:?}: {:?}", got.quarter.lines));
         }
     }
@@ -115,7 +138,17 @@ fn annual_payments_of_a_citizen() {
     assert_eq!(got.profit.amount(), Some(60_000));
     assert_eq!(got.social.amount(), Some(60_000));
     assert_eq!(got.stamp.amount(), Some(12_000));
-    assert!(matches!(got.health, Health::Year { amount: 129_600, .. }), "{:?}", got.health);
+    assert!(
+        matches!(
+            got.health,
+            Health::Year {
+                amount: 129_600,
+                ..
+            }
+        ),
+        "{:?}",
+        got.health
+    );
     let total = Total::of(&got);
     assert_eq!((total.sum, total.complete), (Some(132_000), true));
 }
@@ -147,8 +180,15 @@ fn over_the_threshold_goes_to_an_accountant() {
     let got = example(&input(IncomeKind::HighTech, 40_000_000, 0), today());
     assert_eq!(got.quarter.known(), None);
     let text = answer(Lang::Ru, &raw(IncomeKind::HighTech, "40 000 000"), today());
-    let over = fill(t(Lang::Ru, Key::CalcOverThreshold), &[&amd(Lang::Ru, 115_000_000)]);
-    assert!(text.blocks.iter().any(|block| block.text == over), "{:#?}", text.blocks);
+    let over = fill(
+        t(Lang::Ru, Key::CalcOverThreshold),
+        &[&amd(Lang::Ru, 115_000_000)],
+    );
+    assert!(
+        text.blocks.iter().any(|block| block.text == over),
+        "{:#?}",
+        text.blocks
+    );
     assert!(!text.blocks.iter().any(|block| block.kind == BlockKind::Sum));
 }
 
@@ -158,13 +198,39 @@ fn over_the_threshold_goes_to_an_accountant() {
 fn the_answer_speaks_every_language() {
     let mut wrong = Vec::new();
     for lang in Lang::ALL {
-        let got = answer(lang, &raw(IncomeKind::HighTech, &i18n::amount(lang, Money::new(1_000_000, Currency::Amd))), today());
-        let head = fill(t(lang, Key::CalcQuarterHead), &[&i18n::quarter(lang, today().quarter())]);
+        let got = answer(
+            lang,
+            &raw(
+                IncomeKind::HighTech,
+                &i18n::amount(lang, Money::new(1_000_000, Currency::Amd)),
+            ),
+            today(),
+        );
+        let head = fill(
+            t(lang, Key::CalcQuarterHead),
+            &[&i18n::quarter(lang, today().quarter())],
+        );
         let checks = [
-            ("заголовок", got.blocks.first().is_some_and(|block| block.text == head)),
-            ("сумма налога", got.blocks.iter().any(|block| block.kind == BlockKind::Sum && block.text == amd(lang, 10_000))),
-            ("допущения", got.blocks.last().is_some_and(|block| block.text == t(lang, Key::CalcAssume))),
-            ("без пустых", got.blocks.iter().all(|block| !block.text.trim().is_empty())),
+            (
+                "заголовок",
+                got.blocks.first().is_some_and(|block| block.text == head),
+            ),
+            (
+                "сумма налога",
+                got.blocks
+                    .iter()
+                    .any(|block| block.kind == BlockKind::Sum && block.text == amd(lang, 10_000)),
+            ),
+            (
+                "допущения",
+                got.blocks
+                    .last()
+                    .is_some_and(|block| block.text == t(lang, Key::CalcAssume)),
+            ),
+            (
+                "без пустых",
+                got.blocks.iter().all(|block| !block.text.trim().is_empty()),
+            ),
             ("без ошибок", got.errors.is_empty()),
         ];
         for (what, ok) in checks {
@@ -186,11 +252,27 @@ fn the_monthly_premium_names_its_day_in_words() {
     let mut wrong = Vec::new();
     let summer = day(2027, 6, 1);
     for (lang, want) in [
-        (Lang::Ru, "10\u{a0}800\u{a0}֏ в месяц, до 20-го числа следующего месяца"),
-        (Lang::En, "AMD\u{a0}10,800 a month, by the 20th of the next month"),
-        (Lang::Am, "ամսական 10\u{a0}800\u{a0}֏, մինչև հաջորդ ամսվա 20-ը"),
+        (
+            Lang::Ru,
+            "10\u{a0}800\u{a0}֏ в месяц, до 20-го числа следующего месяца",
+        ),
+        (
+            Lang::En,
+            "AMD\u{a0}10,800 a month, by the 20th of the next month",
+        ),
+        (
+            Lang::Am,
+            "ամսական 10\u{a0}800\u{a0}֏, մինչև հաջորդ ամսվա 20-ը",
+        ),
     ] {
-        let got = answer(lang, &raw(IncomeKind::HighTech, &i18n::amount(lang, Money::new(1_000_000, Currency::Amd))), summer);
+        let got = answer(
+            lang,
+            &raw(
+                IncomeKind::HighTech,
+                &i18n::amount(lang, Money::new(1_000_000, Currency::Amd)),
+            ),
+            summer,
+        );
         if !got.blocks.iter().any(|block| block.text.contains(want)) {
             wrong.push(format!("{lang:?}: нет «{want}» — {:#?}", got.blocks));
         }
@@ -206,12 +288,30 @@ fn bad_fields_are_named() {
     let empty = answer(Lang::Ru, &raw(IncomeKind::HighTech, " "), today());
     assert_eq!((empty.errors.len(), &empty.blocks), (0, &prompt));
     let letters = answer(Lang::Ru, &raw(IncomeKind::HighTech, "abc"), today());
-    assert!(letters.errors.get("turnover").is_some_and(|text| !text.is_empty()));
+    assert!(
+        letters
+            .errors
+            .get("turnover")
+            .is_some_and(|text| !text.is_empty())
+    );
     assert_eq!(letters.blocks, prompt);
     let negative = answer(Lang::Ru, &raw(IncomeKind::HighTech, "-5"), today());
-    assert_eq!(negative.errors.get("turnover").map(String::as_str), Some(t(Lang::Ru, Key::CalcNotNegative)));
-    let year = answer(Lang::Ru, &Raw { birth: "19".to_owned(), ..raw(IncomeKind::HighTech, "1 000") }, today());
-    assert_eq!(year.errors.get("birth").map(String::as_str), Some(t(Lang::Ru, Key::BirthYearInvalid)));
+    assert_eq!(
+        negative.errors.get("turnover").map(String::as_str),
+        Some(t(Lang::Ru, Key::CalcNotNegative))
+    );
+    let year = answer(
+        Lang::Ru,
+        &Raw {
+            birth: "19".to_owned(),
+            ..raw(IncomeKind::HighTech, "1 000")
+        },
+        today(),
+    );
+    assert_eq!(
+        year.errors.get("birth").map(String::as_str),
+        Some(t(Lang::Ru, Key::BirthYearInvalid))
+    );
 }
 
 /// Поля, которые нужны не всегда, — по тем же условиям, что у профиля окна:
@@ -233,7 +333,10 @@ fn fields_follow_the_rules() {
         .fields
     };
     let citizen = Residency::Citizen;
-    assert_eq!(fields(IncomeKind::HighTech, "1990", citizen), Fields::default());
+    assert_eq!(
+        fields(IncomeKind::HighTech, "1990", citizen),
+        Fields::default()
+    );
     assert!(fields(IncomeKind::Other, "1990", citizen).expenses);
     assert!(fields(IncomeKind::HighTech, "1970", citizen).pension);
     assert!(!fields(IncomeKind::HighTech, "1974", citizen).pension);
@@ -245,14 +348,29 @@ fn fields_follow_the_rules() {
 /// в накопительную пенсию до 1974 года рождения его не платит.
 #[test]
 fn missing_answers_are_asked() {
-    let no_year = answer(Lang::Ru, &Raw { birth: String::new(), ..raw(IncomeKind::HighTech, "1 000 000") }, today());
-    assert!(no_year.blocks.iter().any(|block| block.text == t(Lang::Ru, Key::CalcAskBirthYear)));
+    let no_year = answer(
+        Lang::Ru,
+        &Raw {
+            birth: String::new(),
+            ..raw(IncomeKind::HighTech, "1 000 000")
+        },
+        today(),
+    );
+    assert!(
+        no_year
+            .blocks
+            .iter()
+            .any(|block| block.text == t(Lang::Ru, Key::CalcAskBirthYear))
+    );
     let old = Input {
         birth_year: Some(1970),
         pension_joined: Some(false),
         ..input(IncomeKind::HighTech, 1_000_000, 0)
     };
-    assert!(matches!(example(&old, today()).annual.social, Social::Out(_)));
+    assert!(matches!(
+        example(&old, today()).annual.social,
+        Social::Out(_)
+    ));
 }
 
 /// «Открыть Kvartik» берёт с собой то, что вошло в пример: строку налога,
@@ -293,9 +411,21 @@ fn the_example_hands_off_what_the_profile_has() {
     };
     for (what, got, expected) in [
         ("с ответами", handoff(Lang::Ru, &old, today()), Some(want)),
-        ("без незаданных вопросов", handoff(Lang::Ru, &young, today()), Some(young_want)),
-        ("без оборота", handoff(Lang::Ru, &raw(IncomeKind::Trade, " "), today()), None),
-        ("оборот с ошибкой", handoff(Lang::Ru, &raw(IncomeKind::Trade, "abc"), today()), None),
+        (
+            "без незаданных вопросов",
+            handoff(Lang::Ru, &young, today()),
+            Some(young_want),
+        ),
+        (
+            "без оборота",
+            handoff(Lang::Ru, &raw(IncomeKind::Trade, " "), today()),
+            None,
+        ),
+        (
+            "оборот с ошибкой",
+            handoff(Lang::Ru, &raw(IncomeKind::Trade, "abc"), today()),
+            None,
+        ),
         (
             "год с ошибкой",
             handoff(Lang::Ru, &bad_year, today()),
@@ -332,7 +462,9 @@ fn the_handoff_record_is_lenient() {
     assert_eq!(Handoff::parse(&full.to_json()), full);
     assert_eq!(Handoff::default().to_json(), "{}");
     assert_eq!(
-        Handoff::parse(r#"{"kind":"space_mining","birth_year":1985,"residency":"martian","extra":[1,2]}"#),
+        Handoff::parse(
+            r#"{"kind":"space_mining","birth_year":1985,"residency":"martian","extra":[1,2]}"#
+        ),
         Handoff {
             birth_year: Some(1985),
             ..Handoff::default()
@@ -381,7 +513,11 @@ fn only_what_the_profile_lacks_is_offered() {
     data.kinds.insert(code, IncomeKind::Production);
     data.person.pension_joined = Some(true);
     data.person.resident = Some(false);
-    check("заполнено всё", carried.new_for(Some(&data)), Handoff::default());
+    check(
+        "заполнено всё",
+        carried.new_for(Some(&data)),
+        Handoff::default(),
+    );
     let two = ProfileData {
         activities: vec![code, ActivityCode::parse("62.01.0").expect("годный код")],
         ..ProfileData::default()
@@ -457,5 +593,10 @@ fn the_plain_code_is_plain() {
     let code = ActivityCode::parse(PLAIN_CODE).expect("годный код");
     assert_eq!(turnover::default_kind(&code, today()), IncomeKind::Other);
     assert!(turnover::excluded(&code, today()).is_none());
-    assert!(rules::armenia().high_tech().iter().all(|list| !list.contains(&code)));
+    assert!(
+        rules::armenia()
+            .high_tech()
+            .iter()
+            .all(|list| !list.contains(&code))
+    );
 }

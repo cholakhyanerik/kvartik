@@ -21,7 +21,10 @@ extern "C" {
     /// `document.startViewTransition(обновление)`. Нет метода — исключение
     /// `TypeError`, и привязка возвращает его ошибкой.
     #[wasm_bindgen(method, catch, js_name = startViewTransition)]
-    fn start_view_transition(this: &Transitions, update: &JsValue) -> Result<ViewTransition, JsValue>;
+    fn start_view_transition(
+        this: &Transitions,
+        update: &JsValue,
+    ) -> Result<ViewTransition, JsValue>;
 
     /// Начатый переход.
     type ViewTransition;
@@ -41,7 +44,12 @@ thread_local! {
 /// (`style/base.css`).
 pub fn allowed() -> bool {
     web_sys::window()
-        .and_then(|window| window.match_media("(prefers-reduced-motion: no-preference)").ok().flatten())
+        .and_then(|window| {
+            window
+                .match_media("(prefers-reduced-motion: no-preference)")
+                .ok()
+                .flatten()
+        })
         .is_some_and(|query| query.matches())
 }
 

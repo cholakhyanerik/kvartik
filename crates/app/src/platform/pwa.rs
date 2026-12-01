@@ -379,7 +379,10 @@ pub async fn cached_texts(file: &str) -> Vec<String> {
         return texts;
     };
     for name in Array::from(&names).iter() {
-        let Some(name) = name.as_string().filter(|name| name.starts_with(CACHE_PREFIX)) else {
+        let Some(name) = name
+            .as_string()
+            .filter(|name| name.starts_with(CACHE_PREFIX))
+        else {
             continue;
         };
         let options = CacheQueryOptions::new();
@@ -563,7 +566,10 @@ pub fn android() -> bool {
         return false;
     };
     let navigator = window.navigator();
-    android_agent(&navigator.user_agent().unwrap_or_default(), navigator.max_touch_points() > 0)
+    android_agent(
+        &navigator.user_agent().unwrap_or_default(),
+        navigator.max_touch_points() > 0,
+    )
 }
 
 /// Android по строке `User-Agent` и касанию. Планшет на Android в режиме
@@ -579,7 +585,8 @@ fn android_agent(agent: &str, touch: bool) -> bool {
 /// а он, по жалобам людей, берёт её по открытому `http` (задача 75;
 /// `ui::deadlines`).
 pub fn windows() -> bool {
-    web_sys::window().is_some_and(|window| windows_agent(&window.navigator().user_agent().unwrap_or_default()))
+    web_sys::window()
+        .is_some_and(|window| windows_agent(&window.navigator().user_agent().unwrap_or_default()))
 }
 
 /// Windows по строке `User-Agent`: `Windows NT` пишут Chromium, Edge
@@ -607,7 +614,9 @@ pub fn apple_touch() -> bool {
 /// нет.
 fn navigator_standalone() -> Option<bool> {
     let navigator = web_sys::window()?.navigator();
-    Reflect::get(&navigator, &"standalone".into()).ok()?.as_bool()
+    Reflect::get(&navigator, &"standalone".into())
+        .ok()?
+        .as_bool()
 }
 
 /// Поставить обработчик, который живёт, пока жива страница: таких здесь
@@ -789,16 +798,43 @@ mod tests {
     #[test]
     fn windows_is_told_apart() {
         let cases = [
-            ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", true),
-            ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0", true),
-            ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0", true),
-            ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", false),
-            ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", false),
-            ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36", false),
-            ("Mozilla/5.0 (X11; Linux x86_64; rv:158.0) Gecko/20100101 Firefox/158.0", false),
+            (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+                true,
+            ),
+            (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0",
+                true,
+            ),
+            (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0",
+                true,
+            ),
+            (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                false,
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+                false,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36",
+                false,
+            ),
+            (
+                "Mozilla/5.0 (X11; Linux x86_64; rv:158.0) Gecko/20100101 Firefox/158.0",
+                false,
+            ),
         ];
-        let wrong: Vec<&str> =
-            cases.iter().filter(|&&(agent, expected)| super::windows_agent(agent) != expected).map(|&(agent, _)| agent).collect();
-        assert!(wrong.is_empty(), "Windows не узнана или узнана зря: {wrong:#?}");
+        let wrong: Vec<&str> = cases
+            .iter()
+            .filter(|&&(agent, expected)| super::windows_agent(agent) != expected)
+            .map(|&(agent, _)| agent)
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "Windows не узнана или узнана зря: {wrong:#?}"
+        );
     }
 }

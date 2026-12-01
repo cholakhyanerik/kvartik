@@ -80,7 +80,10 @@ fn data_shape_is_pinned() {
     let foreign: Client = serde_json::from_str(FOREIGN).expect("иностранный читается");
     assert_eq!(foreign.data().tax_id.as_str(), "DE123456789");
     assert_eq!(foreign.data().country, Country::from_code("DE"));
-    assert_eq!(serde_json::to_string(&foreign).ok().as_deref(), Some(FOREIGN));
+    assert_eq!(
+        serde_json::to_string(&foreign).ok().as_deref(),
+        Some(FOREIGN)
+    );
 }
 
 /// Запись версии 3 — без налогового номера — читается с пустым номером,
@@ -98,7 +101,10 @@ fn version_3_records_still_read() {
 #[test]
 fn data_rejects_what_the_types_forbid() {
     let cases = [
-        SAMPLE.replace(r#""payment_days":10"#, r#""payment_days":10,"email":"a@b.am""#),
+        SAMPLE.replace(
+            r#""payment_days":10"#,
+            r#""payment_days":10,"email":"a@b.am""#,
+        ),
         SAMPLE.replace(r#""name":"«Արարատ» ՍՊԸ""#, r#""name":"""#),
         SAMPLE.replace(r#""name":"«Արարատ» ՍՊԸ""#, r#""name":" Արարատ""#),
         SAMPLE.replace(r#""country":"AM""#, r#""country":"am""#),
@@ -113,7 +119,10 @@ fn data_rejects_what_the_types_forbid() {
         SAMPLE.replace(r#""payment_days":10"#, r#""payment_days":366"#),
         SAMPLE.replace(r#""payment_days":10"#, r#""payment_days":-1"#),
         SAMPLE.replace(r#""payment_days":10"#, r#""payment_days":"10""#),
-        SAMPLE.replace(r#""deleted":null},"data""#, r#""deleted":null},"extra":1,"data""#),
+        SAMPLE.replace(
+            r#""deleted":null},"data""#,
+            r#""deleted":null},"extra":1,"data""#,
+        ),
         SAMPLE.replace(r#""name":"«Արարատ» ՍՊԸ","#, ""),
     ];
     let mut wrong = Vec::new();
@@ -140,12 +149,18 @@ fn create_and_edit() {
 
     let mut data = named("Acme Inc.");
     data.payment_days = Some(15);
-    let edited = created.edit(data.clone(), at(3_000)).expect("годно").expect("правка");
+    let edited = created
+        .edit(data.clone(), at(3_000))
+        .expect("годно")
+        .expect("правка");
     assert_eq!(edited.id(), created.id());
     assert_eq!(edited.meta().modified(), at(3_000));
     assert_eq!(edited.data(), &data);
 
-    assert_eq!(Client::create(named(""), at(1_000)), Err(ClientError::NoName));
+    assert_eq!(
+        Client::create(named(""), at(1_000)),
+        Err(ClientError::NoName)
+    );
     data.payment_days = Some(ClientData::MAX_PAYMENT_DAYS + 1);
     assert_eq!(edited.edit(data, at(4_000)), Err(ClientError::PaymentDays));
 }
@@ -160,7 +175,11 @@ fn delete_and_restore() {
     assert_eq!(deleted.meta().deleted(), Some(at(2_000)));
     assert_eq!(deleted.id(), client.id());
     assert_eq!(deleted.data(), client.data());
-    assert_eq!(deleted.delete(at(3_000)), None, "удалённого не удаляют второй раз");
+    assert_eq!(
+        deleted.delete(at(3_000)),
+        None,
+        "удалённого не удаляют второй раз"
+    );
     let restored = deleted.restore(at(4_000)).expect("восстанавливается");
     assert!(!restored.is_deleted());
     assert_eq!(restored.meta().modified(), at(4_000));
@@ -180,7 +199,10 @@ fn payment_days_are_parsed() {
     let mut wrong = Vec::new();
     for (text, expected) in read {
         if ClientData::parse_payment_days(text) != Ok(expected) {
-            wrong.push(format!("«{text}»: {:?}", ClientData::parse_payment_days(text)));
+            wrong.push(format!(
+                "«{text}»: {:?}",
+                ClientData::parse_payment_days(text)
+            ));
         }
     }
     for text in ["366", "-1", "1.5", "15 дней", "١٥", "0365", "1e2", "+5"] {
@@ -196,7 +218,9 @@ fn payment_days_are_parsed() {
 #[test]
 fn find_matches_names_alphabetically() {
     let make = |name: &str| Client::create(named(name), at(1_000)).expect("годно");
-    let gone = make("Альфа удалённая").delete(at(2_000)).expect("удаляется");
+    let gone = make("Альфа удалённая")
+        .delete(at(2_000))
+        .expect("удаляется");
     let clients = vec![
         make("ООО Семён и партнёры"),
         make("Acme Inc."),
@@ -212,7 +236,12 @@ fn find_matches_names_alphabetically() {
     };
     assert_eq!(
         names(""),
-        ["Acme Inc.", "Альфа", "ООО Семён и партнёры", "Երևանի համակարգչային կենտրոն"]
+        [
+            "Acme Inc.",
+            "Альфа",
+            "ООО Семён и партнёры",
+            "Երևանի համակարգչային կենտրոն"
+        ]
     );
     assert_eq!(names("семен"), ["ООО Семён и партнёры"]);
     assert_eq!(names("  ACME "), ["Acme Inc."]);
@@ -220,8 +249,10 @@ fn find_matches_names_alphabetically() {
     assert_eq!(names("альфа"), ["Альфа"], "удалённый не находится");
     assert!(names("Ararat").is_empty());
 
-    let deleted: Vec<&str> =
-        Client::deleted(&clients).iter().map(|c| c.data().name.as_str()).collect();
+    let deleted: Vec<&str> = Client::deleted(&clients)
+        .iter()
+        .map(|c| c.data().name.as_str())
+        .collect();
     assert_eq!(deleted, ["Альфа удалённая"]);
 }
 
@@ -234,8 +265,14 @@ fn deleted_latest_first() {
             .delete(at(when))
             .expect("удаляется")
     };
-    let clients = vec![make("Первый", 2_000), make("Третий", 4_000), make("Второй", 3_000)];
-    let order: Vec<&str> =
-        Client::deleted(&clients).iter().map(|c| c.data().name.as_str()).collect();
+    let clients = vec![
+        make("Первый", 2_000),
+        make("Третий", 4_000),
+        make("Второй", 3_000),
+    ];
+    let order: Vec<&str> = Client::deleted(&clients)
+        .iter()
+        .map(|c| c.data().name.as_str())
+        .collect();
     assert_eq!(order, ["Третий", "Второй", "Первый"]);
 }

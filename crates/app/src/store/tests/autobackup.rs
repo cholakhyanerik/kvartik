@@ -109,7 +109,10 @@ async fn folder_writes_lists_and_removes() {
 #[wasm_bindgen_test]
 async fn a_file_is_renamed_over_another() {
     let (folder, name) = scratch().await;
-    let (written, own) = ("kvartik-auto-2026-11-01-1a2b-1of2.writing.json", "kvartik-auto-2026-11-01-1a2b-1of2.json");
+    let (written, own) = (
+        "kvartik-auto-2026-11-01-1a2b-1of2.writing.json",
+        "kvartik-auto-2026-11-01-1a2b-1of2.json",
+    );
     let mut wrong = Vec::new();
     for (file, text) in [(written, "новая часть"), (own, "прежняя часть")] {
         if let Err(error) = folders::write(&folder, file, text.as_bytes()).await {
@@ -120,7 +123,10 @@ async fn a_file_is_renamed_over_another() {
         wrong.push(format!("переименование поверх: {error:?}"));
     }
     if read_file(&folder, own).await.as_deref() != Some("новая часть") {
-        wrong.push(format!("под своим именем — {:?}", read_file(&folder, own).await));
+        wrong.push(format!(
+            "под своим именем — {:?}",
+            read_file(&folder, own).await
+        ));
     }
     if read_file(&folder, written).await.is_some() {
         wrong.push("временное имя осталось".to_owned());
@@ -143,10 +149,15 @@ async fn a_file_is_renamed_over_another() {
 /// Ключ проб и пароль устройства, из которого он.
 async fn sample_key() -> (crypto::Key, DeviceKey) {
     let salt = crypto::random(SALT_BYTES).expect("соль");
-    let key = crypto::derive(&crypto::normalize("Երևան автокопия 2026"), &salt, KDF_ITERATIONS)
-        .await
-        .expect("ключ получен");
-    let password = DeviceKey::new(KDF_ITERATIONS, salt, key.check().to_vec()).expect("пароль устройства");
+    let key = crypto::derive(
+        &crypto::normalize("Երևան автокопия 2026"),
+        &salt,
+        KDF_ITERATIONS,
+    )
+    .await
+    .expect("ключ получен");
+    let password =
+        DeviceKey::new(KDF_ITERATIONS, salt, key.check().to_vec()).expect("пароль устройства");
     (key, password)
 }
 
@@ -155,7 +166,9 @@ async fn drop_base(name: &str) {
     let factory = web_sys::window()
         .and_then(|window| window.indexed_db().ok().flatten())
         .expect("IndexedDB есть");
-    let request = factory.delete_database(name).expect("удаление базы поставлено");
+    let request = factory
+        .delete_database(name)
+        .expect("удаление базы поставлено");
     let _ = Settle::new(IdbRequest::from(request)).await;
 }
 
@@ -191,7 +204,9 @@ async fn put_raw_auto(name: &str, value: &JsValue) {
 #[wasm_bindgen_test]
 async fn device_base_keeps_the_folder_and_the_key() {
     if !folders::available() {
-        web_sys::console::log_1(&"автокопии в этом браузере нет — тест базы устройства пропущен".into());
+        web_sys::console::log_1(
+            &"автокопии в этом браузере нет — тест базы устройства пропущен".into(),
+        );
         return;
     }
     let base = format!("kvartik-device-test-{}", RecordId::random());
@@ -214,24 +229,38 @@ async fn device_base_keeps_the_folder_and_the_key() {
     }
     match load_from(&base).await {
         Ok(Some(loaded)) => {
-            let same = loaded.folder.is_same_entry(&folder).await.ok().and_then(|same| same.as_bool());
+            let same = loaded
+                .folder
+                .is_same_entry(&folder)
+                .await
+                .ok()
+                .and_then(|same| same.as_bool());
             if same != Some(true) {
                 wrong.push("папка не та".to_owned());
             }
             if loaded.key.extractable() {
                 wrong.push("ключ стал извлекаемым".to_owned());
             }
-            if loaded.lock != password || loaded.device != device || loaded.place != "OneDrive/Kvartik" {
+            if loaded.lock != password
+                || loaded.device != device
+                || loaded.place != "OneDrive/Kvartik"
+            {
                 wrong.push("замок, пароль устройства или имя папки не те".to_owned());
             }
             let iv = crypto::random(12).expect("вектор");
-            let sealed = crypto::encrypt(&key, &iv, "копия ֏".as_bytes().to_vec()).await.expect("зашифровано");
+            let sealed = crypto::encrypt(&key, &iv, "копия ֏".as_bytes().to_vec())
+                .await
+                .expect("зашифровано");
             let reopened = crypto::Key::stored(loaded.key, password.check().to_vec());
-            if crypto::decrypt(&reopened, &iv, &sealed).await.as_deref() != Ok("копия ֏".as_bytes()) {
+            if crypto::decrypt(&reopened, &iv, &sealed).await.as_deref() != Ok("копия ֏".as_bytes())
+            {
                 wrong.push("ключ из базы не расшифровал".to_owned());
             }
         }
-        other => wrong.push(format!("не прочиталось: {:?}", other.map(|saved| saved.is_some()))),
+        other => wrong.push(format!(
+            "не прочиталось: {:?}",
+            other.map(|saved| saved.is_some())
+        )),
     }
     if let Err(error) = forget_in(&base).await {
         wrong.push(format!("не забылось: {error:?}"));
@@ -249,7 +278,9 @@ async fn device_base_keeps_the_folder_and_the_key() {
 #[wasm_bindgen_test]
 async fn device_base_refuses_newer_and_damaged() {
     if !folders::available() {
-        web_sys::console::log_1(&"автокопии в этом браузере нет — тест базы устройства пропущен".into());
+        web_sys::console::log_1(
+            &"автокопии в этом браузере нет — тест базы устройства пропущен".into(),
+        );
         return;
     }
     let base = format!("kvartik-device-test-{}", RecordId::random());

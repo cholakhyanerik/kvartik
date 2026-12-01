@@ -120,7 +120,11 @@ pub enum Install {
 impl Install {
     /// С чего начать: открыта ли программа установленной.
     pub const fn initial(installed: bool) -> Self {
-        if installed { Self::Installed } else { Self::Manual }
+        if installed {
+            Self::Installed
+        } else {
+            Self::Manual
+        }
     }
 
     /// Браузер сообщил об установке.
@@ -296,7 +300,11 @@ impl Program {
             .with(|notes| notes.as_deref().and_then(Notes::newest))
             .filter(|newest| *newest > Version::CURRENT);
         let tried = Device::new().update_tried();
-        self.version.get().due(target, tried).then_some(target).flatten()
+        self.version
+            .get()
+            .due(target, tried)
+            .then_some(target)
+            .flatten()
     }
 
     /// Слова над экраном о новой версии — отслеживаемое: она включается, или
@@ -510,11 +518,13 @@ fn UpdateNews(lang: ReadSignal<Lang>, program: Program) -> impl IntoView {
                 }
             })
             .collect();
-        (!versions.is_empty()).then(|| view! {
-            <div class="update-news">
-                <h3>{t(lang, Key::UpdateWhatsNew)}</h3>
-                {versions}
-            </div>
+        (!versions.is_empty()).then(|| {
+            view! {
+                <div class="update-news">
+                    <h3>{t(lang, Key::UpdateWhatsNew)}</h3>
+                    {versions}
+                </div>
+            }
         })
     }
 }
@@ -526,10 +536,12 @@ fn UpdateNews(lang: ReadSignal<Lang>, program: Program) -> impl IntoView {
 pub fn UpdateNotice(lang: ReadSignal<Lang>, program: Program, forms: Forms) -> impl IntoView {
     let shown = Memo::new(move |_| program.notice(forms));
     move || {
-        shown.get().map(|key| view! {
-            <div class="notice" role="status">
-                <p>{tr(lang, key)}</p>
-            </div>
+        shown.get().map(|key| {
+            view! {
+                <div class="notice" role="status">
+                    <p>{tr(lang, key)}</p>
+                </div>
+            }
         })
     }
 }
@@ -592,7 +604,9 @@ pub fn InstallSection(lang: ReadSignal<Lang>, program: Program) -> impl IntoView
 /// (`Device::carry_closed`), и после перезагрузки.
 #[component]
 pub fn CarryCard(lang: ReadSignal<Lang>, browser: Browser) -> impl IntoView {
-    let shown = RwSignal::new(browser.install_first() && !browser::installed() && !Device::new().carry_closed());
+    let shown = RwSignal::new(
+        browser.install_first() && !browser::installed() && !Device::new().carry_closed(),
+    );
     let hide = move |_| {
         Device::new().set_carry_closed();
         shown.set(false);
@@ -677,7 +691,9 @@ mod tests {
             (NewVersion::Elsewhere, next, next, true),
         ] {
             if state.due(target, tried) != due {
-                wrong.push(format!("{state:?}, цель {target:?}, пробовали {tried:?}: не {due}"));
+                wrong.push(format!(
+                    "{state:?}, цель {target:?}, пробовали {tried:?}: не {due}"
+                ));
             }
         }
         assert!(wrong.is_empty(), "включение версии: {wrong:#?}");

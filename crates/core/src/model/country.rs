@@ -146,7 +146,10 @@ mod tests {
         let mut wrong = Vec::new();
         for pair in COUNTRIES.windows(2) {
             if pair[0].code >= pair[1].code {
-                wrong.push(format!("порядок кодов: {:?} {:?}", pair[0].code, pair[1].code));
+                wrong.push(format!(
+                    "порядок кодов: {:?} {:?}",
+                    pair[0].code, pair[1].code
+                ));
             }
         }
         for row in &COUNTRIES {
@@ -173,7 +176,9 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "код не читается обратно: {wrong:?}");
-        for code in ["", "A", "am", "Am", "ARM", "ZZ", "XA", "EU", "SU", "AC", "А М", "Ա"] {
+        for code in [
+            "", "A", "am", "Am", "ARM", "ZZ", "XA", "EU", "SU", "AC", "А М", "Ա",
+        ] {
             assert_eq!(Country::from_code(code), None, "«{code}» прочитан");
         }
     }
@@ -185,7 +190,12 @@ mod tests {
         let cases = [
             ("AM", "Հայաստան", "Армения", "Armenia"),
             ("RU", "Ռուսաստան", "Россия", "Russia"),
-            ("US", "Միացյալ Նահանգներ", "Соединенные Штаты", "United States"),
+            (
+                "US",
+                "Միացյալ Նահանգներ",
+                "Соединенные Штаты",
+                "United States",
+            ),
             ("CI", "Կոտ դ՚Իվուար", "Кот-д’Ивуар", "Côte d’Ivoire"),
             ("TR", "Թուրքիա", "Турция", "Türkiye"),
             ("XK", "Կոսովո", "Косово", "Kosovo"),
@@ -196,7 +206,11 @@ mod tests {
                 wrong.push(format!("{code}: нет в таблице"));
                 continue;
             };
-            let got = (country.name(Lang::Am), country.name(Lang::Ru), country.name(Lang::En));
+            let got = (
+                country.name(Lang::Am),
+                country.name(Lang::Ru),
+                country.name(Lang::En),
+            );
             if got != (hy, ru, en) {
                 wrong.push(format!("{code}: {got:?}"));
             }
@@ -215,7 +229,11 @@ mod tests {
             let listed: Vec<Country> = Country::by_name(lang).collect();
             let distinct: BTreeSet<u8> = listed.iter().map(|country| country.0).collect();
             if listed.len() != COUNTRIES.len() || distinct.len() != COUNTRIES.len() {
-                wrong.push(format!("{lang:?}: стран {}, разных {}", listed.len(), distinct.len()));
+                wrong.push(format!(
+                    "{lang:?}: стран {}, разных {}",
+                    listed.len(),
+                    distinct.len()
+                ));
             }
         }
         let neighbours = [
@@ -242,10 +260,19 @@ mod tests {
     #[test]
     fn data_keeps_the_code() {
         let armenia = Country::ARMENIA;
-        assert_eq!(serde_json::to_string(&armenia).ok().as_deref(), Some(r#""AM""#));
-        assert_eq!(serde_json::from_str::<Country>(r#""AM""#).ok(), Some(armenia));
+        assert_eq!(
+            serde_json::to_string(&armenia).ok().as_deref(),
+            Some(r#""AM""#)
+        );
+        assert_eq!(
+            serde_json::from_str::<Country>(r#""AM""#).ok(),
+            Some(armenia)
+        );
         for json in [r#""am""#, r#""ARM""#, r#""ZZ""#, r#""""#, "51", "null"] {
-            assert!(serde_json::from_str::<Country>(json).is_err(), "{json} прочитан");
+            assert!(
+                serde_json::from_str::<Country>(json).is_err(),
+                "{json} прочитан"
+            );
         }
     }
 }

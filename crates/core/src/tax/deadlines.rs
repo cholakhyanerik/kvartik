@@ -123,7 +123,11 @@ impl Deadline {
         Self {
             kind,
             by_law,
-            day: if safe(kind).is_some() { by_law } else { last_day(by_law) },
+            day: if safe(kind).is_some() {
+                by_law
+            } else {
+                last_day(by_law)
+            },
             done: false,
         }
     }
@@ -169,9 +173,14 @@ pub fn remind_day(deadline: &Deadline, today: Date) -> Date {
 /// (`tax::calendar`) говорят одно.
 pub fn what(lang: Lang, kind: Kind) -> String {
     match kind {
-        Kind::Turnover(quarter) => fill(t(lang, Key::DeadlineTurnover), &[&i18n::quarter(lang, quarter)]),
+        Kind::Turnover(quarter) => fill(
+            t(lang, Key::DeadlineTurnover),
+            &[&i18n::quarter(lang, quarter)],
+        ),
         Kind::Application(year) => fill(t(lang, Key::DeadlineApplication), &[&year.to_string()]),
-        Kind::MicroApplication(year) => fill(t(lang, Key::DeadlineMicroApplication), &[&year.to_string()]),
+        Kind::MicroApplication(year) => {
+            fill(t(lang, Key::DeadlineMicroApplication), &[&year.to_string()])
+        }
         Kind::MicroReport(year) => fill(t(lang, Key::DeadlineMicroReport), &[&year.to_string()]),
         Kind::Annual(year) => fill(t(lang, Key::DeadlineAnnual), &[&year.to_string()]),
         Kind::MicroAnnual(year) => fill(t(lang, Key::DeadlineMicroAnnual), &[&year.to_string()]),
@@ -205,15 +214,30 @@ pub fn sources(kind: Kind) -> Vec<&'static Source> {
     let january = |year: u16| Date::new(year, 1, 1);
     let found = match kind {
         Kind::Turnover(quarter) => {
-            vec![quarter.next().and_then(|next| rules::on(all.turnover_due(), next.first_day())).map(Rule::source)]
+            vec![
+                quarter
+                    .next()
+                    .and_then(|next| rules::on(all.turnover_due(), next.first_day()))
+                    .map(Rule::source),
+            ]
         }
         Kind::Application(year) => {
-            vec![january(year).and_then(|day| rules::on(all.turnover_application(), day)).map(Rule::source)]
+            vec![
+                january(year)
+                    .and_then(|day| rules::on(all.turnover_application(), day))
+                    .map(Rule::source),
+            ]
         }
         Kind::MicroApplication(year) => {
-            vec![january(year).and_then(|day| rules::on(all.micro_application(), day)).map(Rule::source)]
+            vec![
+                january(year)
+                    .and_then(|day| rules::on(all.micro_application(), day))
+                    .map(Rule::source),
+            ]
         }
-        Kind::MicroReport(year) => vec![rules::for_year(all.micro_report(), year).map(Rule::source)],
+        Kind::MicroReport(year) => {
+            vec![rules::for_year(all.micro_report(), year).map(Rule::source)]
+        }
         // Без налога на прибыль года нет и дня срока: остальным двум
         // источникам не к чему стоять.
         Kind::Annual(year) => match rules::for_year(all.profit_tax(), year) {
@@ -228,7 +252,9 @@ pub fn sources(kind: Kind) -> Vec<&'static Source> {
         Kind::HealthYear(year) | Kind::HealthMonth { year, .. } => {
             vec![rules::for_year(all.health_insurance(), year).map(Rule::source)]
         }
-        Kind::Declaration(year) => vec![rules::for_year(all.income_declaration(), year).map(Rule::source)],
+        Kind::Declaration(year) => {
+            vec![rules::for_year(all.income_declaration(), year).map(Rule::source)]
+        }
     };
     found.into_iter().flatten().collect()
 }
@@ -255,10 +281,16 @@ pub fn moved_sources(by_law: Date) -> Vec<&'static Source> {
     }
     let mut day = Some(by_law);
     while let Some(off) = day.filter(|day| *day < last) {
-        if let Some(holidays) = rules::on(all.holidays(), off).filter(|holidays| holidays.contains(off)) {
+        if let Some(holidays) =
+            rules::on(all.holidays(), off).filter(|holidays| holidays.contains(off))
+        {
             add(holidays.source());
         }
-        for decision in all.days_off().iter().filter(|decision| decision.period().contains(off)) {
+        for decision in all
+            .days_off()
+            .iter()
+            .filter(|decision| decision.period().contains(off))
+        {
             if decision.off.contains(&off) {
                 add(decision.source());
             }
@@ -272,10 +304,15 @@ pub fn moved_sources(by_law: Date) -> Vec<&'static Source> {
 /// в шапке). К сроку квартала и подают расчёт, и платят.
 const fn pays(kind: Kind) -> bool {
     match kind {
-        Kind::Turnover(_) | Kind::Annual(_) | Kind::MicroAnnual(_) | Kind::HealthYear(_) | Kind::HealthMonth { .. } => {
-            true
-        }
-        Kind::Application(_) | Kind::MicroApplication(_) | Kind::MicroReport(_) | Kind::Declaration(_) => false,
+        Kind::Turnover(_)
+        | Kind::Annual(_)
+        | Kind::MicroAnnual(_)
+        | Kind::HealthYear(_)
+        | Kind::HealthMonth { .. } => true,
+        Kind::Application(_)
+        | Kind::MicroApplication(_)
+        | Kind::MicroReport(_)
+        | Kind::Declaration(_) => false,
     }
 }
 
@@ -289,7 +326,11 @@ pub fn moved(lang: Lang, kind: Kind, by_law: Date) -> Option<String> {
     if let Some(safe) = safe(kind) {
         return Some(fill(t(lang, Key::DeadlineSafe), &[&i18n::date(lang, safe)]));
     }
-    let key = if pays(kind) { Key::DeadlineShiftedPay } else { Key::DeadlineShifted };
+    let key = if pays(kind) {
+        Key::DeadlineShiftedPay
+    } else {
+        Key::DeadlineShifted
+    };
     (last_day(by_law) != by_law).then(|| fill(t(lang, key), &[&i18n::date(lang, by_law)]))
 }
 
@@ -331,7 +372,8 @@ pub fn safe_annual(lang: Lang, kind: Kind) -> Option<String> {
     safe(kind)?;
     let before = year.checked_sub(1)?;
     let rule = rules::for_year(rules::armenia().health_insurance(), before)?;
-    matches!(rule.by, HealthBy::Year { .. }).then(|| fill(t(lang, Key::DeadlineSafeAnnual), &[&before.to_string()]))
+    matches!(rule.by, HealthBy::Year { .. })
+        .then(|| fill(t(lang, Key::DeadlineSafeAnnual), &[&before.to_string()]))
 }
 
 /// Строка под списком сроков, в котором есть первый взнос помесячной
@@ -376,7 +418,10 @@ pub struct Reminder {
 /// рабочий: переносить не по чему. Те же дни — у курса ЦБ «предыдущего
 /// рабочего дня» ([`previous_working`]).
 fn working(rules: &Rules, day: Date) -> bool {
-    let decided = rules.days_off().iter().filter(|decision| decision.period().contains(day));
+    let decided = rules
+        .days_off()
+        .iter()
+        .filter(|decision| decision.period().contains(day));
     let mut off = false;
     for decision in decided {
         if decision.work.contains(&day) {
@@ -387,7 +432,8 @@ fn working(rules: &Rules, day: Date) -> bool {
     if off || rules::on(rules.holidays(), day).is_some_and(|holidays| holidays.contains(day)) {
         return false;
     }
-    !rules::on(rules.deadline_shift(), day).is_some_and(|shift| shift.weekend.contains(&day.weekday()))
+    !rules::on(rules.deadline_shift(), day)
+        .is_some_and(|shift| shift.weekend.contains(&day.weekday()))
 }
 
 /// Последний день срока, который по закону кончается в день `day`: он же,
@@ -433,7 +479,10 @@ fn shifted(rules: &Rules, day: Date) -> Date {
 pub fn turnover(quarter: Quarter) -> Option<Deadline> {
     let month = quarter.next()?.first_day();
     let rule = rules::on(rules::armenia().turnover_due(), month)?;
-    Some(Deadline::new(Kind::Turnover(quarter), quarter.day_in_following_month(rule.day)?))
+    Some(Deadline::new(
+        Kind::Turnover(quarter),
+        quarter.day_in_following_month(rule.day)?,
+    ))
 }
 
 /// Подаёт ли ИП расчёт за квартал: был на налоге с оборота хоть месяц
@@ -448,7 +497,8 @@ fn files(span: Option<(u8, u8)>, person: Option<&Person>, quarter: Quarter) -> b
     let on_turnover = span.is_some_and(|(from, until)| from <= last && until >= first);
     let stopped = person.is_some_and(|person| {
         person.stops.iter().any(|stop| {
-            stop.from() <= quarter.first_day() && stop.until().is_none_or(|until| until > quarter.last_day())
+            stop.from() <= quarter.first_day()
+                && stop.until().is_none_or(|until| until > quarter.last_day())
         })
     });
     on_turnover && !stopped
@@ -477,7 +527,8 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
                 found.push(deadline);
             }
         }
-        let on_turnover_this_year = annual.status == Status::Turnover && annual.months.span.is_some();
+        let on_turnover_this_year =
+            annual.status == Status::Turnover && annual.months.span.is_some();
         if on_turnover_this_year && let Some(deadline) = application(all, person, year) {
             found.push(Deadline {
                 done: applied(person, year),
@@ -511,11 +562,19 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
         }
         // За год до регистрации ИП взноса нет: `tax::annual` смотрит
         // регистрацию только в самом году.
-        let health = if annual.status == Status::NotYet { Health::NoRule } else { annual.health };
+        let health = if annual.status == Status::NotYet {
+            Health::NoRule
+        } else {
+            annual.health
+        };
         match health {
             Health::Year { due, .. } => found.push(Deadline::new(Kind::HealthYear(year), due)),
-            Health::Month { due_day, months, .. } => {
-                found.extend(((13 - months)..=12).filter_map(|month| health_month(year, month, due_day)));
+            Health::Month {
+                due_day, months, ..
+            } => {
+                found.extend(
+                    ((13 - months)..=12).filter_map(|month| health_month(year, month, due_day)),
+                );
             }
             Health::Out(_) | Health::Unknown(_) | Health::Unclear(_) | Health::NoRule => {}
         }
@@ -543,11 +602,15 @@ pub fn general(from: Date, until: Date) -> Vec<Deadline> {
         found.extend(application(all, None, year));
         // Срок годовых платежей — правило налога на прибыль, как у
         // `annual::Total`.
-        if let Some(due) = rules::for_year(all.profit_tax(), year).and_then(|rule| rule.due.after(year)) {
+        if let Some(due) =
+            rules::for_year(all.profit_tax(), year).and_then(|rule| rule.due.after(year))
+        {
             found.push(Deadline::new(Kind::Annual(year), due));
         }
         match rules::for_year(all.health_insurance(), year).map(|rule| rule.by) {
-            Some(HealthBy::Year { due, .. }) => found.push(Deadline::new(Kind::HealthYear(year), due)),
+            Some(HealthBy::Year { due, .. }) => {
+                found.push(Deadline::new(Kind::HealthYear(year), due))
+            }
             Some(HealthBy::Month { due_day }) => {
                 found.extend((1..=12).filter_map(|month| health_month(year, month, due_day)));
             }
@@ -599,14 +662,24 @@ fn health_month(year: u16, month: u8, due_day: u8) -> Option<Deadline> {
 /// прочтениях (FEATURE_TASKS.md, «Заявление о налоге с оборота»; ответ
 /// 2026-10-19, вопрос 6.1; разведка задачи 21, 2026-10-20).
 fn application(all: &Rules, person: Option<&Person>, year: u16) -> Option<Deadline> {
-    applying_by(all.turnover_application(), Kind::Application(year), person, year)
+    applying_by(
+        all.turnover_application(),
+        Kind::Application(year),
+        person,
+        year,
+    )
 }
 
 /// Заявление о микропредпринимательстве на год `year` (задача 100): те же
 /// дни, что у [`application`], по своей статье — НК, ст. 267, ч. 1, п. 1–3
 /// (по закону, сверено по тексту arlis 230455 2026-11-14).
 fn micro_application(all: &Rules, person: Option<&Person>, year: u16) -> Option<Deadline> {
-    applying_by(all.micro_application(), Kind::MicroApplication(year), person, year)
+    applying_by(
+        all.micro_application(),
+        Kind::MicroApplication(year),
+        person,
+        year,
+    )
 }
 
 /// Отчёт микропредприятия об обороте за год `year` — до дня следующего года
@@ -616,7 +689,10 @@ fn micro_application(all: &Rules, person: Option<&Person>, year: u16) -> Option<
 /// об исключении.
 fn micro_report(all: &Rules, year: u16) -> Option<Deadline> {
     let rule = rules::for_year(all.micro_report(), year)?;
-    Some(Deadline::new(Kind::MicroReport(year), rule.due.after(year)?))
+    Some(Deadline::new(
+        Kind::MicroReport(year),
+        rule.due.after(year)?,
+    ))
 }
 
 /// Заявление вида `kind` на год `year` по записям `records` — общий ход
@@ -642,7 +718,10 @@ fn applying_by(
             .find(|stop| stop.from() <= start && stop.until().is_none_or(|until| until > due))
     });
     let by_law = match stopped {
-        Some(stop) => stop.until().filter(|resumed| resumed.year() == year)?.add_days(after)?,
+        Some(stop) => stop
+            .until()
+            .filter(|resumed| resumed.year() == year)?
+            .add_days(after)?,
         None => due,
     };
     Some(Deadline::new(kind, by_law))
@@ -652,7 +731,10 @@ fn applying_by(
 /// с переносом, как у [`application`]: форме профиля — спрашивать ли день
 /// подачи. `None` — правила нет.
 pub fn new_ie_due(registered: Date) -> Option<Date> {
-    let rule = rules::on(rules::armenia().turnover_application(), Date::new(registered.year(), 1, 1)?)?;
+    let rule = rules::on(
+        rules::armenia().turnover_application(),
+        Date::new(registered.year(), 1, 1)?,
+    )?;
     Some(last_day(registered.add_days(i32::from(rule.after_days))?))
 }
 
@@ -724,7 +806,10 @@ pub fn applying(books: Books<'_>, today: Date) -> Option<Applying> {
 /// сменившему его посреди года программа ошибётся годом.
 fn declaration(all: &Rules, year: u16) -> Option<Deadline> {
     let rule = rules::for_year(all.income_declaration(), year)?;
-    Some(Deadline::new(Kind::Declaration(year), rule.due.after(year)?))
+    Some(Deadline::new(
+        Kind::Declaration(year),
+        rule.due.after(year)?,
+    ))
 }
 
 /// Срок прошлого квартала, если он прошёл, а квартал не закрыт: расчёт,
@@ -738,7 +823,11 @@ fn declaration(all: &Rules, year: u16) -> Option<Deadline> {
 pub fn overdue(books: Books<'_>, today: Date) -> Option<Deadline> {
     let quarter = today.quarter().previous()?;
     let annual = annual::year(books, quarter.year());
-    if annual.months.left.is_some_and(|(from, _)| from <= quarter.last_day()) {
+    if annual
+        .months
+        .left
+        .is_some_and(|(from, _)| from <= quarter.last_day())
+    {
         return None;
     }
     let person = books.profile.map(|profile| &profile.person);
@@ -755,7 +844,12 @@ pub fn quarter_deadline(books: Books<'_>, quarter: Quarter) -> Option<Deadline> 
 
 /// Срок квартала, если ИП подаёт за него расчёт, — сделанным, если квартал
 /// закрыт.
-fn filed(books: Books<'_>, annual: &annual::Annual, person: Option<&Person>, quarter: Quarter) -> Option<Deadline> {
+fn filed(
+    books: Books<'_>,
+    annual: &annual::Annual,
+    person: Option<&Person>,
+    quarter: Quarter,
+) -> Option<Deadline> {
     if !files(annual.months.span, person, quarter) {
         return None;
     }
@@ -792,7 +886,8 @@ fn health_due_between(year: u16, from: Date, until: Date) -> bool {
         HealthBy::Year { due, .. } => (Some(due), Some(due)),
         HealthBy::Month { due_day } => (
             Date::new(year, 2, due_day),
-            year.checked_add(1).and_then(|next| Date::new(next, 1, due_day)),
+            year.checked_add(1)
+                .and_then(|next| Date::new(next, 1, due_day)),
         ),
     };
     match (first.map(last_day), last.map(last_day)) {
@@ -813,7 +908,8 @@ pub fn gaps(books: Books<'_>, from: Date, until: Date) -> Gaps {
         && (first..=until.year()).any(|year| {
             health_due_between(year, from, until) && {
                 let annual = annual::year(books, year);
-                annual.status != Status::NotYet && matches!(annual.health, Health::Unknown(_) | Health::Unclear(_))
+                annual.status != Status::NotYet
+                    && matches!(annual.health, Health::Unknown(_) | Health::Unclear(_))
             }
         });
     Gaps {
@@ -870,7 +966,11 @@ pub fn reminders(books: Books<'_>, today: Date) -> Vec<Reminder> {
             1 => When::Tomorrow,
             days => When::In(days),
         };
-        found.push(Reminder { deadline, when, day });
+        found.push(Reminder {
+            deadline,
+            when,
+            day,
+        });
     }
     found
 }

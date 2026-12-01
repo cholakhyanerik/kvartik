@@ -133,7 +133,9 @@ impl Screen {
     /// документов.
     pub const fn section(self) -> Screen {
         match self {
-            Screen::Backup | Screen::License | Screen::About | Screen::Office | Screen::Sync => Screen::Profile,
+            Screen::Backup | Screen::License | Screen::About | Screen::Office | Screen::Sync => {
+                Screen::Profile
+            }
             Screen::Annual | Screen::Deadlines | Screen::Report | Screen::Assistant => Screen::Tax,
             Screen::Document(_) => Screen::Documents,
             other => other,
@@ -309,12 +311,18 @@ mod tests {
         }
         for hash in ["", "#", "#backup", "#/clients/", "#/nothing", "/clients"] {
             if Screen::from_hash(hash) != Screen::Home {
-                wrong.push(format!("«{hash}» — {:?}, а не главный", Screen::from_hash(hash)));
+                wrong.push(format!(
+                    "«{hash}» — {:?}, а не главный",
+                    Screen::from_hash(hash)
+                ));
             }
         }
         for hash in ["#/documents/", "#/documents/123", "#/documents/A0B1"] {
             if Screen::from_hash(hash) != Screen::Documents {
-                wrong.push(format!("«{hash}» — {:?}, а не список", Screen::from_hash(hash)));
+                wrong.push(format!(
+                    "«{hash}» — {:?}, а не список",
+                    Screen::from_hash(hash)
+                ));
             }
         }
         assert!(wrong.is_empty(), "адреса экранов: {wrong:#?}");

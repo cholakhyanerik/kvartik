@@ -112,6 +112,9 @@ fn set(target: &Object, name: &str, value: &JsValue) {
 /// Метод `name` объекта `target` без аргументов; `None` — его нет или он
 /// бросил исключение.
 fn call(target: &JsValue, name: &str) -> Option<JsValue> {
-    let method: Function = Reflect::get(target, &JsValue::from_str(name)).ok()?.dyn_into().ok()?;
+    let method: Function = Reflect::get(target, &JsValue::from_str(name))
+        .ok()?
+        .dyn_into()
+        .ok()?;
     method.call0(target).ok()
 }

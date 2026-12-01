@@ -161,7 +161,9 @@ pub async fn forget_copy() -> Result<(), StoreError> {
 async fn get(name: &str, key: &str) -> Result<Option<JsValue>, StoreError> {
     let db = Open::new(name).await?;
     let tx = db.begin(IdbTransactionMode::Readonly)?;
-    let request = store(&tx)?.get(&key.into()).map_err(|error| failure("get", Some(error)))?;
+    let request = store(&tx)?
+        .get(&key.into())
+        .map_err(|error| failure("get", Some(error)))?;
     let value = wait(request).await?;
     Ok((!value.is_undefined() && !value.is_null()).then_some(value))
 }
@@ -172,7 +174,9 @@ async fn put(name: &str, key: &str, value: &JsValue) -> Result<(), StoreError> {
     let db = Open::new(name).await?;
     let tx = db.begin(IdbTransactionMode::Readwrite)?;
     let done = Settle::new(tx.clone());
-    let request = store(&tx)?.get(&key.into()).map_err(|error| failure("get", Some(error)))?;
+    let request = store(&tx)?
+        .get(&key.into())
+        .map_err(|error| failure("get", Some(error)))?;
     let current = wait(request).await?;
     if newer(&current) {
         let _ = tx.abort();

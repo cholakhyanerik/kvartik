@@ -122,7 +122,8 @@ impl<'de> Deserialize<'de> for Image {
         if text.len() > MAX_BYTES.div_ceil(3) * 4 {
             return Err(de::Error::custom("картинка больше предела логотипа"));
         }
-        let bytes = base64::decode(&text).ok_or_else(|| de::Error::custom("картинка — не base64"))?;
+        let bytes =
+            base64::decode(&text).ok_or_else(|| de::Error::custom("картинка — не base64"))?;
         Self::new(bytes).map_err(|error| {
             de::Error::custom(match error {
                 ImageError::TooLarge => "картинка больше предела логотипа",
@@ -280,7 +281,10 @@ mod tests {
 
     #[test]
     fn only_png_and_jpeg_within_the_limit() {
-        assert_eq!(Image::new(png(100)).map(|i| i.format()), Ok(ImageFormat::Png));
+        assert_eq!(
+            Image::new(png(100)).map(|i| i.format()),
+            Ok(ImageFormat::Png)
+        );
         assert_eq!(
             Image::new(vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).map(|i| i.format()),
             Ok(ImageFormat::Jpeg)
@@ -304,18 +308,30 @@ mod tests {
     #[test]
     fn logo_follows_its_profile() {
         let at = Timestamp::from_unix_millis;
-        let profile = Profile::save(None, super::super::profile::ProfileData::default(), at(1_000))
-            .expect("годно")
-            .expect("новый профиль");
+        let profile = Profile::save(
+            None,
+            super::super::profile::ProfileData::default(),
+            at(1_000),
+        )
+        .expect("годно")
+        .expect("новый профиль");
         let first = Logo::set(None, &profile, image(10), at(2_000));
         assert_eq!(first.meta().id(), profile.id());
         assert_eq!(first.meta().modified(), at(2_000));
         let removed = first.remove(at(3_000));
         assert!(removed.is_removed());
-        assert_eq!(removed.image().bytes().len(), 10, "убранная картинка не стёрта");
+        assert_eq!(
+            removed.image().bytes().len(),
+            10,
+            "убранная картинка не стёрта"
+        );
         let again = Logo::set(Some(removed), &profile, image(20), at(4_000));
         assert!(!again.is_removed());
-        assert_eq!(again.meta().modified(), at(4_000), "момент сдвинут один раз");
+        assert_eq!(
+            again.meta().modified(),
+            at(4_000),
+            "момент сдвинут один раз"
+        );
         assert_eq!(again.image().bytes().len(), 20);
         let replaced = Logo::set(Some(again), &profile, image(30), at(5_000));
         assert_eq!(replaced.meta().id(), profile.id());
@@ -340,18 +356,27 @@ mod tests {
         let at = Timestamp::from_unix_millis;
         let first = IssuedLogo::keep(None, &image(10), at(1_000)).expect("новая запись");
         assert_eq!(first.meta().id(), IssuedLogo::id_of(&image(10)));
-        assert_eq!((first.meta().modified(), first.image()), (at(1_000), &image(10)));
+        assert_eq!(
+            (first.meta().modified(), first.image()),
+            (at(1_000), &image(10))
+        );
         assert_eq!(IssuedLogo::keep(Some(&first), &image(10), at(2_000)), None);
         let mut deleted = first.clone();
         deleted.meta.delete(at(2_000));
         let back = IssuedLogo::keep(Some(&deleted), &image(10), at(3_000)).expect("оживает");
-        assert_eq!((back.meta().is_deleted(), back.meta().modified()), (false, at(3_000)));
+        assert_eq!(
+            (back.meta().is_deleted(), back.meta().modified()),
+            (false, at(3_000))
+        );
         let foreign = IssuedLogo {
             image: image(20),
             ..first.clone()
         };
         let fixed = IssuedLogo::keep(Some(&foreign), &image(10), at(4_000)).expect("своя картинка");
-        assert_eq!((fixed.meta().id(), fixed.image()), (first.meta().id(), &image(10)));
+        assert_eq!(
+            (fixed.meta().id(), fixed.image()),
+            (first.meta().id(), &image(10))
+        );
         assert_eq!(fixed.meta().modified(), at(4_000));
 
         let text = serde_json::to_string(&first).expect("записывается");
@@ -361,7 +386,10 @@ mod tests {
         );
         assert_eq!(serde_json::from_str::<IssuedLogo>(&text).ok(), Some(first));
         let extra = text.replace(r#""image""#, r#""print":1,"image""#);
-        assert!(serde_json::from_str::<IssuedLogo>(&extra).is_err(), "незнакомое поле — порча");
+        assert!(
+            serde_json::from_str::<IssuedLogo>(&extra).is_err(),
+            "незнакомое поле — порча"
+        );
     }
 
     /// В данных — base64, и читается только картинка, которую принял бы

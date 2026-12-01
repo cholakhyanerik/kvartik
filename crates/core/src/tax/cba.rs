@@ -116,7 +116,8 @@ impl Rates {
                 "EUR" => &mut rates.eur,
                 _ => continue,
             };
-            let pairs: Vec<(String, i64)> = serde_json::from_value(value).map_err(|_| RatesError::Malformed)?;
+            let pairs: Vec<(String, i64)> =
+                serde_json::from_value(value).map_err(|_| RatesError::Malformed)?;
             *series = Self::series(&pairs).ok_or(RatesError::Malformed)?;
         }
         Ok(rates)

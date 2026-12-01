@@ -148,7 +148,9 @@ fn source(origin: &str, lang: Lang) -> String {
 
 /// Свойство объекта JS — через `Reflect`.
 fn get(target: &JsValue, name: &str) -> Option<JsValue> {
-    Reflect::get(target, &JsValue::from_str(name)).ok().filter(|value| !value.is_undefined() && !value.is_null())
+    Reflect::get(target, &JsValue::from_str(name))
+        .ok()
+        .filter(|value| !value.is_undefined() && !value.is_null())
 }
 
 /// Окно рамки (`contentWindow`).
@@ -161,10 +163,15 @@ fn send(frame: &web_sys::HtmlElement, origin: &str, message: &ToFrame) {
     let Some(target) = frame_window(frame) else {
         return;
     };
-    let Some(post) = get(&target, "postMessage").and_then(|post| post.dyn_into::<Function>().ok()) else {
+    let Some(post) = get(&target, "postMessage").and_then(|post| post.dyn_into::<Function>().ok())
+    else {
         return;
     };
-    let _ = post.call2(&target, &JsValue::from_str(&message.to_text()), &JsValue::from_str(origin));
+    let _ = post.call2(
+        &target,
+        &JsValue::from_str(&message.to_text()),
+        &JsValue::from_str(origin),
+    );
 }
 
 /// Сообщение рамки: от её окна (`event.source`), с её происхождения, —
@@ -185,7 +192,10 @@ fn colors() -> Option<Colors> {
     let (scheme, vars) = theme::painted(&record)?;
     Some(Colors {
         scheme: scheme.code().to_owned(),
-        vars: vars.into_iter().map(|(name, color)| (name.to_owned(), color.to_owned())).collect(),
+        vars: vars
+            .into_iter()
+            .map(|(name, color)| (name.to_owned(), color.to_owned()))
+            .collect(),
     })
 }
 
@@ -208,7 +218,11 @@ pub fn AssistantFrame(ctx: tax::Ctx, router: Router) -> impl IntoView {
     let Some(origin) = origin() else {
         return view! { <p>{tr(lang, Key::AiFrameAlone)}</p> }.into_any();
     };
-    let load = RwSignal::new(if online() { Load::Loading } else { Load::Failed });
+    let load = RwSignal::new(if online() {
+        Load::Loading
+    } else {
+        Load::Failed
+    });
     // Номер рамки: «Загрузить снова» ставит новую.
     let generation = RwSignal::new(0_u32);
     let busy = RwSignal::new(false);
@@ -216,15 +230,24 @@ pub fn AssistantFrame(ctx: tax::Ctx, router: Router) -> impl IntoView {
     // Начатое в рамке ждёт новая версия окна: перезагрузка окна стёрла бы и
     // рамку, а разговор держит её, только пока экран помощника на виду
     // (ревью задачи 102).
-    ctx.forms.hold_while(move || busy.get() || (router.shows(Screen::Assistant) && talk.get()));
+    ctx.forms
+        .hold_while(move || busy.get() || (router.shows(Screen::Assistant) && talk.get()));
     let frame_ref = NodeRef::<leptos::html::Iframe>::new();
-    let element = move || frame_ref.get_untracked().map(|frame| frame.unchecked_into::<web_sys::HtmlElement>());
+    let element = move || {
+        frame_ref
+            .get_untracked()
+            .map(|frame| frame.unchecked_into::<web_sys::HtmlElement>())
+    };
     let state = {
         let origin = origin.clone();
         move || {
             if let Some(frame) = element() {
                 let me = ctx.sources.profiles.profile().is_some() && ctx.today.is_some();
-                send(&frame, &origin, &ToFrame::state(lang.get_untracked(), ctx.today, me, colors()));
+                send(
+                    &frame,
+                    &origin,
+                    &ToFrame::state(lang.get_untracked(), ctx.today, me, colors()),
+                );
             }
         }
     };
@@ -243,7 +266,10 @@ pub fn AssistantFrame(ctx: tax::Ctx, router: Router) -> impl IntoView {
                     load.set(Load::Ready);
                     state();
                 }
-                FromFrame::Busy { busy: now, talk: talking } => {
+                FromFrame::Busy {
+                    busy: now,
+                    talk: talking,
+                } => {
                     if busy.get_untracked() != now {
                         busy.set(now);
                     }
@@ -255,7 +281,8 @@ pub fn AssistantFrame(ctx: tax::Ctx, router: Router) -> impl IntoView {
                     let _ = frame.style().set_property("height", &format!("{px}px"));
                 }
                 FromFrame::WantMe => {
-                    let (Some(profile), Some(today)) = (ctx.sources.profiles.profile(), ctx.today) else {
+                    let (Some(profile), Some(today)) = (ctx.sources.profiles.profile(), ctx.today)
+                    else {
                         return;
                     };
                     let text = ai::about_me(lang.get_untracked(), profile.data(), today);
@@ -296,7 +323,9 @@ pub fn AssistantFrame(ctx: tax::Ctx, router: Router) -> impl IntoView {
         }
         let timer = set_timeout_with_handle(
             move || {
-                if generation.try_get_untracked() == Some(mine) && load.try_get_untracked() == Some(Load::Loading) {
+                if generation.try_get_untracked() == Some(mine)
+                    && load.try_get_untracked() == Some(Load::Loading)
+                {
                     load.try_set(Load::Failed);
                 }
             },
@@ -309,7 +338,11 @@ pub fn AssistantFrame(ctx: tax::Ctx, router: Router) -> impl IntoView {
     let retry = move || {
         busy.set(false);
         talk.set(false);
-        load.set(if online() { Load::Loading } else { Load::Failed });
+        load.set(if online() {
+            Load::Loading
+        } else {
+            Load::Failed
+        });
         generation.update(|generation| *generation = generation.wrapping_add(1));
     };
     view! {

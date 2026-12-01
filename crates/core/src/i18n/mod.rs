@@ -35,8 +35,8 @@ mod locale;
 mod ru;
 
 pub use locale::{
-    ParseError, amount, date, day_long, deadline_day, decimal, integer, lumas, money, month_day, month_heading,
-    parse_decimal, parse_money, parse_rate, percent, quarter, rate, rate_pair,
+    ParseError, amount, date, day_long, deadline_day, decimal, integer, lumas, money, month_day,
+    month_heading, parse_decimal, parse_money, parse_rate, percent, quarter, rate, rate_pair,
 };
 
 use serde::de::{self, Deserializer};
@@ -3794,9 +3794,10 @@ pub fn number_problem(lang: Lang, error: ParseError, example: &str) -> String {
         ParseError::Invalid => fill(t(lang, Key::NumberInvalid), &[example]),
         ParseError::Separators => fill(t(lang, Key::NumberSeparators), &[example]),
         ParseError::TooPrecise { max: 0 } => fill(t(lang, Key::NumberWhole), &[example]),
-        ParseError::TooPrecise { max } => {
-            fill(t(lang, Key::NumberTooPrecise), &[&integer(lang, i64::from(max)), example])
-        }
+        ParseError::TooPrecise { max } => fill(
+            t(lang, Key::NumberTooPrecise),
+            &[&integer(lang, i64::from(max)), example],
+        ),
         ParseError::TooLarge => t(lang, Key::NumberTooLarge).to_owned(),
     }
 }
@@ -3947,17 +3948,32 @@ mod tests {
     fn every_string_has_a_key() {
         let names: Vec<&str> = ALL_KEYS.iter().map(|(_, name)| *name).collect();
         let mut wrong = Vec::new();
-        for (lang, source) in [("ru", include_str!("ru.rs")), ("en", include_str!("en.rs")), ("hy", include_str!("hy.rs"))] {
+        for (lang, source) in [
+            ("ru", include_str!("ru.rs")),
+            ("en", include_str!("en.rs")),
+            ("hy", include_str!("hy.rs")),
+        ] {
             let arms: Vec<&str> = source
                 .lines()
-                .filter_map(|line| line.strip_prefix("    (")?.split_once(") =>").map(|(name, _)| name))
+                .filter_map(|line| {
+                    line.strip_prefix("    (")?
+                        .split_once(") =>")
+                        .map(|(name, _)| name)
+                })
                 .collect();
             if arms != names {
                 let extra: Vec<&&str> = arms.iter().filter(|name| !names.contains(name)).collect();
-                wrong.push(format!("{lang}.rs: строк {}, ключей {}; без ключа: {extra:?}", arms.len(), names.len()));
+                wrong.push(format!(
+                    "{lang}.rs: строк {}, ключей {}; без ключа: {extra:?}",
+                    arms.len(),
+                    names.len()
+                ));
             }
         }
-        assert!(wrong.is_empty(), "файлы языков не по списку ключей: {wrong:#?}");
+        assert!(
+            wrong.is_empty(),
+            "файлы языков не по списку ключей: {wrong:#?}"
+        );
     }
 
     /// Пустая подпись в окне выглядит поломкой, а не пропущенным переводом,
@@ -4087,7 +4103,10 @@ mod tests {
         assert_eq!(written, [r#""hy""#, r#""ru""#, r#""en""#]);
         assert_eq!(serde_json::from_str::<Lang>(r#""hy""#).ok(), Some(Lang::Am));
         for json in [r#""am""#, r#""Am""#, r#""HY""#, r#""hy-AM""#, r#""""#, "0"] {
-            assert!(serde_json::from_str::<Lang>(json).is_err(), "{json} прочитан");
+            assert!(
+                serde_json::from_str::<Lang>(json).is_err(),
+                "{json} прочитан"
+            );
         }
     }
 
@@ -4116,7 +4135,10 @@ mod tests {
                 wrong.push(format!("{tags:?}: {got:?}, а не {expected:?}"));
             }
         }
-        assert!(wrong.is_empty(), "не тот язык при первом заходе: {wrong:#?}");
+        assert!(
+            wrong.is_empty(),
+            "не тот язык при первом заходе: {wrong:#?}"
+        );
     }
 
     #[test]

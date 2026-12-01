@@ -237,7 +237,10 @@ mod browser {
         );
         let reload = reload.expect("есть ссылка");
         assert_eq!(reload.get_attribute("href").as_deref(), Some(""));
-        assert_eq!(reload.text_content().as_deref(), Some(t(Lang::Ru, Key::Reload)));
+        assert_eq!(
+            reload.text_content().as_deref(),
+            Some(t(Lang::Ru, Key::Reload))
+        );
         assert_eq!(focused, Some(reload), "фокус не на «Перезагрузить»");
         assert_eq!(inert, before, "окно под плашкой не `inert`");
     }

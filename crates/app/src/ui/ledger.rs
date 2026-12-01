@@ -24,7 +24,9 @@ use std::sync::Arc;
 use kvartik_core::format::Stored;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::{ActivityCode, IncomeKind};
-use kvartik_core::model::attachment::{self, Attachment, AttachmentRef, FileBytes, FileError, FileKind};
+use kvartik_core::model::attachment::{
+    self, Attachment, AttachmentRef, FileBytes, FileError, FileKind,
+};
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::document::DocKind;
 use kvartik_core::model::ledger::{
@@ -53,8 +55,8 @@ use super::split::{screen, split};
 use super::storage::error_key;
 use super::tax;
 use super::{Base, tr};
-use crate::platform::{clock, file, image};
 use crate::platform::file::Download;
+use crate::platform::{clock, file, image};
 use crate::store::{Store, StoreError, Writes};
 
 mod export;
@@ -439,11 +441,13 @@ fn LedgerBody(ctx: Ctx) -> impl IntoView {
     let phase = Memo::new(move |_| ctx.operations.phase());
     move || match (phase.get(), ledger.mode.get()) {
         (Phase::Loading, _) => None,
-        (Phase::Failed(error), _) => Some(
-            view! { <p role="alert">{tr(ctx.lang, error_key(error))}</p> }.into_any(),
-        ),
+        (Phase::Failed(error), _) => {
+            Some(view! { <p role="alert">{tr(ctx.lang, error_key(error))}</p> }.into_any())
+        }
         (Phase::Ready, Mode::List) => Some(view! { <LedgerList ledger /> }.into_any()),
-        (Phase::Ready, Mode::New(flow)) => Some(view! { <OpForm ledger existing=None flow /> }.into_any()),
+        (Phase::Ready, Mode::New(flow)) => {
+            Some(view! { <OpForm ledger existing=None flow /> }.into_any())
+        }
         (Phase::Ready, Mode::Edit(id)) => Some(match ledger.get(id) {
             Some(existing) => {
                 let flow = existing.data().flow;
@@ -492,7 +496,10 @@ impl Shown {
         let origin = match row.source {
             Source::Document(document) => Origin::Document {
                 kind: document.data().kind,
-                number: document.number().map(|number| number.to_string()).unwrap_or_default(),
+                number: document
+                    .number()
+                    .map(|number| number.to_string())
+                    .unwrap_or_default(),
                 client: document
                     .issued()
                     .map(|issued| issued.buyer().name.as_str().to_owned())
@@ -540,7 +547,9 @@ const FILTERS: [(Option<Flow>, Key); 3] = [
 /// удалённые записи — по кнопке.
 #[component]
 fn LedgerList(ledger: Ledger) -> impl IntoView {
-    let Ledger { ctx, mode, notice, .. } = ledger;
+    let Ledger {
+        ctx, mode, notice, ..
+    } = ledger;
     let lang = ctx.lang;
     let busy = RwSignal::new(false);
     let failure = RwSignal::new(None::<Problem>);
@@ -605,7 +614,12 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
         })
     });
     let deleted = Memo::new(move |_| {
-        ledger.with(|operations, _| Operation::deleted(operations).into_iter().cloned().collect::<Vec<_>>())
+        ledger.with(|operations, _| {
+            Operation::deleted(operations)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
     });
     let unreadable = Memo::new(move |_| ledger.with(|_, unreadable| unreadable));
     let this_year = move || ctx.today.map_or_else(|| quarter.get().year(), Date::year);
@@ -622,7 +636,9 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
         mode.set(Mode::New(flow));
     };
     let restore = move |id: RecordId| {
-        act(ledger, busy, failure, id, Change::Restore, move || notice.set(Some(Notice::Restored)));
+        act(ledger, busy, failure, id, Change::Restore, move || {
+            notice.set(Some(Notice::Restored))
+        });
     };
 
     view! {
@@ -833,7 +849,9 @@ const fn cost_key(cost: Cost) -> Key {
 /// ссылка на его карточку, строка записи открывает форму.
 #[component]
 fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
-    let Ledger { ctx, mode, notice, .. } = ledger;
+    let Ledger {
+        ctx, mode, notice, ..
+    } = ledger;
     let lang = ctx.lang;
     let Shown {
         id,
@@ -862,7 +880,11 @@ fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
     };
     let when = move || i18n::date(lang.get(), date);
     match origin {
-        Origin::Document { kind, number, client } => view! {
+        Origin::Document {
+            kind,
+            number,
+            client,
+        } => view! {
             <li>
                 <a class="entry" href=Screen::Document(id).href()>
                     <span class="entry-main">
@@ -888,7 +910,9 @@ fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
             files,
         } => {
             let who = match flow {
-                Flow::Income => client.and_then(|client| ctx.clients.name(client)).map(|(name, _)| name),
+                Flow::Income => client
+                    .and_then(|client| ctx.clients.name(client))
+                    .map(|(name, _)| name),
                 Flow::Expense => (!supplier.is_empty()).then_some(supplier),
             };
             view! {
@@ -1113,7 +1137,12 @@ struct Form {
 impl Form {
     /// Форма записи или пустая: дата — сегодня, валюта — драмы. Суммы —
     /// записью языка окна: её человек и правит.
-    fn new(flow: Flow, existing: Option<&OperationData>, today: Option<Date>, window: Lang) -> Self {
+    fn new(
+        flow: Flow,
+        existing: Option<&OperationData>,
+        today: Option<Date>,
+        window: Lang,
+    ) -> Self {
         let form = Self {
             flow,
             text: RwSignal::new(String::new()),
@@ -1142,8 +1171,11 @@ impl Form {
             form.paid.set(data.paid.map(Date::iso).unwrap_or_default());
             form.currency.set(data.amount.currency());
             form.amount.set(i18n::amount(window, data.amount));
-            form.rate
-                .set(data.rate.map(|rate| i18n::rate(window, rate.per_unit_e4())).unwrap_or_default());
+            form.rate.set(
+                data.rate
+                    .map(|rate| i18n::rate(window, rate.per_unit_e4()))
+                    .unwrap_or_default(),
+            );
             form.proof.set(data.proof);
             form.nature.set(data.nature.unwrap_or(Nature::Ordinary));
             form.cost.set(data.cost);
@@ -1174,15 +1206,28 @@ impl Form {
 
     /// Сумма из поля; `None` — не прочиталась.
     fn amount(&self, window: Lang) -> Option<Money> {
-        i18n::parse_money(window, &self.amount.get_untracked(), self.currency.get_untracked()).ok()
+        i18n::parse_money(
+            window,
+            &self.amount.get_untracked(),
+            self.currency.get_untracked(),
+        )
+        .ok()
     }
 
     /// Данные из полей и новые файлы; `None` — где-то ошибка, и её видно
     /// у поля. `asked` — о чём форма спросила человека.
-    fn data(&self, window: Lang, asked: Asked) -> Option<(OperationData, Vec<(String, FileBytes)>)> {
-        let text = Line::new(&self.text.get_untracked()).ok().filter(|text| !text.is_empty())?;
+    fn data(
+        &self,
+        window: Lang,
+        asked: Asked,
+    ) -> Option<(OperationData, Vec<(String, FileBytes)>)> {
+        let text = Line::new(&self.text.get_untracked())
+            .ok()
+            .filter(|text| !text.is_empty())?;
         let amount = self.amount(window).filter(|amount| amount.minor() > 0)?;
-        let paid = optional(&self.paid.get_untracked(), |text| Date::from_iso(text).ok_or(()))?;
+        let paid = optional(&self.paid.get_untracked(), |text| {
+            Date::from_iso(text).ok_or(())
+        })?;
         let rows = self.files.get_untracked();
         let mut data = OperationData {
             flow: self.flow,
@@ -1286,7 +1331,12 @@ fn amount_problem(lang: Lang, text: &str, currency: Currency) -> Option<String> 
 /// Design» (экран 04): `amount` — сумма из поля, `rate` — курс из поля,
 /// `date` — день, для которого курс. `None` — сумма в драмах или чего-то
 /// не хватает. Общая у формы книги и формы документа.
-pub(super) fn equivalent(lang: Lang, amount: Option<Money>, rate: &str, date: Option<Date>) -> Option<String> {
+pub(super) fn equivalent(
+    lang: Lang,
+    amount: Option<Money>,
+    rate: &str,
+    date: Option<Date>,
+) -> Option<String> {
     let amount = amount?;
     let per_unit_e4 = i18n::parse_rate(lang, rate).ok()?;
     let rate = ExchangeRate::new(amount.currency(), per_unit_e4, date?, RateSource::Manual).ok()?;
@@ -1303,10 +1353,17 @@ pub(super) fn equivalent(lang: Lang, amount: Option<Money>, rate: &str, date: Op
 /// Форма записи — одной страницей: дохода или расхода, новой или прежней.
 #[component]
 fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoView {
-    let Ledger { ctx, mode, notice, .. } = ledger;
+    let Ledger {
+        ctx, mode, notice, ..
+    } = ledger;
     ctx.forms.hold();
     let lang = ctx.lang;
-    let form = Form::new(flow, existing.as_ref().map(Operation::data), ctx.today, lang.get_untracked());
+    let form = Form::new(
+        flow,
+        existing.as_ref().map(Operation::data),
+        ctx.today,
+        lang.get_untracked(),
+    );
     let id = existing.as_ref().map(Operation::id);
     let tried = form.tried;
     let failure = RwSignal::new(None::<Problem>);
@@ -1321,7 +1378,10 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
     // Нужен ли доходу вид деятельности на день записи (задача 19).
     let needed = Memo::new(move |_| {
         let day = form.date.with(|text| Date::from_iso(text)).or(ctx.today);
-        day.is_some_and(|day| ctx.profiles.with(|profile| turnover::activity_needed(profile, day)))
+        day.is_some_and(|day| {
+            ctx.profiles
+                .with(|profile| turnover::activity_needed(profile, day))
+        })
     });
     let required = Memo::new(move |_| needed.get() && form.income_kind.get().is_none());
     // Строки доходов квартала, к которым можно отнести расход (задача 95):
@@ -1331,16 +1391,22 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
     // сдаёт, поля нет — только ссылка.
     let rows_open = RwSignal::new(false);
     let income_rows = Memo::new(move |_| {
-        form.date.with(|text| Date::from_iso(text)).map_or_else(Vec::new, |day| {
-            if rows_open.get() {
-                return ctx.profiles.with(|profile| turnover::expense_rows_on_request(profile, day).to_vec());
-            }
-            ctx.documents.with(|documents, _, _| {
-                ctx.operations.with(|operations, _| {
-                    ctx.profiles.with(|profile| turnover::expense_rows(documents, operations, profile, day))
+        form.date
+            .with(|text| Date::from_iso(text))
+            .map_or_else(Vec::new, |day| {
+                if rows_open.get() {
+                    return ctx
+                        .profiles
+                        .with(|profile| turnover::expense_rows_on_request(profile, day).to_vec());
+                }
+                ctx.documents.with(|documents, _, _| {
+                    ctx.operations.with(|operations, _| {
+                        ctx.profiles.with(|profile| {
+                            turnover::expense_rows(documents, operations, profile, day)
+                        })
+                    })
                 })
             })
-        })
     });
     // Спросить ли, прямой ли расход, и нужен ли прямому вид (задача 79).
     // Вид прямому нужен, только пока ответ «прямой» спрошен: у командировки
@@ -1352,22 +1418,32 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
         let day = form.date.with(|text| Date::from_iso(text)).or(ctx.today);
         let (proof, nature) = (form.proof.get(), form.nature.get());
         form.income_kind.with(Option::is_none)
-            && day.is_some_and(|day| ctx.profiles.with(|profile| turnover::cost_needed(profile, proof, nature, day)))
+            && day.is_some_and(|day| {
+                ctx.profiles
+                    .with(|profile| turnover::cost_needed(profile, proof, nature, day))
+            })
     });
     let direct_code = Memo::new(move |_| {
         let day = form.date.with(|text| Date::from_iso(text)).or(ctx.today);
         cost_asked.get()
             && form.cost.get() == Some(Cost::Direct)
-            && day.is_some_and(|day| ctx.profiles.with(|profile| turnover::direct_activity_needed(profile, day)))
+            && day.is_some_and(|day| {
+                ctx.profiles
+                    .with(|profile| turnover::direct_activity_needed(profile, day))
+            })
     });
     // Предлагать ли вид «товар общепита без приготовления»: у кода профиля
     // строка общепита на день записи (задача 94).
     let non_culinary = Memo::new(move |_| {
         let day = form.date.with(|text| Date::from_iso(text)).or(ctx.today);
-        day.is_some_and(|day| ctx.profiles.with(|profile| turnover::non_culinary_offered(profile, day)))
+        day.is_some_and(|day| {
+            ctx.profiles
+                .with(|profile| turnover::non_culinary_offered(profile, day))
+        })
     });
     let cost_shown = Memo::new(move |_| {
-        form.income_kind.with(Option::is_none) && (cost_asked.get() || form.cost.with(Option::is_some))
+        form.income_kind.with(Option::is_none)
+            && (cost_asked.get() || form.cost.with(Option::is_some))
     });
     // Вид деятельности спрашивается, когда их в профиле больше одного: у одного
     // вида выбирать нечего, пока рядом нет дохода со своей строкой — тогда он
@@ -1384,10 +1460,15 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
     let rows_offered = Memo::new(move |_| {
         !rows_open.get()
             && form.income_kind.with(Option::is_none)
-            && form.date.with(|text| Date::from_iso(text)).is_some_and(|day| {
-                let all = ctx.profiles.with(|profile| turnover::expense_rows_on_request(profile, day));
-                income_rows.with(|rows| all.iter().any(|kind| !rows.contains(kind)))
-            })
+            && form
+                .date
+                .with(|text| Date::from_iso(text))
+                .is_some_and(|day| {
+                    let all = ctx
+                        .profiles
+                        .with(|profile| turnover::expense_rows_on_request(profile, day));
+                    income_rows.with(|rows| all.iter().any(|kind| !rows.contains(kind)))
+                })
     });
     let activity_select = NodeRef::<Select>::new();
     let asked = move || Asked {
@@ -1399,9 +1480,11 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
     // Прежние вложения — прочитать и дать на них ссылки. Не прочиталось —
     // файл в списке без ссылки: убрать его можно и так.
     if let (Some(store), Some(existing)) = (ctx.base.get(), existing.clone()) {
-        let saved: Vec<(u32, RecordId)> = form
-            .files
-            .with_untracked(|rows| rows.iter().filter_map(|row| Some((row.key, row.saved.as_ref()?.id))).collect());
+        let saved: Vec<(u32, RecordId)> = form.files.with_untracked(|rows| {
+            rows.iter()
+                .filter_map(|row| Some((row.key, row.saved.as_ref()?.id)))
+                .collect()
+        });
         if !saved.is_empty() {
             leptos::task::spawn_local(async move {
                 let Ok(tx) = store.read() else {
@@ -1444,7 +1527,9 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
                 match prepare(&chosen).await {
                     Ok((name, bytes)) => {
                         let key = form.key();
-                        if let Some(download) = Download::bytes(bytes.bytes(), &name, bytes.kind().mime()) {
+                        if let Some(download) =
+                            Download::bytes(bytes.bytes(), &name, bytes.kind().mime())
+                        {
                             links.update(|links| links.push((key, Rc::new(download))));
                         }
                         let row = FileRow {
@@ -1520,7 +1605,11 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
                 |text| i18n::parse_money(before, text, currency),
                 |sum| i18n::amount(now, sum),
             );
-            retype(form.rate, |text| i18n::parse_rate(before, text), |rate| i18n::rate(now, rate));
+            retype(
+                form.rate,
+                |text| i18n::parse_rate(before, text),
+                |rate| i18n::rate(now, rate),
+            );
         },
         false,
     );
@@ -2011,7 +2100,14 @@ fn FileLine(
     row: FileRow,
 ) -> impl IntoView {
     let key = row.key;
-    let link = move || links.with(|links| links.iter().find(|(known, _)| *known == key).map(|(_, link)| Rc::clone(link)));
+    let link = move || {
+        links.with(|links| {
+            links
+                .iter()
+                .find(|(known, _)| *known == key)
+                .map(|(_, link)| Rc::clone(link))
+        })
+    };
     let name = row.name.clone();
     let image = row.kind.is_image();
     let size = row.size;

@@ -119,7 +119,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use super::{
-    FIRST_VERSION, FORMAT_VERSION, FormatError, Stored, base64, decode_record, fields, split_raw, wrap,
+    FIRST_VERSION, FORMAT_VERSION, FormatError, Stored, base64, decode_record, fields, split_raw,
+    wrap,
 };
 use crate::i18n::Lang;
 use crate::license::{License, OfficeLicense};
@@ -421,7 +422,9 @@ fn moments_fit(meta: &RecordMeta) -> Result<(), FormatError> {
     if fields::valid(meta) {
         Ok(())
     } else {
-        Err(FormatError::Damaged("моменты правки полей негодные".to_owned()))
+        Err(FormatError::Damaged(
+            "моменты правки полей негодные".to_owned(),
+        ))
     }
 }
 
@@ -619,8 +622,14 @@ pub(super) fn read_stored(kinds: &[Kind], raw: Raw<'_>) -> Result<Entry, FormatE
 /// Запись вида `kind` версии формата `version` из чужого текста — разобранная
 /// своим видом и в текущей версии, без метки базы: так её читает код
 /// передачи (`format::sync`). Вид, которого нет в `kinds`, — порча.
-pub(super) fn entry_of(kinds: &[Kind], kind: &str, version: u32, record: &RawValue) -> Result<Entry, FormatError> {
-    let found = find(kinds, kind).ok_or_else(|| FormatError::Damaged(format!("вид «{kind}» программе незнаком")))?;
+pub(super) fn entry_of(
+    kinds: &[Kind],
+    kind: &str,
+    version: u32,
+    record: &RawValue,
+) -> Result<Entry, FormatError> {
+    let found = find(kinds, kind)
+        .ok_or_else(|| FormatError::Damaged(format!("вид «{kind}» программе незнаком")))?;
     let checked = (found.check)(version, record)?;
     Ok(Entry {
         kind: found.name,
@@ -667,7 +676,10 @@ impl Collected {
 /// пишет более новая версия в другой вкладке, и копию сделает она. Нечитаемая
 /// запись копию не останавливает — без копии остальные остались бы без
 /// страховки, — а пропускается и называется в [`Collected::unreadable`].
-pub fn collect<R: AsRaw>(kinds: &[Kind], raw: impl IntoIterator<Item = R>) -> Result<Collected, FormatError> {
+pub fn collect<R: AsRaw>(
+    kinds: &[Kind],
+    raw: impl IntoIterator<Item = R>,
+) -> Result<Collected, FormatError> {
     at_once(collect_sliced(kinds, raw, &mut no_pause))
 }
 
@@ -774,7 +786,9 @@ pub fn part_mark(number: u16, of: u16) -> String {
 pub(super) fn part_of_name(text: &str) -> Option<(u16, u16)> {
     let (number, of) = text.split_once("of")?;
     let read = |digits: &str| {
-        let plain = !digits.is_empty() && !digits.starts_with('0') && digits.bytes().all(|byte| byte.is_ascii_digit());
+        let plain = !digits.is_empty()
+            && !digits.starts_with('0')
+            && digits.bytes().all(|byte| byte.is_ascii_digit());
         plain.then(|| digits.parse::<u16>().ok()).flatten()
     };
     let (number, of) = (read(number)?, read(of)?);
@@ -908,7 +922,11 @@ pub fn pack<'e>(header: &Header, entries: impl IntoIterator<Item = &'e Entry>) -
 
 /// [`pack`] кусками: пауза — после каждого мегабайта записей. Открытый
 /// текст целиком не собирается: записи идут в сжатие по одной ([`Packer`]).
-pub async fn pack_sliced<'e, P, F>(header: &Header, entries: impl IntoIterator<Item = &'e Entry>, pause: &mut P) -> Vec<u8>
+pub async fn pack_sliced<'e, P, F>(
+    header: &Header,
+    entries: impl IntoIterator<Item = &'e Entry>,
+    pause: &mut P,
+) -> Vec<u8>
 where
     P: FnMut() -> F,
     F: Future<Output = ()>,
@@ -956,13 +974,23 @@ pub fn plain_len(entries: &[&Entry]) -> usize {
 /// `limit` окна — [`PART_PLAIN_BYTES`]; тесты делят мелко. Где кончается
 /// часть, решает [`Layout`] — по одним размерам записей; им же копия всех
 /// ИП делится, не держа в памяти всех записей ([`Stream`], задача 122).
-pub fn split<'e>(header: &Header, entries: &'e [Entry], limit: usize) -> Vec<(Header, Vec<&'e Entry>)> {
+pub fn split<'e>(
+    header: &Header,
+    entries: &'e [Entry],
+    limit: usize,
+) -> Vec<(Header, Vec<&'e Entry>)> {
     let all: Vec<&Entry> = entries.iter().collect();
     if plain_len(&all) <= limit {
         return vec![(header.clone(), all)];
     }
-    let shared: Vec<&Entry> = entries.iter().filter(|entry| entry.in_every_part()).collect();
-    let shared_bytes = shared.iter().map(|entry| entry.plain_bytes()).fold(0, usize::saturating_add);
+    let shared: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| entry.in_every_part())
+        .collect();
+    let shared_bytes = shared
+        .iter()
+        .map(|entry| entry.plain_bytes())
+        .fold(0, usize::saturating_add);
     let mut layout = Layout::new(shared_bytes, limit);
     let mut parts: Vec<Vec<&Entry>> = vec![shared.clone()];
     for entry in in_order(entries.iter().filter(|entry| !entry.in_every_part())) {
@@ -1040,7 +1068,11 @@ where
             records.push(bytes);
         }
     }
-    Ok(Measures { records, files, shared })
+    Ok(Measures {
+        records,
+        files,
+        shared,
+    })
 }
 
 /// Файлы ли это книги — по виду записи в ключе базы: файлы копия всех ИП
@@ -1177,10 +1209,19 @@ impl Deflater {
             if self.output.len() - self.written < 1024 {
                 // Внутри ёмкости — кусками, дальше — вдвое, как растёт `Vec`.
                 let room = self.output.capacity() - self.output.len();
-                let step = if room >= 1024 { room.min(SLICE_BYTES) } else { self.output.len() + 1024 };
+                let step = if room >= 1024 {
+                    room.min(SLICE_BYTES)
+                } else {
+                    self.output.len() + 1024
+                };
                 self.output.resize(self.output.len() + step, 0);
             }
-            let (status, used, made) = compress(&mut self.compressor, input, &mut self.output[self.written..], flush);
+            let (status, used, made) = compress(
+                &mut self.compressor,
+                input,
+                &mut self.output[self.written..],
+                flush,
+            );
             input = &input[used..];
             self.written += made;
             match status {
@@ -1282,13 +1323,25 @@ pub fn seal(header: &Header, lock: &Lock, ciphertext: &[u8]) -> String {
 }
 
 /// [`seal`] кусками: base64 шифротекста — по мегабайту с паузой.
-pub async fn seal_sliced<P, F>(header: &Header, lock: &Lock, ciphertext: &[u8], pause: &mut P) -> String
+pub async fn seal_sliced<P, F>(
+    header: &Header,
+    lock: &Lock,
+    ciphertext: &[u8],
+    pause: &mut P,
+) -> String
 where
     P: FnMut() -> F,
     F: Future<Output = ()>,
 {
     let mut file = String::with_capacity(SEALED_HEAD_BYTES + ciphertext.len().div_ceil(3) * 4);
-    seal_pieces(header, lock, ciphertext, &mut |piece: &str| file.push_str(piece), pause).await;
+    seal_pieces(
+        header,
+        lock,
+        ciphertext,
+        &mut |piece: &str| file.push_str(piece),
+        pause,
+    )
+    .await;
     file
 }
 
@@ -1522,7 +1575,10 @@ fn part_fits(format_version: u32, part: Option<Part>) -> Result<(), BackupError>
         None => Ok(()),
         Some(_) if format_version < PARTS_SINCE => Err(damaged("часть копии в шапке версии до 27")),
         Some(part) if part.fits() => Ok(()),
-        Some(part) => Err(damaged(format!("часть {} из {}: так не бывает", part.number, part.of))),
+        Some(part) => Err(damaged(format!(
+            "часть {} из {}: так не бывает",
+            part.number, part.of
+        ))),
     }
 }
 
@@ -1641,7 +1697,9 @@ pub(super) fn whole(entries: &[Entry]) -> Result<(), BackupError> {
         .map(|entry| entry.meta.id())
         .collect();
     let office = |entry: &Entry| OFFICE_KINDS.iter().any(|kind| kind.name == entry.kind);
-    let full = entries.iter().any(|entry| office(entry) || entry.base.is_some());
+    let full = entries
+        .iter()
+        .any(|entry| office(entry) || entry.base.is_some());
     for entry in entries {
         let fits = match (office(entry), entry.base) {
             (true, base) => base.is_none(),
@@ -1670,7 +1728,11 @@ fn unpack(packed: &[u8], limit: usize) -> Result<Vec<u8>, BackupError> {
 /// и с пределом: перешагнул — порча, а не гигабайты в памяти (Правило 13).
 /// Лишние байты после конца сжатого потока — тоже порча: программа их не
 /// пишет.
-pub(super) async fn unpack_sliced<P, F>(packed: &[u8], limit: usize, pause: &mut P) -> Result<Vec<u8>, BackupError>
+pub(super) async fn unpack_sliced<P, F>(
+    packed: &[u8],
+    limit: usize,
+    pause: &mut P,
+) -> Result<Vec<u8>, BackupError>
 where
     P: FnMut() -> F,
     F: Future<Output = ()>,
@@ -1693,7 +1755,10 @@ where
             Ok(MZStatus::StreamEnd) => break,
             Ok(MZStatus::Ok) => {}
             Ok(MZStatus::NeedDict) | Err(_) => {
-                return Err(damaged(format!("сжатый текст не разжимается: {:?}", result.status)));
+                return Err(damaged(format!(
+                    "сжатый текст не разжимается: {:?}",
+                    result.status
+                )));
             }
         }
         meter.add(result.bytes_written).await;
@@ -1819,12 +1884,22 @@ pub fn merge<'a, 'b>(
 /// что записать: запись копии как есть или слитую; `None` — по полям не
 /// слить, и решают моменты записей целиком (шапка `fields`, «Чего слияние по
 /// полям не делает»).
-fn by_fields<'a>(kinds: &[Kind], stored: &Entry, incoming: &'a Entry) -> Option<Option<Cow<'a, Entry>>> {
+fn by_fields<'a>(
+    kinds: &[Kind],
+    stored: &Entry,
+    incoming: &'a Entry,
+) -> Option<Option<Cow<'a, Entry>>> {
     if fields::WHOLE.contains(&incoming.kind) {
         return None;
     }
     let kind = find(kinds, incoming.kind)?;
-    let (_, text) = fields::merge(incoming.kind, stored.record(), &stored.meta, incoming.record(), &incoming.meta)?;
+    let (_, text) = fields::merge(
+        incoming.kind,
+        stored.record(),
+        &stored.meta,
+        incoming.record(),
+        &incoming.meta,
+    )?;
     let merged = (kind.canon)(&text).ok()?;
     Some(if merged.record.get() == stored.record() {
         None
@@ -1864,7 +1939,9 @@ fn issued_wins(incoming: &Entry, stored: &Entry) -> Option<bool> {
     match (issued(incoming)?, issued(stored)?) {
         (Some(_), None) => Some(true),
         (None, Some(_)) => Some(false),
-        (Some(theirs), Some(ours)) if theirs != ours => Some(incoming.meta.modified() > stored.meta.modified()),
+        (Some(theirs), Some(ours)) if theirs != ours => {
+            Some(incoming.meta.modified() > stored.meta.modified())
+        }
         (Some(_), Some(_)) | (None, None) => None,
     }
 }
@@ -1872,7 +1949,11 @@ fn issued_wins(incoming: &Entry, stored: &Entry) -> Option<bool> {
 /// Сколько записей вида `kind` станет в базе после слияния `merge` с её
 /// записями `existing` — и удалённых, и нечитаемых: для пределов накопителей,
 /// которые копия могла бы переполнить (`license::MAX_KEYS`, Правило 1).
-pub fn count_after<'b>(kind: &str, existing: impl IntoIterator<Item = Raw<'b>>, merge: &Merge<'_>) -> usize {
+pub fn count_after<'b>(
+    kind: &str,
+    existing: impl IntoIterator<Item = Raw<'b>>,
+    merge: &Merge<'_>,
+) -> usize {
     let ids: BTreeSet<&str> = existing
         .into_iter()
         .filter(|raw| raw.kind == kind)
@@ -1900,7 +1981,9 @@ pub const CLOCK_SLACK_MILLIS: i64 = 10 * 60 * 1000;
 /// неё на другом устройстве, — поэтому окно говорит это словами.
 pub fn ahead(incoming: &[Entry], now: Timestamp) -> bool {
     let limit = now.unix_millis().saturating_add(CLOCK_SLACK_MILLIS);
-    incoming.iter().any(|entry| entry.meta.modified().unix_millis() > limit)
+    incoming
+        .iter()
+        .any(|entry| entry.meta.modified().unix_millis() > limit)
 }
 
 /// Сколько весят в копии файлы книги (задача 64): байты всех вложений
@@ -1940,7 +2023,10 @@ pub fn files(entries: &[Entry]) -> Files {
         file: std::borrow::Cow<'a, str>,
     }
     let mut files = Files::default();
-    for entry in entries.iter().filter(|entry| entry.kind == Attachment::KIND) {
+    for entry in entries
+        .iter()
+        .filter(|entry| entry.kind == Attachment::KIND)
+    {
         let Ok(Only { file }) = serde_json::from_str::<Only<'_>>(entry.record.get()) else {
             continue;
         };
@@ -1956,7 +2042,12 @@ pub fn files(entries: &[Entry]) -> Files {
 /// Сколько байтов в base64 `text` с дополнением `=` (RFC 4648, §4): из
 /// четырёх знаков — три байта, без знаков дополнения.
 fn base64_bytes(text: &str) -> u64 {
-    let padding = text.bytes().rev().take(2).take_while(|&byte| byte == b'=').count();
+    let padding = text
+        .bytes()
+        .rev()
+        .take(2)
+        .take_while(|&byte| byte == b'=')
+        .count();
     ((text.len() / 4 * 3).saturating_sub(padding)) as u64
 }
 
@@ -2118,10 +2209,15 @@ pub fn is_client_file_name(name: &str) -> bool {
         return false;
     };
     let pieces: Vec<&str> = rest.split('-').collect();
-    let digits = |text: &str, len: usize| text.len() == len && text.bytes().all(|byte| byte.is_ascii_digit());
+    let digits = |text: &str, len: usize| {
+        text.len() == len && text.bytes().all(|byte| byte.is_ascii_digit())
+    };
     match pieces.as_slice() {
         [who, year, month, day] => {
-            (*who == "ip" || digits(who, Tin::DIGITS)) && digits(year, 4) && digits(month, 2) && digits(day, 2)
+            (*who == "ip" || digits(who, Tin::DIGITS))
+                && digits(year, 4)
+                && digits(month, 2)
+                && digits(day, 2)
         }
         _ => false,
     }
@@ -2198,7 +2294,12 @@ pub fn chain_order(names: &[&str]) -> Vec<usize> {
             continue;
         };
         let mut parts: Vec<usize> = (at..names.len())
-            .filter(|&other| !taken[other] && keys[other].as_ref().is_some_and(|other| other.copy == key.copy))
+            .filter(|&other| {
+                !taken[other]
+                    && keys[other]
+                        .as_ref()
+                        .is_some_and(|other| other.copy == key.copy)
+            })
             .collect();
         parts.sort_by_key(|&other| keys[other].as_ref().map(|other| other.number));
         for &other in &parts {

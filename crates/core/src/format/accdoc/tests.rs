@@ -36,10 +36,22 @@ fn profile() -> ProfileData {
     data.tin = Some(Tin::parse("12345678").expect("ՀՎՀՀ"));
     data.address.hy = Lines::new("Երևան,\nԱբովյան 1").expect("адрес");
     data.accounts = vec![
-        BankAccount::new(Currency::Usd, line("1180012345678901"), line("Բանկ ՓԲԸ"), None, Lines::default())
-            .expect("счёт"),
-        BankAccount::new(Currency::Amd, line("1180012345678900"), line("Բանկ ՓԲԸ"), None, Lines::default())
-            .expect("счёт"),
+        BankAccount::new(
+            Currency::Usd,
+            line("1180012345678901"),
+            line("Բանկ ՓԲԸ"),
+            None,
+            Lines::default(),
+        )
+        .expect("счёт"),
+        BankAccount::new(
+            Currency::Amd,
+            line("1180012345678900"),
+            line("Բանկ ՓԲԸ"),
+            None,
+            Lines::default(),
+        )
+        .expect("счёт"),
     ];
     data.activities = vec![code("62.01.0")];
     data
@@ -94,7 +106,15 @@ fn data(client: &Client, kind: DocKind, currency: Currency, items: Vec<Item>) ->
 }
 
 fn dollars(mut data: DocumentData, per_unit_e4: i64) -> DocumentData {
-    data.rate = Some(ExchangeRate::new(Currency::Usd, per_unit_e4, data.service_date, RateSource::Manual).expect("курс"));
+    data.rate = Some(
+        ExchangeRate::new(
+            Currency::Usd,
+            per_unit_e4,
+            data.service_date,
+            RateSource::Manual,
+        )
+        .expect("курс"),
+    );
     data
 }
 
@@ -106,7 +126,11 @@ fn issued(data: DocumentData, client: &Client, profile: &ProfileData) -> Documen
 }
 
 fn item(text: &str, quantity_e3: i64, price: i64) -> Item {
-    Item { text: line(text), quantity_e3, price }
+    Item {
+        text: line(text),
+        quantity_e3,
+        price,
+    }
 }
 
 /// Акт в драмах армянской фирме: вид 3, день услуги, без полей договора
@@ -124,7 +148,10 @@ fn drams_act_to_an_armenian_firm() {
             &client,
             DocKind::Act,
             Currency::Amd,
-            vec![item("Ծրագրի մշակում", 1_000, 500_000), item("Հոստինգ, ամիս", 2_500, 20_000)],
+            vec![
+                item("Ծրագրի մշակում", 1_000, 500_000),
+                item("Հոստինգ, ամիս", 2_500, 20_000),
+            ],
         ),
         &client,
         &profile,
@@ -169,7 +196,10 @@ fn dollar_invoice_to_a_foreign_firm() {
             &client,
             DocKind::Invoice,
             Currency::Usd,
-            vec![item("Development", 333, 123_456), item("Domain, month", 3_000, 99)],
+            vec![
+                item("Development", 333, 123_456),
+                item("Domain, month", 3_000, 99),
+            ],
         ),
         3_605_400,
     );
@@ -193,7 +223,10 @@ fn dollar_invoice_to_a_foreign_firm() {
         wrong.push("вид сделки или поля договора");
     }
     assert!(wrong.is_empty(), "не так в файле: {wrong:#?}\n{text}");
-    assert_eq!(file_name(&invoice).as_deref(), Some("accdoc-Invoice-2026-001.xml"));
+    assert_eq!(
+        file_name(&invoice).as_deref(),
+        Some("accdoc-Invoice-2026-001.xml")
+    );
 }
 
 /// Итог файла — доход документа в книге, хотя строки переводятся каждая:
@@ -206,7 +239,12 @@ fn total_is_the_income_in_the_book() {
     let profile = profile();
     let client = foreign();
     let data = dollars(
-        data(&client, DocKind::Invoice, Currency::Usd, vec![item("One", 1_000, 10_001), item("Two", 1_000, 10_001)]),
+        data(
+            &client,
+            DocKind::Invoice,
+            Currency::Usd,
+            vec![item("One", 1_000, 10_001), item("Two", 1_000, 10_001)],
+        ),
         3_605_400,
     );
     let text = accdoc(&issued(data, &client, &profile), Some(&profile)).expect("файл");
@@ -227,14 +265,27 @@ fn total_is_the_income_in_the_book() {
 fn unit_price_rounds_half_away_from_zero() {
     let profile = profile();
     let client = foreign();
-    let data = dollars(data(&client, DocKind::Invoice, Currency::Usd, vec![item("Ping", 1_000, 1)]), 3_605_405);
+    let data = dollars(
+        data(
+            &client,
+            DocKind::Invoice,
+            Currency::Usd,
+            vec![item("Ping", 1_000, 1)],
+        ),
+        3_605_405,
+    );
     let text = accdoc(&issued(data, &client, &profile), Some(&profile)).expect("файл");
     let part = "<Amount>1</Amount><PricePerUnit>3.60541</PricePerUnit><Price>3.61</Price>";
     assert!(text.contains(part), "нет {part}:\n{text}");
 }
 
 /// Ждали ошибку `want` или, при `None`, файл; не так — строка в `wrong`.
-fn check(wrong: &mut Vec<String>, what: &str, got: Result<String, AccDocError>, want: Option<AccDocError>) {
+fn check(
+    wrong: &mut Vec<String>,
+    what: &str,
+    got: Result<String, AccDocError>,
+    want: Option<AccDocError>,
+) {
     if got.as_ref().err() != want.as_ref() {
         wrong.push(format!("{what}: {:?}, а ждали {want:?}", got.err()));
     }
@@ -247,34 +298,73 @@ fn check(wrong: &mut Vec<String>, what: &str, got: Result<String, AccDocError>, 
 fn what_is_missing_is_named() {
     let profile = profile();
     let client = armenian();
-    let good = data(&client, DocKind::Act, Currency::Amd, vec![item("Ծառայություն", 1_000, 10_000)]);
-    assert!(accdoc(&issued(good.clone(), &client, &profile), Some(&profile)).is_ok(), "годный");
-    let file = |data: DocumentData, profile: &ProfileData| accdoc(&issued(data, &client, profile), Some(profile));
+    let good = data(
+        &client,
+        DocKind::Act,
+        Currency::Amd,
+        vec![item("Ծառայություն", 1_000, 10_000)],
+    );
+    assert!(
+        accdoc(&issued(good.clone(), &client, &profile), Some(&profile)).is_ok(),
+        "годный"
+    );
+    let file = |data: DocumentData, profile: &ProfileData| {
+        accdoc(&issued(data, &client, profile), Some(profile))
+    };
     let mut wrong = Vec::new();
 
     let draft = Document::create(good.clone(), at(2_000)).expect("черновик");
-    check(&mut wrong, "черновик", accdoc(&draft, Some(&profile)), Some(AccDocError::NotIssued));
+    check(
+        &mut wrong,
+        "черновик",
+        accdoc(&draft, Some(&profile)),
+        Some(AccDocError::NotIssued),
+    );
     let annulled = issued(good.clone(), &client, &profile)
         .annul(day(2026, 11, 16), at(4_000))
         .expect("аннулируется")
         .expect("аннулирован");
-    check(&mut wrong, "аннулирован", accdoc(&annulled, Some(&profile)), Some(AccDocError::NotIssued));
+    check(
+        &mut wrong,
+        "аннулирован",
+        accdoc(&annulled, Some(&profile)),
+        Some(AccDocError::NotIssued),
+    );
 
     // Валюта: без курса — нет; с курсом, но день услуги до 2026-07-01 — нет,
     // а с 1 июля — есть.
     let mut unrated = good.clone();
     unrated.currency = Currency::Usd;
-    check(&mut wrong, "доллары без курса", file(unrated.clone(), &profile), Some(AccDocError::NoRate));
+    check(
+        &mut wrong,
+        "доллары без курса",
+        file(unrated.clone(), &profile),
+        Some(AccDocError::NoRate),
+    );
     let mut june = unrated.clone();
     june.service_date = day(2026, 6, 30);
-    check(&mut wrong, "доллары 30 июня", file(dollars(june, 3_871_500), &profile), Some(AccDocError::OldRate));
+    check(
+        &mut wrong,
+        "доллары 30 июня",
+        file(dollars(june, 3_871_500), &profile),
+        Some(AccDocError::OldRate),
+    );
     let mut july = unrated;
     july.service_date = day(2026, 7, 1);
-    check(&mut wrong, "доллары 1 июля", file(dollars(july, 3_871_500), &profile), None);
+    check(
+        &mut wrong,
+        "доллары 1 июля",
+        file(dollars(july, 3_871_500), &profile),
+        None,
+    );
 
     // Покупатель: армянская фирма без ՀՎՀՀ, фирма без страны и без ՀՎՀՀ.
     for (what, country, want) in [
-        ("армянская фирма без ՀՎՀՀ", Some(Country::ARMENIA), AccDocError::NoBuyerTin),
+        (
+            "армянская фирма без ՀՎՀՀ",
+            Some(Country::ARMENIA),
+            AccDocError::NoBuyerTin,
+        ),
         ("фирма без страны и ՀՎՀՀ", None, AccDocError::BuyerUnknown),
     ] {
         let mut buyer = armenian().data().clone();
@@ -283,18 +373,38 @@ fn what_is_missing_is_named() {
         let other = Client::create(buyer, at(1_000)).expect("клиент");
         let mut to_other = good.clone();
         to_other.client = other.id();
-        check(&mut wrong, what, accdoc(&issued(to_other, &other, &profile), Some(&profile)), Some(want));
+        check(
+            &mut wrong,
+            what,
+            accdoc(&issued(to_other, &other, &profile), Some(&profile)),
+            Some(want),
+        );
     }
     let mut seller = profile.clone();
     seller.tin = None;
-    check(&mut wrong, "ИП без ՀՎՀՀ", file(good.clone(), &seller), Some(AccDocError::NoSellerTin));
+    check(
+        &mut wrong,
+        "ИП без ՀՎՀՀ",
+        file(good.clone(), &seller),
+        Some(AccDocError::NoSellerTin),
+    );
 
     let mut long = good.clone();
     long.items = vec![item(&"ա".repeat(257), 1_000, 10_000)];
-    check(&mut wrong, "услуга в 257 знаков", file(long, &profile), Some(AccDocError::TooLong(Field::Service)));
+    check(
+        &mut wrong,
+        "услуга в 257 знаков",
+        file(long, &profile),
+        Some(AccDocError::TooLong(Field::Service)),
+    );
     let mut edge = good.clone();
     edge.items = vec![item(&"ա".repeat(256), 1_000, 10_000)];
-    check(&mut wrong, "услуга в 256 знаков", file(edge, &profile), None);
+    check(
+        &mut wrong,
+        "услуга в 256 знаков",
+        file(edge, &profile),
+        None,
+    );
 
     // Строка налога: торговля — товары; без кодов — неизвестно; прочие
     // доходы заявителя общепита — неизвестно; продажа имущества у самого
@@ -302,20 +412,42 @@ fn what_is_missing_is_named() {
     let mut trader = profile.clone();
     trader.activities = vec![code("47.91.0")];
     trader.kinds.insert(code("47.91.0"), IncomeKind::Trade);
-    check(&mut wrong, "торговля", file(good.clone(), &trader), Some(AccDocError::Goods));
+    check(
+        &mut wrong,
+        "торговля",
+        file(good.clone(), &trader),
+        Some(AccDocError::Goods),
+    );
     let mut bare = profile.clone();
     bare.activities.clear();
-    check(&mut wrong, "кодов нет", file(good.clone(), &bare), Some(AccDocError::KindUnknown));
+    check(
+        &mut wrong,
+        "кодов нет",
+        file(good.clone(), &bare),
+        Some(AccDocError::KindUnknown),
+    );
     let mut catering = profile.clone();
     catering.activities = vec![code("56.10.0"), code("47.11.0")];
     catering.kinds.insert(code("56.10.0"), IncomeKind::Catering);
-    catering.kinds.insert(code("47.11.0"), IncomeKind::CateringOther);
+    catering
+        .kinds
+        .insert(code("47.11.0"), IncomeKind::CateringOther);
     let mut other_income = good.clone();
     other_income.activity = Some(code("47.11.0"));
-    check(&mut wrong, "прочий доход общепита", file(other_income, &catering), Some(AccDocError::KindUnknown));
+    check(
+        &mut wrong,
+        "прочий доход общепита",
+        file(other_income, &catering),
+        Some(AccDocError::KindUnknown),
+    );
     let mut sold = good.clone();
     sold.income_kind = Some(IncomeKind::Assets);
-    check(&mut wrong, "продажа имущества", file(sold, &catering), Some(AccDocError::Goods));
+    check(
+        &mut wrong,
+        "продажа имущества",
+        file(sold, &catering),
+        Some(AccDocError::Goods),
+    );
     let mut rent = good.clone();
     rent.income_kind = Some(IncomeKind::Rent);
     check(&mut wrong, "аренда", file(rent, &profile), None);
@@ -325,18 +457,38 @@ fn what_is_missing_is_named() {
     // исключения: 69 там не исключён, 70 — исключён.
     let mut lawyer = profile.clone();
     lawyer.activities = vec![code("69.10.0")];
-    check(&mut wrong, "код 69 на налоге с оборота", file(good.clone(), &lawyer), Some(AccDocError::Closed));
+    check(
+        &mut wrong,
+        "код 69 на налоге с оборота",
+        file(good.clone(), &lawyer),
+        Some(AccDocError::Closed),
+    );
     // Аренду режим решает не по коду профиля: юристу файл есть.
     let mut lawyer_rent = good.clone();
     lawyer_rent.income_kind = Some(IncomeKind::Rent);
-    check(&mut wrong, "аренда у кода 69", file(lawyer_rent, &lawyer), None);
+    check(
+        &mut wrong,
+        "аренда у кода 69",
+        file(lawyer_rent, &lawyer),
+        None,
+    );
     let mut micro_lawyer = lawyer.clone();
     micro_lawyer.micro.insert(2026);
-    check(&mut wrong, "код 69 в году микропредпринимательства", file(good.clone(), &micro_lawyer), None);
+    check(
+        &mut wrong,
+        "код 69 в году микропредпринимательства",
+        file(good.clone(), &micro_lawyer),
+        None,
+    );
     let mut micro_manager = profile.clone();
     micro_manager.activities = vec![code("70.22.0")];
     micro_manager.micro.insert(2026);
-    check(&mut wrong, "код 70 в году микропредпринимательства", file(good, &micro_manager), Some(AccDocError::Closed));
+    check(
+        &mut wrong,
+        "код 70 в году микропредпринимательства",
+        file(good, &micro_manager),
+        Some(AccDocError::Closed),
+    );
 
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

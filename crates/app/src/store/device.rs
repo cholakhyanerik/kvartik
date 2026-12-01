@@ -122,14 +122,20 @@ impl Device {
     pub fn last_size(&self) -> Option<(u64, Files, usize)> {
         let text = self.get(LAST_SIZE)?;
         let mut numbers = text.split(' ').map(|number| number.parse::<u64>().ok());
-        let (Some(Some(copy)), Some(Some(bytes)), Some(Some(removed)), parts, None) =
-            (numbers.next(), numbers.next(), numbers.next(), numbers.next(), numbers.next())
-        else {
+        let (Some(Some(copy)), Some(Some(bytes)), Some(Some(removed)), parts, None) = (
+            numbers.next(),
+            numbers.next(),
+            numbers.next(),
+            numbers.next(),
+            numbers.next(),
+        ) else {
             return None;
         };
         let parts = match parts {
             None => 1,
-            Some(Some(parts)) if (2..=u64::from(MAX_PARTS)).contains(&parts) => usize::try_from(parts).ok()?,
+            Some(Some(parts)) if (2..=u64::from(MAX_PARTS)).contains(&parts) => {
+                usize::try_from(parts).ok()?
+            }
             Some(_) => return None,
         };
         (removed <= bytes).then_some((copy, Files { bytes, removed }, parts))
@@ -421,13 +427,20 @@ impl Device {
     /// восстановленная на основном устройстве, не выключила бы выпуск на нём
     /// самом. Две записи и почему — шапка `model::office::Issuing`.
     pub fn issuing(&self) -> Issuing {
-        Issuing::read(self.get(ISSUE_ALL).as_deref(), self.get(ISSUE_AT).as_deref())
+        Issuing::read(
+            self.get(ISSUE_ALL).as_deref(),
+            self.get(ISSUE_AT).as_deref(),
+        )
     }
 
     /// Выключен ли выпуск у ИП базы `base` — без списка исключений в памяти:
     /// это зовёт главный wasm при открытии базы (Правило 1).
     pub fn issue_elsewhere(&self, base: &str) -> bool {
-        Issuing::elsewhere_of(self.get(ISSUE_ALL).as_deref(), self.get(ISSUE_AT).as_deref(), base)
+        Issuing::elsewhere_of(
+            self.get(ISSUE_ALL).as_deref(),
+            self.get(ISSUE_AT).as_deref(),
+            base,
+        )
     }
 
     /// Запомнить, где выпускать. Первая запись — раньше второй: выключенный
@@ -487,7 +500,10 @@ impl Device {
     /// прежнего. `false` — `localStorage` отказал.
     pub fn note_sync_arrived(&self, base: &str, at: Timestamp) -> bool {
         let earliest = self.sync_arrived(base).map_or(at, |known| known.min(at));
-        self.set(&per_base("sync_arrived", base), &earliest.unix_millis().to_string())
+        self.set(
+            &per_base("sync_arrived", base),
+            &earliest.unix_millis().to_string(),
+        )
     }
 
     /// Код с этого устройства их взял — забыть.
@@ -545,7 +561,9 @@ impl Device {
     /// имя, последний обмен, выпускало ли оно счета и акты. Запись устройства:
     /// в копию она не идёт — у другого устройства свои соседи.
     pub fn peers(&self) -> Peers {
-        self.get("peers").map(|text| Peers::parse(&text)).unwrap_or_default()
+        self.get("peers")
+            .map(|text| Peers::parse(&text))
+            .unwrap_or_default()
     }
 
     /// Запомнить устройства. `false` — `localStorage` отказал.
@@ -601,7 +619,11 @@ impl Device {
     /// Включить или выключить кружок у курсора. `false` — `localStorage`
     /// отказал: при следующем открытии кружок будет прежним.
     pub fn set_cursor(&self, on: bool) -> bool {
-        if on { self.set(CURSOR, "1") } else { self.remove(CURSOR) }
+        if on {
+            self.set(CURSOR, "1")
+        } else {
+            self.remove(CURSOR)
+        }
     }
 
     /// Свои цвета окна (задача 88) — текстом записи
@@ -851,7 +873,10 @@ mod tests {
     #[test]
     fn the_cursor_is_read_where_the_landing_reads_it() {
         let landing = include_str!("../../site/landing.js");
-        let read = format!("localStorage.getItem(\"{}{CURSOR}\") === \"1\"", Device::new().prefix);
+        let read = format!(
+            "localStorage.getItem(\"{}{CURSOR}\") === \"1\"",
+            Device::new().prefix
+        );
         assert!(landing.contains(&read), "в site/landing.js нет «{read}»");
     }
 

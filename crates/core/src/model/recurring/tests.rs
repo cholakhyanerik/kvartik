@@ -38,14 +38,20 @@ fn data_shape_is_pinned() {
         "7c9e6679-7425-40de-944b-e07fc1f90ae7"
     );
     assert!(!recurring.is_stopped());
-    assert_eq!(serde_json::to_string(&recurring).ok().as_deref(), Some(SAMPLE));
+    assert_eq!(
+        serde_json::to_string(&recurring).ok().as_deref(),
+        Some(SAMPLE)
+    );
     for broken in [
         SAMPLE.replace(r#""next":2"#, r#""next":0"#),
         SAMPLE.replace(r#""next":2"#, r#""next":-1"#),
         SAMPLE.replace(r#""next":2"#, r#""next":2,"day":1"#),
         SAMPLE.replace(r#""source":"7c9e6679-7425-40de-944b-e07fc1f90ae7","#, ""),
     ] {
-        assert!(serde_json::from_str::<Recurring>(&broken).is_err(), "{broken} прочитан");
+        assert!(
+            serde_json::from_str::<Recurring>(&broken).is_err(),
+            "{broken} прочитан"
+        );
     }
 }
 
@@ -109,7 +115,10 @@ fn start_only_from_a_live_invoice() {
         .expect("счёт годится")
         .expect("новый повтор");
     assert_eq!(started.data().source, source.id());
-    assert_eq!(Recurring::start(Some(&started), &source, today, at(5_000)), Ok(None));
+    assert_eq!(
+        Recurring::start(Some(&started), &source, today, at(5_000)),
+        Ok(None)
+    );
 
     let stopped = started.stop(at(5_000)).expect("остановлен");
     assert!(stopped.is_stopped());
@@ -124,15 +133,27 @@ fn start_only_from_a_live_invoice() {
     assert_eq!(again.data().next, 6);
 
     let draft = Document::create(source.data().clone(), at(2_000)).expect("черновик");
-    assert_eq!(Recurring::start(None, &draft, today, at(4_000)), Err(DocError::NotIssued));
+    assert_eq!(
+        Recurring::start(None, &draft, today, at(4_000)),
+        Err(DocError::NotIssued)
+    );
     let act_data = source.act_data(today).expect("акт");
     let act = Document::create(act_data, at(2_000))
         .expect("черновик")
         .issue(&[], 0, Some(&profile()), Some(None), &client, at(3_000))
         .expect("выпущен");
-    assert_eq!(Recurring::start(None, &act, today, at(4_000)), Err(DocError::NotInvoice));
-    let annulled = source.annul(today, at(4_000)).expect("выпущен").expect("аннулирован");
-    assert_eq!(Recurring::start(None, &annulled, today, at(5_000)), Err(DocError::Annulled));
+    assert_eq!(
+        Recurring::start(None, &act, today, at(4_000)),
+        Err(DocError::NotInvoice)
+    );
+    let annulled = source
+        .annul(today, at(4_000))
+        .expect("выпущен")
+        .expect("аннулирован");
+    assert_eq!(
+        Recurring::start(None, &annulled, today, at(5_000)),
+        Err(DocError::Annulled)
+    );
 }
 
 /// Первый черновик повтора — за последний наступивший месяц, а если ни
@@ -178,7 +199,10 @@ fn drafts_appear_when_their_day_comes() {
     assert_eq!(recurring.data().next, 1);
     assert_eq!(recurring.next_date(&source), Some(day(2026, 9, 30)));
     assert!(!recurring.due(&source, day(2026, 9, 29)));
-    assert_eq!(recurring.generate(&source, true, day(2026, 9, 29), at(5_000)), None);
+    assert_eq!(
+        recurring.generate(&source, true, day(2026, 9, 29), at(5_000)),
+        None
+    );
     assert!(recurring.due(&source, day(2026, 9, 30)));
     // В свой день черновик уже появляется.
     let on_the_day = recurring.generate(&source, true, day(2026, 9, 30), at(5_000));
@@ -190,7 +214,11 @@ fn drafts_appear_when_their_day_comes() {
     assert_eq!(drafts.len(), 1);
     let draft = &drafts[0];
     assert_eq!(
-        (draft.data().date, draft.data().service_date, draft.data().due),
+        (
+            draft.data().date,
+            draft.data().service_date,
+            draft.data().due
+        ),
         (day(2026, 9, 30), day(2026, 9, 30), Some(day(2026, 10, 15)))
     );
     assert_eq!(draft.data().recurring, Some(recurring.id()));
@@ -201,7 +229,10 @@ fn drafts_appear_when_their_day_comes() {
     assert_eq!(moved.id(), recurring.id());
     assert_eq!(moved.data().next, 2);
     assert_eq!(moved.next_date(&source), Some(day(2026, 10, 31)));
-    assert_eq!(moved.generate(&source, true, day(2026, 10, 13), at(6_000)), None);
+    assert_eq!(
+        moved.generate(&source, true, day(2026, 10, 13), at(6_000)),
+        None
+    );
 }
 
 /// Кто не открывал программу полгода, получит черновик за каждый месяц —
@@ -247,12 +278,19 @@ fn no_drafts_when_there_is_nobody_to_bill() {
         .expect("годится")
         .expect("новый");
     let today = day(2026, 10, 13);
-    assert!(recurring.generate(&source, true, today, at(5_000)).is_some());
+    assert!(
+        recurring
+            .generate(&source, true, today, at(5_000))
+            .is_some()
+    );
     assert_eq!(recurring.generate(&source, false, today, at(5_000)), None);
     let stopped = recurring.stop(at(5_000)).expect("остановлен");
     assert_eq!(stopped.generate(&source, true, today, at(6_000)), None);
     assert!(!stopped.due(&source, today));
-    let annulled = source.annul(today, at(5_000)).expect("выпущен").expect("аннулирован");
+    let annulled = source
+        .annul(today, at(5_000))
+        .expect("выпущен")
+        .expect("аннулирован");
     assert_eq!(recurring.generate(&annulled, true, today, at(6_000)), None);
 }
 
@@ -272,7 +310,10 @@ fn the_live_recurring_wins() {
         .stop(at(9_000))
         .expect("остановлен");
     let recurrings = vec![stopped.clone(), live.clone()];
-    assert_eq!(Recurring::of(&recurrings, source.id()).map(Recurring::id), Some(live.id()));
+    assert_eq!(
+        Recurring::of(&recurrings, source.id()).map(Recurring::id),
+        Some(live.id())
+    );
     assert_eq!(Recurring::of(&recurrings, other.id()), None);
     let only_stopped = vec![stopped.clone()];
     assert_eq!(

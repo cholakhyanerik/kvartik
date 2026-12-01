@@ -66,7 +66,9 @@ fn every_version_matches_an_independent_encoder() {
             let them = reference(&data, version, ecc, mask);
             let size = them.size() as usize;
             let same = ours.side() == size
-                && (0..size).all(|y| (0..size).all(|x| ours.dark(x, y) == them.get_module(x as i32, y as i32)));
+                && (0..size).all(|y| {
+                    (0..size).all(|x| ours.dark(x, y) == them.get_module(x as i32, y as i32))
+                });
             if !same {
                 wrong.push((version, ecc));
             }
@@ -93,7 +95,10 @@ fn capacity_is_the_independent_one() {
                 false,
             )
             .is_err();
-            if !theirs_refuse || encode(&over, version, ecc).is_some() || encode(&over[1..], version, ecc).is_none() {
+            if !theirs_refuse
+                || encode(&over, version, ecc).is_some()
+                || encode(&over[1..], version, ecc).is_none()
+            {
                 wrong.push((version, ecc));
             }
         }
@@ -208,7 +213,9 @@ fn homography(from: [(f64, f64); 4], to: [(f64, f64); 4]) -> impl Fn(f64, f64) -
         m[2 * i + 1] = [0.0, 0.0, 0.0, x, y, 1.0, -x * v, -y * v, v];
     }
     for c in 0..8 {
-        let p = (c..8).max_by(|&a, &b| m[a][c].abs().total_cmp(&m[b][c].abs())).unwrap();
+        let p = (c..8)
+            .max_by(|&a, &b| m[a][c].abs().total_cmp(&m[b][c].abs()))
+            .unwrap();
         m.swap(c, p);
         for r in 0..8 {
             if r != c {
@@ -222,7 +229,10 @@ fn homography(from: [(f64, f64); 4], to: [(f64, f64); 4]) -> impl Fn(f64, f64) -
     let h: Vec<f64> = (0..8).map(|i| m[i][8] / m[i][i]).collect();
     move |x, y| {
         let w = h[6] * x + h[7] * y + 1.0;
-        ((h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w)
+        (
+            (h[0] * x + h[1] * y + h[2]) / w,
+            (h[3] * x + h[4] * y + h[5]) / w,
+        )
     }
 }
 
@@ -244,7 +254,11 @@ fn photograph(source: (usize, &[u8]), shot: &Shot, rng: &mut Rng) -> Vec<u8> {
     let mut out = vec![0u8; shot.width * shot.height];
     for y in 0..shot.height {
         for x in 0..shot.width {
-            let fx = if shot.mirror { (shot.width - 1 - x) as f64 } else { x as f64 } + 0.5;
+            let fx = if shot.mirror {
+                (shot.width - 1 - x) as f64
+            } else {
+                x as f64
+            } + 0.5;
             let (u, v) = back(fx, y as f64 + 0.5);
             let value = if u >= 0.0 && v >= 0.0 && u < s - 1.0 && v < s - 1.0 {
                 // Билинейно — края модулей мягкие, как у камеры.
@@ -274,28 +288,113 @@ fn photograph(source: (usize, &[u8]), shot: &Shot, rng: &mut Rng) -> Vec<u8> {
 fn photographed_codes_are_read() {
     let mut rng = Rng(20_261_121);
     let shots = [
-        Shot { width: 640, height: 480, corners: [(170.0, 90.0), (470.0, 90.0), (470.0, 390.0), (170.0, 390.0)], noise: 20, mirror: false },
-        Shot { width: 640, height: 480, corners: [(220.0, 60.0), (520.0, 140.0), (440.0, 440.0), (140.0, 360.0)], noise: 30, mirror: false },
-        Shot { width: 640, height: 480, corners: [(150.0, 120.0), (500.0, 80.0), (470.0, 420.0), (180.0, 380.0)], noise: 30, mirror: false },
-        Shot { width: 800, height: 450, corners: [(500.0, 400.0), (300.0, 410.0), (290.0, 210.0), (490.0, 200.0)], noise: 20, mirror: false },
-        Shot { width: 640, height: 480, corners: [(200.0, 100.0), (450.0, 120.0), (430.0, 380.0), (190.0, 360.0)], noise: 25, mirror: true },
-        Shot { width: 1024, height: 576, corners: [(300.0, 100.0), (750.0, 90.0), (740.0, 500.0), (310.0, 520.0)], noise: 40, mirror: false },
-        Shot { width: 640, height: 480, corners: [(260.0, 140.0), (500.0, 150.0), (495.0, 380.0), (255.0, 370.0)], noise: 15, mirror: false },
+        Shot {
+            width: 640,
+            height: 480,
+            corners: [(170.0, 90.0), (470.0, 90.0), (470.0, 390.0), (170.0, 390.0)],
+            noise: 20,
+            mirror: false,
+        },
+        Shot {
+            width: 640,
+            height: 480,
+            corners: [
+                (220.0, 60.0),
+                (520.0, 140.0),
+                (440.0, 440.0),
+                (140.0, 360.0),
+            ],
+            noise: 30,
+            mirror: false,
+        },
+        Shot {
+            width: 640,
+            height: 480,
+            corners: [
+                (150.0, 120.0),
+                (500.0, 80.0),
+                (470.0, 420.0),
+                (180.0, 380.0),
+            ],
+            noise: 30,
+            mirror: false,
+        },
+        Shot {
+            width: 800,
+            height: 450,
+            corners: [
+                (500.0, 400.0),
+                (300.0, 410.0),
+                (290.0, 210.0),
+                (490.0, 200.0),
+            ],
+            noise: 20,
+            mirror: false,
+        },
+        Shot {
+            width: 640,
+            height: 480,
+            corners: [
+                (200.0, 100.0),
+                (450.0, 120.0),
+                (430.0, 380.0),
+                (190.0, 360.0),
+            ],
+            noise: 25,
+            mirror: true,
+        },
+        Shot {
+            width: 1024,
+            height: 576,
+            corners: [
+                (300.0, 100.0),
+                (750.0, 90.0),
+                (740.0, 500.0),
+                (310.0, 520.0),
+            ],
+            noise: 40,
+            mirror: false,
+        },
+        Shot {
+            width: 640,
+            height: 480,
+            corners: [
+                (260.0, 140.0),
+                (500.0, 150.0),
+                (495.0, 380.0),
+                (255.0, 370.0),
+            ],
+            noise: 15,
+            mirror: false,
+        },
     ];
     let mut wrong = Vec::new();
-    for (version, ecc) in [(2u8, Ecc::Medium), (6, Ecc::Medium), (12, Ecc::Medium), (12, Ecc::Low), (15, Ecc::Medium)] {
+    for (version, ecc) in [
+        (2u8, Ecc::Medium),
+        (6, Ecc::Medium),
+        (12, Ecc::Medium),
+        (12, Ecc::Low),
+        (15, Ecc::Medium),
+    ] {
         let data = rng.bytes(capacity(version, ecc));
         let code = encode(&data, version, ecc).expect("помещается");
         let (size, pixels) = render(&code, 6);
         for (i, shot) in shots.iter().enumerate() {
             let frame = photograph((size, &pixels), shot, &mut rng);
-            let image = Gray { width: shot.width, height: shot.height, pixels: &frame };
+            let image = Gray {
+                width: shot.width,
+                height: shot.height,
+                pixels: &frame,
+            };
             if scan(&image) != vec![data.clone()] {
                 wrong.push((version, i));
             }
         }
     }
-    assert!(wrong.is_empty(), "не прочитались (версия, снимок): {wrong:?}");
+    assert!(
+        wrong.is_empty(),
+        "не прочитались (версия, снимок): {wrong:?}"
+    );
 }
 
 /// Кадр без кода — шум, полосы, клетка, пустота — не даёт ничего и не
@@ -305,15 +404,53 @@ fn frames_without_a_code_give_nothing() {
     let mut rng = Rng(5);
     let (w, h) = (320, 240);
     let noise: Vec<u8> = (0..w * h).map(|_| rng.byte()).collect();
-    let stripes: Vec<u8> = (0..w * h).map(|i| if (i % w) / 3 % 2 == 0 { 30 } else { 220 }).collect();
-    let checker: Vec<u8> = (0..w * h).map(|i| if ((i % w) / 4 + (i / w) / 4) % 2 == 0 { 30 } else { 220 }).collect();
+    let stripes: Vec<u8> = (0..w * h)
+        .map(|i| if (i % w) / 3 % 2 == 0 { 30 } else { 220 })
+        .collect();
+    let checker: Vec<u8> = (0..w * h)
+        .map(|i| {
+            if ((i % w) / 4 + (i / w) / 4) % 2 == 0 {
+                30
+            } else {
+                220
+            }
+        })
+        .collect();
     let flat = vec![128u8; w * h];
     for pixels in [&noise, &stripes, &checker, &flat] {
-        assert!(scan(&Gray { width: w, height: h, pixels }).is_empty());
+        assert!(
+            scan(&Gray {
+                width: w,
+                height: h,
+                pixels
+            })
+            .is_empty()
+        );
     }
-    assert!(scan(&Gray { width: 10, height: 10, pixels: &[0; 100] }).is_empty());
-    assert!(scan(&Gray { width: w, height: h, pixels: &[0; 10] }).is_empty());
-    assert!(scan(&Gray { width: 4000, height: 1001, pixels: &[] }).is_empty());
+    assert!(
+        scan(&Gray {
+            width: 10,
+            height: 10,
+            pixels: &[0; 100]
+        })
+        .is_empty()
+    );
+    assert!(
+        scan(&Gray {
+            width: w,
+            height: h,
+            pixels: &[0; 10]
+        })
+        .is_empty()
+    );
+    assert!(
+        scan(&Gray {
+            width: 4000,
+            height: 1001,
+            pixels: &[]
+        })
+        .is_empty()
+    );
 }
 
 /// Половина кода закрыта ладонью — кода нет, но и чужих байтов нет.
@@ -328,11 +465,17 @@ fn a_covered_code_is_not_misread() {
             pixels[y * size + x] = 200;
         }
     }
-    let found = scan(&Gray { width: size, height: size, pixels: &pixels });
-    assert!(found.iter().all(|got| *got == data), "прочитаны чужие байты");
+    let found = scan(&Gray {
+        width: size,
+        height: size,
+        pixels: &pixels,
+    });
+    assert!(
+        found.iter().all(|got| *got == data),
+        "прочитаны чужие байты"
+    );
     assert!(found.is_empty());
 }
-
 
 /// Снимок со случайным поворотом, наклоном, размером и шумом: код занимает
 /// от трети до трёх четвертей кадра, наклон — до четверти стороны.
@@ -340,7 +483,11 @@ fn random_shot(rng: &mut Rng, width: usize, height: usize, code_px: f64) -> Shot
     loop {
         let shot = any_shot(rng, width, height, code_px);
         // Код целиком в кадре: вылезший за край не читает никто.
-        if shot.corners.iter().all(|&(x, y)| x >= 0.0 && y >= 0.0 && x < width as f64 && y < height as f64) {
+        if shot
+            .corners
+            .iter()
+            .all(|&(x, y)| x >= 0.0 && y >= 0.0 && x < width as f64 && y < height as f64)
+        {
             return shot;
         }
     }
@@ -349,7 +496,10 @@ fn random_shot(rng: &mut Rng, width: usize, height: usize, code_px: f64) -> Shot
 fn any_shot(rng: &mut Rng, width: usize, height: usize, code_px: f64) -> Shot {
     let (w, h) = (width as f64, height as f64);
     let angle = (rng.below(3600) as f64 / 10.0).to_radians();
-    let (cx, cy) = (w / 2.0 + (rng.below(81) as f64 - 40.0), h / 2.0 + (rng.below(61) as f64 - 30.0));
+    let (cx, cy) = (
+        w / 2.0 + (rng.below(81) as f64 - 40.0),
+        h / 2.0 + (rng.below(61) as f64 - 30.0),
+    );
     let r = code_px / std::f64::consts::SQRT_2;
     let mut corners = [(0.0, 0.0); 4];
     for (k, corner) in corners.iter_mut().enumerate() {
@@ -357,9 +507,18 @@ fn any_shot(rng: &mut Rng, width: usize, height: usize, code_px: f64) -> Shot {
         // Наклон: каждый угол сдвинут на долю стороны.
         let tilt = code_px * 0.12;
         let jitter = |rng: &mut Rng| (rng.below(1001) as f64 / 1000.0 - 0.5) * 2.0 * tilt;
-        *corner = (cx + r * a.cos() + jitter(rng), cy + r * a.sin() + jitter(rng));
+        *corner = (
+            cx + r * a.cos() + jitter(rng),
+            cy + r * a.sin() + jitter(rng),
+        );
     }
-    Shot { width, height, corners, noise: 10 + rng.below(31) as u8, mirror: rng.below(5) == 0 }
+    Shot {
+        width,
+        height,
+        corners,
+        noise: 10 + rng.below(31) as u8,
+        mirror: rng.below(5) == 0,
+    }
 }
 
 /// Код программы (версия 12, уровень M) на сотне случайных снимков VGA
@@ -379,11 +538,19 @@ fn random_shots_of_the_program_code_are_read() {
         let px = 260.0 + rng.below(161) as f64;
         let shot = random_shot(&mut rng, 640, 480, px);
         let frame = photograph((size, &pixels), &shot, &mut rng);
-        if scan(&Gray { width: 640, height: 480, pixels: &frame }) != vec![data.clone()] {
+        if scan(&Gray {
+            width: 640,
+            height: 480,
+            pixels: &frame,
+        }) != vec![data.clone()]
+        {
             wrong.push((i, px as u32));
         }
     }
-    assert!(wrong.len() <= 2, "не прочитались (снимок, точек): {wrong:?}");
+    assert!(
+        wrong.len() <= 2,
+        "не прочитались (снимок, точек): {wrong:?}"
+    );
 }
 
 /// Код, повёрнутый на 40–50°, читается: строка кадра пересекает узор поиска
@@ -401,12 +568,24 @@ fn codes_turned_by_45_degrees_are_read() {
         let (cx, cy, r) = (320.0, 240.0, 310.0 / std::f64::consts::SQRT_2);
         let mut corners = [(0.0, 0.0); 4];
         for (k, corner) in corners.iter_mut().enumerate() {
-            let a = angle + std::f64::consts::FRAC_PI_2 * k as f64 - std::f64::consts::FRAC_PI_4 * 3.0;
+            let a =
+                angle + std::f64::consts::FRAC_PI_2 * k as f64 - std::f64::consts::FRAC_PI_4 * 3.0;
             *corner = (cx + r * a.cos(), cy + r * a.sin());
         }
-        let shot = Shot { width: 640, height: 480, corners, noise: 20, mirror: false };
+        let shot = Shot {
+            width: 640,
+            height: 480,
+            corners,
+            noise: 20,
+            mirror: false,
+        };
         let frame = photograph((size, &pixels), &shot, &mut rng);
-        if scan(&Gray { width: 640, height: 480, pixels: &frame }) != vec![data.clone()] {
+        if scan(&Gray {
+            width: 640,
+            height: 480,
+            pixels: &frame,
+        }) != vec![data.clone()]
+        {
             wrong.push(40 + i);
         }
     }
@@ -429,16 +608,29 @@ fn scan_speed() {
         let start = std::time::Instant::now();
         let rounds = 20;
         for _ in 0..rounds {
-            assert_eq!(scan(&Gray { width, height, pixels: &frame }).len(), 1);
+            assert_eq!(
+                scan(&Gray {
+                    width,
+                    height,
+                    pixels: &frame
+                })
+                .len(),
+                1
+            );
         }
         let with = start.elapsed() / rounds;
         let start = std::time::Instant::now();
         for _ in 0..rounds {
-            assert!(scan(&Gray { width, height, pixels: &empty }).is_empty());
+            assert!(
+                scan(&Gray {
+                    width,
+                    height,
+                    pixels: &empty
+                })
+                .is_empty()
+            );
         }
         let without = start.elapsed() / rounds;
         eprintln!("{width}×{height}: с кодом {with:?}, без кода {without:?}");
     }
 }
-
-

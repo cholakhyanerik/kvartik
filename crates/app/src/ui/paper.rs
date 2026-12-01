@@ -147,12 +147,20 @@ async fn profile(
     let (image, damaged) = match &profile {
         None => (None, false),
         Some(profile) => match tx.get::<Logo>(profile.id()).await {
-            Ok(logo) => (logo.filter(|logo| !logo.is_removed()).map(|logo| logo.image().clone()), false),
+            Ok(logo) => (
+                logo.filter(|logo| !logo.is_removed())
+                    .map(|logo| logo.image().clone()),
+                false,
+            ),
             Err(StoreError::Damaged) => (None, true),
             Err(error) => return Err(error),
         },
     };
-    Ok((profile.map(|profile| profile.data().clone()), image, damaged))
+    Ok((
+        profile.map(|profile| profile.data().clone()),
+        image,
+        damaged,
+    ))
 }
 
 /// Документ: строки, шрифты у сайта, страницы и, у выпущенного, файл.
@@ -260,7 +268,9 @@ pub fn PaperPanel(
     let draft = matches!(request, Request::Draft { .. });
     // Под каким именем устройство помнит, что PDF собран (задача 135): шаг
     // «PDF счёта» первых шагов пройден. Имя — до `await`: базу могут сменить.
-    let made_in = (!draft).then(|| base.get().map(|store| store.name().to_owned())).flatten();
+    let made_in = (!draft)
+        .then(|| base.get().map(|store| store.name().to_owned()))
+        .flatten();
     leptos::task::spawn_local(async move {
         let outcome = match paper_task(base, request).await {
             Ok(task) => task.await,

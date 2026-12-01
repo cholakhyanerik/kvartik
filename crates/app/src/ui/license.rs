@@ -59,7 +59,9 @@ use std::sync::Arc;
 
 use kvartik_core::format::Stored;
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
-use kvartik_core::license::{self, Access, KeyError, License, MAX_KEYS, OfficeLicense, PUBLIC_KEY_BYTES, Paid, Plan, Term};
+use kvartik_core::license::{
+    self, Access, KeyError, License, MAX_KEYS, OfficeLicense, PUBLIC_KEY_BYTES, Paid, Plan, Term,
+};
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::record::RecordMeta;
 use kvartik_core::model::tin::Tin;
@@ -144,8 +146,15 @@ impl RealTerms {
     /// у окна с открытым выпуском он тестовый.
     pub(super) fn new() -> Self {
         OPEN_FOR_TESTS.with(|open| open.set(false));
-        if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
-            for name in ["kvartik.trial", "kvartik.trial_data", "kvartik.trial_tin", "kvartik.license"] {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
+            for name in [
+                "kvartik.trial",
+                "kvartik.trial_data",
+                "kvartik.trial_tin",
+                "kvartik.license",
+            ] {
                 let _ = storage.remove_item(name);
             }
         }
@@ -330,11 +339,17 @@ impl Licenses {
             // Кончился — не «срока не было»: без ключа вовсе (задача 113) каждый
             // запуск на экране лицензии мешал бы смотреть программу, а о
             // пробном ключе зовёт метка.
-            let ended = self.today.is_some_and(|today| access.term().is_some() && !access.runs(today));
+            let ended = self
+                .today
+                .is_some_and(|today| access.term().is_some() && !access.runs(today));
             let calm = self.around.get_value();
             // Адресом, а не `Router::go`: окно идёт за адресом само, и «Назад»
             // вернёт прежний экран.
-            if ended && !calm.welcome.get_untracked() && calm.router.untouched() && !calm.forms.busy() {
+            if ended
+                && !calm.welcome.get_untracked()
+                && calm.router.untouched()
+                && !calm.forms.busy()
+            {
                 platform::set_hash(&Screen::License.href());
             }
         }
@@ -350,7 +365,11 @@ impl Licenses {
     /// без проверки подписи: шагу пробного ключа первых шагов (задача 113),
     /// а запирает выпуск по-прежнему [`Licenses::access`]. Отслеживаемое.
     pub(super) fn open_now(&self) -> bool {
-        open_for_tests() || self.today.zip(self.shown()).is_some_and(|(today, access)| access.runs(today))
+        open_for_tests()
+            || self
+                .today
+                .zip(self.shown())
+                .is_some_and(|(today, access)| access.runs(today))
     }
 
     /// Читать ключи, когда база открылась и когда её заменило
@@ -460,7 +479,9 @@ impl Licenses {
             let device = Device::new();
             match ending {
                 (Plan::Pro, last) => device.set_pro_told(last),
-                (Plan::Standard, last) => device.set_key_told(&self.base_name.get_untracked(), last),
+                (Plan::Standard, last) => {
+                    device.set_key_told(&self.base_name.get_untracked(), last)
+                }
             };
         }
         self.covering.set(false);
@@ -485,7 +506,9 @@ impl Licenses {
         let state = match read.await {
             Ok((base, keys)) => {
                 let own = match self.today {
-                    Some(today) if !keys.records.is_empty() => office.own_keys(store, &self.public, today).await,
+                    Some(today) if !keys.records.is_empty() => {
+                        office.own_keys(store, &self.public, today).await
+                    }
                     _ => Vec::new(),
                 };
                 // Ключи конторы — раньше, чем «прочитано»: срок без них был бы
@@ -539,7 +562,8 @@ impl Licenses {
 
     /// Ключи «Pro» живых записей конторы — отслеживаемое.
     fn office_keys(&self) -> Vec<license::Key> {
-        self.pro_signal().with(|office| OfficeLicense::keys(&office.keys).cloned().collect())
+        self.pro_signal()
+            .with(|office| OfficeLicense::keys(&office.keys).cloned().collect())
     }
 
     /// Записанный ключ — в конец списка.
@@ -563,7 +587,8 @@ impl Licenses {
     /// Прочитаны ли ключи — отслеживаемое: пока нет, выпуск не запирается,
     /// иначе у купившего ключ мигали бы слова о запертом выпуске.
     pub(super) fn ready(&self) -> bool {
-        self.state.with(|state| matches!(state, State::Ready { .. }))
+        self.state
+            .with(|state| matches!(state, State::Ready { .. }))
     }
 
     /// Что открыто — по ключам на ИНН профиля, месту открытого ИП в ключе
@@ -606,9 +631,13 @@ impl Licenses {
             .today
             .zip(key)
             .is_some_and(|(today, (_, last))| today <= last);
-        let mut own: Vec<String> = self
-            .pro_signal()
-            .with(|keys| keys.own.iter().filter(|name| **name != current).cloned().collect());
+        let mut own: Vec<String> = self.pro_signal().with(|keys| {
+            keys.own
+                .iter()
+                .filter(|name| **name != current)
+                .cloned()
+                .collect()
+        });
         if keyed {
             own.push(current);
         }
@@ -632,15 +661,29 @@ impl Licenses {
     /// только раньше. Проход по всем записям — только в частях (шапка модуля).
     fn data_since(&self, profiles: Profiles) -> Option<Date> {
         let today = self.today?;
-        let Around { documents, clients, .. } = self.around.get_value();
-        let since = |metas: &mut dyn Iterator<Item = &RecordMeta>| license::data_since(metas.flat_map(license::moments), today);
-        let profile = profiles.profile().and_then(|profile| since(&mut std::iter::once(profile.meta())));
+        let Around {
+            documents, clients, ..
+        } = self.around.get_value();
+        let since = |metas: &mut dyn Iterator<Item = &RecordMeta>| {
+            license::data_since(metas.flat_map(license::moments), today)
+        };
+        let profile = profiles
+            .profile()
+            .and_then(|profile| since(&mut std::iter::once(profile.meta())));
         let clients = clients.with(|list, _| since(&mut list.iter().map(Stored::meta)));
         let documents = documents.with(|documents, recurrings, _| {
-            since(&mut documents.iter().map(Stored::meta).chain(recurrings.iter().map(Stored::meta)))
+            since(
+                &mut documents
+                    .iter()
+                    .map(Stored::meta)
+                    .chain(recurrings.iter().map(Stored::meta)),
+            )
         });
         let keys = self.with_keys(|licenses| since(&mut licenses.iter().map(Stored::meta)));
-        [profile, clients, documents, keys].into_iter().flatten().min()
+        [profile, clients, documents, keys]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// За сколько дней до конца ключа срока `access` просить его продлить:
@@ -654,8 +697,17 @@ impl Licenses {
         };
         let same = |key: &license::Key| key.plan() == plan && key.until() == last;
         let issued = self
-            .with_keys(|list| License::keys(list).find(|key| same(key)).map(license::Key::issued))
-            .or_else(|| self.office_keys().iter().find(|key| same(key)).map(license::Key::issued));
+            .with_keys(|list| {
+                License::keys(list)
+                    .find(|key| same(key))
+                    .map(license::Key::issued)
+            })
+            .or_else(|| {
+                self.office_keys()
+                    .iter()
+                    .find(|key| same(key))
+                    .map(license::Key::issued)
+            });
         match issued {
             Some(issued) if last.days_since(issued) < 2 * RENEW_DAYS => license::SOON_DAYS,
             _ => RENEW_DAYS,
@@ -734,7 +786,13 @@ pub fn LicenseScreen(ctx: tax::Ctx, router: Router) -> impl IntoView {
 /// Число дней — «14 дней», «1 день».
 fn days(lang: Lang, n: i32) -> String {
     fill(
-        plural(lang, u64::from(n.unsigned_abs()), Key::DaysOne, Key::DaysFew, Key::DaysMany),
+        plural(
+            lang,
+            u64::from(n.unsigned_abs()),
+            Key::DaysOne,
+            Key::DaysFew,
+            Key::DaysMany,
+        ),
         &[&i18n::integer(lang, i64::from(n))],
     )
 }
@@ -752,9 +810,10 @@ const fn plan_key(plan: Plan) -> Key {
 pub(super) fn term_words(lang: Lang, access: Access, today: Date) -> String {
     let date = |day| i18n::date(lang, day);
     match (access.term(), access.days_left(today)) {
-        (Some(Term::Trial { last }), Some(left)) => {
-            fill(t(lang, Key::LicenseTrialUntil), &[&date(last), &days(lang, left)])
-        }
+        (Some(Term::Trial { last }), Some(left)) => fill(
+            t(lang, Key::LicenseTrialUntil),
+            &[&date(last), &days(lang, left)],
+        ),
         (Some(Term::Key { plan, last }), Some(left)) => fill(
             t(lang, Key::LicenseKeyUntil),
             &[t(lang, plan_key(plan)), &date(last), &days(lang, left)],
@@ -768,9 +827,12 @@ pub(super) fn term_words(lang: Lang, access: Access, today: Date) -> String {
 /// Какие кварталы открыты и после срока — «числа кварталов, кончившихся до
 /// 9 ноября 2026 года включительно». Без срока — ничего.
 fn quarters_open(lang: Lang, access: Access) -> Option<String> {
-    access
-        .term()
-        .map(|term| fill(t(lang, Key::LicenseQuartersOpen), &[&i18n::date(lang, term.last())]))
+    access.term().map(|term| {
+        fill(
+            t(lang, Key::LicenseQuartersOpen),
+            &[&i18n::date(lang, term.last())],
+        )
+    })
 }
 
 /// Строка «Купить ключ» с тарифами и ценами (задачи 35 и 103): ссылка на
@@ -814,7 +876,11 @@ fn BuyEntry(lang: ReadSignal<Lang>) -> impl IntoView {
 /// на экране лицензии письмо продавцу.
 #[component]
 pub(super) fn LicenseLink(lang: ReadSignal<Lang>, #[prop(optional)] fresh: bool) -> impl IntoView {
-    let label = if fresh { Key::LicenseGetTrial } else { Key::LicenseBuyOrEnter };
+    let label = if fresh {
+        Key::LicenseGetTrial
+    } else {
+        Key::LicenseBuyOrEnter
+    };
     view! { <a class="button" href=Screen::License.href()><span class="label">{tr(lang, label)}</span></a> }
 }
 
@@ -827,7 +893,11 @@ pub(super) fn LicenseLink(lang: ReadSignal<Lang>, #[prop(optional)] fresh: bool)
 /// Нажатие помнит устройство (`Device::trial_key_asked`): первые шаги идут
 /// дальше, не дожидаясь ключа, — он приходит в течение рабочего дня.
 #[component]
-fn TrialKey(lang: ReadSignal<Lang>, profiles: Profiles, base_name: RwSignal<String>) -> impl IntoView {
+fn TrialKey(
+    lang: ReadSignal<Lang>,
+    profiles: Profiles,
+    base_name: RwSignal<String>,
+) -> impl IntoView {
     let tin = Memo::new(move |_| profiles.with(|data| data.and_then(|data| data.tin.clone())));
     let mail = move || {
         let lang = lang.get();
@@ -843,10 +913,17 @@ fn TrialKey(lang: ReadSignal<Lang>, profiles: Profiles, base_name: RwSignal<Stri
             })
             .unwrap_or_default()
         });
-        let tin = tin.with(|tin| tin.as_ref().map(|tin| tin.as_str().to_owned()).unwrap_or_default());
+        let tin = tin.with(|tin| {
+            tin.as_ref()
+                .map(|tin| tin.as_str().to_owned())
+                .unwrap_or_default()
+        });
         release::mailto(
             t(lang, Key::TrialMailSubject),
-            &fill(t(lang, Key::TrialMailBody), &[&tin, &name, t(lang, Key::BuyAccept)]),
+            &fill(
+                t(lang, Key::TrialMailBody),
+                &[&tin, &name, t(lang, Key::BuyAccept)],
+            ),
         )
     };
     let asked = move |_| {
@@ -901,26 +978,28 @@ pub(super) fn LicenseCard(ctx: tax::Ctx) -> impl IntoView {
         // Срока не было вовсе (задача 113) — карточки нет: о пробном ключе
         // зовут метка срока и первые шаги, а «кончился» было бы неправдой.
         let over = access.term().is_some() && left.is_none();
-        (renew || over).then(|| view! {
-            <div class="notice due" role="status">
-                {icon(Icon::Document)}
-                <p class="reminder">{move || {
-                    let lang = lang.get();
-                    let mut words = term_words(lang, access, today);
-                    if renew {
-                        for key in [Key::LicenseRenew, Key::LicenseRenewKeeps] {
-                            words.push(' ');
-                            words.push_str(t(lang, key));
+        (renew || over).then(|| {
+            view! {
+                <div class="notice due" role="status">
+                    {icon(Icon::Document)}
+                    <p class="reminder">{move || {
+                        let lang = lang.get();
+                        let mut words = term_words(lang, access, today);
+                        if renew {
+                            for key in [Key::LicenseRenew, Key::LicenseRenewKeeps] {
+                                words.push(' ');
+                                words.push_str(t(lang, key));
+                            }
                         }
-                    }
-                    if over {
-                        words.push(' ');
-                        words.push_str(t(lang, Key::LicenseLockedShort));
-                    }
-                    words
-                }}</p>
-                <LicenseLink lang />
-            </div>
+                        if over {
+                            words.push(' ');
+                            words.push_str(t(lang, Key::LicenseLockedShort));
+                        }
+                        words
+                    }}</p>
+                    <LicenseLink lang />
+                </div>
+            }
         })
     }
 }
@@ -980,15 +1059,25 @@ pub fn LicenseChip(lang: ReadSignal<Lang>, licenses: Licenses, place: Place) -> 
             Some(free) => free_words(lang, free),
             None => chip_words(lang, term, left),
         };
-        Some(chip(Screen::License.href(), Icon::Key, words, loud, !matches!(place, Place::Menu)))
+        Some(chip(
+            Screen::License.href(),
+            Icon::Key,
+            words,
+            loud,
+            !matches!(place, Place::Menu),
+        ))
     }
 }
 
 /// Слова метки срока; срока не было вовсе — о пробном ключе (задача 113).
 fn chip_words(lang: Lang, term: Option<Term>, left: Option<i32>) -> String {
     match (term, left) {
-        (Some(Term::Trial { .. }), Some(left)) => fill(t(lang, Key::LicenseChipTrial), &[&days(lang, left)]),
-        (Some(Term::Key { .. }), Some(left)) => fill(t(lang, Key::LicenseChipKey), &[&days(lang, left)]),
+        (Some(Term::Trial { .. }), Some(left)) => {
+            fill(t(lang, Key::LicenseChipTrial), &[&days(lang, left)])
+        }
+        (Some(Term::Key { .. }), Some(left)) => {
+            fill(t(lang, Key::LicenseChipKey), &[&days(lang, left)])
+        }
         (Some(Term::Trial { .. }), None) => t(lang, Key::LicenseChipTrialEnded).to_owned(),
         (Some(Term::Key { .. }), None) => t(lang, Key::LicenseChipKeyEnded).to_owned(),
         (None, _) => t(lang, Key::LicenseChipNone).to_owned(),
@@ -1038,7 +1127,11 @@ pub(super) fn RenewDialog(ctx: tax::Ctx) -> impl IntoView {
         }
     });
     let shown = Memo::new(move |_| up.with(Option::is_some));
-    move || shown.get().then(|| view! { <Portal><RenewCard ctx up told /></Portal> })
+    move || {
+        shown
+            .get()
+            .then(|| view! { <Portal><RenewCard ctx up told /></Portal> })
+    }
 }
 
 /// `id` заголовка окна о конце ключа: по нему окно названо для диктора и на
@@ -1050,7 +1143,11 @@ const RENEW_TITLE: &str = "renew-title";
 /// «Продлить» — на экран лицензии — и «Понятно». Закрывают его обе кнопки
 /// и Escape. Фокус — на заголовке, после кадра, как у «Что нового».
 #[component]
-fn RenewCard(ctx: tax::Ctx, up: RwSignal<Option<Ending>>, told: RwSignal<Option<Ending>>) -> impl IntoView {
+fn RenewCard(
+    ctx: tax::Ctx,
+    up: RwSignal<Option<Ending>>,
+    told: RwSignal<Option<Ending>>,
+) -> impl IntoView {
     let tax::Ctx { lang, licenses, .. } = ctx;
     request_animation_frame(|| {
         let title = web_sys::window()
@@ -1074,7 +1171,10 @@ fn RenewCard(ctx: tax::Ctx, up: RwSignal<Option<Ending>>, told: RwSignal<Option<
         let lang = lang.get();
         let ending = up.get()?;
         let left = Access::known(None, Some(ending)).days_left(licenses.today?)?;
-        Some(fill(t(lang, Key::LicenseSoonText), &[&days(lang, left), &i18n::date(lang, ending.1)]))
+        Some(fill(
+            t(lang, Key::LicenseSoonText),
+            &[&days(lang, left), &i18n::date(lang, ending.1)],
+        ))
     };
     view! {
         <div class="update" role="dialog" aria-modal="true" aria-labelledby=RENEW_TITLE on:keydown=keydown>
@@ -1097,7 +1197,10 @@ fn RenewCard(ctx: tax::Ctx, up: RwSignal<Option<Ending>>, told: RwSignal<Option<
 #[derive(Clone, PartialEq, Debug)]
 enum Said {
     /// Ключ записан; ИНН — его и профиля, когда они не сходятся.
-    Entered { key_tin: Tin, profile_tin: Option<Tin> },
+    Entered {
+        key_tin: Tin,
+        profile_tin: Option<Tin>,
+    },
     /// Ключ «Pro» записан в контору (задача 38): столько в нём мест.
     EnteredPro { seats: u8 },
     /// Ключей «Pro» в конторе уже `license::MAX_KEYS` — больше не бывает.
@@ -1129,7 +1232,8 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
     let office = licenses.around.get_value().office;
     licenses.watch(base, profiles);
     let access = Memo::new(move |_| licenses.access(profiles));
-    let profile_tin = Memo::new(move |_| profiles.with(|data| data.and_then(|data| data.tin.clone())));
+    let profile_tin =
+        Memo::new(move |_| profiles.with(|data| data.and_then(|data| data.tin.clone())));
     let typed = RwSignal::new(String::new());
     let said = RwSignal::new(None::<Said>);
     let busy = RwSignal::new(false);
@@ -1213,10 +1317,16 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
         // этого заперт выпуск. Со своим действующим ключом ИП места не нужно,
         // и о нём ни слова (задача 103).
         if licenses.pro_seat_missing(access, today) {
-            lines.push((t(lang, Key::LicenseProNoSeat).to_owned(), !access.runs(today)));
+            lines.push((
+                t(lang, Key::LicenseProNoSeat).to_owned(),
+                !access.runs(today),
+            ));
         }
         match access.days_left(today) {
-            Some(left) if matches!(access.term(), Some(Term::Key { .. })) && left <= licenses.renew_days(access) => {
+            Some(left)
+                if matches!(access.term(), Some(Term::Key { .. }))
+                    && left <= licenses.renew_days(access) =>
+            {
                 lines.push((t(lang, Key::LicenseRenew).to_owned(), true));
                 lines.push((t(lang, Key::LicenseRenewKeeps).to_owned(), false));
             }
@@ -1229,7 +1339,10 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
             None => match licenses.free_left() {
                 Some(Some(free)) => {
                     let all = i18n::integer(lang, license::FREE_DOCUMENTS as i64);
-                    let words = fill(t(lang, Key::LicenseFreeLeft), &[&i18n::integer(lang, free as i64), &all]);
+                    let words = fill(
+                        t(lang, Key::LicenseFreeLeft),
+                        &[&i18n::integer(lang, free as i64), &all],
+                    );
                     lines.push((words, false));
                 }
                 free => {
@@ -1310,9 +1423,19 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
 /// — в ответе «Что будет без ключа?» страницы «Купить»
 /// (`i18n::LICENSE_WITH_TERM`, `i18n::LICENSE_ALWAYS`).
 #[component]
-fn Gives(lang: ReadSignal<Lang>, access: Memo<Access>, known: Memo<bool>, today: Option<Date>) -> impl IntoView {
+fn Gives(
+    lang: ReadSignal<Lang>,
+    access: Memo<Access>,
+    known: Memo<bool>,
+    today: Option<Date>,
+) -> impl IntoView {
     let closed = move || known.get() && today.is_some_and(|today| !access.get().runs(today));
-    let last = move || known.get().then(|| access.get().term().map(Term::last)).flatten();
+    let last = move || {
+        known
+            .get()
+            .then(|| access.get().term().map(Term::last))
+            .flatten()
+    };
     view! {
         <h2>{tr(lang, Key::LicenseGives)}</h2>
         <p>{move || free_documents(lang.get())}</p>
@@ -1349,7 +1472,13 @@ fn Gives(lang: ReadSignal<Lang>, access: Memo<Access>, known: Memo<bool>, today:
 fn free_documents(lang: Lang) -> String {
     let count = license::FREE_DOCUMENTS as u64;
     let documents = fill(
-        plural(lang, count, Key::DocumentsOne, Key::DocumentsFew, Key::DocumentsMany),
+        plural(
+            lang,
+            count,
+            Key::DocumentsOne,
+            Key::DocumentsFew,
+            Key::DocumentsMany,
+        ),
         &[&i18n::integer(lang, count as i64)],
     );
     fill(t(lang, Key::LicenseFreeDocuments), &[&documents])
@@ -1400,7 +1529,10 @@ fn Devices(lang: ReadSignal<Lang>) -> impl IntoView {
 #[component]
 fn Said(lang: ReadSignal<Lang>, said: Said) -> impl IntoView {
     match said {
-        Said::Entered { key_tin, profile_tin } => {
+        Said::Entered {
+            key_tin,
+            profile_tin,
+        } => {
             let mismatch = (profile_tin.as_ref() != Some(&key_tin)).then(|| {
                 let key_tin = key_tin.as_str().to_owned();
                 let profile_tin = profile_tin.map(|tin| tin.as_str().to_owned());
@@ -1441,7 +1573,9 @@ fn Said(lang: ReadSignal<Lang>, said: Said) -> impl IntoView {
             };
             view! { <p role="alert">{tr(lang, key)}</p> }.into_any()
         }
-        Said::Failed(error) => view! { <p role="alert">{tr(lang, error_key(error))}</p> }.into_any(),
+        Said::Failed(error) => {
+            view! { <p role="alert">{tr(lang, error_key(error))}</p> }.into_any()
+        }
     }
 }
 
@@ -1449,10 +1583,18 @@ fn Said(lang: ReadSignal<Lang>, said: Said) -> impl IntoView {
 /// Ключи «Pro» конторы (задача 38) — здесь же, с числом мест и словами, что
 /// они — для ИП списка: ИНН профиля им не нужен.
 #[component]
-fn EnteredKeys(lang: ReadSignal<Lang>, licenses: Licenses, profile_tin: Memo<Option<Tin>>) -> impl IntoView {
+fn EnteredKeys(
+    lang: ReadSignal<Lang>,
+    licenses: Licenses,
+    profile_tin: Memo<Option<Tin>>,
+) -> impl IntoView {
     let keys = Memo::new(move |_| {
-        let mut keys: Vec<(license::Key, bool)> =
-            licenses.with_keys(|list| License::keys(list).cloned().map(|key| (key, false)).collect());
+        let mut keys: Vec<(license::Key, bool)> = licenses.with_keys(|list| {
+            License::keys(list)
+                .cloned()
+                .map(|key| (key, false))
+                .collect()
+        });
         keys.extend(licenses.office_keys().into_iter().map(|key| (key, true)));
         keys.sort_by_key(|(key, _)| std::cmp::Reverse((key.until(), key.issued())));
         keys
@@ -1630,7 +1772,10 @@ fn free_used(lang: Lang) -> String {
 fn free_words(lang: Lang, left: usize) -> String {
     fill(
         t(lang, Key::LicenseChipFree),
-        &[&i18n::integer(lang, left as i64), &i18n::integer(lang, license::FREE_DOCUMENTS as i64)],
+        &[
+            &i18n::integer(lang, left as i64),
+            &i18n::integer(lang, license::FREE_DOCUMENTS as i64),
+        ],
     )
 }
 

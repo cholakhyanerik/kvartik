@@ -166,7 +166,9 @@ impl Money {
             i128::from(self.minor) * i128::from(rate.per_unit_e4) * i128::from(Lumas::PER_DRAM);
         let denominator = 10_i128.pow(self.currency.minor_digits()) * i128::from(RATE_SCALE);
         let lumas = div_round_half_away_from_zero(numerator, denominator);
-        i64::try_from(lumas).map(Lumas).map_err(|_| MoneyError::Overflow)
+        i64::try_from(lumas)
+            .map(Lumas)
+            .map_err(|_| MoneyError::Overflow)
     }
 }
 
@@ -226,9 +228,13 @@ impl Lumas {
     pub fn total(items: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
         let mut sum: i128 = 0;
         for item in items {
-            sum = sum.checked_add(i128::from(item.0)).ok_or(MoneyError::Overflow)?;
+            sum = sum
+                .checked_add(i128::from(item.0))
+                .ok_or(MoneyError::Overflow)?;
         }
-        i64::try_from(sum).map(Self).map_err(|_| MoneyError::Overflow)
+        i64::try_from(sum)
+            .map(Self)
+            .map_err(|_| MoneyError::Overflow)
     }
 }
 
@@ -426,7 +432,11 @@ mod tests {
             // 0,01 $ × 361,93 = 3,6193 ֏ → 3,62.
             (usd(1), usd_rate(), lumas(362)),
             // Курс с четырьмя знаками: 1 000,00 $ × 361,9349 = 361 934,90 ֏.
-            (usd(100_000), rate(Currency::Usd, 3_619_349), lumas(36_193_490)),
+            (
+                usd(100_000),
+                rate(Currency::Usd, 3_619_349),
+                lumas(36_193_490),
+            ),
             // 50,00 $ × 361,93 = 18 096,50 ֏ — пример вопроса 9.5 листа сверки.
             (usd(5_000), usd_rate(), lumas(1_809_650)),
         ];
@@ -464,7 +474,12 @@ mod tests {
         }
         // До драма — отброс: 18 096,50 ֏ — 18 096, а не 18 097; 18 096,99 —
         // тоже 18 096.
-        for (sum, drams) in [(1_809_650, 18_096), (1_809_699, 18_096), (1_809_600, 18_096), (99, 0)] {
+        for (sum, drams) in [
+            (1_809_650, 18_096),
+            (1_809_699, 18_096),
+            (1_809_600, 18_096),
+            (99, 0),
+        ] {
             if lumas(sum).drams() != drams {
                 wrong.push(format!("{sum} лум: {} ֏, а не {drams}", lumas(sum).drams()));
             }

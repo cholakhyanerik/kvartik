@@ -37,7 +37,8 @@ use crate::model::record::{RecordId, RecordMeta, Timestamp};
 /// Строки налога, у которых на начало квартала `quarter` мог быть перенос.
 /// Пусто — правила на этот квартал нет.
 pub fn kinds(quarter: Quarter) -> &'static [IncomeKind] {
-    rules::on(rules::armenia().turnover_carry(), quarter.first_day()).map_or(&[], |rule| rule.kinds.as_slice())
+    rules::on(rules::armenia().turnover_carry(), quarter.first_day())
+        .map_or(&[], |rule| rule.kinds.as_slice())
 }
 
 /// Перенос на начало квартала, как его записали.
@@ -75,8 +76,16 @@ impl OpeningData {
 /// Читается только то, что пропустил бы [`OpeningData::check`].
 impl<'de> Deserialize<'de> for OpeningData {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let OpeningDataFields { year, quarter, carry } = OpeningDataFields::deserialize(deserializer)?;
-        let data = Self { year, quarter, carry };
+        let OpeningDataFields {
+            year,
+            quarter,
+            carry,
+        } = OpeningDataFields::deserialize(deserializer)?;
+        let data = Self {
+            year,
+            quarter,
+            carry,
+        };
         if !data.check() {
             return Err(de::Error::custom("перенос, которого команда не пишет"));
         }
@@ -132,7 +141,10 @@ impl Opening {
         let data = OpeningData {
             year: quarter.year(),
             quarter: quarter.number(),
-            carry: carry.into_iter().filter(|(_, amount)| *amount > 0).collect(),
+            carry: carry
+                .into_iter()
+                .filter(|(_, amount)| *amount > 0)
+                .collect(),
         };
         Ok(match existing {
             Some(opening) if opening.data == data => None,
@@ -176,7 +188,8 @@ impl Opening {
     /// Квартал, на начало которого указан перенос. Он из календаря: это
     /// проверено при чтении и в команде.
     pub fn quarter(&self) -> Quarter {
-        Quarter::new(self.data.year, self.data.quarter).expect("квартал переноса проверен при чтении и в команде")
+        Quarter::new(self.data.year, self.data.quarter)
+            .expect("квартал переноса проверен при чтении и в команде")
     }
 
     /// Перенос по строкам налога, драмы.

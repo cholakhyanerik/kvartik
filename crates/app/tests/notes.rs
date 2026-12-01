@@ -40,9 +40,17 @@ fn notes() -> Notes {
 #[test]
 fn every_note_reads() {
     let text = text();
-    assert!(text.len() <= MAX_BYTES, "файл {} Б, предел разбора — {MAX_BYTES}", text.len());
+    assert!(
+        text.len() <= MAX_BYTES,
+        "файл {} Б, предел разбора — {MAX_BYTES}",
+        text.len()
+    );
     let notes = notes();
-    assert_eq!(notes.skipped(), 0, "заметки, которые разбор пропускает: версия — три числа через точку, день — ГГГГ-ММ-ДД");
+    assert_eq!(
+        notes.skipped(),
+        0,
+        "заметки, которые разбор пропускает: версия — три числа через точку, день — ГГГГ-ММ-ДД"
+    );
     assert!(!notes.all().is_empty(), "в файле нет ни одной заметки");
 }
 
@@ -69,14 +77,25 @@ fn notes_go_newest_first() {
     let mut wrong = Vec::new();
     for pair in notes.all().windows(2) {
         if pair[0].version() <= pair[1].version() {
-            wrong.push(format!("{} стоит выше {}, а не новее", pair[0].version(), pair[1].version()));
+            wrong.push(format!(
+                "{} стоит выше {}, а не новее",
+                pair[0].version(),
+                pair[1].version()
+            ));
         }
         if pair[0].date() < pair[1].date() {
-            wrong.push(format!("у {} день раньше, чем у {}", pair[0].version(), pair[1].version()));
+            wrong.push(format!(
+                "у {} день раньше, чем у {}",
+                pair[0].version(),
+                pair[1].version()
+            ));
         }
     }
     if notes.all().len() > MAX_NOTES {
-        wrong.push(format!("заметок {}, а окно покажет не больше {MAX_NOTES}: старые — убрать", notes.all().len()));
+        wrong.push(format!(
+            "заметок {}, а окно покажет не больше {MAX_NOTES}: старые — убрать",
+            notes.all().len()
+        ));
     }
     assert!(wrong.is_empty(), "порядок заметок: {wrong:#?}");
 }
@@ -93,15 +112,23 @@ fn every_note_speaks_three_languages() {
         for lang in Lang::ALL {
             let items = note.items(lang);
             if items.is_empty() || items.len() > MAX_ITEMS {
-                wrong.push(format!("{version} ({lang:?}): пунктов {}, а нужно от 1 до {MAX_ITEMS}", items.len()));
+                wrong.push(format!(
+                    "{version} ({lang:?}): пунктов {}, а нужно от 1 до {MAX_ITEMS}",
+                    items.len()
+                ));
             }
             if items.len() != ru {
-                wrong.push(format!("{version} ({lang:?}): пунктов {}, а по-русски {ru}", items.len()));
+                wrong.push(format!(
+                    "{version} ({lang:?}): пунктов {}, а по-русски {ru}",
+                    items.len()
+                ));
             }
             for item in items {
                 let chars = item.chars().count();
                 if chars > MAX_CHARS {
-                    wrong.push(format!("{version} ({lang:?}): пункт в {chars} знаков, предел {MAX_CHARS}"));
+                    wrong.push(format!(
+                        "{version} ({lang:?}): пункт в {chars} знаков, предел {MAX_CHARS}"
+                    ));
                 }
                 if let Some(flaw) = i18n::flaw(lang, item) {
                     wrong.push(format!("{version} ({lang:?}): {flaw} — «{item}»"));

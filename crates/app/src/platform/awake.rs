@@ -59,7 +59,11 @@ pub fn hold() {
 pub fn let_go() {
     let sentinel = STATE.with_borrow_mut(|state| {
         state.holders = state.holders.saturating_sub(1);
-        if state.holders == 0 { state.sentinel.take() } else { None }
+        if state.holders == 0 {
+            state.sentinel.take()
+        } else {
+            None
+        }
     });
     if let Some(sentinel) = sentinel {
         release(&sentinel);
@@ -104,7 +108,10 @@ fn request() -> Option<Promise> {
     if lock.is_undefined() || lock.is_null() {
         return None;
     }
-    let ask: Function = Reflect::get(&lock, &"request".into()).ok()?.dyn_into().ok()?;
+    let ask: Function = Reflect::get(&lock, &"request".into())
+        .ok()?
+        .dyn_into()
+        .ok()?;
     let answer = ask.call1(&lock, &"screen".into()).ok()?;
     // Обещание — по его `then`, а не `instanceof Promise`: та привязка легла
     // бы новым импортом в главный wasm (замер 0.0.191).
@@ -122,7 +129,9 @@ fn released(sentinel: &JsValue) -> bool {
 
 /// Отпустить блокировку. Её обещание отказом не кончается, и ждать его незачем.
 fn release(sentinel: &JsValue) {
-    if let Ok(Ok(release)) = Reflect::get(sentinel, &"release".into()).map(JsCast::dyn_into::<Function>) {
+    if let Ok(Ok(release)) =
+        Reflect::get(sentinel, &"release".into()).map(JsCast::dyn_into::<Function>)
+    {
         let _ = release.call0(sentinel);
     }
 }

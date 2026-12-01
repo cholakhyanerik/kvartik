@@ -55,7 +55,12 @@ fn operation(flow: Flow, date: Date, amount: i64) -> Operation {
 /// В базе — дизайнер (74.10.0), записи `before`, квартал `closed`, закрытый
 /// по ним, записи `after`, внесённые уже после закрытия, и коды `codes`
 /// в профиле — такие, какими они стали после него.
-async fn closed_then_changed(closed: Quarter, before: &[Operation], after: &[Operation], codes: &[&str]) {
+async fn closed_then_changed(
+    closed: Quarter,
+    before: &[Operation],
+    after: &[Operation],
+    codes: &[&str],
+) {
     let today = clock::today().expect("часы с датой");
     let now = clock::now();
     let code = |text: &str| ActivityCode::parse(text).expect("код");
@@ -69,9 +74,12 @@ async fn closed_then_changed(closed: Quarter, before: &[Operation], after: &[Ope
         openings: &[],
         unreadable: 0,
     };
-    let closing = Closing::close(&turnover::quarter(books, closed), today, now).expect("квартал кончился");
+    let closing =
+        Closing::close(&turnover::quarter(books, closed), today, now).expect("квартал кончился");
     data.activities = codes.iter().map(|text| code(text)).collect();
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     writes.insert(&closing);
@@ -113,12 +121,18 @@ async fn closings() -> Vec<Closing> {
 async fn openings() -> Vec<Opening> {
     let store = Store::open(|_| {}).await.expect("база открыта");
     let tx = store.read().expect("транзакция чтения");
-    tx.list::<Opening>().await.expect("перенос читается").records
+    tx.list::<Opening>()
+        .await
+        .expect("перенос читается")
+        .records
 }
 
 /// Текст карточки налога на главном экране; `None` — карточки нет.
 fn card(host: &HtmlElement) -> Option<String> {
-    host.query_selector("#home .hero-card").ok().flatten().and_then(|card| card.text_content())
+    host.query_selector("#home .hero-card")
+        .ok()
+        .flatten()
+        .and_then(|card| card.text_content())
 }
 
 /// Отметка года `year` в «Годах микропредпринимательства» формы профиля.
@@ -148,7 +162,9 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
     let now = clock::now();
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    let saved = Profile::save(None, data, now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
     let income = Operation::create(
         OperationData {
             flow: Flow::Income,
@@ -212,7 +228,10 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
         wrong.push("квартал не закрылся".to_owned());
     }
     match closings().await.as_slice() {
-        [closed] if !closed.is_deleted() && closed.quarter() == previous && closed.data().tax == 100_000 => {}
+        [closed]
+            if !closed.is_deleted()
+                && closed.quarter() == previous
+                && closed.data().tax == 100_000 => {}
         other => wrong.push(format!("снимки после закрытия: {other:?}")),
     }
     set_hash("#/");
@@ -254,7 +273,9 @@ async fn the_current_quarter_card_has_its_deadline_and_numbers() {
     let quarter = today.quarter();
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     writes.insert(&operation(Flow::Income, quarter.first_day(), 500_000));
@@ -267,7 +288,9 @@ async fn the_current_quarter_card_has_its_deadline_and_numbers() {
     if !wait_for(&host, t(lang, Key::TaxSoFar)).await {
         wrong.push("на главном нет карточки налога квартала".to_owned());
     }
-    let day = kvartik_core::tax::deadlines::turnover(quarter).expect("срок квартала есть").day;
+    let day = kvartik_core::tax::deadlines::turnover(quarter)
+        .expect("срок квартала есть")
+        .day;
     let deadline = fill(t(lang, Key::TaxDeadline), &[&i18n::date(lang, day)]);
     match card(&host) {
         Some(text)
@@ -282,7 +305,9 @@ async fn the_current_quarter_card_has_its_deadline_and_numbers() {
         .flatten()
         .map(JsCast::unchecked_into);
     match numbers {
-        Some(link) if link.text_content().as_deref().map(str::trim) == Some(t(lang, Key::ReportTitle)) => {
+        Some(link)
+            if link.text_content().as_deref().map(str::trim) == Some(t(lang, Key::ReportTitle)) =>
+        {
             link.click();
             let mut there = false;
             for _ in 0..50 {
@@ -293,7 +318,10 @@ async fn the_current_quarter_card_has_its_deadline_and_numbers() {
                 sleep(20).await;
             }
             if !there {
-                wrong.push(format!("ссылка ведёт не на числа: {}", crate::platform::hash()));
+                wrong.push(format!(
+                    "ссылка ведёт не на числа: {}",
+                    crate::platform::hash()
+                ));
             }
         }
         other => wrong.push(format!(
@@ -343,7 +371,8 @@ async fn a_closed_quarter_that_changed_comes_first() {
         &[&drams(lang, 1_000_000), &i18n::percent(lang, 1_000)],
     );
     if !wait_for(&host, &changed).await {
-        wrong.push("экран налога не открылся на закрытом квартале, чей расчёт разошёлся".to_owned());
+        wrong
+            .push("экран налога не открылся на закрытом квартале, чей расчёт разошёлся".to_owned());
     }
     let name = text(&host, "#tax .quarter-name");
     if name != i18n::quarter(lang, closed) {
@@ -367,12 +396,20 @@ async fn a_closed_quarter_that_changed_comes_first() {
     }
     match cards(&host).as_slice() {
         [drift, due] => {
-            let (first, second) = (drift.text_content().unwrap_or_default(), due.text_content().unwrap_or_default());
+            let (first, second) = (
+                drift.text_content().unwrap_or_default(),
+                due.text_content().unwrap_or_default(),
+            );
             let was = fill(t(lang, Key::TaxDriftBefore), &[&before]);
-            if !first.contains(&i18n::quarter(lang, closed)) || !first.contains(&now) || !first.contains(&was) {
+            if !first.contains(&i18n::quarter(lang, closed))
+                || !first.contains(&now)
+                || !first.contains(&was)
+            {
                 wrong.push(format!("карточка расхождения: «{first}»"));
             }
-            if !second.contains(&i18n::quarter(lang, previous)) || !second.contains(&drams(lang, 50_000)) {
+            if !second.contains(&i18n::quarter(lang, previous))
+                || !second.contains(&drams(lang, 50_000))
+            {
                 wrong.push(format!("карточка к уплате: «{second}»"));
             }
             due.click();
@@ -424,7 +461,10 @@ async fn a_closed_quarter_that_changed_comes_first() {
     host.remove();
     set_hash("");
     forget_device();
-    assert!(wrong.is_empty(), "расхождение закрытого квартала: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "расхождение закрытого квартала: {wrong:#?}"
+    );
 }
 
 /// Налог упёрся в нижний предел: доход 100 000 — предел 4 500, — а забытый
@@ -454,7 +494,12 @@ async fn a_change_of_lines_alone_says_the_tax_is_the_same() {
         wrong.push("карточка не сказала, что налог тот же".to_owned());
     }
     set_hash("#/tax");
-    if !wait_for(&host, &fill(t(lang, Key::TaxChangedSameTax), &[&drams(lang, 4_500)])).await {
+    if !wait_for(
+        &host,
+        &fill(t(lang, Key::TaxChangedSameTax), &[&drams(lang, 4_500)]),
+    )
+    .await
+    {
         wrong.push("экран не сказал, что налог тот же".to_owned());
     }
 
@@ -473,13 +518,22 @@ async fn a_quarter_closed_empty_speaks_of_the_return() {
     crate::store::delete_database(crate::store::DB_NAME).await;
     let today = clock::today().expect("часы с датой");
     let closed = today.quarter().previous().expect("прошлый квартал есть");
-    closed_then_changed(closed, &[], &[operation(Flow::Income, closed.first_day(), 300_000)], &["74.10.0"]).await;
+    closed_then_changed(
+        closed,
+        &[],
+        &[operation(Flow::Income, closed.first_day(), 300_000)],
+        &["74.10.0"],
+    )
+    .await;
 
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/tax");
     let mut wrong = Vec::new();
-    let changed = fill(t(lang, Key::TaxChangedAfterClose), &[&drams(lang, 30_000), &drams(lang, 0)]);
+    let changed = fill(
+        t(lang, Key::TaxChangedAfterClose),
+        &[&drams(lang, 30_000), &drams(lang, 0)],
+    );
     if !wait_for(&host, &changed).await {
         wrong.push("экран не открылся на квартале с расхождением".to_owned());
     }
@@ -506,7 +560,9 @@ async fn the_carry_from_before_the_program_is_entered() {
     let quarter = today.quarter().previous().expect("прошлый квартал есть");
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
-    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     writes.insert(&operation(Flow::Income, quarter.first_day(), 1_000_000));
@@ -530,11 +586,19 @@ async fn the_carry_from_before_the_program_is_entered() {
         wrong.push("форма не открылась".to_owned());
     }
     let field = |host: &HtmlElement| -> Option<HtmlInputElement> {
-        let inputs = host.query_selector_all("#tax .tax-opening label input").ok()?;
-        (0..inputs.length()).filter_map(|at| inputs.item(at)).map(|node| node.unchecked_into::<HtmlInputElement>()).next_back()
+        let inputs = host
+            .query_selector_all("#tax .tax-opening label input")
+            .ok()?;
+        (0..inputs.length())
+            .filter_map(|at| inputs.item(at))
+            .map(|node| node.unchecked_into::<HtmlInputElement>())
+            .next_back()
     };
     match field(&host) {
-        Some(input) => type_into(&input, &i18n::amount(lang, Money::new(12_000, Currency::Amd))),
+        Some(input) => type_into(
+            &input,
+            &i18n::amount(lang, Money::new(12_000, Currency::Amd)),
+        ),
         None => wrong.push("нет поля переноса".to_owned()),
     }
     match button(&host, &[t(lang, Key::TaxOpeningSave)]) {
@@ -550,7 +614,9 @@ async fn the_carry_from_before_the_program_is_entered() {
         wrong.push(format!("налог с переносом: «{hero}»"));
     }
     let screen = text(&host, "#tax");
-    if screen.contains(t(lang, Key::TaxCarryUnknown)) || !screen.contains(t(lang, Key::TaxOpeningShown)) {
+    if screen.contains(t(lang, Key::TaxCarryUnknown))
+        || !screen.contains(t(lang, Key::TaxOpeningShown))
+    {
         wrong.push(format!("экран с переносом: «{screen}»"));
     }
     match openings().await.as_slice() {
@@ -566,8 +632,13 @@ async fn the_carry_from_before_the_program_is_entered() {
         wrong.push("форма не открылась снова".to_owned());
     }
     match field(&host) {
-        Some(input) if input.value() == i18n::amount(lang, Money::new(12_000, Currency::Amd)) => type_into(&input, ""),
-        other => wrong.push(format!("поле не заполнено сохранённым: {:?}", other.map(|input| input.value()))),
+        Some(input) if input.value() == i18n::amount(lang, Money::new(12_000, Currency::Amd)) => {
+            type_into(&input, "")
+        }
+        other => wrong.push(format!(
+            "поле не заполнено сохранённым: {:?}",
+            other.map(|input| input.value())
+        )),
     }
     match button(&host, &[t(lang, Key::TaxOpeningSave)]) {
         Some(save) => save.click(),
@@ -578,7 +649,10 @@ async fn the_carry_from_before_the_program_is_entered() {
     }
     sleep(100).await;
     if !text(&host, "#tax .hero-card").contains(&drams(lang, 100_000)) {
-        wrong.push(format!("налог без переноса: «{}»", text(&host, "#tax .hero-card")));
+        wrong.push(format!(
+            "налог без переноса: «{}»",
+            text(&host, "#tax .hero-card")
+        ));
     }
     match openings().await.as_slice() {
         [opening] if opening.carry().is_empty() => {}
@@ -613,7 +687,9 @@ async fn catering_quarters_say_what_the_app_does_not_know() {
         now,
     )
     .expect("годная запись");
-    let saved = Profile::save(None, data.clone(), now).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data.clone(), now)
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
     writes.insert(&meal);
@@ -624,7 +700,10 @@ async fn catering_quarters_say_what_the_app_does_not_know() {
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/tax");
     let mut wrong = Vec::new();
-    let declared = fill(t(lang, Key::TaxCateringDeclared), &[t(lang, Key::KindCateringOther)]);
+    let declared = fill(
+        t(lang, Key::TaxCateringDeclared),
+        &[t(lang, Key::KindCateringOther)],
+    );
     if !wait_for(&host, &declared).await {
         wrong.push("экран не спросил о заявлении об общепите".to_owned());
     }
@@ -645,7 +724,10 @@ async fn catering_quarters_say_what_the_app_does_not_know() {
         },
         q,
     );
-    if !crate::ui::tax::alerts(&tax).iter().any(|alert| alert.text(lang) == t(lang, Key::TaxCateringPlace)) {
+    if !crate::ui::tax::alerts(&tax)
+        .iter()
+        .any(|alert| alert.text(lang) == t(lang, Key::TaxCateringPlace))
+    {
         wrong.push("квартал 2025 года не сказал о месте деятельности".to_owned());
     }
 
@@ -686,7 +768,11 @@ async fn an_uncounted_quarter_is_no_alarm_and_no_zero() {
         wrong.push("экран налога не открылся".to_owned());
     }
     // Расхождения нет — экран на текущем квартале, а закрытый перед ним.
-    match host.query_selector("#tax .quarter-bar button").ok().flatten() {
+    match host
+        .query_selector("#tax .quarter-bar button")
+        .ok()
+        .flatten()
+    {
         Some(back) => back.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет стрелки квартала".to_owned()),
     }
@@ -724,10 +810,16 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("90.01.0").expect("код")];
     data.micro.insert(old);
-    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
     let mut writes = Writes::default();
     writes.insert(&saved);
-    writes.insert(&operation(Flow::Income, today.quarter().first_day(), 3_600_000));
+    writes.insert(&operation(
+        Flow::Income,
+        today.quarter().first_day(),
+        3_600_000,
+    ));
     commit(writes).await;
 
     let lang = Lang::Ru;
@@ -810,20 +902,27 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     }
     // Прошлый квартал кончился, а закрывать его не нужно.
     let previous = today.quarter().previous().expect("прошлый квартал");
-    let back = format!("#tax button[aria-label=\"{}\"]", t(lang, Key::LedgerPrevQuarter));
+    let back = format!(
+        "#tax button[aria-label=\"{}\"]",
+        t(lang, Key::LedgerPrevQuarter)
+    );
     match host.query_selector(&back).ok().flatten() {
         Some(arrow) => arrow.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет стрелки к прошлому кварталу".to_owned()),
     }
     let name = i18n::quarter(lang, previous);
     for _ in 0..100 {
-        if text(&host, "#tax .quarter-name").contains(&name) && text(&host, "#tax").contains(t(lang, Key::TaxCannotCloseMicro)) {
+        if text(&host, "#tax .quarter-name").contains(&name)
+            && text(&host, "#tax").contains(t(lang, Key::TaxCannotCloseMicro))
+        {
             break;
         }
         sleep(20).await;
     }
     let screen = text(&host, "#tax");
-    if !screen.contains(t(lang, Key::TaxCannotCloseMicro)) || screen.contains(t(lang, Key::TaxClose)) {
+    if !screen.contains(t(lang, Key::TaxCannotCloseMicro))
+        || screen.contains(t(lang, Key::TaxClose))
+    {
         wrong.push(format!("{name}: «{screen}»"));
     }
 

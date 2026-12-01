@@ -182,9 +182,9 @@ impl What {
             What::Gross => Value::Drams(line.gross),
             What::Direct | What::Overhead if deduction.expenses == 0 => Value::Drams(0),
             What::Direct => deduction.direct.map_or(Value::Unknown, Value::Drams),
-            What::Overhead => deduction
-                .direct
-                .map_or(Value::Unknown, |direct| Value::Drams(deduction.expenses.saturating_sub(direct))),
+            What::Overhead => deduction.direct.map_or(Value::Unknown, |direct| {
+                Value::Drams(deduction.expenses.saturating_sub(direct))
+            }),
             What::Expenses => Value::Drams(deduction.expenses),
             What::Percent => Value::Percent(deduction.percent),
             What::Current => Value::Drams(deduction.current),
@@ -285,7 +285,10 @@ pub struct Numbers {
 
 /// Порядок номера формы: числа между точками.
 fn order(number: &str) -> Vec<u32> {
-    number.split('.').map(|part| part.parse().unwrap_or(u32::MAX)).collect()
+    number
+        .split('.')
+        .map(|part| part.parse().unwrap_or(u32::MAX))
+        .collect()
 }
 
 impl Numbers {
@@ -448,10 +451,15 @@ impl Ready {
 pub fn report(tax: &QuarterTax, closing: Option<&Closing>) -> Result<Ready, Missing> {
     let quarter = tax.quarter;
     let form = form(quarter);
-    match (closing.filter(|closing| closing.quarter() == quarter), tax.not_yet) {
+    match (
+        closing.filter(|closing| closing.quarter() == quarter),
+        tax.not_yet,
+    ) {
         (Some(closing), _) => {
             let data = closing.data();
-            let numbers = form.and_then(|form| Numbers::of(form, &data.lines)).ok_or(Missing::NoForm)?;
+            let numbers = form
+                .and_then(|form| Numbers::of(form, &data.lines))
+                .ok_or(Missing::NoForm)?;
             Ok(Ready {
                 quarter,
                 rules: data.rules,
@@ -471,7 +479,9 @@ pub fn report(tax: &QuarterTax, closing: Option<&Closing>) -> Result<Ready, Miss
         (None, None) if tax.regime != Regime::Turnover => Err(Missing::Left),
         (None, None) if !tax.complete() => Err(Missing::Incomplete),
         (None, None) => {
-            let numbers = form.and_then(|form| Numbers::of(form, &tax.lines)).ok_or(Missing::NoForm)?;
+            let numbers = form
+                .and_then(|form| Numbers::of(form, &tax.lines))
+                .ok_or(Missing::NoForm)?;
             Ok(Ready {
                 quarter,
                 rules: tax.rules,
@@ -511,7 +521,12 @@ pub struct Activities {
 pub fn activities(books: Books<'_>, quarter: Quarter) -> Activities {
     let mut by_code: BTreeMap<ActivityCode, i64> = BTreeMap::new();
     let mut unknown = 0;
-    for row in ledger::between(books.documents, books.operations, quarter.first_day(), quarter.last_day()) {
+    for row in ledger::between(
+        books.documents,
+        books.operations,
+        quarter.first_day(),
+        quarter.last_day(),
+    ) {
         if row.flow != Flow::Income {
             continue;
         }
@@ -554,9 +569,18 @@ fn shares(by_code: &BTreeMap<ActivityCode, i64>) -> Vec<Share> {
             (*code, scaled / total, scaled % total)
         })
         .collect();
-    let mut left = whole - parts.iter().map(|(_, hundredths, _)| hundredths).sum::<i128>();
+    let mut left = whole
+        - parts
+            .iter()
+            .map(|(_, hundredths, _)| hundredths)
+            .sum::<i128>();
     let mut by_rest: Vec<usize> = (0..parts.len()).collect();
-    by_rest.sort_by(|a, b| parts[*b].2.cmp(&parts[*a].2).then(parts[*a].0.cmp(&parts[*b].0)));
+    by_rest.sort_by(|a, b| {
+        parts[*b]
+            .2
+            .cmp(&parts[*a].2)
+            .then(parts[*a].0.cmp(&parts[*b].0))
+    });
     for index in by_rest {
         if left <= 0 {
             break;
@@ -586,26 +610,53 @@ pub fn lettered(code: ActivityCode) -> String {
 /// ([`Value::plain`]): так их не прочтут по-разному на разных языках.
 /// Таблица по видам деятельности — когда доли посчитаны и квартал не
 /// закрыт ([`Ready::has_activities`]); поле, у которого числа нет, — словами.
-pub fn text(lang: Lang, ready: &Ready, activities: Option<&Activities>, today: Option<Date>) -> String {
+pub fn text(
+    lang: Lang,
+    ready: &Ready,
+    activities: Option<&Activities>,
+    today: Option<Date>,
+) -> String {
     let field = |number: &str, key: Key, value: Value| {
-        let value = value.plain().unwrap_or_else(|| t(lang, Key::ReportSplitYourself).to_owned());
-        fill(t(lang, Key::ReportTextField), &[number, t(lang, key), &value])
+        let value = value
+            .plain()
+            .unwrap_or_else(|| t(lang, Key::ReportSplitYourself).to_owned());
+        fill(
+            t(lang, Key::ReportTextField),
+            &[number, t(lang, key), &value],
+        )
     };
-    let heading = |number: &str, key: Key| fill(t(lang, Key::ReportHeading), &[number, t(lang, key)]);
+    let heading =
+        |number: &str, key: Key| fill(t(lang, Key::ReportHeading), &[number, t(lang, key)]);
     let numbers = &ready.numbers;
-    let mut lines = vec![fill(t(lang, Key::ReportTextTitle), &[&i18n::quarter(lang, ready.quarter)])];
-    lines.extend(ready.notes(today).into_iter().map(|key| t(lang, key).to_owned()));
+    let mut lines = vec![fill(
+        t(lang, Key::ReportTextTitle),
+        &[&i18n::quarter(lang, ready.quarter)],
+    )];
+    lines.extend(
+        ready
+            .notes(today)
+            .into_iter()
+            .map(|key| t(lang, key).to_owned()),
+    );
     for section in &numbers.sections {
         lines.push(String::new());
         lines.push(heading(&section.number, kind_key(section.kind)));
         for item in &section.fields {
-            lines.push(field(&item.number, item.what.key_in(section.kind), item.value));
+            lines.push(field(
+                &item.number,
+                item.what.key_in(section.kind),
+                item.value,
+            ));
         }
     }
     for row in &numbers.rows {
         lines.push(String::new());
         lines.push(heading(&row.number, kind_key(row.kind)));
-        lines.push(field(&row.number, Key::ReportColIncome, Value::Drams(row.income)));
+        lines.push(field(
+            &row.number,
+            Key::ReportColIncome,
+            Value::Drams(row.income),
+        ));
         if let Some(rate) = row.rate {
             lines.push(field(&row.number, Key::ReportColRate, Value::Percent(rate)));
         }
@@ -614,19 +665,40 @@ pub fn text(lang: Lang, ready: &Ready, activities: Option<&Activities>, today: O
     let total = &numbers.total;
     lines.push(String::new());
     lines.push(heading(&total.number, Key::ReportTotal));
-    lines.push(field(&total.number, Key::ReportColIncome, Value::Drams(total.income)));
-    lines.push(field(&total.number, Key::ReportColTax, Value::Drams(total.tax)));
+    lines.push(field(
+        &total.number,
+        Key::ReportColIncome,
+        Value::Drams(total.income),
+    ));
+    lines.push(field(
+        &total.number,
+        Key::ReportColTax,
+        Value::Drams(total.tax),
+    ));
     let turnover = &numbers.turnover;
-    lines.push(field(&turnover.number, Key::ReportTurnover, Value::Drams(turnover.income)));
-    if let Some(activities) = activities.filter(|activities| ready.has_activities() && !activities.shares.is_empty()) {
+    lines.push(field(
+        &turnover.number,
+        Key::ReportTurnover,
+        Value::Drams(turnover.income),
+    ));
+    if let Some(activities) =
+        activities.filter(|activities| ready.has_activities() && !activities.shares.is_empty())
+    {
         lines.push(String::new());
         lines.push(t(lang, Key::ReportActivities).to_owned());
         for share in &activities.shares {
-            lines.push(field(&lettered(share.code), Key::ReportShare, Value::Percent(share.percent)));
+            lines.push(field(
+                &lettered(share.code),
+                Key::ReportShare,
+                Value::Percent(share.percent),
+            ));
         }
     }
     lines.push(String::new());
-    lines.push(fill(t(lang, Key::ReportTextSource), &[&ready.rules.to_string()]));
+    lines.push(fill(
+        t(lang, Key::ReportTextSource),
+        &[&ready.rules.to_string()],
+    ));
     lines.join("\n")
 }
 

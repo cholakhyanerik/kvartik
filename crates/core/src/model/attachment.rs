@@ -175,12 +175,21 @@ struct AttachmentRefFields {
 /// предела.
 impl<'de> Deserialize<'de> for AttachmentRef {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let AttachmentRefFields { id, name, kind, size } =
-            AttachmentRefFields::deserialize(deserializer)?;
+        let AttachmentRefFields {
+            id,
+            name,
+            kind,
+            size,
+        } = AttachmentRefFields::deserialize(deserializer)?;
         if size == 0 || size as usize > MAX_BYTES {
             return Err(de::Error::custom("размер вложения за пределами"));
         }
-        Ok(Self { id, name, kind, size })
+        Ok(Self {
+            id,
+            name,
+            kind,
+            size,
+        })
     }
 }
 
@@ -298,7 +307,10 @@ mod tests {
         let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 16];
         assert_eq!(FileBytes::new(png).map(|f| f.kind()), Ok(FileKind::Png));
         assert_eq!(FileBytes::new(jpeg).map(|f| f.kind()), Ok(FileKind::Jpeg));
-        assert_eq!(FileBytes::new(pdf(100)).map(|f| f.kind()), Ok(FileKind::Pdf));
+        assert_eq!(
+            FileBytes::new(pdf(100)).map(|f| f.kind()),
+            Ok(FileKind::Pdf)
+        );
         assert!(FileBytes::new(pdf(MAX_BYTES)).is_ok());
         assert_eq!(FileBytes::new(pdf(MAX_BYTES + 1)), Err(FileError::TooLarge));
         let others = [
@@ -326,21 +338,28 @@ mod tests {
         assert_eq!(attachment.name().as_str(), "чек 14.10.pdf");
         assert_eq!(attachment.file().kind(), FileKind::Pdf);
         assert_eq!(attachment.file().bytes(), b"%PDF-1.7");
-        assert_eq!(serde_json::to_string(&attachment).ok().as_deref(), Some(record));
+        assert_eq!(
+            serde_json::to_string(&attachment).ok().as_deref(),
+            Some(record)
+        );
         let reference = attachment.reference();
         let text = serde_json::to_string(&reference).expect("ссылка записывается");
         assert_eq!(
             text,
             r#"{"id":"3f2b8c1d-6a4e-4f7b-9c2d-1e0f5a6b7c8d","name":"чек 14.10.pdf","kind":"pdf","size":8}"#
         );
-        assert_eq!(serde_json::from_str::<AttachmentRef>(&text).ok(), Some(reference));
+        assert_eq!(
+            serde_json::from_str::<AttachmentRef>(&text).ok(),
+            Some(reference)
+        );
     }
 
     /// Испорченное не читается: чужой файл, пустая или нелепая ссылка,
     /// лишнее поле.
     #[test]
     fn data_rejects_what_commands_never_write() {
-        let reference = r#"{"id":"3f2b8c1d-6a4e-4f7b-9c2d-1e0f5a6b7c8d","name":"a.pdf","kind":"pdf","size":8}"#;
+        let reference =
+            r#"{"id":"3f2b8c1d-6a4e-4f7b-9c2d-1e0f5a6b7c8d","name":"a.pdf","kind":"pdf","size":8}"#;
         let refs = [
             reference.replace(r#""size":8"#, r#""size":0"#),
             reference.replace(r#""size":8"#, r#""size":2097153"#),

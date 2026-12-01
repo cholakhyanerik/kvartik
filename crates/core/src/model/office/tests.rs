@@ -46,8 +46,12 @@ fn data_shape_is_pinned() {
     // без момента.
     let with_moment = SAMPLE.replace(r#""added_at":null"#, r#""added_at":1762300000000"#);
     let moment: Ip = serde_json::from_str(&with_moment).expect("образец с моментом читается");
-    assert_eq!(serde_json::to_string(&moment).ok().as_deref(), Some(with_moment.as_str()));
-    let before: Ip = serde_json::from_str(&SAMPLE.replace(r#","added_at":null"#, "")).expect("запись до 0.0.134 читается");
+    assert_eq!(
+        serde_json::to_string(&moment).ok().as_deref(),
+        Some(with_moment.as_str())
+    );
+    let before: Ip = serde_json::from_str(&SAMPLE.replace(r#","added_at":null"#, ""))
+        .expect("запись до 0.0.134 читается");
     assert_eq!(before, ip);
 }
 
@@ -64,7 +68,9 @@ fn the_same_day_keeps_the_order_of_adding() {
     ips.reverse();
     ips.push(first.clone());
     let order: Vec<&str> = alive(&ips).iter().map(|ip| ip.base()).collect();
-    let expected: Vec<&str> = std::iter::once(first.base()).chain(added.iter().map(Ip::base)).collect();
+    let expected: Vec<&str> = std::iter::once(first.base())
+        .chain(added.iter().map(Ip::base))
+        .collect();
     assert_eq!(order, expected, "порядок одного дня");
     let places: Vec<Option<usize>> = added.iter().map(|ip| place(&ips, ip.base(), &[])).collect();
     let expected: Vec<Option<usize>> = (1..=30).map(Some).collect();
@@ -93,7 +99,10 @@ fn base_names_are_checked() {
             wrong.push(format!("«{name}»: ждали {good}"));
         }
     }
-    let foreign = SAMPLE.replace(&format!("\"base\":\"kvartik-ip-{id}\""), "\"base\":\"kvartik-device\"");
+    let foreign = SAMPLE.replace(
+        &format!("\"base\":\"kvartik-ip-{id}\""),
+        "\"base\":\"kvartik-device\"",
+    );
     assert_ne!(foreign, SAMPLE, "подмена сработала");
     if serde_json::from_str::<Ip>(&foreign).is_ok() {
         wrong.push("запись с базой kvartik-device читается".to_owned());
@@ -111,7 +120,10 @@ fn first_and_new_ips_get_their_bases() {
     assert_eq!(first.profile(), Some(aram.id()));
     assert_eq!(first.name(Lang::Am), "IE Aram Petrosyan");
     assert_eq!(first.tin().map(Tin::as_str), Some("12345678"));
-    assert_eq!(Ip::first(None, day(2026, 11, 5), at(2_000)).name(Lang::En), "");
+    assert_eq!(
+        Ip::first(None, day(2026, 11, 5), at(2_000)).name(Lang::En),
+        ""
+    );
 
     let second = Ip::new(day(2026, 11, 6), at(3_000));
     assert_eq!(second.base(), format!("kvartik-ip-{}", second.id()));
@@ -137,7 +149,9 @@ fn incoming_ips_keep_local_bases() {
     let mut newer = theirs.clone();
     let mut data = renamed.data().clone();
     data.name.en = Line::new("IE Aram P.").expect("годное имя");
-    renamed = Profile::save(Some(renamed), data, at(4_000)).expect("годный").expect("правка");
+    renamed = Profile::save(Some(renamed), data, at(4_000))
+        .expect("годный")
+        .expect("правка");
     assert!(newer.copy_profile(&renamed, at(5_000)));
     let merged = arrived.merged(&newer).expect("копия новее — сливается");
     assert_eq!(merged.base(), arrived.base(), "имя базы — своё");
@@ -156,7 +170,10 @@ fn profile_copy_and_removal() {
     let mut ip = Ip::new(day(2026, 11, 5), at(2_000));
     assert!(ip.copy_profile(&aram, at(3_000)));
     let modified = ip.meta().modified();
-    assert!(!ip.copy_profile(&aram, at(4_000)), "тот же профиль — записывать нечего");
+    assert!(
+        !ip.copy_profile(&aram, at(4_000)),
+        "тот же профиль — записывать нечего"
+    );
     assert_eq!(ip.meta().modified(), modified);
     ip.remove(at(5_000));
     assert!(ip.is_removed());
@@ -177,11 +194,23 @@ fn the_tab_opens_a_live_remembered_base() {
     let ips = [second.clone(), removed.clone(), first.clone()];
     let mut wrong = Vec::new();
     for (what, remembered, expected) in [
-        ("вкладка", vec![Some(second.base()), Some(FIRST_BASE)], second.base()),
+        (
+            "вкладка",
+            vec![Some(second.base()), Some(FIRST_BASE)],
+            second.base(),
+        ),
         ("устройство", vec![None, Some(second.base())], second.base()),
-        ("вкладка — убранный", vec![Some(removed.base()), Some(second.base())], second.base()),
+        (
+            "вкладка — убранный",
+            vec![Some(removed.base()), Some(second.base())],
+            second.base(),
+        ),
         ("ничего не помнит", vec![None, None], FIRST_BASE),
-        ("чужое имя", vec![Some("kvartik-ip-x"), Some("other")], FIRST_BASE),
+        (
+            "чужое имя",
+            vec![Some("kvartik-ip-x"), Some("other")],
+            FIRST_BASE,
+        ),
     ] {
         let got = choose(&ips, &remembered);
         if got != expected {
@@ -225,7 +254,11 @@ fn places_follow_the_day_added() {
     }
     early.bring_back(at(5_000));
     let back = [second.clone(), early.clone(), first.clone()];
-    if (place(&back, early.base(), &[]), place(&back, second.base(), &[])) != (Some(1), Some(2)) {
+    if (
+        place(&back, early.base(), &[]),
+        place(&back, second.base(), &[]),
+    ) != (Some(1), Some(2))
+    {
         wrong.push(format!(
             "вернувшийся: {:?}, добавленный позже: {:?}",
             place(&back, early.base(), &[]),
@@ -248,8 +281,18 @@ fn an_own_key_gives_its_seat_to_the_next() {
     let fourth = Ip::new(day(2026, 11, 4), at(4_000));
     let mut gone = Ip::new(day(2026, 11, 5), at(5_000));
     gone.remove(at(6_000));
-    let ips = [fourth.clone(), gone.clone(), third.clone(), keyed.clone(), first.clone()];
-    let own = [keyed.base().to_owned(), gone.base().to_owned(), "kvartik-ip-x".to_owned()];
+    let ips = [
+        fourth.clone(),
+        gone.clone(),
+        third.clone(),
+        keyed.clone(),
+        first.clone(),
+    ];
+    let own = [
+        keyed.base().to_owned(),
+        gone.base().to_owned(),
+        "kvartik-ip-x".to_owned(),
+    ];
     let mut wrong = Vec::new();
     for (what, base, without, with) in [
         ("первый", first.base(), Some(0), Some(0)),
@@ -260,7 +303,10 @@ fn an_own_key_gives_its_seat_to_the_next() {
     ] {
         let got = (place(&ips, base, &[]), place(&ips, base, &own));
         if got != (without, with) {
-            wrong.push(format!("{what}: без ключей {:?}, с ключами {:?}", got.0, got.1));
+            wrong.push(format!(
+                "{what}: без ключей {:?}, с ключами {:?}",
+                got.0, got.1
+            ));
         }
     }
     assert!(wrong.is_empty(), "места со своими ключами: {wrong:#?}");
@@ -268,7 +314,10 @@ fn an_own_key_gives_its_seat_to_the_next() {
 
 /// Две базы ИП для выбора выпуска.
 fn two_bases() -> (String, String) {
-    (FIRST_BASE.to_owned(), Ip::new(day(2026, 11, 2), at(2_000)).base().to_owned())
+    (
+        FIRST_BASE.to_owned(),
+        Ip::new(day(2026, 11, 2), at(2_000)).base().to_owned(),
+    )
 }
 
 /// Записи версий 0.0.157–0.0.166 читаются, как они их писали: есть
@@ -277,9 +326,16 @@ fn two_bases() -> (String, String) {
 fn the_old_record_still_means_every_ie() {
     let (first, second) = two_bases();
     let mut wrong = Vec::new();
-    for (all, elsewhere) in [(None, false), (Some(ALL), true), (Some("yes"), true), (Some(""), true)] {
+    for (all, elsewhere) in [
+        (None, false),
+        (Some(ALL), true),
+        (Some("yes"), true),
+        (Some(""), true),
+    ] {
         let read = Issuing::read(all, None);
-        if (read.elsewhere(&first), read.elsewhere(&second)) != (elsewhere, elsewhere) || !read.uniform() {
+        if (read.elsewhere(&first), read.elsewhere(&second)) != (elsewhere, elsewhere)
+            || !read.uniform()
+        {
             wrong.push(format!("{all:?}: {read:?}"));
         }
         for base in [&first, &second] {
@@ -298,22 +354,30 @@ fn the_old_record_still_means_every_ie() {
 fn issuing_is_chosen_per_ie() {
     let (first, second) = two_bases();
     let mut wrong = Vec::new();
-    let back = |issuing: &Issuing| {
-        Issuing::read(issuing.all_text(), issuing.at_text().as_deref())
-    };
+    let back = |issuing: &Issuing| Issuing::read(issuing.all_text(), issuing.at_text().as_deref());
     let off_second = Issuing::default().with(&second, true);
     if (off_second.elsewhere(&first), off_second.elsewhere(&second)) != (false, true) {
         wrong.push(format!("выключили у второго: {off_second:?}"));
     }
     if off_second.all_text() != Some(SOME) || back(&off_second) != off_second {
-        wrong.push(format!("выключен у второго — записи: {:?} {:?}", off_second.all_text(), off_second.at_text()));
+        wrong.push(format!(
+            "выключен у второго — записи: {:?} {:?}",
+            off_second.all_text(),
+            off_second.at_text()
+        ));
     }
     let on_first = Issuing::everywhere(true).with(&first, false);
     if (on_first.elsewhere(&first), on_first.elsewhere(&second)) != (false, true) {
-        wrong.push(format!("включили у первого из выключенных у всех: {on_first:?}"));
+        wrong.push(format!(
+            "включили у первого из выключенных у всех: {on_first:?}"
+        ));
     }
     if on_first.all_text() != Some(ALL) || back(&on_first) != on_first {
-        wrong.push(format!("включён у первого — записи: {:?} {:?}", on_first.all_text(), on_first.at_text()));
+        wrong.push(format!(
+            "включён у первого — записи: {:?} {:?}",
+            on_first.all_text(),
+            on_first.at_text()
+        ));
     }
     // Выпускает ли устройство хоть у одного ИП (задача 124, часть E).
     let off_both = Issuing::everywhere(true);
@@ -322,11 +386,16 @@ fn issuing_is_chosen_per_ie() {
         (&off_second, true),
         (&on_first, true),
         (&off_both, false),
-        (&Issuing::default().with(&first, true).with(&second, true), true),
+        (
+            &Issuing::default().with(&first, true).with(&second, true),
+            true,
+        ),
     ];
     for (issuing, somewhere) in cases {
         if issuing.somewhere() != somewhere {
-            wrong.push(format!("выпускает ли хоть у одного: {issuing:?} — не {somewhere}"));
+            wrong.push(format!(
+                "выпускает ли хоть у одного: {issuing:?} — не {somewhere}"
+            ));
         }
     }
     let undone = off_second.with(&second, false);
@@ -339,8 +408,12 @@ fn issuing_is_chosen_per_ie() {
     for base in [&first, &second] {
         for issuing in [&on_first, &off_second] {
             let at = issuing.at_text();
-            if Issuing::elsewhere_of(issuing.all_text(), at.as_deref(), base) != issuing.elsewhere(base) {
-                wrong.push(format!("без списка у {base} — не то, что со списком: {issuing:?}"));
+            if Issuing::elsewhere_of(issuing.all_text(), at.as_deref(), base)
+                != issuing.elsewhere(base)
+            {
+                wrong.push(format!(
+                    "без списка у {base} — не то, что со списком: {issuing:?}"
+                ));
             }
         }
     }
@@ -384,7 +457,9 @@ fn an_old_version_is_never_looser() {
 #[test]
 fn a_spoiled_exception_is_skipped() {
     let (first, second) = two_bases();
-    let at = format!("мусор {first} =there {first}=maybe kvartik-ip-x=there {second}=there {second}=here");
+    let at = format!(
+        "мусор {first} =there {first}=maybe kvartik-ip-x=there {second}=there {second}=here"
+    );
     let read = Issuing::read(None, Some(&at));
     let mut wrong = Vec::new();
     if (read.elsewhere(&first), read.elsewhere(&second)) != (false, true) {

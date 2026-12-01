@@ -43,10 +43,19 @@ fn requests_go_only_to_the_own_site() {
     // Без `connect-src` действует `default-src` — свой сайт; есть — тоже
     // только он.
     let connect = directive(&policy, "connect-src").unwrap_or_else(|| vec!["'self'".to_owned()]);
-    assert_eq!(connect, vec!["'self'".to_owned()], "connect-src окна — только свой сайт");
+    assert_eq!(
+        connect,
+        vec!["'self'".to_owned()],
+        "connect-src окна — только свой сайт"
+    );
     let mut failures = Vec::new();
     for provider in Provider::ALL {
-        let host = provider.url().trim_start_matches("https://").split('/').next().unwrap_or_default();
+        let host = provider
+            .url()
+            .trim_start_matches("https://")
+            .split('/')
+            .next()
+            .unwrap_or_default();
         if policy.contains(host) {
             failures.push(format!("в CSP окна адрес поставщика {host}"));
         }
@@ -68,7 +77,10 @@ fn the_only_frame_is_the_assistant_of_its_pair() {
     assert_eq!(frames, want, "frame-src окна");
     // Те же адреса, что пара ядра: своему домену — рамка своего домена,
     // предпросмотру — рамка той же ветки.
-    assert_eq!(frame::frame_origin("kvartik.com").as_deref(), Some("https://ai.kvartik.com"));
+    assert_eq!(
+        frame::frame_origin("kvartik.com").as_deref(),
+        Some("https://ai.kvartik.com")
+    );
     let preview = frame::frame_origin("ci-check.kvartik.pages.dev").unwrap_or_default();
     assert!(
         preview.starts_with("https://") && preview.ends_with(".kvartik-ai.pages.dev"),
@@ -79,12 +91,21 @@ fn the_only_frame_is_the_assistant_of_its_pair() {
 #[test]
 fn everything_else_stays_own_site_only() {
     let policy = policy();
-    assert_eq!(directive(&policy, "default-src"), Some(vec!["'self'".to_owned()]));
+    assert_eq!(
+        directive(&policy, "default-src"),
+        Some(vec!["'self'".to_owned()])
+    );
     assert_eq!(
         directive(&policy, "script-src"),
         Some(vec!["'self'".to_owned(), "'wasm-unsafe-eval'".to_owned()])
     );
     assert!(!policy.contains("unsafe-inline"), "{policy}");
-    assert_eq!(directive(&policy, "form-action"), Some(vec!["'none'".to_owned()]));
-    assert_eq!(directive(&policy, "frame-ancestors"), Some(vec!["'none'".to_owned()]));
+    assert_eq!(
+        directive(&policy, "form-action"),
+        Some(vec!["'none'".to_owned()])
+    );
+    assert_eq!(
+        directive(&policy, "frame-ancestors"),
+        Some(vec!["'none'".to_owned()])
+    );
 }

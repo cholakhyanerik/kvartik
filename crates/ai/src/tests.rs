@@ -60,7 +60,9 @@ fn window() -> web_sys::Window {
 }
 
 fn stub_fetch() {
-    Function::new_no_args(STUB).call0(&JsValue::NULL).expect("подмена встала");
+    Function::new_no_args(STUB)
+        .call0(&JsValue::NULL)
+        .expect("подмена встала");
 }
 
 fn unstub_fetch() {
@@ -105,7 +107,12 @@ fn claude_chunks(end: bool) -> String {
 fn encoded(chunks: &[&str]) -> String {
     let parts: Vec<String> = chunks
         .iter()
-        .map(|chunk| JSON::stringify(&(*chunk).into()).ok().and_then(|text| text.as_string()).unwrap_or_default())
+        .map(|chunk| {
+            JSON::stringify(&(*chunk).into())
+                .ok()
+                .and_then(|text| text.as_string())
+                .unwrap_or_default()
+        })
         .collect();
     format!("[{}]", parts.join(","))
 }
@@ -133,15 +140,26 @@ async fn until(check: impl Fn() -> bool) -> bool {
 }
 
 async fn wait_for(host: &HtmlElement, text: &str) -> bool {
-    until(|| host.text_content().is_some_and(|content| content.contains(text))).await
+    until(|| {
+        host.text_content()
+            .is_some_and(|content| content.contains(text))
+    })
+    .await
 }
 
 /// Экран рамки в своём `<div>` и его почта от окна; снять — бросить ручку
 /// и убрать `<div>`.
 fn mount(lang: Lang) -> (HtmlElement, Inbox, impl Sized) {
     let document = window().document().expect("есть документ");
-    let host: HtmlElement = document.create_element("div").expect("создаётся").unchecked_into();
-    document.body().expect("есть <body>").append_child(&host).expect("вставляется");
+    let host: HtmlElement = document
+        .create_element("div")
+        .expect("создаётся")
+        .unchecked_into();
+    document
+        .body()
+        .expect("есть <body>")
+        .append_child(&host)
+        .expect("вставляется");
     let inbox = Inbox::new(lang);
     let mounted = leptos::mount::mount_to(host.clone(), move || view! { <Page inbox /> });
     (host, inbox, mounted)
@@ -200,15 +218,19 @@ fn press(host: &HtmlElement, label: &str) -> bool {
 /// Нажать, когда кнопка станет нажимаемой: после ввода привязка Leptos
 /// включает её своей задачей (ревью задачи 102).
 async fn press_when_ready(host: &HtmlElement, label: &str) -> bool {
-    until(|| button(host, label).is_some_and(|button| !button.has_attribute("disabled"))).await && press(host, label)
+    until(|| button(host, label).is_some_and(|button| !button.has_attribute("disabled"))).await
+        && press(host, label)
 }
 
 /// Последнее «занято», что рамка сказала окну.
 fn last_busy() -> Option<(bool, bool)> {
-    bridge::sent().into_iter().rev().find_map(|message| match message {
-        FromFrame::Busy { busy, talk } => Some((busy, talk)),
-        _ => None,
-    })
+    bridge::sent()
+        .into_iter()
+        .rev()
+        .find_map(|message| match message {
+            FromFrame::Busy { busy, talk } => Some((busy, talk)),
+            _ => None,
+        })
 }
 
 fn said(message: &FromFrame) -> bool {
@@ -234,17 +256,27 @@ async fn a_key_is_connected_an_answer_streams_in_and_the_key_is_removed() {
         wrong.push("нет поля ключа".to_owned());
     }
     if !until(|| last_busy() == Some((true, false))).await {
-        wrong.push(format!("вписанный ключ окну не «занято»: {:?}", last_busy()));
+        wrong.push(format!(
+            "вписанный ключ окну не «занято»: {:?}",
+            last_busy()
+        ));
     }
     if !press(&host, t(lang, Key::AiSave)) {
         wrong.push("нет «Сохранить ключ»".to_owned());
     }
-    let connected = fill(t(lang, Key::AiConnected), &["Claude", "claude-opus-5-5", "abcd"]);
+    let connected = fill(
+        t(lang, Key::AiConnected),
+        &["Claude", "claude-opus-5-5", "abcd"],
+    );
     if !wait_for(&host, &connected).await {
         wrong.push(format!("нет строки «{connected}»"));
     }
     let saved = store::stored();
-    if saved.as_ref().map(|setup| (setup.provider, setup.key.as_str())) != Some((Provider::Claude, "sk-ant-test-0123abcd")) {
+    if saved
+        .as_ref()
+        .map(|setup| (setup.provider, setup.key.as_str()))
+        != Some((Provider::Claude, "sk-ant-test-0123abcd"))
+    {
         wrong.push(format!("в рамке — {saved:?}"));
     }
     let claude = FromFrame::Connected {
@@ -253,18 +285,33 @@ async fn a_key_is_connected_an_answer_streams_in_and_the_key_is_removed() {
     if !until(|| said(&claude)).await {
         wrong.push("окну не сказано, что подключён Claude".to_owned());
     }
-    plan(&format!(r#"{{"status":200,"chunks":{}}}"#, claude_chunks(true)));
-    if !type_in(&host, t(lang, Key::AiQuestion), "textarea", "Когда платить налог за IV квартал?") {
+    plan(&format!(
+        r#"{{"status":200,"chunks":{}}}"#,
+        claude_chunks(true)
+    ));
+    if !type_in(
+        &host,
+        t(lang, Key::AiQuestion),
+        "textarea",
+        "Когда платить налог за IV квартал?",
+    ) {
         wrong.push("нет поля вопроса".to_owned());
     }
     if !press_when_ready(&host, t(lang, Key::AiAsk)).await {
         wrong.push("нет «Спросить»".to_owned());
     }
-    if !wait_for(&host, "Срок — до 20 января. См. https://www.arlis.am/hy/acts/230455").await {
+    if !wait_for(
+        &host,
+        "Срок — до 20 января. См. https://www.arlis.am/hy/acts/230455",
+    )
+    .await
+    {
         wrong.push("ответ не встал".to_owned());
     }
     let link = host
-        .query_selector(r#"#ask .ai-a a[href="https://www.arlis.am/hy/acts/230455"][target="_blank"]"#)
+        .query_selector(
+            r#"#ask .ai-a a[href="https://www.arlis.am/hy/acts/230455"][target="_blank"]"#,
+        )
         .ok()
         .flatten();
     if link.is_none() {
@@ -287,16 +334,29 @@ async fn a_key_is_connected_an_answer_streams_in_and_the_key_is_removed() {
     }
     // Ответ есть, вопроса нет: окну — разговор, но не «занято».
     if !until(|| last_busy() == Some((false, true))).await {
-        wrong.push(format!("после ответа окну не «разговор»: {:?}", last_busy()));
+        wrong.push(format!(
+            "после ответа окну не «разговор»: {:?}",
+            last_busy()
+        ));
     }
     if !press(&host, t(lang, Key::AiNew)) {
         wrong.push("нет «Новый разговор»".to_owned());
     }
-    if !until(|| host.query_selector("#ask .ai-talk").ok().flatten().is_none()).await {
+    if !until(|| {
+        host.query_selector("#ask .ai-talk")
+            .ok()
+            .flatten()
+            .is_none()
+    })
+    .await
+    {
         wrong.push("разговор не стёрся".to_owned());
     }
     if !until(|| last_busy() == Some((false, false))).await {
-        wrong.push(format!("после «Новый разговор» окну не «свободно»: {:?}", last_busy()));
+        wrong.push(format!(
+            "после «Новый разговор» окну не «свободно»: {:?}",
+            last_busy()
+        ));
     }
     if !press(&host, t(lang, Key::AiRemove)) {
         wrong.push("нет «Убрать ключ»".to_owned());
@@ -308,7 +368,10 @@ async fn a_key_is_connected_an_answer_streams_in_and_the_key_is_removed() {
         wrong.push("ключ остался в рамке".to_owned());
     }
     if !until(|| bridge::sent().last() == Some(&FromFrame::Connected { provider: None })).await {
-        wrong.push(format!("окну не сказано, что ключа нет: {:?}", bridge::sent().last()));
+        wrong.push(format!(
+            "окну не сказано, что ключа нет: {:?}",
+            bridge::sent().last()
+        ));
     }
     drop(mounted);
     host.remove();
@@ -330,15 +393,28 @@ async fn a_refused_key_a_dropped_network_and_a_stop_are_said_in_words() {
     stub_fetch();
     let (host, _inbox, mounted) = mount(lang);
     let mut wrong = Vec::new();
-    if !wait_for(&host, t(lang, Key::AiWhatGoes).split("{}").nth(1).unwrap_or_default()).await {
+    if !wait_for(
+        &host,
+        t(lang, Key::AiWhatGoes)
+            .split("{}")
+            .nth(1)
+            .unwrap_or_default(),
+    )
+    .await
+    {
         wrong.push("поле вопроса не встало".to_owned());
     }
-    plan(r#"{"status":401,"text":"{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"}"#);
+    plan(
+        r#"{"status":401,"text":"{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"}"#,
+    );
     type_in(&host, t(lang, Key::AiQuestion), "textarea", "Вопрос");
     if !press_when_ready(&host, t(lang, Key::AiAsk)).await {
         wrong.push("нет «Спросить»".to_owned());
     }
-    for words in [fill(t(lang, Key::AiFaultKey), &["Claude"]), fill(t(lang, Key::AiSaid), &["Claude", "invalid x-api-key"])] {
+    for words in [
+        fill(t(lang, Key::AiFaultKey), &["Claude"]),
+        fill(t(lang, Key::AiSaid), &["Claude", "invalid x-api-key"]),
+    ] {
         if !wait_for(&host, &words).await {
             wrong.push(format!("нет слов «{words}»"));
         }
@@ -351,7 +427,10 @@ async fn a_refused_key_a_dropped_network_and_a_stop_are_said_in_words() {
     store::save(&Setup::new(Provider::ChatGpt, "sk-proj-1", "").expect("годится"));
     plan(r#"{"error":true}"#);
     press_when_ready(&host, t(lang, Key::AiAsk)).await;
-    for words in [fill(t(lang, Key::AiFaultNetwork), &["ChatGPT"]), t(lang, Key::AiFaultNetworkOpenAi).to_owned()] {
+    for words in [
+        fill(t(lang, Key::AiFaultNetwork), &["ChatGPT"]),
+        t(lang, Key::AiFaultNetworkOpenAi).to_owned(),
+    ] {
         if !wait_for(&host, &words).await {
             wrong.push(format!("нет слов «{words}»"));
         }
@@ -360,7 +439,10 @@ async fn a_refused_key_a_dropped_network_and_a_stop_are_said_in_words() {
     // Поток без конца — «Остановить»: недописанный ответ остаётся, поток
     // закрыт.
     store::save(&Setup::new(Provider::Claude, "sk-ant-right-1", "").expect("годится"));
-    plan(&format!(r#"{{"status":200,"hold":true,"chunks":{}}}"#, claude_chunks(false)));
+    plan(&format!(
+        r#"{{"status":200,"hold":true,"chunks":{}}}"#,
+        claude_chunks(false)
+    ));
     press_when_ready(&host, t(lang, Key::AiAsk)).await;
     if !wait_for(&host, "Срок — до 20 января.").await {
         wrong.push("начало ответа не встало".to_owned());
@@ -374,17 +456,29 @@ async fn a_refused_key_a_dropped_network_and_a_stop_are_said_in_words() {
     if !wait_for(&host, t(lang, Key::AiStopped)).await {
         wrong.push("нет «Ответ остановлен»".to_owned());
     }
-    let cancelled = Reflect::get(&window(), &"__kvartikAiCancelled".into()).ok().and_then(|value| value.as_bool());
+    let cancelled = Reflect::get(&window(), &"__kvartikAiCancelled".into())
+        .ok()
+        .and_then(|value| value.as_bool());
     if cancelled != Some(true) {
         wrong.push("поток не закрыт".to_owned());
     }
-    if host.query_selector("#ask .ai-talk li").ok().flatten().is_none() {
+    if host
+        .query_selector("#ask .ai-talk li")
+        .ok()
+        .flatten()
+        .is_none()
+    {
         wrong.push("остановленный ответ не остался в разговоре".to_owned());
     }
 
     // Поставщик молчит — «Остановить» срабатывает сразу, до ответа.
     plan(r#"{"status":200,"pending":true}"#);
-    type_in(&host, t(lang, Key::AiQuestion), "textarea", "Вопрос без ответа");
+    type_in(
+        &host,
+        t(lang, Key::AiQuestion),
+        "textarea",
+        "Вопрос без ответа",
+    );
     press_when_ready(&host, t(lang, Key::AiAsk)).await;
     if !wait_for(&host, t(lang, Key::AiWriting)).await {
         wrong.push("до ответа нет «ИИ отвечает…»".to_owned());
@@ -392,21 +486,36 @@ async fn a_refused_key_a_dropped_network_and_a_stop_are_said_in_words() {
     if !press_when_ready(&host, t(lang, Key::AiStop)).await {
         wrong.push("до ответа нет «Остановить»".to_owned());
     }
-    if !until(|| value(&host, t(lang, Key::AiQuestion), "textarea").as_deref() == Some("Вопрос без ответа")).await {
+    if !until(|| {
+        value(&host, t(lang, Key::AiQuestion), "textarea").as_deref() == Some("Вопрос без ответа")
+    })
+    .await
+    {
         wrong.push("остановленный до ответа вопрос не вернулся в поле".to_owned());
     }
 
     // Остановили, а поставщик ответил потом — в разговор ответ не ложится.
-    plan(&format!(r#"{{"status":200,"delay":300,"chunks":{}}}"#, claude_chunks(true)));
-    let before = host.query_selector_all("#ask .ai-talk li").map(|list| list.length()).unwrap_or_default();
+    plan(&format!(
+        r#"{{"status":200,"delay":300,"chunks":{}}}"#,
+        claude_chunks(true)
+    ));
+    let before = host
+        .query_selector_all("#ask .ai-talk li")
+        .map(|list| list.length())
+        .unwrap_or_default();
     press_when_ready(&host, t(lang, Key::AiAsk)).await;
     if !press_when_ready(&host, t(lang, Key::AiStop)).await {
         wrong.push("перед запоздавшим ответом нет «Остановить»".to_owned());
     }
     sleep(600).await;
-    let after = host.query_selector_all("#ask .ai-talk li").map(|list| list.length()).unwrap_or_default();
+    let after = host
+        .query_selector_all("#ask .ai-talk li")
+        .map(|list| list.length())
+        .unwrap_or_default();
     if after != before {
-        wrong.push(format!("запоздавший ответ лёг в разговор: пунктов {before} → {after}"));
+        wrong.push(format!(
+            "запоздавший ответ лёг в разговор: пунктов {before} → {after}"
+        ));
     }
 
     // Ответ кончился, а текста в нём нет — словами, вопрос — в поле.
@@ -422,7 +531,11 @@ async fn a_refused_key_a_dropped_network_and_a_stop_are_said_in_words() {
     if !wait_for(&host, t(lang, Key::AiEmpty)).await {
         wrong.push("о пустом ответе — ни слова".to_owned());
     }
-    if !until(|| value(&host, t(lang, Key::AiQuestion), "textarea").as_deref() == Some("Вопрос без ответа")).await {
+    if !until(|| {
+        value(&host, t(lang, Key::AiQuestion), "textarea").as_deref() == Some("Вопрос без ответа")
+    })
+    .await
+    {
         wrong.push("вопрос без ответа не остался в поле".to_owned());
     }
     drop(mounted);
@@ -453,20 +566,34 @@ async fn the_window_gives_language_day_colors_and_my_data() {
         scheme: "dark".to_owned(),
         vars: vec![("--surface".to_owned(), "#1a1b1c".to_owned())],
     };
-    inbox.take(ToFrame::state(Lang::En, Date::new(2026, 11, 20), true, Some(colors)));
+    inbox.take(ToFrame::state(
+        Lang::En,
+        Date::new(2026, 11, 20),
+        true,
+        Some(colors),
+    ));
     if !wait_for(&host, t(Lang::En, Key::AiAbout)).await {
         wrong.push("рамка не перешла на язык окна".to_owned());
     }
-    let root = window().document().and_then(|document| document.document_element()).expect("есть <html>");
+    let root = window()
+        .document()
+        .and_then(|document| document.document_element())
+        .expect("есть <html>");
     if root.get_attribute("lang").as_deref() != Some("en") {
         wrong.push(format!("у <html> язык {:?}", root.get_attribute("lang")));
     }
-    let surface = root.unchecked_ref::<HtmlElement>().style().get_property_value("--surface").unwrap_or_default();
+    let surface = root
+        .unchecked_ref::<HtmlElement>()
+        .style()
+        .get_property_value("--surface")
+        .unwrap_or_default();
     if surface.trim() != "#1a1b1c" {
         wrong.push(format!("свой цвет окна у <html>: «{surface}»"));
     }
     // «Мои данные», о которых рамка не просила, — мимо поля вопроса.
-    inbox.take(ToFrame::Me { text: "Unasked".to_owned() });
+    inbox.take(ToFrame::Me {
+        text: "Unasked".to_owned(),
+    });
     if inbox.incoming.get_untracked().is_some() {
         wrong.push("рамка взяла «мои данные», о которых не просила".to_owned());
     }
@@ -479,24 +606,40 @@ async fn the_window_gives_language_day_colors_and_my_data() {
     inbox.take(ToFrame::Me {
         text: "Regime: turnover tax".to_owned(),
     });
-    if !until(|| value(&host, t(Lang::En, Key::AiQuestion), "textarea").as_deref() == Some("Regime: turnover tax")).await {
+    if !until(|| {
+        value(&host, t(Lang::En, Key::AiQuestion), "textarea").as_deref()
+            == Some("Regime: turnover tax")
+    })
+    .await
+    {
         wrong.push("«мои данные» окна не встали в поле".to_owned());
     }
     // Ответ — один на нажатие: второй — мимо.
-    inbox.take(ToFrame::Me { text: "Again".to_owned() });
+    inbox.take(ToFrame::Me {
+        text: "Again".to_owned(),
+    });
     if inbox.incoming.get_untracked().is_some() {
         wrong.push("рамка взяла «мои данные» второй раз на одно нажатие".to_owned());
     }
-    plan(&format!(r#"{{"status":200,"chunks":{}}}"#, claude_chunks(true)));
+    plan(&format!(
+        r#"{{"status":200,"chunks":{}}}"#,
+        claude_chunks(true)
+    ));
     press_when_ready(&host, t(Lang::En, Key::AiAsk)).await;
     if !until(|| calls().contains("Today is 2026-11-20")).await {
         wrong.push("день окна не ушёл модели".to_owned());
     }
     // Цвета программы — снова свои у рамки.
     inbox.take(ToFrame::state(Lang::En, None, true, None));
-    let surface = root.unchecked_ref::<HtmlElement>().style().get_property_value("--surface").unwrap_or_default();
+    let surface = root
+        .unchecked_ref::<HtmlElement>()
+        .style()
+        .get_property_value("--surface")
+        .unwrap_or_default();
     if !surface.is_empty() {
-        wrong.push(format!("свой цвет остался после цветов программы: «{surface}»"));
+        wrong.push(format!(
+            "свой цвет остался после цветов программы: «{surface}»"
+        ));
     }
     drop(mounted);
     host.remove();
@@ -536,9 +679,14 @@ async fn a_key_comes_only_from_the_frame_itself() {
     let mine = Setup::new(Provider::Claude, "sk-ant-mine-9999", "").expect("годится");
     store::save(&mine);
     let _ = window().dispatch_event(&web_sys::Event::new("focus").expect("событие создаётся"));
-    let connected = fill(t(Lang::Ru, Key::AiConnected), &["Claude", "claude-opus-5-5", "9999"]);
+    let connected = fill(
+        t(Lang::Ru, Key::AiConnected),
+        &["Claude", "claude-opus-5-5", "9999"],
+    );
     if !wait_for(&host, &connected).await {
-        wrong.push(format!("ключ другой вкладки не закрыл форму: нет строки «{connected}»"));
+        wrong.push(format!(
+            "ключ другой вкладки не закрыл форму: нет строки «{connected}»"
+        ));
     }
     if !until(|| {
         said(&FromFrame::Connected {

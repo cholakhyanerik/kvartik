@@ -93,7 +93,10 @@ impl ClientData {
         if self.name.is_empty() {
             return Err(ClientError::NoName);
         }
-        if self.payment_days.is_some_and(|days| days > Self::MAX_PAYMENT_DAYS) {
+        if self
+            .payment_days
+            .is_some_and(|days| days > Self::MAX_PAYMENT_DAYS)
+        {
             return Err(ClientError::PaymentDays);
         }
         Ok(())
@@ -247,9 +250,7 @@ impl Client {
     /// и восстанавливают.
     pub fn deleted(clients: &[Client]) -> Vec<&Client> {
         let mut deleted: Vec<&Client> = clients.iter().filter(|c| c.is_deleted()).collect();
-        deleted.sort_by(|a, b| {
-            (b.meta.deleted(), b.id()).cmp(&(a.meta.deleted(), a.id()))
-        });
+        deleted.sort_by_key(|a| std::cmp::Reverse((a.meta.deleted(), a.id())));
         deleted
     }
 }

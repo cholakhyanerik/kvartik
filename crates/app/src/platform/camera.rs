@@ -72,7 +72,9 @@ fn object(pairs: &[(&str, JsValue)]) -> JsValue {
 
 /// Имя исключения DOM, если это оно.
 fn name_of(error: &JsValue) -> Option<String> {
-    Reflect::get(error, &JsValue::from_str("name")).ok()?.as_string()
+    Reflect::get(error, &JsValue::from_str("name"))
+        .ok()?
+        .as_string()
 }
 
 impl Camera {
@@ -98,7 +100,8 @@ impl Camera {
                 ]),
             ),
         ]);
-        let started = call(&devices, "getUserMedia", &[&constraints]).map_err(|error| failure(&error))?;
+        let started =
+            call(&devices, "getUserMedia", &[&constraints]).map_err(|error| failure(&error))?;
         let stream = started
             .unchecked_into::<Promise>()
             .await
@@ -106,7 +109,11 @@ impl Camera {
         // Холст — до видео: не вышло — поток гаснет сразу (`with`).
         let camera = Self::with(stream, video)?;
         // На iPhone видео без `playsinline` открылось бы на весь экран.
-        for (name, value) in [("playsInline", JsValue::TRUE), ("muted", JsValue::TRUE), ("srcObject", camera.stream.clone())] {
+        for (name, value) in [
+            ("playsInline", JsValue::TRUE),
+            ("muted", JsValue::TRUE),
+            ("srcObject", camera.stream.clone()),
+        ] {
             let _ = Reflect::set(&camera.video, &JsValue::from_str(name), &value);
         }
         if let Ok(playing) = call(&camera.video, "play", &[]) {
@@ -129,7 +136,9 @@ impl Camera {
         let options = object(&[("willReadFrequently", JsValue::TRUE)]);
         let context = canvas
             .as_ref()
-            .and_then(|canvas| call(canvas, "getContext", &[&JsValue::from_str("2d"), &options]).ok())
+            .and_then(|canvas| {
+                call(canvas, "getContext", &[&JsValue::from_str("2d"), &options]).ok()
+            })
             .filter(|context| !context.is_null() && !context.is_undefined());
         let (Some(canvas), Some(context)) = (canvas, context) else {
             stop(&stream);
@@ -146,29 +155,48 @@ impl Camera {
     /// Кадр с камеры, уменьшенный до `max_side` точек по длинной стороне;
     /// `None` — видео ещё не готово.
     pub fn frame(&self, max_side: usize) -> Option<Frame> {
-        let size = |name: &str| Reflect::get(&self.video, &JsValue::from_str(name)).ok()?.as_f64();
+        let size = |name: &str| {
+            Reflect::get(&self.video, &JsValue::from_str(name))
+                .ok()?
+                .as_f64()
+        };
         let (width, height) = (size("videoWidth")?, size("videoHeight")?);
         if width < 1.0 || height < 1.0 {
             return None;
         }
         let scale = (max_side as f64 / width.max(height)).min(1.0);
-        let (w, h) = ((width * scale).round().max(1.0), (height * scale).round().max(1.0));
+        let (w, h) = (
+            (width * scale).round().max(1.0),
+            (height * scale).round().max(1.0),
+        );
         for (name, value) in [("width", w), ("height", h)] {
             if size_of(&self.canvas, name) != Some(value) {
-                let _ = Reflect::set(&self.canvas, &JsValue::from_str(name), &JsValue::from_f64(value));
+                let _ = Reflect::set(
+                    &self.canvas,
+                    &JsValue::from_str(name),
+                    &JsValue::from_f64(value),
+                );
             }
         }
         let zero = JsValue::from_f64(0.0);
         let (jw, jh) = (JsValue::from_f64(w), JsValue::from_f64(h));
-        call(&self.context, "drawImage", &[&self.video, &zero, &zero, &jw, &jh]).ok()?;
+        call(
+            &self.context,
+            "drawImage",
+            &[&self.video, &zero, &zero, &jw, &jh],
+        )
+        .ok()?;
         let image = call(&self.context, "getImageData", &[&zero, &zero, &jw, &jh]).ok()?;
-        let rgba = Uint8Array::new(&Reflect::get(&image, &JsValue::from_str("data")).ok()?).to_vec();
+        let rgba =
+            Uint8Array::new(&Reflect::get(&image, &JsValue::from_str("data")).ok()?).to_vec();
         // Яркость по BT.601 — целыми: 77, 150 и 29 в сумме 256.
         let gray = rgba
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|p| ((77 * u32::from(p[0]) + 150 * u32::from(p[1]) + 29 * u32::from(p[2])) >> 8) as u8)
+            .map(|p| {
+                ((77 * u32::from(p[0]) + 150 * u32::from(p[1]) + 29 * u32::from(p[2])) >> 8) as u8
+            })
             .collect();
         Some(Frame {
             width: w as usize,
@@ -188,7 +216,9 @@ impl Drop for Camera {
 }
 
 fn size_of(target: &JsValue, name: &str) -> Option<f64> {
-    Reflect::get(target, &JsValue::from_str(name)).ok()?.as_f64()
+    Reflect::get(target, &JsValue::from_str(name))
+        .ok()?
+        .as_f64()
 }
 
 /// Остановить все дорожки потока.
@@ -206,7 +236,9 @@ fn failure(error: &JsValue) -> CameraError {
     web_sys::console::error_2(&"Kvartik, камера:".into(), error);
     match name_of(error).as_deref() {
         Some("NotAllowedError" | "SecurityError") => CameraError::Denied,
-        Some("NotFoundError" | "NotReadableError" | "OverconstrainedError" | "AbortError") => CameraError::Missing,
+        Some("NotFoundError" | "NotReadableError" | "OverconstrainedError" | "AbortError") => {
+            CameraError::Missing
+        }
         _ => CameraError::Failed,
     }
 }

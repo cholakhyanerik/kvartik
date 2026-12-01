@@ -30,8 +30,8 @@ use std::future::Future;
 use serde_json::value::RawValue;
 
 use super::{
-    CopyId, Deflater, Entry, Header, PACK_LEVEL, PLAIN_HEAD_BYTES, PLAIN_TAIL, Part, RECORD_WEIGHT, RecordOut,
-    SLICE_BYTES, packed_bound, plain_head,
+    CopyId, Deflater, Entry, Header, PACK_LEVEL, PLAIN_HEAD_BYTES, PLAIN_TAIL, Part, RECORD_WEIGHT,
+    RecordOut, SLICE_BYTES, packed_bound, plain_head,
 };
 
 /// Где кончается часть копии — по одним размерам записей ([`Entry::plain_bytes`]):
@@ -200,9 +200,16 @@ impl Stream {
     /// и частями по плану `plan` ([`plan`]); частей в нём — от одной до
     /// [`super::MAX_PARTS`]: больше окно проверяет и не собирает.
     pub fn new(header: &Header, shared: Vec<Entry>, plan: Vec<usize>, limit: usize) -> Self {
-        let shared_bytes = shared.iter().map(Entry::plain_bytes).fold(0, usize::saturating_add);
+        let shared_bytes = shared
+            .iter()
+            .map(Entry::plain_bytes)
+            .fold(0, usize::saturating_add);
         let copy = CopyId::random();
-        let first = plan.first().copied().unwrap_or(0).saturating_add(GROWTH_BYTES);
+        let first = plan
+            .first()
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(GROWTH_BYTES);
         let packer = start(header, copy, plan.len(), &shared, 1, first);
         Self {
             header: header.clone(),
@@ -274,7 +281,14 @@ impl Stream {
 
 /// Сжатие части `number` из `of` с общими записями `shared` впереди; `plain` —
 /// сколько байтов открытого текста ждать.
-fn start(header: &Header, copy: CopyId, of: usize, shared: &[Entry], number: usize, plain: usize) -> Packer {
+fn start(
+    header: &Header,
+    copy: CopyId,
+    of: usize,
+    shared: &[Entry],
+    number: usize,
+    plain: usize,
+) -> Packer {
     let header = if of < 2 {
         header.clone()
     } else {

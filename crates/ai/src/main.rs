@@ -29,7 +29,12 @@ fn main() {
         return;
     };
     let location = window.location();
-    let lang = location.search().ok().as_deref().and_then(lang_of).unwrap_or(Lang::Am);
+    let lang = location
+        .search()
+        .ok()
+        .as_deref()
+        .and_then(lang_of)
+        .unwrap_or(Lang::Am);
     let host = location.host().unwrap_or_default();
     match frame::parent_origin(&host).filter(|_| framed(&window)) {
         Some(parent) => bridge::start(parent, lang),

@@ -224,7 +224,10 @@ mod browser {
             include_str!("../../style/base.css"),
         )));
         body.append_child(&style).expect("вставляется");
-        let host: HtmlElement = document.create_element("div").expect("создаётся").unchecked_into();
+        let host: HtmlElement = document
+            .create_element("div")
+            .expect("создаётся")
+            .unchecked_into();
         body.append_child(&host).expect("вставляется");
         let (lang, _) = signal(Lang::Ru);
         let mounted = leptos::mount::mount_to(host.clone(), move || failed(lang, || {}));

@@ -178,7 +178,8 @@ impl<'de> Deserialize<'de> for Version {
             }
 
             fn visit_str<E: de::Error>(self, text: &str) -> Result<Version, E> {
-                Version::parse(text).ok_or_else(|| E::invalid_value(de::Unexpected::Str(text), &self))
+                Version::parse(text)
+                    .ok_or_else(|| E::invalid_value(de::Unexpected::Str(text), &self))
             }
         }
 
@@ -201,7 +202,11 @@ impl Percent {
 
     /// Процент из сотых долей: 4,5 % — 450. `None` — больше ста процентов.
     pub const fn from_hundredths(hundredths: u16) -> Option<Self> {
-        if hundredths <= Self::WHOLE.0 { Some(Self(hundredths)) } else { None }
+        if hundredths <= Self::WHOLE.0 {
+            Some(Self(hundredths))
+        } else {
+            None
+        }
     }
 
     /// Процент из записи `4.5`, `10`, `1.5`. `None` — не число от 0 до 100
@@ -210,11 +215,14 @@ impl Percent {
     /// а прочее угадывать нельзя.
     pub fn parse(text: &str) -> Option<Self> {
         let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
-        let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        let digits =
+            |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
         if !digits(whole) || (whole.len() > 1 && whole.starts_with('0')) || whole.len() > 3 {
             return None;
         }
-        if text.contains('.') && (!digits(fraction) || fraction.len() > 2 || fraction.ends_with('0')) {
+        if text.contains('.')
+            && (!digits(fraction) || fraction.len() > 2 || fraction.ends_with('0'))
+        {
             return None;
         }
         let whole: u16 = whole.parse().ok()?;
@@ -274,7 +282,8 @@ impl<'de> Deserialize<'de> for Percent {
             }
 
             fn visit_str<E: de::Error>(self, text: &str) -> Result<Percent, E> {
-                Percent::parse(text).ok_or_else(|| E::invalid_value(de::Unexpected::Str(text), &self))
+                Percent::parse(text)
+                    .ok_or_else(|| E::invalid_value(de::Unexpected::Str(text), &self))
             }
         }
 
@@ -343,7 +352,10 @@ impl Source {
         let no_link = |article: &str| !article.contains("://");
         sound(&self.law, &self.article, &self.url)
             && no_link(&self.article)
-            && self.also.iter().all(|also| sound(&also.law, &also.article, &also.url) && no_link(&also.article))
+            && self
+                .also
+                .iter()
+                .all(|also| sound(&also.law, &also.article, &also.url) && no_link(&also.article))
     }
 
     /// Акт без закона, который ввёл норму: `ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք
@@ -451,10 +463,9 @@ impl Rule for Exclusion {
     /// здесь — начало кода.
     fn same_subject(&self, other: &Self) -> bool {
         self.codes.iter().any(|code| {
-            other
-                .codes
-                .iter()
-                .any(|another| code.starts_with(another.as_str()) || another.starts_with(code.as_str()))
+            other.codes.iter().any(|another| {
+                code.starts_with(another.as_str()) || another.starts_with(code.as_str())
+            })
         })
     }
 
@@ -550,7 +561,9 @@ impl Rule for Rate {
         let rate = self.rate.hundredths() > 0;
         match (self.deduction, self.floor) {
             (None, None) => rate,
-            (Some(deduction), Some(floor)) => rate && deduction.hundredths() > 0 && floor < self.rate,
+            (Some(deduction), Some(floor)) => {
+                rate && deduction.hundredths() > 0 && floor < self.rate
+            }
             (Some(_), None) | (None, Some(_)) => false,
         }
     }
@@ -684,14 +697,21 @@ impl Rule for Expenses {
     /// исключённых; повторов нет.
     fn usable(&self) -> bool {
         let unique = |list: &[Nature]| list.iter().enumerate().all(|(i, a)| !list[..i].contains(a));
-        let proofs_unique = self.proofs.iter().enumerate().all(|(i, a)| !self.proofs[..i].contains(a));
+        let proofs_unique = self
+            .proofs
+            .iter()
+            .enumerate()
+            .all(|(i, a)| !self.proofs[..i].contains(a));
         !self.proofs.is_empty()
             && proofs_unique
             && !self.proofs.contains(&Proof::BankPayment)
             && !self.proofs.contains(&Proof::None)
             && unique(&self.payment_only)
             && unique(&self.excluded)
-            && !self.payment_only.iter().any(|nature| self.excluded.contains(nature))
+            && !self
+                .payment_only
+                .iter()
+                .any(|nature| self.excluded.contains(nature))
     }
 }
 
@@ -738,9 +758,15 @@ impl Rule for QuarterKinds {
 
     /// Строки есть и не повторяются, дни — целые кварталы.
     fn usable(&self) -> bool {
-        let unique = self.kinds.iter().enumerate().all(|(i, a)| !self.kinds[..i].contains(a));
+        let unique = self
+            .kinds
+            .iter()
+            .enumerate()
+            .all(|(i, a)| !self.kinds[..i].contains(a));
         let quarters = self.from.quarter().first_day() == self.from
-            && self.until.is_none_or(|until| until.quarter().last_day() == until);
+            && self
+                .until
+                .is_none_or(|until| until.quarter().last_day() == until);
         !self.kinds.is_empty() && unique && quarters
     }
 }
@@ -881,7 +907,12 @@ impl Rule for TurnoverForm {
         let mut points: Vec<&str> = self
             .lines
             .iter()
-            .flat_map(|line| line.section.as_deref().into_iter().chain([line.row.as_str()]))
+            .flat_map(|line| {
+                line.section
+                    .as_deref()
+                    .into_iter()
+                    .chain([line.row.as_str()])
+            })
             .collect();
         points.extend([self.total.as_str(), self.turnover.as_str()]);
         let fields = self.fields.list();
@@ -892,10 +923,14 @@ impl Rule for TurnoverForm {
             .enumerate()
             .all(|(i, a)| !self.lines[..i].iter().any(|b| b.kind == a.kind));
         let quarters = self.from.quarter().first_day() == self.from
-            && self.until.is_none_or(|until| until.quarter().last_day() == until);
+            && self
+                .until
+                .is_none_or(|until| until.quarter().last_day() == until);
         !self.lines.is_empty()
             && kinds
-            && points.iter().all(|point| form_number(point) && !point.contains('.'))
+            && points
+                .iter()
+                .all(|point| form_number(point) && !point.contains('.'))
             && fields.iter().all(|field| form_number(field))
             && unique(&points)
             && unique(&fields)
@@ -1033,9 +1068,13 @@ impl Rule for StampDuty {
         };
         let bounds: Option<Vec<i64>> = rest.iter().map(|step| step.up_to).collect();
         let rising = bounds.is_some_and(|bounds| {
-            bounds.first().is_none_or(|first| *first >= 0) && bounds.windows(2).all(|pair| pair[0] < pair[1])
+            bounds.first().is_none_or(|first| *first >= 0)
+                && bounds.windows(2).all(|pair| pair[0] < pair[1])
         });
-        rising && last.up_to.is_none() && self.steps.iter().all(|step| step.amount > 0) && self.due.usable()
+        rising
+            && last.up_to.is_none()
+            && self.steps.iter().all(|step| step.amount > 0)
+            && self.due.usable()
     }
 }
 
@@ -1350,7 +1389,11 @@ impl Rule for DeadlineShift {
     /// Дни недели — от 1 до 7, без повторов, и рабочий день в неделе есть:
     /// иначе перенос не кончился бы никогда.
     fn usable(&self) -> bool {
-        let unique = self.weekend.iter().enumerate().all(|(i, a)| !self.weekend[..i].contains(a));
+        let unique = self
+            .weekend
+            .iter()
+            .enumerate()
+            .all(|(i, a)| !self.weekend[..i].contains(a));
         !self.weekend.is_empty()
             && self.weekend.len() < 7
             && unique
@@ -1400,7 +1443,11 @@ impl Rule for Holidays {
 
     /// Дни есть, каждый — в каждом году, без повторов.
     fn usable(&self) -> bool {
-        let unique = self.days.iter().enumerate().all(|(i, a)| !self.days[..i].contains(a));
+        let unique = self
+            .days
+            .iter()
+            .enumerate()
+            .all(|(i, a)| !self.days[..i].contains(a));
         !self.days.is_empty() && unique && self.days.iter().all(|day| day.usable())
     }
 }
@@ -1607,7 +1654,10 @@ impl Rules {
     /// сверки источника; `None` — записей нет. До конца следующего за ним
     /// года общий календарь сроков (`tax::calendar`) сроки и обещает.
     pub fn checked(&self) -> Option<Date> {
-        self.sources().into_iter().map(|source| source.checked).max()
+        self.sources()
+            .into_iter()
+            .map(|source| source.checked)
+            .max()
     }
 
     /// Акты, на которых стоят правила, — по разу, в порядке файла: записи

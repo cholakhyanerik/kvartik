@@ -161,14 +161,19 @@ pub fn file_name(day: Date, tag: DeviceTag) -> String {
 /// main, `file_system_access_safe_move_helper.cc`, `RequireAfterWriteChecks`,
 /// 2026-11-29), — а записанный файл он уже проверил при `close`.
 pub fn writing_name(name: &str) -> String {
-    format!("{}{WRITING}{SUFFIX}", name.strip_suffix(SUFFIX).unwrap_or(name))
+    format!(
+        "{}{WRITING}{SUFFIX}",
+        name.strip_suffix(SUFFIX).unwrap_or(name)
+    )
 }
 
 /// День файла автокопии этого устройства — и одной копии, и её части
 /// (шапка модуля); `None` — имя не его: чужое, другого устройства или
 /// похожее, но не по образцу целиком.
 pub fn day_of(name: &str, tag: DeviceTag) -> Option<Date> {
-    named(name).filter(|named| named.tag == tag).map(|named| named.day)
+    named(name)
+        .filter(|named| named.tag == tag)
+        .map(|named| named.day)
 }
 
 /// Файл автокопии любого устройства: день, метка и часть.
@@ -189,7 +194,10 @@ pub fn named(name: &str) -> Option<Named> {
     let mark = mark.strip_prefix('-')?;
     let (tag, part) = match mark.split_at_checked(4)? {
         (tag, "") => (tag, None),
-        (tag, part) => (tag, Some(super::backup::part_of_name(part.strip_prefix('-')?)?)),
+        (tag, part) => (
+            tag,
+            Some(super::backup::part_of_name(part.strip_prefix('-')?)?),
+        ),
     };
     Some(Named {
         day: Date::from_iso(day)?,
@@ -256,7 +264,8 @@ pub fn newest(files: &[(String, i64)], now: i64) -> Vec<Found<'_>> {
         .filter_map(|(name, at)| Some((named(name)?, *at, name.as_str())))
         .collect();
     // Равные моменты — имя побольше: выбор не зависит от порядка в папке.
-    let later = |a: &&(Named, i64, &str), b: &&(Named, i64, &str)| a.1.cmp(&b.1).then_with(|| a.2.cmp(b.2));
+    let later =
+        |a: &&(Named, i64, &str), b: &&(Named, i64, &str)| a.1.cmp(&b.1).then_with(|| a.2.cmp(b.2));
     let trusted = now.saturating_add(DAY_MILLIS);
     let freshest = ours
         .iter()
@@ -283,13 +292,17 @@ pub fn newest(files: &[(String, i64)], now: i64) -> Vec<Found<'_>> {
         .map(|&(last, _, _)| {
             let mut copy: Vec<(u16, &str)> = ours
                 .iter()
-                .filter(|(named, _, _)| named.day == last.day && named.tag == last.tag && of(named) == of(&last))
+                .filter(|(named, _, _)| {
+                    named.day == last.day && named.tag == last.tag && of(named) == of(&last)
+                })
                 .map(|(named, _, name)| (named.part.map_or(1, |(number, _)| number), *name))
                 .collect();
             copy.sort_unstable();
             copy.dedup_by_key(|(number, _)| *number);
             let parts = of(&last).unwrap_or(1);
-            let missing = (1..=parts).filter(|number| !copy.iter().any(|(at, _)| at == number)).collect();
+            let missing = (1..=parts)
+                .filter(|number| !copy.iter().any(|(at, _)| at == number))
+                .collect();
             Found {
                 tag: last.tag,
                 day: last.day,
@@ -354,12 +367,19 @@ pub fn leftover(name: &str, tag: DeviceTag, today: Date) -> bool {
     let file = match name.strip_suffix(".crswap") {
         // `.1`, `.2`… перед `.crswap` — номер временного файла.
         Some(rest) => match rest.rsplit_once('.') {
-            Some((file, number)) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => file,
+            Some((file, number))
+                if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) =>
+            {
+                file
+            }
             _ => rest,
         },
         None => name,
     };
-    let file: Cow<'_, str> = match file.strip_suffix(SUFFIX).and_then(|stem| stem.strip_suffix(WRITING)) {
+    let file: Cow<'_, str> = match file
+        .strip_suffix(SUFFIX)
+        .and_then(|stem| stem.strip_suffix(WRITING))
+    {
         Some(stem) => format!("{stem}{SUFFIX}").into(),
         // Не `.crswap` и не временное — сам файл копии: его судьба — [`stale`].
         None if file.len() == name.len() => return false,
@@ -390,7 +410,12 @@ pub const REFRESH_WAIT_MILLIS: i64 = 10_000;
 /// 2026-11-03). Без этого автокопия, которой ни разу не удалось записать
 /// данные, введённые до неё, молчала бы до первой правки (ревью задачи 29).
 /// `done_day` — день `done` по календарю устройства.
-pub fn refresh_due(done: Option<Timestamp>, now: Timestamp, done_day: Option<Date>, today: Date) -> bool {
+pub fn refresh_due(
+    done: Option<Timestamp>,
+    now: Timestamp,
+    done_day: Option<Date>,
+    today: Date,
+) -> bool {
     done.is_none_or(|done| done > now || done_day != Some(today))
 }
 

@@ -39,7 +39,11 @@ enum Coverage {
 /// Семейства окна (`tools/fonts.py`): имя в `fonts.css`, переменные весов
 /// его начертаний в `tokens.css` и что оно обязано рисовать.
 const FAMILIES: [(&str, &[&str], Coverage); 3] = [
-    ("Kvartik Sans", &["--weight-regular", "--weight-strong"], Coverage::All),
+    (
+        "Kvartik Sans",
+        &["--weight-regular", "--weight-strong"],
+        Coverage::All,
+    ),
     ("Kvartik Serif", &["--weight-heading"], Coverage::All),
     ("Kvartik Display", &["--weight-regular"], Coverage::Display),
 ];
@@ -132,7 +136,11 @@ fn family_weights(names: &[&str]) -> BTreeSet<u16> {
     let weights = token_weights();
     names
         .iter()
-        .map(|name| *weights.get(*name).unwrap_or_else(|| panic!("{name} нет в tokens.css")))
+        .map(|name| {
+            *weights
+                .get(*name)
+                .unwrap_or_else(|| panic!("{name} нет в tokens.css"))
+        })
         .collect()
 }
 
@@ -265,7 +273,8 @@ fn needed() -> BTreeSet<char> {
             text += t(lang, *key);
         }
     }
-    let notes = fs::read_to_string(app_dir().join("public/notes.json")).expect("notes.json читается");
+    let notes =
+        fs::read_to_string(app_dir().join("public/notes.json")).expect("notes.json читается");
     for note in Notes::parse(&notes).expect("notes.json разбирается").all() {
         for lang in Lang::ALL {
             for item in note.items(lang) {
@@ -305,8 +314,13 @@ fn needed() -> BTreeSet<char> {
     // что окно. Цитатные блоки — заметки для человека — на страницу не идут.
     for doc in Legal::ALL {
         for lang in Lang::ALL {
-            let path = app_dir().join(format!("../../docs/legal/{}.{}.md", doc.name(), lang.code()));
-            let source = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            let path = app_dir().join(format!(
+                "../../docs/legal/{}.{}.md",
+                doc.name(),
+                lang.code()
+            ));
+            let source = fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
             for line in source.lines().filter(|line| !line.starts_with('>')) {
                 text += line;
             }
@@ -394,12 +408,17 @@ fn faces_match_the_weights_of_tokens() {
             .map(|face| face.weight)
             .collect();
         if declared != family_weights(weights) {
-            wrong.push(format!("{family}: начертания {declared:?}, а в tokens.css {weights:?}"));
+            wrong.push(format!(
+                "{family}: начертания {declared:?}, а в tokens.css {weights:?}"
+            ));
         }
     }
     for face in &faces {
         if !FAMILIES.iter().any(|(family, _, _)| *family == face.family) {
-            wrong.push(format!("{}: семейства «{}» нет в списке", face.file, face.family));
+            wrong.push(format!(
+                "{}: семейства «{}» нет в списке",
+                face.file, face.family
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -442,7 +461,11 @@ fn digits_can_be_tabular() {
         let font = Font::open(&face.file);
         let glyphs = font.glyphs();
         let Some(widths) = ('0'..='9')
-            .map(|digit| glyphs.get(&u32::from(digit)).map(|&glyph| font.advance(glyph)))
+            .map(|digit| {
+                glyphs
+                    .get(&u32::from(digit))
+                    .map(|&glyph| font.advance(glyph))
+            })
             .collect::<Option<BTreeSet<usize>>>()
         else {
             continue;
@@ -451,7 +474,10 @@ fn digits_can_be_tabular() {
             wrong.push(face.file);
         }
     }
-    assert!(wrong.is_empty(), "цифры разной ширины, а tnum нет: {wrong:?}");
+    assert!(
+        wrong.is_empty(),
+        "цифры разной ширины, а tnum нет: {wrong:?}"
+    );
 }
 
 /// Шрифты документа (задача 12) — те же файлы, что у окна: таблица ядра
@@ -470,7 +496,11 @@ fn document_fonts_copy_the_font_faces() {
     let files = kvartik_core::doc::fonts::FILES;
     let mut wrong = Vec::new();
     if faces.len() != files.len() {
-        wrong.push(format!("в fonts.css {} правил текста и заголовков, в ядре {}", faces.len(), files.len()));
+        wrong.push(format!(
+            "в fonts.css {} правил текста и заголовков, в ядре {}",
+            faces.len(),
+            files.len()
+        ));
     }
     for (face, file) in faces.iter().zip(files) {
         let (family, weight) = file.face.css();

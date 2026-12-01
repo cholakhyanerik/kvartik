@@ -55,7 +55,12 @@ enum Wire {
 
 impl Provider {
     /// Все — в порядке выбора на экране.
-    pub const ALL: [Provider; 4] = [Provider::Claude, Provider::ChatGpt, Provider::Gemini, Provider::Grok];
+    pub const ALL: [Provider; 4] = [
+        Provider::Claude,
+        Provider::ChatGpt,
+        Provider::Gemini,
+        Provider::Grok,
+    ];
 
     /// Имя в записи устройства.
     pub const fn code(self) -> &'static str {
@@ -68,7 +73,9 @@ impl Provider {
     }
 
     pub fn from_code(code: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|provider| provider.code() == code)
+        Self::ALL
+            .into_iter()
+            .find(|provider| provider.code() == code)
     }
 
     /// Имя ИИ на экране — имя продукта, не перевод.
@@ -105,7 +112,9 @@ impl Provider {
         match self {
             Provider::Claude => "https://api.anthropic.com/v1/messages",
             Provider::ChatGpt => "https://api.openai.com/v1/chat/completions",
-            Provider::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            Provider::Gemini => {
+                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+            }
             Provider::Grok => "https://api.x.ai/v1/chat/completions",
         }
     }
@@ -292,7 +301,8 @@ impl Setup {
             "" => provider.model(),
             model => model,
         };
-        let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '/');
+        let allowed =
+            |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '/');
         if model.chars().count() > MAX_MODEL_CHARS || !model.chars().all(allowed) {
             return Err(SetupProblem::Model);
         }
@@ -317,7 +327,12 @@ impl Setup {
     /// а не пошлёт поставщику то, что в ней лежит.
     pub fn parse(text: &str) -> Option<Self> {
         let stored: Read = serde_json::from_str(text).ok()?;
-        Self::new(Provider::from_code(&stored.provider)?, &stored.key, &stored.model).ok()
+        Self::new(
+            Provider::from_code(&stored.provider)?,
+            &stored.key,
+            &stored.model,
+        )
+        .ok()
     }
 
     /// Последние четыре знака ключа — показать, какой подключён, не
@@ -365,7 +380,10 @@ fn instructions(lang: Lang, today: Option<Date>) -> String {
         Lang::Ru => "Russian",
         Lang::En => "English",
     };
-    let today = today.map_or_else(|| "unknown (the device clock is wrong)".to_owned(), Date::iso);
+    let today = today.map_or_else(
+        || "unknown (the device clock is wrong)".to_owned(),
+        Date::iso,
+    );
     let screen = |key: Key| format!("«{}»", t(lang, key));
     format!(
         "You are the tax assistant built into Kvartik, a web app for individual entrepreneurs (ԱՁ) in \
@@ -472,7 +490,10 @@ pub fn request(ask: &Ask<'_>) -> Request {
                 ("anthropic-version", ANTHROPIC_VERSION.to_owned()),
                 // Ключ человека — в его же браузере: заголовок говорит
                 // Anthropic, что это и задумано (без него CORS отказывает).
-                ("anthropic-dangerous-direct-browser-access", "true".to_owned()),
+                (
+                    "anthropic-dangerous-direct-browser-access",
+                    "true".to_owned(),
+                ),
             ];
             if fallback {
                 headers.push(("anthropic-beta", FALLBACK_BETA.to_owned()));
@@ -503,7 +524,10 @@ pub fn request(ask: &Ask<'_>) -> Request {
             };
             Request {
                 url: setup.provider.url(),
-                headers: vec![("content-type", json), ("authorization", format!("Bearer {}", setup.key))],
+                headers: vec![
+                    ("content-type", json),
+                    ("authorization", format!("Bearer {}", setup.key)),
+                ],
                 body: serde_json::to_string(&body).unwrap_or_default(),
             }
         }
@@ -613,12 +637,17 @@ struct ErrorObject {
 fn said(body: &str) -> Option<String> {
     let body = body.trim();
     let error: ErrorBody<'_> = if body.starts_with('[') {
-        serde_json::from_str::<Vec<ErrorBody<'_>>>(body).ok()?.into_iter().next()?
+        serde_json::from_str::<Vec<ErrorBody<'_>>>(body)
+            .ok()?
+            .into_iter()
+            .next()?
     } else {
         serde_json::from_str(body).ok()?
     };
     let text = match error.error {
-        Some(raw) => text_of(raw).or_else(|| serde_json::from_str::<ErrorObject>(raw.get()).ok()?.message)?,
+        Some(raw) => {
+            text_of(raw).or_else(|| serde_json::from_str::<ErrorObject>(raw.get()).ok()?.message)?
+        }
         None => error.message?,
     };
     short(&text)
@@ -626,7 +655,10 @@ fn said(body: &str) -> Option<String> {
 
 /// Кусок JSON, если это строка.
 fn text_of(raw: &RawValue) -> Option<String> {
-    raw.get().starts_with('"').then(|| serde_json::from_str(raw.get()).ok()).flatten()
+    raw.get()
+        .starts_with('"')
+        .then(|| serde_json::from_str(raw.get()).ok())
+        .flatten()
 }
 
 /// Слова одной строкой и не длиннее [`MAX_SAID_CHARS`]; пусто — `None`.
@@ -801,7 +833,9 @@ impl Reader {
         };
         match event.kind.as_str() {
             "content_block_delta" => {
-                if let Some(delta) = event.delta.filter(|delta| delta.kind.as_deref() == Some("text_delta"))
+                if let Some(delta) = event
+                    .delta
+                    .filter(|delta| delta.kind.as_deref() == Some("text_delta"))
                     && let Some(text) = delta.text
                 {
                     self.push(&text);
@@ -873,7 +907,9 @@ fn stream_failure(error: Option<StreamError<'_>>) -> Failure {
             "authentication_error" | "invalid_api_key" => Some(Fault::Key),
             "permission_error" => Some(Fault::Denied),
             "not_found_error" | "model_not_found" => Some(Fault::Model),
-            "rate_limit_error" | "rate_limit_exceeded" | "billing_error" | "insufficient_quota" => Some(Fault::Limit),
+            "rate_limit_error" | "rate_limit_exceeded" | "billing_error" | "insufficient_quota" => {
+                Some(Fault::Limit)
+            }
             "overloaded_error" | "api_error" | "server_error" => Some(Fault::Busy),
             _ => None,
         })
@@ -899,7 +935,9 @@ pub fn plain(text: &str) -> String {
         let body = line.trim_start();
         let indent = &line[..line.len() - body.len()];
         let body = match body.trim_start_matches('#') {
-            rest if rest.len() < body.len() && (rest.is_empty() || rest.starts_with(' ')) => rest.trim_start(),
+            rest if rest.len() < body.len() && (rest.is_empty() || rest.starts_with(' ')) => {
+                rest.trim_start()
+            }
             _ => body,
         };
         out.push_str(indent);
@@ -910,7 +948,9 @@ pub fn plain(text: &str) -> String {
             }
             None => body,
         };
-        out.push_str(&links(&body.replace("**", "").replace("__", "").replace('`', "")));
+        out.push_str(&links(
+            &body.replace("**", "").replace("__", "").replace('`', ""),
+        ));
     }
     out
 }
@@ -928,7 +968,10 @@ fn links(line: &str) -> String {
             break;
         };
         let url = &tail[..close];
-        if label.contains(['[', ']']) || !url.starts_with("http") || url.contains(char::is_whitespace) {
+        if label.contains(['[', ']'])
+            || !url.starts_with("http")
+            || url.contains(char::is_whitespace)
+        {
             out.push_str(&rest[..=open]);
             rest = after;
             continue;
@@ -984,15 +1027,21 @@ pub fn pieces(text: &str) -> Vec<Piece<'_>> {
     while let Some(at) = rest[kept..].find("https://").map(|at| at + kept) {
         let tail = &rest[at..];
         let end = tail
-            .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '«' | '»' | '“' | '”' | '\''))
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '<' | '>' | '"' | '«' | '»' | '“' | '”' | '\'')
+            })
             .unwrap_or(tail.len());
         let url = tail[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
         // Сайт — до первого `/`, `?`, `#` или `\` (`\` у `https` — то же,
         // что `/`, по стандарту URL WHATWG), а с `логин:пароль@` впереди
         // браузер ведёт на сайт после `@`: `https://arlis.am:1@evil.example`
         // — это evil.example. Такой адрес — текстом (ревью задачи 102).
-        let authority = url["https://".len()..].split(['/', '?', '#', '\\']).next().unwrap_or_default();
-        let host = (!authority.contains('@')).then(|| authority.split(':').next().unwrap_or_default());
+        let authority = url["https://".len()..]
+            .split(['/', '?', '#', '\\'])
+            .next()
+            .unwrap_or_default();
+        let host =
+            (!authority.contains('@')).then(|| authority.split(':').next().unwrap_or_default());
         if url.len() > "https://".len() && host.is_some_and(|host| LINKED.contains(&host)) {
             if at > 0 {
                 out.push(Piece::Text(&rest[..at]));
@@ -1031,10 +1080,16 @@ pub fn about_me(lang: Lang, profile: &ProfileData, today: Date) -> String {
     }
     for code in &profile.activities {
         let kind = turnover::kind_of(Some(profile), code, today);
-        lines.push(fill(t(lang, Key::AiMeCode), &[&code.to_string(), t(lang, turnover::kind_key(kind))]));
+        lines.push(fill(
+            t(lang, Key::AiMeCode),
+            &[&code.to_string(), t(lang, turnover::kind_key(kind))],
+        ));
     }
     if let Some(day) = profile.person.registered {
-        lines.push(fill(t(lang, Key::AiMeRegistered), &[&i18n::date(lang, day)]));
+        lines.push(fill(
+            t(lang, Key::AiMeRegistered),
+            &[&i18n::date(lang, day)],
+        ));
     }
     if let Some(residency) = profile.person.residency {
         lines.push(

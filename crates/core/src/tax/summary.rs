@@ -68,7 +68,11 @@ pub enum Previous {
     /// В квартале ИП ушёл с налога с оборота — с этого дня, а `micro` — с
     /// микропредпринимательства (задача 100): налог такого квартала считает
     /// бухгалтер (`turnover::Regime::Left`).
-    Left { quarter: Quarter, from: Date, micro: bool },
+    Left {
+        quarter: Quarter,
+        from: Date,
+        micro: bool,
+    },
 }
 
 /// Годовые платежи года.
@@ -104,7 +108,10 @@ pub fn row(books: Books<'_>, today: Date) -> Row {
                 })
         }),
     };
-    let previous = today.quarter().previous().and_then(|quarter| previous(books, quarter));
+    let previous = today
+        .quarter()
+        .previous()
+        .and_then(|quarter| previous(books, quarter));
     let year = annual::due_year(today, books.profile.map(|profile| &profile.person));
     let annual = annual::year(books, year);
     Row {
@@ -133,12 +140,14 @@ fn previous(books: Books<'_>, quarter: Quarter) -> Option<Previous> {
         // Расчёт за квартал на налоге с оборота подают не всегда: ИП ещё не
         // был зарегистрирован или весь квартал стоял — тогда и срока нет
         // (`deadlines::quarter_deadline`).
-        Regime::Turnover => deadlines::quarter_deadline(books, quarter).map(|due| Previous::ToPay {
-            quarter,
-            tax: tax.tax,
-            complete: tax.complete(),
-            due,
-        }),
+        Regime::Turnover => {
+            deadlines::quarter_deadline(books, quarter).map(|due| Previous::ToPay {
+                quarter,
+                tax: tax.tax,
+                complete: tax.complete(),
+                due,
+            })
+        }
         Regime::Left { from, why } => Some(Previous::Left {
             quarter,
             from,

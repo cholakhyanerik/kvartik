@@ -108,7 +108,8 @@ fn code(text: &str) -> ActivityCode {
 
 fn operation(entry: &Entry) -> Operation {
     let rate = entry.rate_e4.map(|e4| {
-        ExchangeRate::new(entry.currency, e4, entry.date, RateSource::Manual).expect("курс случая годен")
+        ExchangeRate::new(entry.currency, e4, entry.date, RateSource::Manual)
+            .expect("курс случая годен")
     });
     let data = OperationData {
         flow: entry.flow,
@@ -126,12 +127,14 @@ fn operation(entry: &Entry) -> Operation {
         income_kind: entry.income_kind,
         attachments: Vec::new(),
     };
-    Operation::create(data, Timestamp::from_unix_millis(1_760_000_000_000)).expect("запись случая годна")
+    Operation::create(data, Timestamp::from_unix_millis(1_760_000_000_000))
+        .expect("запись случая годна")
 }
 
 fn quarter(text: &str) -> Quarter {
     let (year, number) = text.split_once('-').expect("квартал — ГГГГ-N");
-    Quarter::new(year.parse().expect("год"), number.parse().expect("номер")).expect("квартал из календаря")
+    Quarter::new(year.parse().expect("год"), number.parse().expect("номер"))
+        .expect("квартал из календаря")
 }
 
 #[test]
@@ -146,12 +149,26 @@ fn every_case_holds() {
     assert!(!files.is_empty(), "случаев нет");
     let mut wrong = Vec::new();
     for path in files {
-        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let text = fs::read_to_string(&path).expect("случай читается");
-        let case: Case = serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let case: Case =
+            serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}"));
         let profile = ProfileData {
-            activities: case.profile.activities.iter().map(|text| code(text)).collect(),
-            kinds: case.profile.kinds.iter().map(|(text, kind)| (code(text), *kind)).collect(),
+            activities: case
+                .profile
+                .activities
+                .iter()
+                .map(|text| code(text))
+                .collect(),
+            kinds: case
+                .profile
+                .kinds
+                .iter()
+                .map(|(text, kind)| (code(text), *kind))
+                .collect(),
             ..ProfileData::default()
         };
         let operations: Vec<Operation> = case.entries.iter().map(operation).collect();
@@ -169,10 +186,13 @@ fn every_case_holds() {
                 .lines
                 .iter()
                 .map(|line| {
-                    let asked = expected.lines.iter().any(|want| want.kind == line.kind && want.split.is_some());
-                    let split = line
-                        .deduction
-                        .and_then(|deduction| Some([deduction.direct?, deduction.expenses - deduction.direct?]));
+                    let asked = expected
+                        .lines
+                        .iter()
+                        .any(|want| want.kind == line.kind && want.split.is_some());
+                    let split = line.deduction.and_then(|deduction| {
+                        Some([deduction.direct?, deduction.expenses - deduction.direct?])
+                    });
                     ExpectedLine {
                         kind: line.kind,
                         income: line.income,
