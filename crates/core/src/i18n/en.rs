@@ -669,7 +669,7 @@ macro_rules! en {
     (OpSupplier) => { "Seller" };
     (OpSupplierHint) => { "As named in the document." };
     (OpReceived) => { "Date the goods or service were received" };
-    (OpReceivedHint) => { "The expense counts towards the quarter of this date, not of the payment." };
+    (OpReceivedHint) => { "The expense counts towards the quarter of this date, not of the payment. For a subscription paid in foreign currency the rate is for the last day of the month or stage (Art.\u{A0}40(3)), according to the SRC's reply to the program author's request, ԿՊ//3-3/15942-2026 of 30.11.2026; whether that day also decides its quarter, the reply doesn't say directly\u{A0}— check with your accountant." };
     (OpPaid) => { "Payment date, if paid" };
     (OpAmount) => { "Amount" };
     (OpAmountZero) => { "The amount must be more than zero." };
@@ -682,7 +682,7 @@ macro_rules! en {
     (CbaRateNotYet) => { "The app doesn't have the CBA rate published on {} yet: rates come from kvartik.com in the evening of the day they're published." };
     (CbaRateMissing) => { "The app doesn't have the CBA rate published on {}. Check the rate on cba.am." };
     (RateDayAsk) => { "When the law takes another day" };
-    (RateDayAbout) => { "The hint counts from the date in the form, while the law counts from a day that depends on the deal (Tax Code, Art.\u{A0}16): for rent it's the last day of the quarter, for subscriptions and licenses the last day of the month or stage (Art.\u{A0}40(2) and 40(3)), for interest the day it accrues (Art.\u{A0}109(3)), for importing or exporting goods the day of the customs declaration, or of crossing the border within the EAEU (Art.\u{A0}16(1)(1)), and if the buyer confirmed the settlement document before the service ended, the day of confirmation (Art.\u{A0}40(4)). If that's another day, enter the rate published on the working day before it yourself (cba.am)." };
+    (RateDayAbout) => { "The hint counts from the date in the form, while the law counts from a day that depends on the deal (Tax Code, Art.\u{A0}16): for rent it's the last day of the quarter, for subscriptions and licenses the last day of the month or stage (Art.\u{A0}40(2) and 40(3)), for interest the day it accrues (Art.\u{A0}109(3)), for importing or exporting goods the day of the customs declaration, or of crossing the border within the EAEU (Art.\u{A0}16(1)(1)), and if the buyer confirmed the settlement document before the service ended, the day of confirmation (Art.\u{A0}40(4)). The days for imports and exports, for services under Art.\u{A0}40 and for interest were confirmed by the SRC's reply to the program author's request, ԿՊ//3-3/15942-2026 of 30.11.2026. If that's another day, enter the rate published on the working day before it yourself (cba.am)." };
     (DocRateCba) => { "Enter the CBA rate: {}" };
     (OpProof) => { "Seller's document" };
     (ProofTaxInvoice) => { "Tax invoice (հարկային հաշիվ)" };
@@ -737,7 +737,7 @@ macro_rules! en {
     (IncomeKindLabel) => { "Tax row" };
     (IncomeKindByCode) => { "By activity code" };
     (IncomeKindRate) => { "{} of the full amount, with no deduction of expenses (Tax Code, Art.\u{A0}258(1) and Art.\u{A0}260(1))." };
-    (IncomeKindRentHint) => { "Enter rent and interest for several quarters separately for each one: income belongs to the quarter it accrued for (Art.\u{A0}40(2) and Art.\u{A0}109(3)). Payment for your own software is a disputed case: the Tax Code (Art.\u{A0}4(1)(34)) calls it a royalty, while a code on the high-tech list has a lower rate. Interest on a personal deposit and renting out personal property don't belong here. When renting out a building, premises or land, a minimum income based on the cadastral value may apply (Art.\u{A0}109(1)). Check with your accountant." };
+    (IncomeKindRentHint) => { "Enter rent and interest for several quarters separately for each one: income belongs to the quarter it accrued for (Art.\u{A0}40(2) and Art.\u{A0}109(3)). Payment for your own software is a disputed case: the Tax Code (Art.\u{A0}4(1)(34)) calls it a royalty, while a code on the high-tech list has a lower rate. Bank interest on the IE's account balance belongs here: the bank withholds no tax on it, and it's taxed with turnover tax in the quarter it accrues, according to the SRC's reply to the program author's request, ԿՊ//3-3/15942-2026 of 30.11.2026. Interest on a personal deposit and renting out personal property don't belong here. When renting out a building, premises or land, a minimum income based on the cadastral value may apply (Art.\u{A0}109(1)). Check with your accountant." };
     (IncomeKindAssetsHint) => { "This means equipment, machinery or real estate. A trader's goods other than real estate and your own products don't belong here, nor does personal property unrelated to your business, including a home. For real estate, the income date is the day the title is registered (Art.\u{A0}38(2)). For a building, premises, land or a car imported from December 2023 to July 2025, a minimum income may apply (Art.\u{A0}109(1) and (1.2)). Selling your own software outright is a disputed case. Check with your accountant." };
     (DocIncomeKindSaved) => { "Tax row saved." };
     (DocActivitySave) => { "Save the activity" };

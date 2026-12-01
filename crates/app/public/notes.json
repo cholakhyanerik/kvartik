@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.226",
+      "date": "2026-12-01",
+      "hy": [
+        "ԿԲ փոխարժեքի, ծախսի օրվա և «Վարձակալական վճար, տոկոս, ռոյալթի» եկամտի հուշումները հղում են անում ծրագրի հեղինակի հարցմանը ՊԵԿ-ի պատասխանին. այն հաստատել է ներմուծման, արտահանման, ծառայությունների և տոկոսների օրերը։",
+        "ԱՁ-ի հաշվի մնացորդի դիմաց բանկի տոկոսները մուտքագրեք «Վարձակալական վճար, տոկոս, ռոյալթի» եկամուտ. բանկը դրանցից հարկ չի պահում, և դրանք շրջանառության հարկով հարկվում են հաշվեգրման եռամսյակում։"
+      ],
+      "ru": [
+        "Подсказки курса ЦБ, дня расхода и дохода «Аренда, проценты, роялти» ссылаются на ответ ՊԵԿ на запрос автора программы: дни ввоза, вывоза, услуг и процентов он подтвердил.",
+        "Проценты банка на остаток счёта ИП вносите доходом «Аренда, проценты, роялти»: банк налог с них не удерживает, и они облагаются налогом с оборота в квартале начисления."
+      ],
+      "en": [
+        "The hints for the CBA rate, the expense day and “Rent, interest, royalties” income now cite the SRC's reply to the program author's request: it confirmed the days for imports, exports, services and interest.",
+        "Enter bank interest on your IE account balance as “Rent, interest, royalties” income: the bank withholds no tax on it, and it's taxed with turnover tax in the quarter it accrues."
+      ]
+    },
+    {
       "version": "0.0.225",
       "date": "2026-12-01",
       "hy": [
@@ -275,19 +291,6 @@
       ],
       "en": [
         "On the About screen, the public holidays law is now its edition of Nov 11, 2026, checked Nov 26, 2026; the non-working days are the same. The health insurance law was rechecked the same day; the amounts are the same."
-      ]
-    },
-    {
-      "version": "0.0.206",
-      "date": "2026-11-26",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]

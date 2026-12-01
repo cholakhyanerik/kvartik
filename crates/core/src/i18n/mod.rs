@@ -1544,7 +1544,10 @@ strings! {
     OpSupplierHint;
     OpReceived;
     /// Расход квартала — по начислению (НК, ст. 258, ч. 6, п. 1, «ա»; по
-    /// закону, сверено 2026-10-15).
+    /// закону, сверено 2026-10-15). У подписки за валюту курс — на день
+    /// ст. 40, ч. 3 (ответ ՊԵԿ на вопрос 2 письма задачи 105,
+    /// ԿՊ//3-3/15942-2026), а какой день решает её квартал, ответ прямо не
+    /// говорит: решает человек, а слова советуют сверить.
     OpReceivedHint;
     OpPaid;
     OpAmount;
@@ -4159,28 +4162,35 @@ mod tests {
     /// его надо убрать из списка, а не забыть.
     #[test]
     fn letters_of_the_src_are_cited_in_every_language() {
-        const LETTERS: &[(&str, &str, &[&str])] = &[(
-            "ԿՊ//3-3/16168-2026",
-            "01.12.2026",
-            &[
-                "SettleFileAbout",
-                "ProofForeignHint",
-                "AnnualRegistered",
-                "AnnualSocialStops",
-                "AnnualSocialNoStatus",
-                "AnnualHealthNewIe",
-                "AnnualHealthAfterYear",
-                "DeadlinesSafeNoShift",
-                "CalendarSafeAbout",
-                "GuideWhoAnnual",
-                "GuideHealthAnswer",
-                "GuideHealthAfterYear",
-                "GuideHealthNewIe",
-                "AnnualSocialSelfEmployed",
-                "DeadlinesMicroMonthly",
-                "AnnualStampScaleMicro",
-            ],
-        )];
+        const LETTERS: &[(&str, &str, &[&str])] = &[
+            (
+                "ԿՊ//3-3/16168-2026",
+                "01.12.2026",
+                &[
+                    "SettleFileAbout",
+                    "ProofForeignHint",
+                    "AnnualRegistered",
+                    "AnnualSocialStops",
+                    "AnnualSocialNoStatus",
+                    "AnnualHealthNewIe",
+                    "AnnualHealthAfterYear",
+                    "DeadlinesSafeNoShift",
+                    "CalendarSafeAbout",
+                    "GuideWhoAnnual",
+                    "GuideHealthAnswer",
+                    "GuideHealthAfterYear",
+                    "GuideHealthNewIe",
+                    "AnnualSocialSelfEmployed",
+                    "DeadlinesMicroMonthly",
+                    "AnnualStampScaleMicro",
+                ],
+            ),
+            (
+                "ԿՊ//3-3/15942-2026",
+                "30.11.2026",
+                &["RateDayAbout", "OpReceivedHint", "IncomeKindRentHint"],
+            ),
+        ];
         let mut wrong = Vec::new();
         for (number, day, names) in LETTERS {
             for name in *names {
