@@ -531,6 +531,9 @@ enum Amount {
     Nothing,
     /// Не посчитан: почему — словами под ним или над платежами.
     Unknown,
+    /// Не обязателен, а можно добровольно: соцплатёж микропредприятия
+    /// (`Social::SelfEmployed`) — словами под ним.
+    Optional,
 }
 
 /// Срок платежа.
@@ -846,6 +849,7 @@ fn PaymentCard(lang: ReadSignal<Lang>, card: Card) -> impl IntoView {
                     }
                     Amount::Nothing => rows.push(pair(t(lang, Key::AnnualNone).to_owned(), drams(lang, 0))),
                     Amount::Unknown => rows.push(pair(t(lang, Key::AnnualUnknown).to_owned(), String::new())),
+                    Amount::Optional => rows.push(pair(t(lang, Key::AnnualOptional).to_owned(), String::new())),
                 }
                 match due {
                     Some(Due::Day(day)) => rows.push(pair(t(lang, Key::AnnualDueLabel).to_owned(), i18n::date(lang, deadlines::last_day(day)))),
@@ -959,7 +963,7 @@ fn social_card(annual: &Annual) -> Card {
         Social::Out(SocialOut::NoStatus) => (Amount::Nothing, None, vec![Note::SocialNoStatus]),
         Social::Out(SocialOut::Later(day)) => (Amount::Nothing, None, vec![Note::SocialLater(day)]),
         Social::Unknown(_) => (Amount::Unknown, None, Vec::new()),
-        Social::SelfEmployed => (Amount::Unknown, None, vec![Note::SocialSelfEmployed]),
+        Social::SelfEmployed => (Amount::Optional, None, vec![Note::SocialSelfEmployed]),
         Social::Due {
             payment: Fixed::NoRule,
             ..

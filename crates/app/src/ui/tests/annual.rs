@@ -71,12 +71,21 @@ fn pairs(host: &HtmlElement, title: &str) -> Option<Vec<(String, String)>> {
 /// Пустая база с профилем этого человека и доходом 1 000 000 ֏ в январе
 /// года ближайшего срока; возвращает этот год.
 async fn seed(person: Person) -> u16 {
+    seed_with(person, false).await
+}
+
+/// Как [`seed`], а `micro` — этот год отмечен в профиле
+/// микропредпринимательством (задача 100).
+async fn seed_with(person: Person, micro: bool) -> u16 {
     crate::store::delete_database(crate::store::DB_NAME).await;
     let today = clock::today().expect("часы с датой");
     let now = clock::now();
     let year = annual::due_year(today, Some(&person));
     let mut data = profile();
     data.person = person;
+    if micro {
+        data.micro.insert(year);
+    }
     let saved = Profile::save(None, data, now)
         .expect("годный профиль")
         .expect("новый");
@@ -579,6 +588,64 @@ async fn annual_payments_say_what_is_missing() {
     set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "неполные годовые платежи: {wrong:#?}");
+}
+
+/// Год микропредпринимательства (задача 101): соцплатёж самозанятого не
+/// обязателен — ответ ՊԵԿ ԿՊ//3-3/16168-2026, — и карточка говорит «Не
+/// обязателен» словами, а не «Не посчитан», с объяснением под ним; итог к
+/// сроку — один гербовый сбор, 12 000 ֏ (оборот 1 000 000 ֏ — нижняя ступень),
+/// и он полный, без «посчитано не всё».
+#[wasm_bindgen_test]
+async fn a_micro_year_shows_the_social_payment_as_not_mandatory() {
+    let year = seed_with(
+        Person {
+            birth_year: Some(1990),
+            pension_joined: None,
+            pension_applied: None,
+            residency: Some(Residency::Citizen),
+            resident: None,
+            registered: Date::new(2022, 5, 12),
+            turnover_applied: None,
+            stops: Vec::new(),
+        },
+        true,
+    )
+    .await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/");
+    let mut wrong = Vec::new();
+    set_hash(ANNUAL);
+    // У года микропредпринимательства итог — свой заголовок: налога на
+    // прибыль нет, а соцплатёж — ниже.
+    if !wait_for(&host, t(lang, Key::AnnualSumOfMicro)).await {
+        wrong.push("экран годовых платежей не открылся".to_owned());
+    }
+    let optional = (t(lang, Key::AnnualOptional).to_owned(), String::new());
+    if pairs(&host, t(lang, Key::AnnualSocial)).as_deref() != Some(&[optional][..]) {
+        wrong.push(format!(
+            "соцплатёж {year}: {:?}",
+            pairs(&host, t(lang, Key::AnnualSocial))
+        ));
+    }
+    if !text_of(&host, "#annual")
+        .unwrap_or_default()
+        .contains(t(lang, Key::AnnualSocialSelfEmployed))
+    {
+        wrong.push("под соцплатежом нет слов о добровольном платеже".to_owned());
+    }
+    match text_of(&host, "#annual .hero-card") {
+        Some(hero)
+            if hero.contains(&drams(lang, 12_000))
+                && !hero.contains(t(lang, Key::AnnualPartial)) => {}
+        other => wrong.push(format!("итог на экране: {other:?}")),
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "год микропредпринимательства: {wrong:#?}");
 }
 
 /// Заявление нового ИП о налоге с оборота (полный прогон 2026-11-10, п. 7):

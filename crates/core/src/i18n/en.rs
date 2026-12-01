@@ -1084,12 +1084,13 @@ macro_rules! en {
     (AnnualMicro) => { "{}\u{A0}— micro-entrepreneurship: there's no profit tax (Tax Code, Art.\u{A0}269(1))." };
     (AnnualLeftMicro) => { "This year you left micro-entrepreneurship: calculate profit tax, the social payment and stamp duty with your accountant." };
     (AnnualMicroPrevious) => { "Last year's turnover is over the micro-entrepreneurship threshold: this year you can't be a micro-enterprise (Tax Code, Art.\u{A0}267(3))\u{A0}— calculate profit tax, the social payment and stamp duty with your accountant." };
-    (AnnualStampScaleMicro) => { "The duty depends on the year's turnover in your ledger: for a micro-enterprise, the base is the turnover in its annual report, with no proration for a partial year: {} (Law ՀՕ-245-Ն, Art.\u{A0}9(1)(5)(գ) and\u{A0}12). If you're a micro-enterprise only for activities in Annex\u{A0}3 to the Code and file no report, check the base with your accountant." };
-    (AnnualSocialSelfEmployed) => { "A micro-enterprise's social payment is like a self-employed person's: a percentage of income received, due with income tax (Funded Pensions Law, Art.\u{A0}2(9), 6(2)(4)). Whether it's mandatory for you, the law is ambiguous (Art.\u{A0}5(1)(3) and 5(8))\u{A0}— check with an accountant." };
+    (AnnualStampScaleMicro) => { "The duty depends on the year's turnover in your ledger: for a micro-enterprise, the base is the turnover in its annual report, with no proration for a partial year: {} (Law ՀՕ-245-Ն, Art.\u{A0}9(1)(5)(գ) and\u{A0}12; so too according to the SRC's reply to the program author's request, ԿՊ//3-3/16168-2026 of 01.12.2026). No base means no duty, the SRC said there, but it didn't directly address someone who's a micro-enterprise only for activities in Annex\u{A0}3 to the Code and files no report\u{A0}— check the base with your accountant." };
+    (AnnualSocialSelfEmployed) => { "A micro-enterprise doesn't have to pay the social payment but may pay it voluntarily, like a self-employed person: a percentage of income received, due with income tax (Funded Pensions Law, Art.\u{A0}2(9), 5(8) and 6(2)(4)), according to the SRC's reply to the program author's request, ԿՊ//3-3/16168-2026 of 01.12.2026." };
     (AnnualGeneral) => { "This whole year is under the general regime: last year's turnover is over the turnover tax threshold. Calculate profit tax, the social payment and stamp duty with your accountant." };
     (AnnualGeneralCode) => { "From {}, income under code {}: this whole year you're not on turnover tax but under the general regime (Tax Code, Art.\u{A0}255(1)(3)). Calculate profit tax, the social payment and stamp duty with your accountant." };
     (AnnualNone) => { "Not due" };
     (AnnualUnknown) => { "Not calculated" };
+    (AnnualOptional) => { "Not mandatory" };
     (AnnualTimes) => { "{} × {}" };
     (MonthsOne) => { "{}\u{A0}month" };
     (MonthsFew) => { "{}\u{A0}months" };
@@ -1159,7 +1160,7 @@ macro_rules! en {
     (DeadlineTurnover) => { "Turnover tax return and payment for {}" };
     (DeadlineApplication) => { "Turnover tax application for {}" };
     (DeadlineAnnual) => { "Profit tax, social payment and stamp duty for {}" };
-    (DeadlinesMicroMonthly) => { "A micro-enterprise also files an income tax return every month, by the 20th of the following month (Tax Code, Art.\u{A0}270(2)). Whether you need it without employees, check with your accountant: these deadlines aren't in the list." };
+    (DeadlinesMicroMonthly) => { "A micro-enterprise files an income tax return for the months in which it has to withhold the tax, for example from an employee's salary, by the 20th of the following month (Tax Code, Art.\u{A0}270(2)); without such payments there's none, according to the SRC's reply to the program author's request, ԿՊ//3-3/16168-2026 of 01.12.2026. These deadlines aren't in the list." };
     (DeadlineMicroApplication) => { "Micro-entrepreneurship application for {}" };
     (DeadlineMicroReport) => { "Micro-enterprise turnover report for {}" };
     (DeadlineMicroAnnual) => { "Stamp duty for {}" };

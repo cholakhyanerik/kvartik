@@ -715,9 +715,10 @@ fn annual_lines(lang: Lang, annual: &Annual, today: Date, blocks: &mut Vec<Block
         Social::Due { payment, .. } => payment
             .amount()
             .map_or_else(|| unknown.to_owned(), |sum| amd(lang, sum)),
-        Social::Out(_) => none.to_owned(),
-        // Пример — всегда налог с оборота: микропредприятия в нём нет.
-        Social::Unknown(_) | Social::SelfEmployed | Social::NoRule => unknown.to_owned(),
+        // Пример — всегда налог с оборота: микропредприятия в нём нет, а его
+        // соцплатёж не обязателен.
+        Social::Out(_) | Social::SelfEmployed => none.to_owned(),
+        Social::Unknown(_) | Social::NoRule => unknown.to_owned(),
     };
     let stamp = match annual.stamp {
         Stamp::Due { amount, .. }

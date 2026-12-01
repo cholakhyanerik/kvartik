@@ -2482,7 +2482,9 @@ strings! {
     /// Шаблон: шкала сбора года микропредпринимательства — ступени через
     /// запятую.
     AnnualStampScaleMicro;
-    /// Соцплатёж микропредприятия (`annual::Social::SelfEmployed`).
+    /// Соцплатёж микропредприятия (`annual::Social::SelfEmployed`): не
+    /// обязателен, можно добровольно — по ответу ՊԵԿ на вопрос 20 письма задачи
+    /// 82 (ԿՊ//3-3/16168-2026; решение человека 2026-12-01).
     AnnualSocialSelfEmployed;
     /// Весь год — общий режим (`annual::Status::General`).
     AnnualGeneral;
@@ -2491,6 +2493,9 @@ strings! {
     /// Вместо суммы платежа.
     AnnualNone;
     AnnualUnknown;
+    /// Вместо суммы платежа, который платить не обязательно, а можно
+    /// добровольно: соцплатёж микропредприятия (`annual::Social::SelfEmployed`).
+    AnnualOptional;
     /// Шаблон: месяцы и сумма за месяц — «12 месяцев × 5 000 ֏».
     AnnualTimes;
     MonthsOne;
@@ -2619,7 +2624,9 @@ strings! {
     DeadlineApplication;
     DeadlineAnnual;
     /// Под списком сроков года микропредпринимательства: ежемесячный расчёт
-    /// подоходного налога (НК, ст. 270, ч. 2) программа не показывает.
+    /// подоходного налога (НК, ст. 270, ч. 2) — только за месяцы, когда есть
+    /// обязанность удержать налог (ответ ՊԵԿ на вопрос 21 письма задачи 82,
+    /// ԿՊ//3-3/16168-2026); работников программа не ведёт, и сроков его нет.
     DeadlinesMicroMonthly;
     DeadlineMicroApplication;
     DeadlineMicroReport;
@@ -4169,6 +4176,9 @@ mod tests {
                 "GuideHealthAnswer",
                 "GuideHealthAfterYear",
                 "GuideHealthNewIe",
+                "AnnualSocialSelfEmployed",
+                "DeadlinesMicroMonthly",
+                "AnnualStampScaleMicro",
             ],
         )];
         let mut wrong = Vec::new();

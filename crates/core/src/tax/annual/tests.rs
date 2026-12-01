@@ -1378,13 +1378,14 @@ fn annual_timing() {
 }
 
 /// Год микропредпринимательства (задача 100): налога на прибыль нет — месяцев
-/// налога с оборота ноль (НК, ст. 269, ч. 1), — соцплатёж самозанятого —
-/// «нет значения» (закон о накопительных пенсиях, ст. 5, ч. 1, п. 3 и ч. 8),
-/// гербовый сбор — по обороту года: 3,6 млн — ступень 12 000 ֏ (закон
-/// ՀՕ-245-Ն, ст. 9, ч. 1, п. 5, «գ»; ст. 12, ч. 1, п. 2), и итог не полон.
-/// Ушедший с режима посреди года — к бухгалтеру (`Status::General`).
+/// налога с оборота ноль (НК, ст. 269, ч. 1), — соцплатёж самозанятого не
+/// обязателен (ответ ՊԵԿ ԿՊ//3-3/16168-2026, вопрос 20; до 0.0.225 — «нет
+/// значения»), гербовый сбор — по обороту года: 3,6 млн — ступень 12 000 ֏
+/// (закон ՀՕ-245-Ն, ст. 9, ч. 1, п. 5, «գ»; ст. 12, ч. 1, п. 2), и итог —
+/// он один, полный. Ушедший с режима посреди года — к бухгалтеру
+/// (`Status::General`).
 #[test]
-fn a_micro_year_pays_stamp_duty_and_asks_about_the_social_payment() {
+fn a_micro_year_pays_stamp_duty_and_no_mandatory_social_payment() {
     let mut profile = profile(person());
     profile.micro.insert(2026);
     let operations = [income(day(2026, 3, 1), 3_600_000)];
@@ -1403,7 +1404,7 @@ fn a_micro_year_pays_stamp_duty_and_asks_about_the_social_payment() {
         wrong.push(format!("гербовый сбор {:?}", got.stamp));
     }
     let total = Total::of(&got);
-    if total.sum != Some(12_000) || total.complete {
+    if total.sum != Some(12_000) || !total.complete {
         wrong.push(format!("итог {total:?}"));
     }
     let left = annual(Some(&profile), &[income(day(2026, 3, 1), 30_000_000)], 2026);
