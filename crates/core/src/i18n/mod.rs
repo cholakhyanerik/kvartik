@@ -2533,9 +2533,10 @@ strings! {
     AnnualSocialPensionAge;
     /// Шаблон: год границы обязательного участия.
     AnnualSocialNotJoined;
+    /// Без статуса (`annual::SocialOut::NoStatus`) — и о гражданине ЕАЭС:
+    /// по ответу ՊԵԿ на вопрос 18 письма задачи 82 (ԿՊ//3-3/16168-2026);
+    /// до 0.0.224 о нём говорил свой ключ — «сверьте».
     AnnualSocialNoStatus;
-    /// Рядом со словами без статуса (`annual::SocialOut::NoStatus`).
-    AnnualSocialEaeu;
     AnnualSocialStops;
     /// Чего не хватает в профиле (`annual::Missing`, `annual::Months`).
     AnnualAskRegistered;
@@ -2577,8 +2578,9 @@ strings! {
     AnnualHealthStateless;
     /// Шаблон: прошлый год, его оборот по книге и порог.
     AnnualHealthBelow;
-    /// Шаблон: год регистрации — год годовой ставки (вопрос 5.2 листа
-    /// сверки: «нет значения», а не 0).
+    /// Шаблон: год регистрации — год годовой ставки: взноса за него нет — по
+    /// ответу ՊԵԿ на вопрос 15 письма задачи 82 (ԿՊ//3-3/16168-2026); до
+    /// 0.0.224 — «нет значения» (вопрос 5.2 листа сверки).
     AnnualHealthNewIe;
     /// Шаблон: день, когда закон начал действовать для ИП.
     AnnualHealthStopped;
@@ -3055,7 +3057,8 @@ strings! {
     /// месяц — до числа следующего») и день с безопасной стороны — то же
     /// число самого января. Оба — по закону, без переноса: закон не
     /// говорит, за какой месяц платёж, а перенос уплаты ՊԵԿ не подтверждал
-    /// (решение человека 2026-11-26).
+    /// (решение человека 2026-11-26). В конце — что ответ ՊԵԿ на запрос
+    /// автора программы месяца прямо не назвал (решение человека 2026-12-01).
     GuideHealthAnswer;
     /// Шаблон: число месяца срока словом дважды — что говорит закон (ст. 14, ч. 4:
     /// до этого числа каждого месяца после месяца, в котором ИП стал
@@ -4139,6 +4142,51 @@ mod tests {
             wrong.is_empty(),
             "не тот язык при первом заходе: {wrong:#?}"
         );
+    }
+
+    /// Слова, которые ссылаются на письменный ответ ՊԵԿ на запрос автора
+    /// программы, называют его номер и день на всех трёх языках: номер,
+    /// перепутанный в одном переводе, бухгалтер не найдёт. Источником правила
+    /// в файле правил письмо станет в задаче 138, а до неё ссылка — словами
+    /// (решение человека 2026-12-01). Ключ без ссылки — тоже провал: тогда
+    /// его надо убрать из списка, а не забыть.
+    #[test]
+    fn letters_of_the_src_are_cited_in_every_language() {
+        const LETTERS: &[(&str, &str, &[&str])] = &[(
+            "ԿՊ//3-3/16168-2026",
+            "01.12.2026",
+            &[
+                "SettleFileAbout",
+                "ProofForeignHint",
+                "AnnualRegistered",
+                "AnnualSocialStops",
+                "AnnualSocialNoStatus",
+                "AnnualHealthNewIe",
+                "AnnualHealthAfterYear",
+                "DeadlinesSafeNoShift",
+                "CalendarSafeAbout",
+                "GuideWhoAnnual",
+                "GuideHealthAnswer",
+                "GuideHealthAfterYear",
+                "GuideHealthNewIe",
+            ],
+        )];
+        let mut wrong = Vec::new();
+        for (number, day, names) in LETTERS {
+            for name in *names {
+                let Some((key, _)) = ALL_KEYS.iter().find(|(_, known)| known == name) else {
+                    wrong.push(format!("{name}: нет такого ключа"));
+                    continue;
+                };
+                for lang in Lang::ALL {
+                    let text = t(lang, *key);
+                    if !text.contains(number) || !text.contains(day) {
+                        wrong.push(format!("{name}, {lang:?}: нет {number} от {day}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[test]

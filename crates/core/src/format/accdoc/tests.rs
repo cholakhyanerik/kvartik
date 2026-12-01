@@ -133,8 +133,9 @@ fn item(text: &str, quantity_e3: i64, price: i64) -> Item {
     }
 }
 
-/// Акт в драмах армянской фирме: вид 3, день услуги, без полей договора
-/// и без вида сделки (решение человека — шапка модуля), реквизиты
+/// Акт в драмах армянской фирме: вид 3, день услуги, без полей договора,
+/// вид сделки у строки — «Հարկման հատուկ համակարգ» (ответ ՊԵԿ — шапка
+/// модуля), реквизиты
 /// по-армянски — адрес строкой через одну запятую, счёт в драмах, —
 /// у покупателя ՀՎՀՀ, знаки разметки — сущностями; строки — «հատ»,
 /// количество без лишних нулей, цена и стоимость в драмах, итог — сумма
@@ -170,9 +171,9 @@ fn drams_act_to_an_armenian_firm() {
         "<Address>Երևան</Address><TinNotRequired>false</TinNotRequired></Taxpayer></BuyerInfo>",
         "<GoodsInfo>",
         "<Good><Description>Ծրագրի մշակում</Description><Unit>հատ</Unit><Amount>1</Amount>",
-        "<PricePerUnit>500000</PricePerUnit><Price>500000</Price><TotalPrice>500000</TotalPrice></Good>",
+        "<PricePerUnit>500000</PricePerUnit><Price>500000</Price><DealType>SPECIAL_TAX_SYSTEM</DealType><TotalPrice>500000</TotalPrice></Good>",
         "<Good><Description>Հոստինգ, ամիս</Description><Unit>հատ</Unit><Amount>2.5</Amount>",
-        "<PricePerUnit>20000</PricePerUnit><Price>50000</Price><TotalPrice>50000</TotalPrice></Good>",
+        "<PricePerUnit>20000</PricePerUnit><Price>50000</Price><DealType>SPECIAL_TAX_SYSTEM</DealType><TotalPrice>50000</TotalPrice></Good>",
         "<Total><TotalPrice>550000</TotalPrice></Total></GoodsInfo>",
         "</AccountingDocument></ExportedAccDocData>\n",
     );
@@ -219,8 +220,15 @@ fn dollar_invoice_to_a_foreign_firm() {
             wrong.push(part);
         }
     }
-    if text.contains("DealType") || text.contains("DealInfo") {
-        wrong.push("вид сделки или поля договора");
+    if text
+        .matches("<DealType>SPECIAL_TAX_SYSTEM</DealType>")
+        .count()
+        != 2
+    {
+        wrong.push("вид сделки не у каждой строки");
+    }
+    if text.contains("DealInfo") {
+        wrong.push("поля договора");
     }
     assert!(wrong.is_empty(), "не так в файле: {wrong:#?}\n{text}");
     assert_eq!(
@@ -249,9 +257,10 @@ fn total_is_the_income_in_the_book() {
     );
     let text = accdoc(&issued(data, &client, &profile), Some(&profile)).expect("файл");
     let want = concat!(
-        "<Price>36057.61</Price><TotalPrice>36057.61</TotalPrice></Good>",
+        "<Price>36057.61</Price><DealType>SPECIAL_TAX_SYSTEM</DealType><TotalPrice>36057.61</TotalPrice></Good>",
         "<Good><Description>Two</Description><Unit>հատ</Unit><Amount>1</Amount>",
-        "<PricePerUnit>36057.6054</PricePerUnit><Price>36057.6</Price><TotalPrice>36057.6</TotalPrice></Good>",
+        "<PricePerUnit>36057.6054</PricePerUnit><Price>36057.6</Price>",
+        "<DealType>SPECIAL_TAX_SYSTEM</DealType><TotalPrice>36057.6</TotalPrice></Good>",
         "<Total><TotalPrice>72115.21</TotalPrice></Total>",
     );
     assert!(text.contains(want), "нет {want}:\n{text}");

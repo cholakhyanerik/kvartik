@@ -562,7 +562,6 @@ enum Note {
     SocialPensionAge,
     SocialNotJoined(u16),
     SocialNoStatus,
-    SocialEaeu,
     SocialStops,
     /// Соцплатёж микропредприятия — как у самозанятого (задача 100).
     SocialSelfEmployed,
@@ -636,7 +635,6 @@ impl Note {
             Self::NoRule
                 | Self::StopIncome(_)
                 | Self::StampUnrated { .. }
-                | Self::HealthNewIe(_)
                 | Self::HealthStoppedInForce(_)
                 | Self::HealthStoppedMaybe(_)
                 | Self::HealthElderly(_)
@@ -672,7 +670,6 @@ impl Note {
                 fill(t(lang, Key::AnnualSocialNotJoined), &[&year.to_string()])
             }
             Self::SocialNoStatus => t(lang, Key::AnnualSocialNoStatus).to_owned(),
-            Self::SocialEaeu => t(lang, Key::AnnualSocialEaeu).to_owned(),
             Self::SocialStops => t(lang, Key::AnnualSocialStops).to_owned(),
             Self::SocialSelfEmployed => t(lang, Key::AnnualSocialSelfEmployed).to_owned(),
             Self::NoRule => t(lang, Key::AnnualNoRule).to_owned(),
@@ -959,11 +956,7 @@ fn social_card(annual: &Annual) -> Card {
             None,
             mandatory.map(Note::SocialNotJoined).into_iter().collect(),
         ),
-        Social::Out(SocialOut::NoStatus) => (
-            Amount::Nothing,
-            None,
-            vec![Note::SocialNoStatus, Note::SocialEaeu],
-        ),
+        Social::Out(SocialOut::NoStatus) => (Amount::Nothing, None, vec![Note::SocialNoStatus]),
         Social::Out(SocialOut::Later(day)) => (Amount::Nothing, None, vec![Note::SocialLater(day)]),
         Social::Unknown(_) => (Amount::Unknown, None, Vec::new()),
         Social::SelfEmployed => (Amount::Unknown, None, vec![Note::SocialSelfEmployed]),
@@ -1120,6 +1113,7 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
                 HealthOut::Stopped(day) => Note::HealthStopped(day),
                 HealthOut::NoStatus => Note::HealthNoStatus,
                 HealthOut::StatePays(age) => Note::HealthStatePays(age),
+                HealthOut::NewIe => Note::HealthNewIe(year),
             };
             (Amount::Nothing, None, vec![note])
         }
@@ -1151,7 +1145,6 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
                 HealthUnclear::Elderly(age) => Some(Note::HealthElderly(age)),
                 HealthUnclear::TurnsAge(age) => Some(Note::HealthTurnsAge(age)),
                 HealthUnclear::Resumed(day) => Some(Note::HealthResumed(day)),
-                HealthUnclear::NewIe => Some(Note::HealthNewIe(year)),
                 HealthUnclear::StoppedInForce {
                     starts,
                     known: true,

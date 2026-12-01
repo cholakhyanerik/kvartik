@@ -2805,14 +2805,13 @@ async fn settlement_file_is_given_for_services() {
                     "<TIN>12345678</TIN>".to_owned(),
                     "<TIN>07654321</TIN>".to_owned(),
                     "<Total><TotalPrice>500000</TotalPrice></Total>".to_owned(),
+                    // Вид сделки ИП на налоге с оборота — по ответу ՊԵԿ
+                    // (`format::accdoc`, задача 82).
+                    "<DealType>SPECIAL_TAX_SYSTEM</DealType>".to_owned(),
                 ] {
                     if !text.contains(&part) {
                         wrong.push(format!("в файле нет {part}"));
                     }
-                }
-                // Вид сделки выбирает человек в черновике (решение человека).
-                if text.contains("DealType") {
-                    wrong.push("в файле есть вид сделки".to_owned());
                 }
             } else {
                 wrong.push(format!("после нажатия адрес не файла: {href}"));
