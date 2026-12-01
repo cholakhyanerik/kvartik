@@ -779,6 +779,14 @@ async fn backup_label_stands_on_every_screen_when_due() {
     if !opened(&host, lang).await {
         wrong.push("база не открылась".to_owned());
     }
+    // На главном — карточка со словами, а метка её не повторяет (задача 132).
+    let home_chip = format!("#home a.chip.nudge[href=\"{}\"]", Screen::Backup.href());
+    if !wait_for(&host, t(lang, Key::BackupDueNone)).await {
+        wrong.push("на главном нет карточки «пора сделать копию»".to_owned());
+    }
+    if host.query_selector(&home_chip).ok().flatten().is_some() {
+        wrong.push("на главном рядом с карточкой копии — ещё и метка".to_owned());
+    }
     for screen in Screen::PLAIN {
         if matches!(screen, Screen::Home | Screen::Backup) {
             continue;
@@ -803,6 +811,61 @@ async fn backup_label_stands_on_every_screen_when_due() {
     crate::platform::set_hash("");
     documents::forget_device();
     assert!(wrong.is_empty(), "метка копии: {wrong:#?}");
+}
+
+/// Главная телефона (задача 132): заголовок — сам день, под ним метка
+/// последней копии, пока не пора её делать, а «Новый счёт» — круглой кнопкой
+/// с подписью для диктора, и она открывает форму счёта.
+#[wasm_bindgen_test]
+async fn home_shows_the_day_the_backup_and_a_round_new_invoice() {
+    documents::fresh_base_with_client().await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    Device::new().set_last_backup(crate::platform::clock::now());
+    let today = crate::platform::clock::today().expect("часы с датой");
+    let (host, mounted) = mount();
+    let mut wrong = Vec::new();
+    if !opened(&host, lang).await {
+        wrong.push("база не открылась".to_owned());
+    }
+    let day = kvartik_core::i18n::day_long(lang, today);
+    match host.query_selector("#home h1").ok().flatten().and_then(|h1| h1.text_content()) {
+        Some(text) if text == day => {}
+        other => wrong.push(format!("заголовок главного — не день «{day}»: {other:?}")),
+    }
+    let chip = format!("#home a.chip.nudge[href=\"{}\"]", Screen::Backup.href());
+    let mut seen = None;
+    for _ in 0..100 {
+        seen = host.query_selector(&chip).ok().flatten().and_then(|chip| chip.text_content());
+        if seen.is_some() {
+            break;
+        }
+        sleep(20).await;
+    }
+    if seen.as_deref().map(str::trim) != Some(t(lang, Key::BackupChipToday)) {
+        wrong.push(format!("метка копии на главном: {seen:?}"));
+    }
+    if host.text_content().is_some_and(|text| text.contains(t(lang, Key::BackupDueNone))) {
+        wrong.push("копия сегодня, а на главном карточка «пора»".to_owned());
+    }
+    let fab = format!("#home button.fab[aria-label=\"{}\"]", t(lang, Key::DocNewInvoice));
+    match host.query_selector(&fab).ok().flatten() {
+        Some(button) => {
+            button.unchecked_into::<HtmlElement>().click();
+            if !wait_for(&host, t(lang, Key::DocWhoInvoice)).await {
+                wrong.push("круглая кнопка не открыла форму счёта".to_owned());
+            }
+            if crate::platform::hash() != Screen::Documents.href() {
+                wrong.push(format!("круглая кнопка ведёт не к счетам: {}", crate::platform::hash()));
+            }
+        }
+        None => wrong.push("на главном нет круглой кнопки «Новый счёт»".to_owned()),
+    }
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    documents::forget_device();
+    assert!(wrong.is_empty(), "главная: {wrong:#?}");
 }
 
 /// Текст раздела `#id` окна; нет раздела — пусто.

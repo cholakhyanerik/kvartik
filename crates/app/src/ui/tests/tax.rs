@@ -21,6 +21,7 @@ use super::{button, mount_at, sleep, type_into, wait_for};
 use crate::platform::{clock, set_hash};
 use crate::store::device::Device;
 use crate::store::{Store, Writes};
+use crate::ui::route::Screen;
 
 fn drams(lang: Lang, drams: i64) -> String {
     i18n::money(lang, Money::new(drams, Currency::Amd))
@@ -239,6 +240,73 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
     set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "налог квартала: {wrong:#?}");
+}
+
+/// Текущий квартал на главном (задача 132): «пока» — со сроком расчёта
+/// и уплаты, тем же днём, что на экране налога, а под карточкой — ссылка на
+/// числа для расчёта того же квартала. Дизайнер (74.10.0) с доходом
+/// 500 000 ֏ в этом квартале — 10 %, 50 000 ֏; прошлый пуст, и карточка —
+/// о текущем.
+#[wasm_bindgen_test]
+async fn the_current_quarter_card_has_its_deadline_and_numbers() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let quarter = today.quarter();
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data, clock::now()).expect("годный профиль").expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&operation(Flow::Income, quarter.first_day(), 500_000));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::TaxSoFar)).await {
+        wrong.push("на главном нет карточки налога квартала".to_owned());
+    }
+    let day = kvartik_core::tax::deadlines::turnover(quarter).expect("срок квартала есть").day;
+    let deadline = fill(t(lang, Key::TaxDeadline), &[&i18n::date(lang, day)]);
+    match card(&host) {
+        Some(text)
+            if text.contains(&drams(lang, 50_000))
+                && text.contains(&i18n::quarter(lang, quarter))
+                && text.contains(&deadline) => {}
+        other => wrong.push(format!("карточка без «{deadline}»: {other:?}")),
+    }
+    let numbers: Option<HtmlElement> = host
+        .query_selector("#home .hero-card + a.hero-numbers")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into);
+    match numbers {
+        Some(link) if link.text_content().as_deref().map(str::trim) == Some(t(lang, Key::ReportTitle)) => {
+            link.click();
+            let mut there = false;
+            for _ in 0..50 {
+                there = crate::platform::hash() == Screen::Report.href();
+                if there {
+                    break;
+                }
+                sleep(20).await;
+            }
+            if !there {
+                wrong.push(format!("ссылка ведёт не на числа: {}", crate::platform::hash()));
+            }
+        }
+        other => wrong.push(format!(
+            "под карточкой нет ссылки на числа: {:?}",
+            other.and_then(|link| link.text_content())
+        )),
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "карточка текущего квартала: {wrong:#?}");
 }
 
 /// Забытый доход в закрытом квартале. Позапрошлый закрыт с налогом

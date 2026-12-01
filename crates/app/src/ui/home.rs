@@ -1,13 +1,14 @@
-//! Главный экран (дизайн «Kvartik Design»): какой сегодня день, сколько дней
-//! осталось пробного периода или ключа (задача 92; на компьютере — в меню),
-//! и что ждёт внимания — копия, установка, первые шаги, сроки, расчётные
-//! документы ՊԵԿ, налог квартала, незаполненный профиль, неоплаченные счета, —
-//! и главное действие, «Новый счёт».
+//! Главный экран (дизайн «Kvartik Design»): какой сегодня день — заголовком,
+//! сколько дней осталось пробного периода или ключа и когда была последняя
+//! копия (задачи 92 и 132; на компьютере — в меню), и что ждёт внимания —
+//! копия, установка, первые шаги, сроки, расчётные документы ՊԵԿ, налог
+//! квартала, незаполненный профиль, неоплаченные счета, — и главное
+//! действие, «Новый счёт».
 
 use kvartik_core::i18n::{self, Key, Lang, t};
 use leptos::prelude::*;
 
-use super::backup::{BackupReminder, Backups};
+use super::backup::{BackupChip, BackupReminder, Backups};
 use super::clients::Clients;
 use super::documents::{Awaiting, Documents};
 use super::icon::{Icon, icon};
@@ -60,13 +61,18 @@ pub fn Home(
     // она не уходит (Правило 2).
     let first = program.install_first();
     view! {
+        // Заголовок — сам день, без «Здравствуйте» (задача 132): строкой
+        // приветствия под днём он отодвигал главное за первый экран телефона,
+        // а фокус «К содержимому» встаёт на заголовок экрана. Часы без
+        // даты — название раздела.
         <header class="greeting">
-            <div>
-                {today.map(|day| view! {
-                    <p class="today">{move || i18n::day_long(lang.get(), day)}</p>
-                })}
-                <h1 tabindex="-1">{tr(lang, Key::HomeHello)}</h1>
-            </div>
+            <h1 tabindex="-1">{move || {
+                let lang = lang.get();
+                match today {
+                    Some(day) => i18n::day_long(lang, day),
+                    None => t(lang, Key::NavHome).to_owned(),
+                }
+            }}</h1>
             // Настройки на телефоне (задача 88): вкладки для них внизу нет.
             // На компьютере их строка — в меню, и шестерёнки здесь нет.
             <a
@@ -77,7 +83,13 @@ pub fn Home(
                 {icon(Icon::Gear)}
             </a>
         </header>
-        <LicenseChip lang licenses=tax.licenses place=Place::Home />
+        // Срок лицензии и последняя копия — метками в ряд под днём (в 360
+        // точек обычно двумя строками); пора сделать копию — вместо метки
+        // карточка со словами, зачем.
+        <div class="home-chips">
+            <LicenseChip lang licenses=tax.licenses place=Place::Home />
+            <BackupChip lang backups home=true />
+        </div>
         <BackupReminder lang backups />
         {first.then(|| view! { <InstallSection lang program /> })}
         // Введённое в калькуляторе лендинга — до первых шагов: первый шаг —
@@ -93,9 +105,22 @@ pub fn Home(
         </Show>
         <Awaiting lang documents clients />
         {(!first).then(|| view! { <InstallSection lang program /> })}
-        <button type="button" class="wide" on:click=new_invoice>
+        // «Новый счёт» — главное действие (задача 132): на телефоне круглой
+        // кнопкой над вкладками, как у счетов, — на первом экране, а не
+        // после всего, что ждёт внимания; на компьютере — как было, в конце
+        // главного и в меню. Без клиента откроются счета со словами, что
+        // сначала нужен клиент (`ui/nav.rs`).
+        <button type="button" class="wide home-new" on:click=new_invoice>
             {icon(Icon::Plus)}
             <span class="label">{tr(lang, Key::DocNewInvoice)}</span>
+        </button>
+        <button
+            type="button"
+            class="fab"
+            aria-label=move || t(lang.get(), Key::DocNewInvoice)
+            on:click=new_invoice
+        >
+            {icon(Icon::Plus)}
         </button>
     }
 }

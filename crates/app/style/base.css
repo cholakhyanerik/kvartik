@@ -369,12 +369,13 @@ h1[tabindex="-1"]:focus {
   }
 }
 
-/* Главный экран: день недели над приветствием. С заглавной буквы — строка
-   стоит первой, а запись дня (`i18n::day_long`) — по CLDR, со строчной.
-   Справа — шестерёнка настроек (задача 88). */
+/* Главный экран: заголовок — сам день (задача 132; до неё — «Здравствуйте»
+   под днём мелким шрифтом), справа — шестерёнка настроек (задача 88).
+   Мельче заголовков других экранов: день длиннее слова, а в 360 точек ему
+   с шестерёнкой одна строка. */
 .greeting {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
@@ -415,15 +416,55 @@ h1[tabindex="-1"]:focus {
 
 .greeting h1 {
   margin: 0;
+  font-size: var(--font-size-xl);
 }
 
-.today {
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.today::first-letter {
+/* С заглавной буквы: запись дня (`i18n::day_long`) — по CLDR, со строчной. */
+.greeting h1::first-letter {
   text-transform: uppercase;
+}
+
+@media (min-width: 56.25rem) {
+  .greeting h1 {
+    font-size: var(--font-size-2xl);
+  }
+}
+
+/* Метки срока лицензии и копии на главном телефона (задача 132) — одним
+   рядом с зазором поуже, чем под каждой: вместе в 360 точек они не
+   помещаются, и две строки по отступу каждой отодвигали карточки. Нет ни
+   одной — нет и ряда; на компьютере метки в меню. */
+.home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.home-chips .chip.nudge {
+  margin: 0;
+}
+
+.home-chips:not(:has(.chip)) {
+  display: none;
+}
+
+@media (min-width: 56.25rem) {
+  .home-chips {
+    display: none;
+  }
+}
+
+/* «Новый счёт» в конце главного — только на компьютере, как до задачи 132:
+   на телефоне он круглой кнопкой над вкладками (`.fab`). */
+.home-new {
+  display: none;
+}
+
+@media (min-width: 56.25rem) {
+  button.home-new {
+    display: inline-flex;
+  }
 }
 
 /* Главное действие экрана — во всю ширину. */
@@ -1453,7 +1494,8 @@ h2.month::first-letter {
 }
 
 /* Новый счёт на телефоне — круглая кнопка в правом нижнем углу, над
-   вкладками меню; место под неё — в конце экрана. */
+   вкладками меню, у счетов и на главном (задача 132); место под неё —
+   в конце экрана. */
 .fab {
   position: fixed;
   right: var(--space-5);
@@ -1470,7 +1512,8 @@ h2.month::first-letter {
   height: 1.75rem;
 }
 
-#documents {
+#documents,
+#home {
   padding-bottom: var(--space-8);
 }
 
@@ -2436,6 +2479,14 @@ ul.file-list {
 /* Текст — над кругом: круг только украшает. */
 .hero-card > * {
   position: relative;
+}
+
+/* «Числа для расчёта» под карточкой налога на главном (задача 132) —
+   ссылкой словами, ближе к своей карточке, чем к следующей: в самой
+   карточке-ссылке ссылке не место. */
+.hero-card + .hero-numbers {
+  margin-top: calc(-1 * var(--space-3));
+  margin-bottom: var(--space-2);
 }
 
 .hero-meta,

@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// Напоминание о копии — карточкой на главном экране, под приветствием, со
+/// Напоминание о копии — карточкой на главном экране, под днём, со
 /// словами, зачем копия; на остальных экранах телефона о том же говорит
 /// короткая метка ([`BackupChip`] с `nudge`), а на компьютере метка всегда
 /// видна в меню: напоминать обязано каждое открытие, на каком бы экране оно
@@ -52,20 +52,24 @@ pub(super) fn ago(lang: Lang, last: Option<Date>, today: Option<Date>) -> Option
 /// Метка копии (дизайн «Kvartik Design»): когда была последняя — словами,
 /// а пора ли сделать новую, говорит и заливка, и слова. В меню на
 /// компьютере она видна всегда; `nudge` — она же под заголовком экрана на
-/// телефоне, и только когда пора. Ссылка ведёт на экран копии.
+/// телефоне, и только когда пора; `home` — на главном телефона, рядом
+/// с меткой срока лицензии, и только когда не пора: тогда о копии говорит
+/// карточка [`BackupReminder`], и метка её не повторяет (задача 132). Ссылка
+/// ведёт на экран копии.
 #[component]
 pub fn BackupChip(
     lang: ReadSignal<Lang>,
     backups: Backups,
     #[prop(optional)] nudge: bool,
+    #[prop(optional)] home: bool,
 ) -> impl IntoView {
     move || {
         let due = backups.due();
-        if nudge && !due {
+        if (nudge && !due) || (home && due) {
             return None;
         }
         let text = ago(lang.get(), backups.last.get(), backups.today)?;
-        Some(chip(Screen::Backup.href(), Icon::Shield, text, due, nudge))
+        Some(chip(Screen::Backup.href(), Icon::Shield, text, due, nudge || home))
     }
 }
 

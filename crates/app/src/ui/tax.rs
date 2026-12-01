@@ -411,9 +411,11 @@ pub fn TaxCard(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// Карточка: квартал, налог к уплате или пока набежавший — и что не так.
-/// Вся карточка — ссылка на экран налога. Пока данные читаются или сказать
-/// нечего — карточки нет: ноль без дохода выглядел бы расчётом.
+/// Карточка: квартал, налог к уплате или пока набежавший, срок — и что не
+/// так. Вся карточка — ссылка на экран налога, а под ней, когда числа для
+/// расчёта есть, — ссылка на них (задача 132): ссылка в ссылке — неверный
+/// HTML. Пока данные читаются или сказать нечего — карточки нет: ноль без
+/// дохода выглядел бы расчётом.
 #[component]
 fn Card(ctx: Ctx) -> impl IntoView {
     let Ctx {
@@ -443,29 +445,43 @@ fn Card(ctx: Ctx) -> impl IntoView {
             } else {
                 Key::TaxSoFar
             };
-            // Квартал к уплате — с последним днём, перенесённым с нерабочего
-            // (задача 21), если расчёт за него подают.
-            let deadline = due
-                .then(|| sources.with_books(|books| deadlines::quarter_deadline(books, quarter)))
-                .flatten()
+            // Последний день расчёта и налога, перенесённый с нерабочего
+            // (задача 21), если расчёт за квартал подают: у квартала к уплате —
+            // в подписи над суммой, у текущего — строкой под ней, словами
+            // экрана налога (задача 132; до неё у текущего дня не было).
+            let deadline = sources
+                .with_books(|books| deadlines::quarter_deadline(books, quarter))
                 .flatten();
+            // Числа для расчёта — то же условие, что у кнопки на экране налога.
+            let numbers = report::report(&tax, sources.closing(quarter).as_ref()).is_ok();
             view! {
                 <a class="hero-card" data-tilt="" href=Screen::Tax.href() on:click=move |_| chosen.set(Some(quarter))>
                     <span class="hero-meta">{move || i18n::quarter(lang.get(), quarter)}</span>
                     <span class="hero-label">{move || {
                         let lang = lang.get();
-                        match deadline {
+                        match deadline.filter(|_| due) {
                             Some(deadline) => fill(t(lang, Key::TaxToPayBy), &[&i18n::date(lang, deadline.day)]),
                             None => t(lang, label).to_owned(),
                         }
                     }}</span>
                     <span class="hero-sum">{move || drams(lang.get(), sum)}</span>
+                    {deadline.filter(|_| !due).map(|deadline| view! {
+                        <span class="hero-note">{move || {
+                            let lang = lang.get();
+                            fill(t(lang, Key::TaxDeadline), &[&i18n::date(lang, deadline.day)])
+                        }}</span>
+                    })}
                     {deadline.map(|deadline| move || deadlines::moved(lang.get(), deadline.kind, deadline.by_law).map(|note| view! {
                         <span class="hero-note">{note}</span>
                     }))}
                     {(tax.regime == Regime::Micro && note.is_none()).then(|| view! { <span class="hero-note">{tr(lang, Key::TaxMicroNone)}</span> })}
                     {note.map(|note| view! { <span class="hero-note">{move || note.text(lang.get())}</span> })}
                 </a>
+                {numbers.then(|| view! {
+                    <a class="button link hero-numbers" href=Screen::Report.href() on:click=move |_| chosen.set(Some(quarter))>
+                        <span class="label">{tr(lang, Key::ReportTitle)}</span>
+                    </a>
+                })}
             }
         })
     }

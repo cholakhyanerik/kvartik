@@ -99,7 +99,6 @@ macro_rules! en {
     (ColorLowButtonText) => { "Button text is hard to read: contrast {}, and at least {} is needed." };
     (ColorLowButtons) => { "Buttons are hard to see on the background: contrast {}, and at least {} is needed." };
 
-    (HomeHello) => { "Hello" };
     (HomeAwaiting) => { "Awaiting payment" };
     (HomeNoneAwaiting) => { "No unpaid invoices." };
     (HomeProfileMissing) => { "Fill in your IE profile: you can't issue a document without your name and details." };
