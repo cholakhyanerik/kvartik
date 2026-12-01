@@ -3248,6 +3248,26 @@ fn income_under_a_code_closed_to_micro_ends_it() {
     assert_eq!(got.excluded_codes, [(code("70.22.0"), day(2025, 7, 1))]);
 }
 
+/// Код, похожий на вид, которому кодекс словами закрывает
+/// микропредпринимательство (запись `micro_doubts`, ст. 267, ч. 5, п. 1 и 2;
+/// задача 101), режим не кончает: квартал — микропредпринимательство, а код
+/// назван для предупреждения. Закрывающий режим прямо (70 — п. 2.1) — только
+/// в `excluded_codes`, не похожий (90.01) — нигде, а в году налога с оборота
+/// предупреждать не о чем.
+#[test]
+fn a_code_like_a_closed_kind_warns_but_keeps_micro() {
+    let profile = micro(&["90.01.0", "69.20.0", "62.01.0", "70.22.0"], &[2026]);
+    let books = [income(day(2026, 7, 5), 1_000_000, Some("90.01.0"))];
+    let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
+    assert_eq!(got.regime, Regime::Micro);
+    assert_eq!(got.doubtful_codes, [code("69.20.0"), code("62.01.0")]);
+    assert_eq!(got.excluded_codes, [(code("70.22.0"), day(2025, 7, 1))]);
+    let turnover = micro(&["90.01.0", "62.01.0"], &[]);
+    let got = tax(Some(&turnover), &books, &[], quarter(2026, 3));
+    assert_eq!(got.regime, Regime::Turnover);
+    assert!(got.doubtful_codes.is_empty(), "{:?}", got.doubtful_codes);
+}
+
 /// Пропуски года микропредпринимательства — то, без чего не узнать, длится
 /// ли режим (Правило 6), а не то, что решало бы налог: его нет.
 ///

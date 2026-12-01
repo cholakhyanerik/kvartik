@@ -61,6 +61,7 @@ fn file(exclusions: &[Value], pensions: &[Value]) -> String {
         "turnover_threshold": [],
         "micro_threshold": [],
         "micro_exclusions": [],
+        "micro_doubts": [],
         "micro_application": [],
         "micro_report": [],
         "turnover_expenses": [],
@@ -812,7 +813,7 @@ fn version_parse_is_strict() {
 
 /// Отпечаток значений текущей версии правил: её запись и FNV-1a значений
 /// файла ([`values`]).
-const PINNED: (&str, u64) = ("2026.12", 0xf3e9_f2c3_9454_76dc);
+const PINNED: (&str, u64) = ("2026.13", 0x3b92_0de9_da37_a99b);
 
 /// Значения файла правил одной строкой: всё, кроме версии и источников, —
 /// JSON с ключами по алфавиту. Источник — когда сверили и где лежит
@@ -927,7 +928,7 @@ fn values_see_rules_not_sources() {
     assert_eq!(print(&base), print(&spaced), "пробелы — не новое правило");
     let reordered = format!(
         r#"{{"days_off": [], "deadline_shift": [], "funded_pension": [{}], "health_insurance": [], "high_tech": [],
-            "holidays": [], "income_declaration": [], "micro_application": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
+            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
             "turnover_carry": [], "turnover_due": [], "turnover_exclusions": [{}], "turnover_expenses": [], "turnover_form": [], "turnover_place": [], "turnover_rates": [],
             "turnover_threshold": [], "rate_day": [], "version": "2026.1"}}"#,
         pension("2014-01-01", None),

@@ -932,3 +932,85 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     forget_device();
     assert!(wrong.is_empty(), "год микропредпринимательства: {wrong:#?}");
 }
+
+/// Код, похожий на вид, которому кодекс словами закрывает
+/// микропредпринимательство (69 — юридические и бухгалтерские, ст. 267, ч. 5,
+/// п. 2; задача 101): в отмеченном году экран налога предупреждает, а режим
+/// идёт — налогов с деятельности нет; форма профиля говорит то же у самого
+/// кода. Код 90.01 — без предупреждения.
+#[wasm_bindgen_test]
+async fn a_code_like_a_closed_kind_warns_in_a_micro_year() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let like = ActivityCode::parse("69.20.0").expect("код");
+    let plain = ActivityCode::parse("90.01.0").expect("код");
+    let mut data = profile();
+    data.activities = vec![plain, like];
+    data.micro.insert(today.year());
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&operation(
+        Flow::Income,
+        today.quarter().first_day(),
+        1_000_000,
+    ));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::TaxMicroAbout)).await {
+        wrong.push("экран налога не сказал о микропредпринимательстве".to_owned());
+    }
+    let warned = fill(t(lang, Key::MicroDoubtful), &[&like.to_string()]);
+    let not_warned = fill(t(lang, Key::MicroDoubtful), &[&plain.to_string()]);
+    let screen = text(&host, "#tax");
+    if !screen.contains(&warned)
+        || screen.contains(&not_warned)
+        || !screen.contains(t(lang, Key::TaxMicroNone))
+    {
+        wrong.push(format!("экран налога: «{screen}»"));
+    }
+
+    set_hash("#/profile");
+    if !wait_for(&host, t(lang, Key::ProfileEdit)).await {
+        wrong.push("профиль не прочитан".to_owned());
+    }
+    match button(&host, &[t(lang, Key::ProfileEdit)]) {
+        Some(edit) => edit.click(),
+        None => wrong.push("нет «Изменить»".to_owned()),
+    }
+    let mut shown = Vec::new();
+    for _ in 0..100 {
+        shown = host
+            .query_selector_all(".micro-doubt")
+            .ok()
+            .map(|list| {
+                (0..list.length())
+                    .filter_map(|at| list.item(at))
+                    .filter_map(|node| node.text_content())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !shown.is_empty() {
+            break;
+        }
+        sleep(50).await;
+    }
+    if shown != [warned] {
+        wrong.push(format!("в форме профиля: {shown:?}"));
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(
+        wrong.is_empty(),
+        "похожий код в году микропредпринимательства: {wrong:#?}"
+    );
+}

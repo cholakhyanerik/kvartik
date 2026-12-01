@@ -201,6 +201,18 @@ pub fn micro_excluded(code: &ActivityCode, on: Date) -> Option<&'static Exclusio
     })
 }
 
+/// Похож ли код `code` на вид деятельности, которому Налоговый кодекс
+/// словами закрывает микропредпринимательство (ст. 267, ч. 5, п. 1 и 2):
+/// запись `micro_doubts` файла правил на день `on` (задача 101). Это не
+/// [`micro_excluded`]: режим код не кончает — закон называет виды словами,
+/// и какой код им отвечает, решает не программа, — а окно предупреждает
+/// и советует сверить с бухгалтером (решение человека 2026-12-01).
+pub fn micro_doubtful(code: &ActivityCode, on: Date) -> Option<&'static Exclusion> {
+    rules::armenia().micro_doubts().iter().find(|rule| {
+        rule.period().contains(on) && rule.codes.iter().any(|prefix| code.starts_with(prefix))
+    })
+}
+
 /// Строка налога для кода в день `on`: та, что человек выбрал коду
 /// в профиле, иначе — по правилам ([`default_kind`]).
 pub fn kind_of(profile: Option<&ProfileData>, code: &ActivityCode, on: Date) -> IncomeKind {
@@ -530,6 +542,12 @@ pub struct QuarterTax {
     /// Коды профиля, которые закрывают налог с оборота, и с какого дня:
     /// ведёт ли их человек, программа не знает — окно говорит словами.
     pub excluded_codes: Vec<(ActivityCode, Date)>,
+    /// Коды профиля, похожие на виды, которым кодекс словами закрывает
+    /// микропредпринимательство ([`micro_doubtful`], задача 101): только
+    /// в году микропредпринимательства, пока режим идёт, и не закрывающие его
+    /// прямо (те — в `excluded_codes`). Режим они не кончают — окно
+    /// предупреждает.
+    pub doubtful_codes: Vec<ActivityCode>,
     /// Квартал кончился до дня регистрации ИП: человек в нём ещё не был ИП.
     /// `None` — был, или день регистрации неизвестен (Правило 6: неизвестное
     /// — не «ещё не был»).
@@ -1367,6 +1385,7 @@ fn compute(
                 threshold: None,
                 carry_unknown: None,
                 excluded_codes,
+                doubtful_codes: Vec::new(),
                 not_yet,
             };
         }
@@ -1702,6 +1721,7 @@ fn compute(
         threshold: year.threshold,
         carry_unknown: None,
         excluded_codes,
+        doubtful_codes: Vec::new(),
         not_yet,
     }
 }
@@ -1763,6 +1783,18 @@ fn micro_quarter(
                 .collect()
         })
         .unwrap_or_default();
+    // Похожие на закрытые словами виды (задача 101) — пока режим идёт:
+    // ушедшему с него предупреждать не о чем.
+    let doubtful_codes = match (year.regime, books.profile) {
+        (Regime::Micro, Some(data)) => data
+            .activities
+            .iter()
+            .filter(|code| micro_excluded(code, quarter.last_day()).is_none())
+            .filter(|code| micro_doubtful(code, quarter.last_day()).is_some())
+            .copied()
+            .collect(),
+        _ => Vec::new(),
+    };
     QuarterTax {
         quarter,
         rules: rules::armenia().version(),
@@ -1776,6 +1808,7 @@ fn micro_quarter(
         threshold: year.threshold,
         carry_unknown: None,
         excluded_codes,
+        doubtful_codes,
         not_yet,
     }
 }

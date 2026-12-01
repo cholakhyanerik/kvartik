@@ -1377,6 +1377,46 @@ fn annual_timing() {
     );
 }
 
+/// Год микропредпринимательства целиком в остановке и без дохода (задача
+/// 101, решение человека 2026-12-01): гербового сбора нет, как у налога
+/// с оборота, — ни срока, ни суммы к нему. Остановка с середины года — сбор
+/// осторожно нижней ступенью, как раньше: оборота нет, а деятельность была.
+#[test]
+fn a_micro_year_stopped_all_year_has_no_stamp_duty() {
+    let mut wrong = Vec::new();
+    let mut stopped = profile(Person {
+        stops: vec![stop(day(2025, 11, 1), None)],
+        ..person()
+    });
+    stopped.micro.insert(2026);
+    let got = annual(Some(&stopped), &[], 2026);
+    if got.status != Status::Micro
+        || got.stamp != Stamp::Stopped
+        || micro_due(&got).is_some()
+        || Total::of(&got).due.is_some()
+    {
+        wrong.push(format!(
+            "весь год: {:?}, {:?}, срок {:?}",
+            got.status,
+            got.stamp,
+            Total::of(&got).due
+        ));
+    }
+    let mut part = profile(Person {
+        stops: vec![stop(day(2026, 6, 1), None)],
+        ..person()
+    });
+    part.micro.insert(2026);
+    let got = annual(Some(&part), &[], 2026);
+    if !matches!(got.stamp, Stamp::NoTurnover { .. }) {
+        wrong.push(format!("с июня: {:?}", got.stamp));
+    }
+    assert!(
+        wrong.is_empty(),
+        "год микропредпринимательства в остановке: {wrong:#?}"
+    );
+}
+
 /// Год микропредпринимательства (задача 100): налога на прибыль нет — месяцев
 /// налога с оборота ноль (НК, ст. 269, ч. 1), — соцплатёж самозанятого не
 /// обязателен (ответ ՊԵԿ ԿՊ//3-3/16168-2026, вопрос 20; до 0.0.225 — «нет

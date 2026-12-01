@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.227",
+      "date": "2026-12-01",
+      "hy": [
+        "Միկրոձեռնարկատիրության տարում ծրագիրը զգուշացնում է, եթե ձեր կոդը նման է այն գործունեության տեսակին, որի համար Հարկային օրենսգիրքը փակում է համակարգը (առևտուր, ծրագրերի մշակում, իրավաբանական և հաշվապահական, դիզայն և այլն). ճշտեք հաշվապահի հետ։",
+        "Ամբողջությամբ դադարեցված և առանց եկամտի միկրոձեռնարկատիրության տարում դրոշմանիշային վճար չկա, ինչպես շրջանառության հարկի դեպքում։",
+        "Ռուսերեն և անգլերեն տարբերակներում տերմինն այժմ նույնն է, ինչ Հարկային օրենսգրքում։"
+      ],
+      "ru": [
+        "В году микропредпринимательства программа предупреждает, если ваш код похож на вид деятельности, которому Налоговый кодекс закрывает режим (торговля, разработка программ, юридические и бухгалтерские услуги, дизайн и другие): сверьте с бухгалтером.",
+        "Год микропредпринимательства целиком в остановке и без дохода — гербового сбора нет, как у налога с оборота.",
+        "Термин — как в Налоговом кодексе: «субъект микропредпринимательства» вместо «микропредприятие»."
+      ],
+      "en": [
+        "In a micro-entrepreneurship year the app warns if your code looks like an activity the Tax Code closes the regime to (trade, software development, legal and accounting services, design and others): check with your accountant.",
+        "A micro-entrepreneurship year stopped in full with no income has no stamp duty, just like turnover tax.",
+        "The app now uses the Tax Code's term: “micro-entrepreneurship entity” instead of “micro-enterprise”."
+      ]
+    },
+    {
       "version": "0.0.226",
       "date": "2026-12-01",
       "hy": [
@@ -278,19 +297,6 @@
       ],
       "en": [
         "On the annual payments screen, the monthly health insurance deadline now reads “by the 20th of the next month”, as in the guides on the site."
-      ]
-    },
-    {
-      "version": "0.0.207",
-      "date": "2026-11-26",
-      "hy": [
-        "«Ծրագրի մասին» էկրանին տոների մասին օրենքն այժմ 11.11.2026-ի խմբագրությամբ է՝ ստուգված 26.11.2026-ին. ոչ աշխատանքային օրերը նույնն են։ Առողջության համընդհանուր ապահովագրության մասին օրենքը նույն օրը նորից է ստուգվել, գումարները նույնն են։"
-      ],
-      "ru": [
-        "В «О программе» закон о праздниках\u00a0— теперь в редакции от 11.11.2026, сверен 26.11.2026; нерабочие дни те же. Закон о медстраховке в тот же день сверен заново, суммы те же."
-      ],
-      "en": [
-        "On the About screen, the public holidays law is now its edition of Nov 11, 2026, checked Nov 26, 2026; the non-working days are the same. The health insurance law was rechecked the same day; the amounts are the same."
       ]
     }
   ]

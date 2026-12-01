@@ -1563,6 +1563,10 @@ pub struct Rules {
     turnover_threshold: Vec<Threshold>,
     micro_threshold: Vec<Threshold>,
     micro_exclusions: Vec<Exclusion>,
+    /// Коды, похожие на виды, которым ст. 267, ч. 5, п. 1 и 2 закрывает
+    /// микропредпринимательство: закон называет их словами, а не кодами
+    /// (задача 101). Режим они не кончают — окно предупреждает.
+    micro_doubts: Vec<Exclusion>,
     micro_application: Vec<TurnoverApplication>,
     micro_report: Vec<MicroReport>,
     turnover_expenses: Vec<Expenses>,
@@ -1624,6 +1628,7 @@ impl Rules {
         check("turnover_threshold", &rules.turnover_threshold)?;
         check("micro_threshold", &rules.micro_threshold)?;
         check("micro_exclusions", &rules.micro_exclusions)?;
+        check("micro_doubts", &rules.micro_doubts)?;
         check("micro_application", &rules.micro_application)?;
         check("micro_report", &rules.micro_report)?;
         check("turnover_expenses", &rules.turnover_expenses)?;
@@ -1698,6 +1703,7 @@ impl Rules {
             turnover_threshold,
             micro_threshold,
             micro_exclusions,
+            micro_doubts,
             micro_application,
             micro_report,
             turnover_expenses,
@@ -1725,6 +1731,7 @@ impl Rules {
         all.extend(of(turnover_threshold));
         all.extend(of(micro_threshold));
         all.extend(of(micro_exclusions));
+        all.extend(of(micro_doubts));
         all.extend(of(micro_application));
         all.extend(of(micro_report));
         all.extend(of(turnover_expenses));
@@ -1777,9 +1784,27 @@ impl Rules {
         &self.micro_threshold
     }
 
-    /// Кто не может быть микропредприятием по коду деятельности (задача 100).
+    /// Кто не может быть субъектом микропредпринимательства по коду
+    /// деятельности (задача 100).
     pub fn micro_exclusions(&self) -> &[Exclusion] {
         &self.micro_exclusions
+    }
+
+    /// Коды, похожие на виды, которым Налоговый кодекс закрывает
+    /// микропредпринимательство словами (ст. 267, ч. 5, п. 1 — торговля, п. 2 —
+    /// услуги и работы): режим они не кончают, окно только предупреждает
+    /// (`turnover::micro_doubtful`). Какие коды на что похожи, закон не
+    /// говорит, а ՊԵԿ отослал к классификатору и Минэкономики (ответ
+    /// ԿՊ//3-3/16168-2026, вопрос 19), — поэтому список в записи — решение
+    /// человека 2026-12-01 (задача 101): 45–47 (торговля), 62.01 (разработка
+    /// программ), 69 (юридические и бухгалтерские), 71.1 (инженерные), 73
+    /// (реклама и маркетинг), 74.1 (дизайн), 74.3 (перевод), 86
+    /// (медицинские), 96.02 (парикмахерские и уход за телом). Формат записи —
+    /// как у [`Exclusion`], но смысл мягче: «похож», а не «закрывает». Запись
+    /// — с 2026-01-01: на эту редакцию ч. 5 сверена (arlis 230455,
+    /// 2026-12-01), а прежние редакции п. 2 не сверялись.
+    pub fn micro_doubts(&self) -> &[Exclusion] {
+        &self.micro_doubts
     }
 
     /// Срок заявления о микропредпринимательстве (задача 100): те же дни, что

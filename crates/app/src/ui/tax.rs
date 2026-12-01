@@ -1259,6 +1259,8 @@ pub(super) enum Alert {
     Excluded(String, Date),
     /// Код профиля закрывает микропредпринимательство (задача 100).
     MicroExcluded(String, Date),
+    /// Код похож на вид, которому кодекс словами закрывает режим (задача 101).
+    MicroDoubtful(String),
     /// Год микропредпринимательства: строк без курса, нечитаемых записей —
     /// оборот для порога без них неизвестен; кодов нет — не узнать,
     /// не закрыт ли режим; доходов «аренда, проценты, роялти» (задача 100).
@@ -1326,6 +1328,7 @@ impl Alert {
                 t(lang, Key::MicroExcluded),
                 &[code, &i18n::date(lang, *from)],
             ),
+            Self::MicroDoubtful(code) => fill(t(lang, Key::MicroDoubtful), &[code]),
             Self::MicroUnrated(rows) => fill(t(lang, Key::TaxMicroUnrated), &[&count(*rows)]),
             Self::MicroUnreadable(records) => {
                 fill(t(lang, Key::TaxMicroUnreadable), &[&count(*records)])
@@ -1397,6 +1400,13 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
             Alert::Excluded(code.to_string(), *from)
         }
     }));
+    // Коды, похожие на закрытые словами виды (задача 101): ядро даёт их
+    // только в году микропредпринимательства.
+    alerts.extend(
+        tax.doubtful_codes
+            .iter()
+            .map(|code| Alert::MicroDoubtful(code.to_string())),
+    );
     if tax.place_unknown() {
         alerts.push(Alert::CateringPlace);
     }

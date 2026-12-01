@@ -45,6 +45,7 @@ fn shift_rules() -> Rules {
         "turnover_threshold": [],
         "micro_threshold": [],
         "micro_exclusions": [],
+        "micro_doubts": [],
         "micro_application": [],
         "micro_report": [],
         "turnover_expenses": [],

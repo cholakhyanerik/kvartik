@@ -548,7 +548,29 @@ impl Stamp {
 /// Гербовый сбор года `year`: ступень по обороту года ([`declared`]) — по
 /// шкале отчётного года. Новый ИП и ушедший посреди года платят полную
 /// ступень: пропорции закон не знает (ст. 10, ч. 1; ст. 12, ч. 1).
-fn stamp(person: Option<&Person>, year: u16, months: &Months, base: Turnover) -> Stamp {
+/// Весь ли год ИП внутри остановки: с месяца регистрации в этом году или
+/// января по декабрь — каждый месяц целиком ([`covers`]). У года
+/// микропредпринимательства месяцев налога с оборота нет (`Months::span`
+/// пуст), и остановку всего года видит только этот счёт (задача 101).
+fn stopped_all_year(person: Option<&Person>, year: u16) -> bool {
+    let Some(person) = person else {
+        return false;
+    };
+    let first = match person.registered {
+        Some(day) if day.year() > year => return false,
+        Some(day) if day.year() == year => day.month(),
+        Some(_) | None => 1,
+    };
+    (first..=12).all(|month| person.stops.iter().any(|stop| covers(*stop, year, month)))
+}
+
+fn stamp(
+    person: Option<&Person>,
+    year: u16,
+    months: &Months,
+    base: Turnover,
+    micro: bool,
+) -> Stamp {
     let Some((rule, due)) = rules::for_year(rules::armenia().stamp_duty(), year)
         .and_then(|rule| Some((rule, rule.due.after(year)?)))
     else {
@@ -565,8 +587,18 @@ fn stamp(person: Option<&Person>, year: u16, months: &Months, base: Turnover) ->
         }
     }
     if base.rows == 0 {
-        // Весь год внутри остановки и без дохода: расчётов за него нет.
-        if months.span.is_some() && months.count() == 0 {
+        // Весь год внутри остановки и без дохода: расчётов за него нет. Год
+        // микропредпринимательства — так же, «сбора нет» (решение человека
+        // 2026-12-01, задача 101; нет базы — нет и сбора, ответ ՊԵԿ
+        // ԿՊ//3-3/16168-2026), а месяцев налога с оборота у него нет, и
+        // остановку считает [`stopped_all_year`]. До 0.0.227 такой год —
+        // осторожно нижней ступенью.
+        let stopped = if micro {
+            stopped_all_year(person, year)
+        } else {
+            months.span.is_some() && months.count() == 0
+        };
+        if stopped {
             return Stamp::Stopped;
         }
         return match rule.steps.first() {
@@ -1179,7 +1211,13 @@ pub fn year(books: Books<'_>, year: u16) -> Annual {
         } else {
             social(person, year, &months)
         },
-        stamp: stamp(person, year, &months, base.unwrap_or_default()),
+        stamp: stamp(
+            person,
+            year,
+            &months,
+            base.unwrap_or_default(),
+            regime == Ok(Regime::Micro),
+        ),
         health: health(books, person, year, previous),
         months,
         regime_unrated,

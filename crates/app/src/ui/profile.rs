@@ -1765,6 +1765,26 @@ fn Activities(
                         let code = ActivityCode::parse(&row.text.get()).ok()?;
                         excluded_warning(lang, code, today)
                     }}
+                    // В отмеченном году микропредпринимательства — код, похожий
+                    // на вид, которому кодекс словами закрывает режим (задача
+                    // 101): предупреждение, а не запрет.
+                    {move || {
+                        let day = today?;
+                        if !form.micro.with(|years| years.contains(&day.year())) {
+                            return None;
+                        }
+                        let code = ActivityCode::parse(&row.text.get()).ok()?;
+                        if turnover::micro_excluded(&code, day).is_some() {
+                            return None;
+                        }
+                        turnover::micro_doubtful(&code, day)?;
+                        let shown = code.to_string();
+                        Some(view! {
+                            <p class="warning micro-doubt" role="alert">
+                                {move || fill(t(lang.get(), Key::MicroDoubtful), &[&shown])}
+                            </p>
+                        })
+                    }}
                     // Что значит этот код: ставка и ближайший срок (задача 28) —
                     // у года налога с оборота: в отмеченном году
                     // микропредпринимательства их нет (задача 100).
