@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.221",
+      "date": "2026-12-01",
+      "hy": [
+        "Ծրագրում փոփոխություններ չկան։ kvartik.com կայքի գլխավոր էջում՝ հարցերից հետո, հայտնվել է «Ով է ստեղծում Kvartik-ը» բաժինը։"
+      ],
+      "ru": [
+        "В программе изменений нет. На главной странице сайта kvartik.com после вопросов появился блок «Кто делает Kvartik»."
+      ],
+      "en": [
+        "No changes in the app. The kvartik.com home page now has a “Who makes Kvartik” block after the questions."
+      ]
+    },
+    {
       "version": "0.0.220",
       "date": "2026-12-01",
       "hy": [
@@ -257,22 +270,6 @@
       ],
       "en": [
         "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.201",
-      "date": "2026-11-25",
-      "hy": [
-        "«Ծրագրի մասին» էկրանին աշխատանքային օրենսգիրքն ու ԿԲ փոխարժեքի մասին օրենքը (2026 թ. հուլիսի 1-ից) կանոնների ակտերի ցանկում այժմ առանձին տողերով են, իսկ ժամկետների աղբյուրներն օրենքի հետ նորից ստուգված են 25.11.2026-ին։",
-        "kvartik.com-ի շրջանառության հարկի էջը սկսվում է կարճ պատասխանով, դրույքաչափերն աղյուսակով են, իսկ յուրաքանչյուր ժամկետի մոտ՝ օրենքի հոդվածն ու ստուգման օրը։"
-      ],
-      "ru": [
-        "В «О программе» Трудовой кодекс и закон о курсе ЦБ (с 1 июля 2026 года) теперь отдельными строками в списке актов правил, а источники сроков заново сверены с законом 25.11.2026.",
-        "Страница о налоге с оборота на kvartik.com начинается с короткого ответа, ставки на ней — таблицей, а у каждого срока — статья закона и день сверки."
-      ],
-      "en": [
-        "In About, the Labour Code and the law on the CBA rate (from 1 July 2026) are now separate lines in the list of acts behind the rules, and the sources of deadlines were checked against the law again on Nov 25, 2026.",
-        "The turnover tax page on kvartik.com now opens with a short answer, shows the rates as a table, and gives each deadline its article of law and the day it was checked."
       ]
     }
   ]

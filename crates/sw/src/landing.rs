@@ -372,6 +372,29 @@ fn look(lang: Lang, media: &Media) -> String {
 /// чтения, а не для использования (`LICENSE`, решение человека 2026-11-22).
 const SOURCE: &str = env!("CARGO_PKG_REPOSITORY");
 
+/// Профиль автора в LinkedIn (задача 134) — адрес дал человек 2026-11-30.
+/// Ссылка — переход по нажатию, а не запрос страницы: CSP его не касается,
+/// а `Referrer-Policy: no-referrer` (`_headers`) не скажет, откуда пришли.
+const AUTHOR: &str = "https://www.linkedin.com/in/erik-cholakhyan-b6b68520a/";
+
+/// «Кто делает Kvartik» (задача 134): кто и зачем — две-три строки без фото
+/// (решение человека 2026-11-30) и профиль автора ссылкой. Реквизитов
+/// продавца здесь нет — они в подвале. После «Вопросов», перед подвалом.
+fn author(lang: Lang) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    format!(
+        r#"      <section class="card" aria-labelledby="author" data-tilt>
+        <h2 id="author">{title}</h2>
+        <p>{about}</p>
+        <p><a href="{AUTHOR}">{link}</a></p>
+      </section>
+"#,
+        title = text(Key::LandingAuthorTitle),
+        about = text(Key::LandingAuthorText),
+        link = text(Key::LandingAuthorLink),
+    )
+}
+
 /// «Где ваши данные» (задача 134): устройство → копия под паролем → папка
 /// облака — карточками по порядку (`<ol>`), а стрелки между ними рисует
 /// оформление (`.flow`, без картинки и скрипта: CSP), на телефоне — столбцом.
@@ -890,7 +913,7 @@ fn page(lang: Lang, css: &str, js: &str, app: &str, calc: &Calc, media: &Media, 
       </section>
 {data}{price}      <section aria-labelledby="faq">
 {questions}      </section>
-    </main>
+{author}    </main>
 {footer}  </body>
 </html>
 "#,
@@ -903,6 +926,7 @@ fn page(lang: Lang, css: &str, js: &str, app: &str, calc: &Calc, media: &Media, 
         price = plans(lang),
         data = data(lang),
         questions = faq_html(lang, &faq),
+        author = author(lang),
         headline = text(Key::WelcomeHeadline),
         lead = text(Key::LandingLead),
         open = text(Key::LandingOpen),
@@ -5391,6 +5415,45 @@ mod tests {
                 if count != 1 {
                     wrong.push(format!("{lang:?}: якорей #{id} — {count}"));
                 }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// «Кто делает Kvartik» (задача 134): после «Вопросов», перед подвалом,
+    /// словами таблицы на своём языке и профилем автора по `https`, без
+    /// реквизитов продавца — они в подвале, одной строкой.
+    #[test]
+    fn the_author_block_follows_the_questions() {
+        assert!(AUTHOR.starts_with("https://www.linkedin.com/in/"), "{AUTHOR}");
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = sample(lang);
+            let Some(block) = piece(&html, "<section class=\"card\" aria-labelledby=\"author\"", "</section>") else {
+                wrong.push(format!("{lang:?}: нет блока"));
+                continue;
+            };
+            let text = |key: Key| escape(t(lang, key));
+            for piece in [
+                format!("<h2 id=\"author\">{}</h2>", text(Key::LandingAuthorTitle)),
+                format!("<p>{}</p>", text(Key::LandingAuthorText)),
+                format!("<a href=\"{AUTHOR}\">{}</a>", text(Key::LandingAuthorLink)),
+            ] {
+                if !block.contains(&piece) {
+                    wrong.push(format!("{lang:?}: нет {piece}"));
+                }
+            }
+            if block.contains(SELLER_TIN) {
+                wrong.push(format!("{lang:?}: реквизиты продавца в блоке"));
+            }
+            let (Some(faq), Some(at), Some(end)) =
+                (html.find("<h2 id=\"faq\">"), html.find("<h2 id=\"author\">"), html.find("</main>"))
+            else {
+                wrong.push(format!("{lang:?}: нет вопросов или конца main"));
+                continue;
+            };
+            if !(faq < at && at < end) {
+                wrong.push(format!("{lang:?}: блок не между вопросами и подвалом"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

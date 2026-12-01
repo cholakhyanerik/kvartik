@@ -1288,6 +1288,9 @@ macro_rules! en {
     (LandingFaqTaxPage) => { "Rates, deadlines and articles of the law are on the “{}” page." };
     (LandingFaqAccountant) => { "Can I hand my records to an accountant?" };
     (LandingFaqAccountantText) => { "Yes. A quarter or a year of the ledger exports as an Excel file (XLSX) or two CSV files, and exports never need a key. With a license key, Kvartik also lays out the numbers for the quarterly return as the fields of the SRC form, ready to copy into it." };
+    (LandingAuthorTitle) => { "Who makes Kvartik" };
+    (LandingAuthorText) => { "Kvartik is made by Erik Cholakhyan, a QA engineer in Yerevan and an individual entrepreneur on turnover tax. It's built for entrepreneurs in the same position: invoices, the ledger and the quarterly tax in one place, with your data staying with you." };
+    (LandingAuthorLink) => { "Erik Cholakhyan on LinkedIn" };
 
     (TaxPageLink) => { "Turnover tax\u{A0}— rates and deadlines" };
     (TaxPageTitle) => { "Turnover tax for individual entrepreneurs in Armenia\u{A0}— rates, deadlines and an example" };
