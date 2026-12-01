@@ -4,6 +4,7 @@
 //
 //   node tools/browser/media.mjs [--dist crates/app/dist] [--work C:/tmp/k119]
 //                                 [--out crates/app/site/media] [--langs hy,ru,en]
+//                                 [--key [файл]]
 //
 // Данные — пример: ИП «Ани Оринакян» с учебным ИНН 12345678, клиенты
 // «Example Studio Ltd», «Օրինակ» ՍՊԸ и ООО «Пример», банк «Example Bank»
@@ -15,8 +16,16 @@
 //
 // Выпуск без ключа открыт пробным периодом, начатым до `LAST_TRIAL_START`
 // (`kvartik.trial` = 2026-11-21, `license::trial_last`): он идёт до
-// 2026-12-04, и позже этот сценарий выпустить счёт не сможет — тогда нужен
-// пробный ключ продавца на ИНН 12345678 (поле `--key`).
+// 2026-12-04 (`TRIAL_LAST`), а первых трёх документов без ключа ролику не
+// хватит — в demo-данных их больше. Позже нужен ключ на ИНН 12345678 —
+// `--key` (с 0.0.220, задача 134): сценарий вводит его на экране лицензии,
+// как человек. Без пути берёт demo-ключ продавца из основного файла, а нет
+// его — из запасного (`KEY_FILES`); путь после `--key` — свой файл. Ключ —
+// вне репозитория: он рабочий для любого ИП с этим ИНН, и в вывод сценария
+// он не попадает, только путь. Основной — «Стандарт» до 2027-12-31,
+// запасной — пробный до 2026-12-29; после — новый ключ выпускает человек
+// (`kvartik-keygen issue --tin 12345678 --plan standard --trial --again`,
+// CLAUDE.md, Правило 9).
 //
 // Снимки — WebP из Chrome (`Page.captureScreenshot`), ролик — кадрами
 // `Page.startScreencast` по их времени, собранными ffmpeg в WebM (VP9)
@@ -25,6 +34,7 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { Browser, sleep } from "./cdp.mjs";
@@ -40,7 +50,35 @@ const DIST = path.resolve(REPO, opt("dist", "crates/app/dist"));
 const WORK = opt("work", "C:/tmp/k119");
 const OUT = path.resolve(REPO, opt("out", "crates/app/site/media"));
 const LANGS = opt("langs", "hy,ru,en").split(",");
-const KEY = opt("key", null);
+// Последний день пробного периода demo-данных (`kvartik.trial` ниже).
+const TRIAL_LAST = "2026-12-04";
+// Файлы demo-ключа по порядку: основной — в папке писем продавца в OneDrive,
+// запасной — в C:\tmp.
+const KEY_FILES = [
+  path.join(os.homedir(), "OneDrive", "Documents", "Kvartik-namakner", "kvartik-demo-key.txt"),
+  "C:/tmp/kvartik-demo-key.txt",
+];
+const KEY = demoKey();
+
+/// Ключ для выпуска: `null` — без `--key`. Флаг без пути — первый файл
+/// `KEY_FILES`, который есть; путь — только он.
+function demoKey() {
+  const at = args.indexOf("--key");
+  if (at < 0) {
+    const today = new Date().toLocaleDateString("sv-SE");
+    if (today > TRIAL_LAST) throw new Error(`пробный период demo-данных кончился ${TRIAL_LAST}: запустите с --key`);
+    return null;
+  }
+  const given = args[at + 1];
+  const files = given && !given.startsWith("--") ? [path.resolve(given)] : KEY_FILES;
+  const file = files.find((f) => fs.existsSync(f));
+  if (!file) throw new Error(`--key: нет файла ключа — ${files.join(", ")}`);
+  const text = fs.readFileSync(file, "utf8").trim();
+  // Запись ключа — base32 группами через дефис (`license::Key::text`).
+  if (!/^[A-Z2-7]+(-[A-Z2-7]+)*$/.test(text)) throw new Error(`--key: в ${file} не запись ключа`);
+  console.log("ключ — из", file);
+  return text;
+}
 // Курсы ЦБ — файл своего сайта, как у программы (`tax::cba`): настоящие,
 // по дню публикации. Нужны и подсказке в ролике, и курсам demo-документов.
 const RATES = opt("rates", "https://kvartik.com/app/rates.json");
@@ -229,6 +267,26 @@ async function open(browser, lang) {
   return page;
 }
 
+/// Ввести ключ на экране лицензии — полем «Ключ лицензии» и «Ввести ключ»,
+/// как человек: ключ ложится записью базы своим путём (`License::enter`),
+/// а не подложенной записью. Ключ на другой ИНН окно примет, но выпуск не
+/// откроет — это ошибка сценария, а не снимков.
+async function enterKey(page, lang, key) {
+  await go(page, "#/license");
+  const label = t("LicenseKey", lang);
+  await must(page, `return [...document.querySelectorAll("label")].some((l) => l.getClientRects().length > 0
+    && (l.firstChild?.textContent ?? "").trim() === ${JSON.stringify(label)} && l.querySelector("textarea")) ? true : null;`,
+  "поле ключа", 30000);
+  await page.type(label, key);
+  await page.click(t("LicenseEnter", lang));
+  await must(page, hasText(t("LicenseEntered", lang)), "ключ введён", 20000);
+  // Ключ на другой ИНН окно называет словами «…, а в профиле — 12345678»:
+  // по ним, а не по началу фразы — «Ключ выдан на ИНН» начинает и слова
+  // экрана о ключе на любом устройстве (`LicenseDevicesKey`).
+  const other = `${t("LicenseOtherTin", lang).split("{}")[1]}${SELLER.tin}`;
+  if (await page.eval(hasText(other)) === true) throw new Error(`ключ выдан не на ИНН demo-данных ${SELLER.tin}`);
+}
+
 async function emulate(page, width) {
   await page.emulate(width, "light");
   await page.send("Emulation.setEmulatedMedia", { features: [
@@ -393,8 +451,8 @@ try {
     const browser = await Browser.launch({ work: WORK, name: `media-${lang}`, port: 9339 });
     const page = await open(browser, lang);
     await page.send("Emulation.setLocaleOverride", { locale: LOCALE[lang] });
-    if (KEY) throw new Error("--key: пока не нужен");
     await emulate(page, 1280);
+    if (KEY) await enterKey(page, lang, KEY);
     await closeQuarter(page, lang);
     await shots(page, lang);
     const { frames, dir, poster } = await video(page, lang);

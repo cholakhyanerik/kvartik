@@ -891,6 +891,53 @@ async function landing(browser) {
       // прокрутки вбок не видела (Chrome 157, 2026-11-09).
       checks.check(`лендинг ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;
         return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth ? true : null;`));
+      // Шапка (задача 134): под знаком и языками — строка меню разделов
+      // с «Открыть Kvartik». Строка не шире окна, кнопка в ней целиком,
+      // а каждая ссылка меню ведёт на раздел, который на странице есть.
+      // Прокрутили до подвала — строка стоит наверху, кнопка видна и ничем
+      // не закрыта (`elementFromPoint`: раздел ниже не лёг поверх).
+      await page.waitFor(`return ${SCRIPTED} ? true : null;`);
+      const BAR = `const bar = document.querySelector("nav.sections");
+        const open = bar?.querySelector('a.button[href="/app/?lang=${lang}"][data-handoff]');
+        const links = [...(bar?.querySelectorAll("ul a") ?? [])];
+        const r = bar?.getBoundingClientRect(), o = open?.getBoundingClientRect();
+        const width = document.documentElement.clientWidth;
+        const fits = !!(r && o && r.left >= 0 && r.right <= width + 0.5 && o.left >= r.left && o.right <= r.right + 0.5 && o.width > 0);
+        const targets = links.length === 4 && links.every((a) => document.getElementById(new URL(a.href).hash.slice(1)));
+        const seen = () => o && document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2)?.closest("a") === open;`;
+      checks.check(`лендинг ${at}: меню разделов и «Открыть Kvartik» в шапке на 360`, await page.eval(`${BAR}
+        return targets && fits && seen() ? true : { links: links.length, targets, bar: r && [r.left, r.right], open: o && [o.left, o.right] };`));
+      await page.eval(`window.scrollTo(0, document.documentElement.scrollHeight); return true;`);
+      checks.check(`лендинг ${at}: у подвала строка меню наверху и «Открыть Kvartik» видна`, await page.waitFor(`${BAR}
+        return fits && Math.abs(r.top) < 1 && o.bottom <= innerHeight && seen() ? true : null;`) ?? await page.eval(`${BAR}
+        return { bar: r && [r.top, r.bottom], open: o && [o.top, o.bottom], seen: seen() };`));
+      // «Вопросы» в меню — к разделу вопросов, и заголовок встаёт под
+      // строкой меню, а не за ней (`scroll-padding-top`).
+      await page.eval(`document.querySelector('nav.sections a[href$="#faq"]').click(); return true;`);
+      checks.check(`лендинг ${at}: «Вопросы» в меню — к вопросам, заголовок не под строкой меню`, await page.waitFor(`
+        const bar = document.querySelector("nav.sections").getBoundingClientRect();
+        const h = document.getElementById("faq").getBoundingClientRect();
+        return location.hash === "#faq" && h.top >= bar.bottom - 0.5 && h.top < innerHeight / 2 ? true : null;`)
+        ?? await page.eval(`return { hash: location.hash, bar: document.querySelector("nav.sections").getBoundingClientRect().bottom,
+          faq: document.getElementById("faq").getBoundingClientRect().top };`));
+      // Вопросы в описании для поисковиков — те же, что видны, семь
+      // (`landing::described`, `FAQPage`).
+      checks.check(`лендинг ${at}: вопросы в JSON-LD — видимые вопросы страницы`, await page.eval(`
+        const blocks = document.querySelectorAll('script[type="application/ld+json"]');
+        const faq = blocks.length === 1 ? JSON.parse(blocks[0].textContent)["@graph"].find((n) => n["@type"] === "FAQPage") : null;
+        const visible = [...document.querySelectorAll('section[aria-labelledby="faq"] details > summary')].map((s) => s.textContent);
+        const named = faq?.mainEntity?.map((q) => q.name) ?? [];
+        return visible.length === 7 && named.join("|") === visible.join("|") ? true : { visible, named };`));
+      // Где ваши данные (задача 134): три карточки по порядку — на 360
+      // столбцом, одна под другой, и стрелка между ними (`::before`).
+      const FLOW = `const steps = [...document.querySelectorAll("section.data ol.flow > li")].map((li) => li.getBoundingClientRect());
+        const arrows = [...document.querySelectorAll("section.data ol.flow > li + li")]
+          .map((li) => getComputedStyle(li, "::before")).filter((s) => s.content !== "none" && parseFloat(s.width) > 0).length;
+        const ok = steps.length === 3 && arrows === 2`;
+      checks.check(`лендинг ${at}: «Где ваши данные» на 360 — столбцом, со стрелками`, await page.eval(`${FLOW}
+        && steps[1].top > steps[0].bottom && steps[2].top > steps[1].bottom;
+        return ok ? true : { steps: steps.length, arrows };`));
+      await page.eval(`window.scrollTo(0, 0); return true;`);
       // Ключи (задачи 35 и 127): «Стандарт» и «Pro» — у каждой цена ядра
       // и «Купить» своего языка, у «Pro» — прямо к его карточке там; на 360
       // одна под другой, и ни цена, ни слова не шире карточки. Рядом — ниже,
@@ -916,6 +963,16 @@ async function landing(browser) {
         await page.eval(`${PLANS} && Math.abs(a.top - b.top) < 1 && b.left >= a.right && Math.abs(a.height - b.height) < 1;
           return ok ? true : { cards: cards.length, prices, links, fits, first: a && [a.left, a.top, a.right, a.height],
             second: b && [b.left, b.top, b.right, b.height] };`));
+      // На 1280 меню целиком в одну строку с кнопкой — без прокрутки вбок.
+      checks.check(`лендинг ${at}: на 1280 меню и «Открыть Kvartik» — одной строкой`, await page.eval(`${BAR}
+        const list = bar?.querySelector("ul");
+        const row = links.every((a) => { const x = a.getBoundingClientRect(); return x.top >= r.top && x.bottom <= r.bottom; });
+        return targets && fits && row && list.scrollWidth <= list.clientWidth && r.height < 80 ? true
+          : { height: r?.height, row, scroll: list && [list.scrollWidth, list.clientWidth] };`));
+      checks.check(`лендинг ${at}: «Где ваши данные» на 1280 — в ряд`, await page.eval(`${FLOW}
+        && Math.abs(steps[0].top - steps[1].top) < 1 && Math.abs(steps[1].top - steps[2].top) < 1
+        && steps[1].left > steps[0].right && steps[2].left > steps[1].right;
+        return ok ? true : { steps: steps.map((s) => [s.left, s.top, s.right]), arrows };`));
       await page.emulate(360);
       // Описание программы для поисковиков (задача 118): блок JSON-LD
       // разбирается, цена ключа — та же, что на карточке, и ни одного

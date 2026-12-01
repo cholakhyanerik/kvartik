@@ -2860,6 +2860,72 @@ strings! {
     /// Ссылка на тексты лицензий рядом с программой (задача 51): шрифты
     /// лендинга — те же файлы, что у окна.
     LandingLicenses;
+    /// Меню разделов шапки сайта (задача 134) — подписи ссылок на разделы
+    /// страницы языка: короткие, на 360 точек они идут строкой с прокруткой.
+    /// Четвёртая — «Вопросы» (`BuyFaq`), имя меню — `NavSections`.
+    LandingMenuFeatures;
+    LandingMenuCalc;
+    LandingMenuPrice;
+    /// «Где ваши данные» (задача 134): устройство → копия под паролем →
+    /// папка облака. Подписи честные: папка облака — только Chrome и Edge на
+    /// компьютере (`platform::autobackup`), иначе файл копии ложится туда, куда
+    /// его сохранят. Карточки устройства и копии — и ответы раздела «Вопросы».
+    LandingDataTitle;
+    LandingDataDevice;
+    LandingDataDeviceText;
+    LandingDataBackup;
+    /// После первой копии с паролем следующие — без него, а пароль окно
+    /// спрашивает раз в столько-то дней; столько-то дней без копии —
+    /// напоминание (`features/storage.md`). Шаблон: дни
+    /// `format::autobackup::CHECK_AFTER_DAYS` и `format::backup::REMIND_AFTER_DAYS`
+    /// словами («30 дней», «7 дней»).
+    LandingDataBackupText;
+    LandingDataCloud;
+    LandingDataCloudText;
+    /// Не «ничего не уходит» и не «никуда»: со своего сайта программа ещё
+    /// и скачивает курсы ЦБ и новые версии, а вопросы ИИ-помощнику уходят
+    /// выбранному поставщику (политика, п. 2). Выйдет свой сервер
+    /// синхронизации (задача 125) — слова правятся в ней же.
+    LandingDataLeaves;
+    /// Исходный код на GitHub (поручение человека 2026-11-30). Код открыт
+    /// для чтения, а не для использования (`LICENSE`): ни «открытый код», ни
+    /// «open source». Шаблон: ссылка на репозиторий со словами
+    /// `LandingDataSourceLink`.
+    LandingDataSource;
+    LandingDataSourceLink;
+    /// «Вопросы» лендинга (задача 134), `<details>`, как на «Купить»:
+    /// ответы — строками, что уже есть, где они есть (карточки «Где ваши
+    /// данные», `WelcomeTrial`, списки «Что даёт ключ», оговорка о расчёте),
+    /// а новые — только о том, что программа делает в своей версии.
+    LandingFaqWhere;
+    /// Шаблон: ссылка на политику конфиденциальности со словами
+    /// `LandingFaqPrivacyLink`.
+    LandingFaqPrivacy;
+    LandingFaqPrivacyLink;
+    LandingFaqLost;
+    /// Шаблон: кнопка экрана первого запуска «У меня есть копия»
+    /// (`WelcomeHaveBackup`).
+    LandingFaqLostText;
+    LandingFaqOffline;
+    /// Без сети — всё, кроме загрузки новой версии (`features/pwa.md`)
+    /// и ИИ-помощника; курсы ЦБ — последний файл, который помнит устройство
+    /// (`Device::rates`).
+    LandingFaqOfflineText;
+    LandingFaqTry;
+    LandingFaqKeyEnds;
+    /// Перед списками «Что даёт ключ» (`LICENSE_WITH_TERM`, `LICENSE_ALWAYS`).
+    LandingFaqKeyEndsText;
+    /// Окно не обещает «правильный налог» (задача 31): ответ — что расчёт
+    /// виден, правила из закона, день сверки и оговорка `LandingDisclaimer`.
+    LandingFaqRight;
+    /// Шаблон: имя экрана налога (`TaxTitle`) и раскрывающий строки расчёта
+    /// пункт (`TaxHow`).
+    LandingFaqRightText;
+    /// Шаблон: ссылка на страницу о налоге со словами `TaxPageLink`.
+    LandingFaqTaxPage;
+    LandingFaqAccountant;
+    /// Выгрузку ключ не запирает (`features/ledger.md`).
+    LandingFaqAccountantText;
 
     /// Страница о налоге с оборота (задача 118): её пишет сборка рядом со
     /// страницей языка (`tax/`, `crates/sw/src/landing.rs`), а ведут на неё

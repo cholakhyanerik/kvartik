@@ -76,6 +76,8 @@
 use std::fs;
 use std::path::Path;
 
+use kvartik_core::format::autobackup::CHECK_AFTER_DAYS;
+use kvartik_core::format::backup::REMIND_AFTER_DAYS;
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
 use kvartik_core::license::{FREE_DOCUMENTS, TRIAL_KEY_DAYS};
 use kvartik_core::model::activity::IncomeKind;
@@ -361,6 +363,50 @@ fn look(lang: Lang, media: &Media) -> String {
         webm = media.webm,
         mp4 = media.mp4,
         caption = text(Key::LandingDemoCaption),
+    )
+}
+
+/// Исходный код — публичный репозиторий проекта (`repository` корневого
+/// `Cargo.toml`): по нему видно, что программа обращается только к своему
+/// сайту (CSP окна, `crates/app/public/root/_headers`). Код открыт для
+/// чтения, а не для использования (`LICENSE`, решение человека 2026-11-22).
+const SOURCE: &str = env!("CARGO_PKG_REPOSITORY");
+
+/// «Где ваши данные» (задача 134): устройство → копия под паролем → папка
+/// облака — карточками по порядку (`<ol>`), а стрелки между ними рисует
+/// оформление (`.flow`, без картинки и скрипта: CSP), на телефоне — столбцом.
+/// Под ними — что уходит с устройства (только вопросы ИИ-помощнику) и
+/// исходный код, где это видно. Отзывы (задача 120) лягут рядом — между этим
+/// блоком и ценами.
+fn data(lang: Lang) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let mut steps = String::new();
+    for (title, about) in [
+        (Key::LandingDataDevice, t(lang, Key::LandingDataDeviceText).to_owned()),
+        (Key::LandingDataBackup, backup_text(lang)),
+        (Key::LandingDataCloud, t(lang, Key::LandingDataCloudText).to_owned()),
+    ] {
+        steps.push_str(&format!(
+            "          <li>\n            <h3>{}</h3>\n            <p>{}</p>\n          </li>\n",
+            text(title),
+            escape(&about)
+        ));
+    }
+    format!(
+        r#"      <section class="data" aria-labelledby="data">
+        <h2 id="data">{title}</h2>
+        <ol class="flow">
+{steps}        </ol>
+        <p>{leaves}</p>
+        <p>{source}</p>
+      </section>
+"#,
+        title = text(Key::LandingDataTitle),
+        leaves = text(Key::LandingDataLeaves),
+        source = linked(
+            t(lang, Key::LandingDataSource),
+            &format!("<a href=\"{SOURCE}\">{}</a>", text(Key::LandingDataSourceLink))
+        ),
     )
 }
 
@@ -790,7 +836,9 @@ fn app_link(app: &str, lang: Lang) -> String {
 /// сразу под первым экраном Chrome качал их вместе со страницей (ленивая
 /// картинка ближе ~1250 точек к окну грузится сразу), и открытый лендинг
 /// весил 432 КБ вместо 128 (замер задачи 119), а ниже их качает тот, кто
-/// долистал.
+/// долистал. Ближе к концу (задача 134) — доверие и деньги: «Где ваши
+/// данные», ключи с ценами и «Вопросы»; вопросы — ещё и в описании для
+/// поисковиков (`described`), теми же словами.
 #[allow(clippy::too_many_arguments)]
 fn page(lang: Lang, css: &str, js: &str, app: &str, calc: &Calc, media: &Media, checked: Option<Date>) -> String {
     let text = |key: Key| escape(t(lang, key));
@@ -806,10 +854,11 @@ fn page(lang: Lang, css: &str, js: &str, app: &str, calc: &Calc, media: &Media, 
     }
     let title = text(Key::LandingTitle);
     let description = text(Key::LandingDescription);
+    let faq = landing_faq(lang, checked);
     let meta = format!(
         "    <meta name=\"description\" content=\"{description}\" />\n{}{}",
         preview(lang, &title, &description, own, app),
-        described(lang, app),
+        described(lang, app, &faq),
     );
     format!(
         r#"{head}  <body>
@@ -839,17 +888,21 @@ fn page(lang: Lang, css: &str, js: &str, app: &str, calc: &Calc, media: &Media, 
         <p>{fit_text}</p>
         <p class="actions"><a class="button" href="{link}" data-handoff><span class="label">{open}</span></a></p>
       </section>
-{price}    </main>
+{data}{price}      <section aria-labelledby="faq">
+{questions}      </section>
+    </main>
 {footer}  </body>
 </html>
 "#,
         head = head(lang, &title, url, &meta, css, js, app),
-        top = top(lang, own, url),
+        top = top(lang, app, url),
         footer = footer(lang, app, checked),
         calculator = calculator(lang, calc, app),
         look = look(lang, media),
         link = app_link(app, lang),
         price = plans(lang),
+        data = data(lang),
+        questions = faq_html(lang, &faq),
         headline = text(Key::WelcomeHeadline),
         lead = text(Key::LandingLead),
         open = text(Key::LandingOpen),
@@ -914,7 +967,7 @@ fn legal_page(
     format!(
         "{head}  <body>\n{top}    <main>\n      <article class=\"legal\">\n{before}{body}{after}      </article>\n    </main>\n{footer}  </body>\n</html>\n",
         head = head(lang, &escape(&text.title), path, &meta, css, js, app),
-        top = top(lang, url(lang), path),
+        top = top(lang, app, path),
         body = legal::html(text, escape),
         footer = footer(lang, app, checked),
     )
@@ -924,9 +977,28 @@ fn legal_page(
 /// а пробный ключ на 30 дней — бесплатно…» (задачи 113 и 135), — числа из
 /// ядра (`license::FREE_DOCUMENTS`, `TRIAL_KEY_DAYS`), экранирован.
 fn trial(lang: Lang) -> String {
-    let days = u64::from(TRIAL_KEY_DAYS.unsigned_abs());
-    let days = fill(plural(lang, days, Key::DaysOne, Key::DaysFew, Key::DaysMany), &[&days.to_string()]);
-    escape(&fill(t(lang, Key::WelcomeTrial), &[&free_documents(lang), &days]))
+    escape(&trial_text(lang))
+}
+
+/// То же, что `trial`, не экранировано: для ответа «Вопросов» (задача 134).
+fn trial_text(lang: Lang) -> String {
+    fill(t(lang, Key::WelcomeTrial), &[&free_documents(lang), &days(lang, TRIAL_KEY_DAYS)])
+}
+
+/// «30 дней» — число дней словами языка; не экранировано.
+fn days(lang: Lang, count: i32) -> String {
+    let count = u64::from(count.unsigned_abs());
+    fill(plural(lang, count, Key::DaysOne, Key::DaysFew, Key::DaysMany), &[&count.to_string()])
+}
+
+/// Карточка копии «Где ваши данные» (задача 134): пароль — раз в столько
+/// дней, напоминание — через столько дней без копии, числа из ядра;
+/// не экранировано.
+fn backup_text(lang: Lang) -> String {
+    fill(
+        t(lang, Key::LandingDataBackupText),
+        &[&days(lang, CHECK_AFTER_DAYS), &days(lang, REMIND_AFTER_DAYS)],
+    )
 }
 
 /// «3 документа» — первые документы без ключа (задача 135), число из ядра
@@ -958,7 +1030,23 @@ fn free_documents(lang: Lang) -> String {
 /// таблицы не закроет элемент `</script>` и не станет разметкой
 /// (Правило 13). Ключи serde_json кладёт по алфавиту — те же байты на
 /// каждой сборке.
-fn described(lang: Lang, app: &str) -> String {
+///
+/// И вопросы страницы (`FAQPage`, задача 134) — только видимые на ней, теми
+/// же словами (`Faq::text`). Раскрывающихся ответов в выдаче Google это не
+/// даёт: их он не показывает с 2026-05-07 (Search Central, «FAQPage», сверено
+/// 2026-11-30), — а Bing и ИИ-ответы читают вопросы и ответы, не угадывая
+/// по разметке.
+fn described(lang: Lang, app: &str, faq: &[Faq]) -> String {
+    let questions: Vec<serde_json::Value> = faq
+        .iter()
+        .map(|item| {
+            serde_json::json!({
+                "@type": "Question",
+                "name": t(lang, item.question),
+                "acceptedAnswer": { "@type": "Answer", "text": item.text(lang) },
+            })
+        })
+        .collect();
     let offer = |tariff: Tariff| {
         serde_json::json!({
             "@type": "Offer",
@@ -986,6 +1074,12 @@ fn described(lang: Lang, app: &str) -> String {
                 "publisher": { "@id": seller_id() },
             },
             seller(lang, app),
+            {
+                "@type": "FAQPage",
+                "@id": format!("{SITE}{}#faq", url(lang)),
+                "inLanguage": lang.code(),
+                "mainEntity": questions,
+            },
         ],
     });
     data_block(&data)
@@ -1238,12 +1332,14 @@ fn plans(lang: Lang) -> String {
         )
     };
     // Под карточками — что до покупки (задача 135): первые документы без
-    // ключа и пробный ключ, той же строкой, что первый экран и «Купить».
+    // ключа и пробный ключ, а с задачи 134 и что данные без ключа не
+    // запираются, — теми же строками, что первый экран и «Купить».
     format!(
-        "      <div class=\"plans\">\n{}{}        <p class=\"trial\">{}</p>\n      </div>\n",
+        "      <div class=\"plans\">\n{}{}        <p class=\"trial\">{} {}</p>\n      </div>\n",
         card(Tariff::Standard, "price", buy_path(lang)),
         card(Tariff::Pro, "price-pro", &format!("{}#{}", buy_path(lang), Tariff::Pro.buy_id())),
         trial(lang),
+        escape(t(lang, Key::WelcomeWithoutKey)),
     )
 }
 
@@ -1342,14 +1438,14 @@ fn buy_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>, m
 </html>
 "#,
         head = head(lang, &text(Key::BuyTitle), buy_path, &meta, css, js, app),
-        top = top(lang, url(lang), buy_path),
+        top = top(lang, app, buy_path),
         footer = footer(lang, app, checked),
         title = text(Key::BuyTitle),
         standard_card = plan_card(lang, standard, standard.buy_id(), ""),
         pro_card = plan_card(lang, pro, pro.buy_id(), ""),
         trial = trial(lang),
         after_trial = text(Key::WelcomeWithoutKey),
-        faq = faq(lang),
+        faq = faq_html(lang, &buy_faq(lang)),
         card_title = text(Key::BuyCardTitle),
         card = text(Key::BuyCard),
         card_soon = text(Key::BuyCardSoon),
@@ -1416,7 +1512,7 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
 </html>
 "#,
         head = head(lang, &text(Key::FeedbackTitle), feedback_path, &meta, css, js, app),
-        top = top(lang, url(lang), feedback_path),
+        top = top(lang, app, feedback_path),
         footer = footer(lang, app, checked),
         title = text(Key::FeedbackTitle),
         about = text(Key::FeedbackAbout),
@@ -1506,7 +1602,7 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
 </html>
 "#,
         head = head(lang, &title, tax_path, &meta, css, js, app),
-        top = top(lang, url(lang), tax_path),
+        top = top(lang, app, tax_path),
         footer = footer(lang, app, checked),
         link = app_link(app, lang),
         open = text(Key::LandingOpen),
@@ -1966,7 +2062,7 @@ fn guide_page(lang: Lang, guide: Guide, css: &str, js: &str, app: &str, checked:
 </html>
 "#,
         head = head(lang, &title, path, &meta, css, js, app),
-        top = top(lang, url(lang), path),
+        top = top(lang, app, path),
         body = guide_body(lang, guide, day),
         footer = footer(lang, app, checked),
         link = app_link(app, lang),
@@ -2328,64 +2424,194 @@ fn health_months(
     out
 }
 
-/// «Вопросы» страницы «Купить» (задача 93): сколько устройств, как перенести
-/// ключ, что без него, несколько ИП и когда продлевать — каждый раскрывается
-/// сам, без скрипта (`<details>`: CSP встроенных скриптов не пускает). Ответы
-/// — те же строки, что на экране лицензии и экране ИП программы, и списки
-/// «что даёт ключ» — те же (`i18n::LICENSE_WITH_TERM`, `LICENSE_ALWAYS`):
-/// тексты не разойдутся. Числа — у карточки тарифа выше, из ядра.
-fn faq(lang: Lang) -> String {
-    let text = |key: Key| escape(t(lang, key));
-    let list = |keys: &[Key]| {
-        let items: String = keys.iter().map(|&key| format!("              <li>{}</li>\n", text(key))).collect();
-        format!("            <ul>\n{items}            </ul>\n")
-    };
-    let paragraphs = |lines: &[String]| -> String {
-        lines.iter().map(|line| format!("            <p>{line}</p>\n")).collect()
-    };
-    let move_backup = escape(&fill(
-        t(lang, Key::LicenseMoveBackup),
-        &[t(lang, Key::BackupMake), t(lang, Key::WelcomeHaveBackup), t(lang, Key::BackupRestore)],
-    ));
-    let move_key = escape(&fill(
-        t(lang, Key::LicenseMoveKey),
-        &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle), t(lang, Key::LicenseCopy)],
-    ));
-    let answers = [
-        (Key::BuyFaqDevices, paragraphs(&[text(Key::LicenseDevicesKey), text(Key::LicenseDevicesData)])),
-        (Key::BuyFaqMove, paragraphs(&[move_backup, move_key, text(Key::LicenseDevicesApple)])),
-        (
-            Key::BuyFaqWithout,
-            format!(
-                "            <p>{}</p>\n            <p class=\"list-title\">{}</p>\n{}            <p class=\"list-title\">{}</p>\n{}",
-                escape(&fill(t(lang, Key::LicenseFreeDocuments), &[&free_documents(lang)])),
-                text(Key::LicenseWithTerm),
-                list(&i18n::LICENSE_WITH_TERM),
-                text(Key::LicenseAlways),
-                list(&i18n::LICENSE_ALWAYS)
-            ),
-        ),
-        (Key::BuyFaqOffice, paragraphs(&[format!("{} {}", text(Key::OfficeKeyEach), office_pro(lang))])),
-        (Key::BuyFaqRenew, paragraphs(&[format!("{} {}", text(Key::BuyFaqRenewWhen), text(Key::LicenseRenewKeeps))])),
-    ];
-    let mut out = format!("        <h2 id=\"faq\">{}</h2>\n        <div class=\"faq\">\n", text(Key::BuyFaq));
-    for (question, answer) in answers {
+/// Вопрос раздела «Вопросы» и ответ на него частями (задачи 93 и 134). Из
+/// одних частей пишутся и разметка (`faq_html`), и текст ответа в описании
+/// для поисковиков (`Faq::text`, JSON-LD `FAQPage` лендинга): в данных — ровно
+/// видимые слова, и разойтись им не на чем.
+struct Faq {
+    question: Key,
+    answer: Vec<Part>,
+}
+
+/// Часть ответа. Текст в ней ещё не экранирован: экранирует разметка.
+enum Part {
+    /// Абзац.
+    Text(String),
+    /// Абзац-шаблон с ссылкой на месте `{}`: адрес от корня сайта и её слова.
+    Link { template: &'static str, href: String, label: &'static str },
+    /// Список с подписью над ним — «что даёт ключ» (`i18n::LICENSE_WITH_TERM`,
+    /// `LICENSE_ALWAYS`).
+    List { title: Key, items: &'static [Key] },
+}
+
+impl Faq {
+    /// Ответ текстом для описания поисковикам: абзацы — через пустую строку,
+    /// пункты списка — каждый своей строкой под подписью, у ссылки — её слова.
+    fn text(&self, lang: Lang) -> String {
+        let parts: Vec<String> = self
+            .answer
+            .iter()
+            .map(|part| match part {
+                Part::Text(text) => text.clone(),
+                Part::Link { template, label, .. } => fill(template, &[*label]),
+                Part::List { title, items } => {
+                    let mut lines = vec![t(lang, *title)];
+                    lines.extend(items.iter().map(|&item| t(lang, item)));
+                    lines.join("\n")
+                }
+            })
+            .collect();
+        parts.join("\n\n")
+    }
+}
+
+/// «Вопросы» — каждый раскрывается сам, без скрипта (`<details>`: CSP
+/// встроенных скриптов не пускает), под заголовком с якорем `#faq`: на него
+/// ведут меню шапки и ссылки «Купить». Отступы — как у страницы «Купить»,
+/// где раздел стоит в статье.
+fn faq_html(lang: Lang, items: &[Faq]) -> String {
+    let mut out = format!(
+        "        <h2 id=\"faq\">{}</h2>\n        <div class=\"faq\">\n",
+        escape(t(lang, Key::BuyFaq))
+    );
+    for item in items {
         out.push_str(&format!(
-            "          <details>\n            <summary>{}</summary>\n{answer}          </details>\n",
-            text(question)
+            "          <details>\n            <summary>{}</summary>\n",
+            escape(t(lang, item.question))
         ));
+        for part in &item.answer {
+            match part {
+                Part::Text(text) => out.push_str(&format!("            <p>{}</p>\n", escape(text))),
+                Part::Link { template, href, label } => out.push_str(&format!(
+                    "            <p>{}</p>\n",
+                    linked(template, &format!("<a href=\"{href}\">{}</a>", escape(label)))
+                )),
+                Part::List { title, items } => {
+                    out.push_str(&format!(
+                        "            <p class=\"list-title\">{}</p>\n            <ul>\n",
+                        escape(t(lang, *title))
+                    ));
+                    for &item in *items {
+                        out.push_str(&format!("              <li>{}</li>\n", escape(t(lang, item))));
+                    }
+                    out.push_str("            </ul>\n");
+                }
+            }
+        }
+        out.push_str("          </details>\n");
     }
     out.push_str("        </div>\n");
     out
 }
 
+/// Списки «что даёт ключ» — те же, что на экране лицензии (задача 93).
+fn key_lists() -> [Part; 2] {
+    [
+        Part::List { title: Key::LicenseWithTerm, items: &i18n::LICENSE_WITH_TERM },
+        Part::List { title: Key::LicenseAlways, items: &i18n::LICENSE_ALWAYS },
+    ]
+}
+
+/// «Вопросы» страницы «Купить» (задача 93): сколько устройств, как перенести
+/// ключ, что без него, несколько ИП и когда продлевать. Ответы — те же
+/// строки, что на экране лицензии и экране ИП программы, и списки «что даёт
+/// ключ» — те же: тексты не разойдутся. Числа — у карточки тарифа выше, из
+/// ядра.
+fn buy_faq(lang: Lang) -> Vec<Faq> {
+    let text = |key: Key| t(lang, key).to_owned();
+    let move_backup = fill(
+        t(lang, Key::LicenseMoveBackup),
+        &[t(lang, Key::BackupMake), t(lang, Key::WelcomeHaveBackup), t(lang, Key::BackupRestore)],
+    );
+    let move_key = fill(
+        t(lang, Key::LicenseMoveKey),
+        &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle), t(lang, Key::LicenseCopy)],
+    );
+    let mut without = vec![Part::Text(fill(t(lang, Key::LicenseFreeDocuments), &[&free_documents(lang)]))];
+    without.extend(key_lists());
+    vec![
+        Faq {
+            question: Key::BuyFaqDevices,
+            answer: vec![Part::Text(text(Key::LicenseDevicesKey)), Part::Text(text(Key::LicenseDevicesData))],
+        },
+        Faq {
+            question: Key::BuyFaqMove,
+            answer: vec![Part::Text(move_backup), Part::Text(move_key), Part::Text(text(Key::LicenseDevicesApple))],
+        },
+        Faq { question: Key::BuyFaqWithout, answer: without },
+        Faq {
+            question: Key::BuyFaqOffice,
+            answer: vec![Part::Text(format!("{} {}", t(lang, Key::OfficeKeyEach), office_pro(lang)))],
+        },
+        Faq {
+            question: Key::BuyFaqRenew,
+            answer: vec![Part::Text(format!("{} {}", t(lang, Key::BuyFaqRenewWhen), t(lang, Key::LicenseRenewKeeps)))],
+        },
+    ]
+}
+
+/// «Вопросы» лендинга (задача 134) — главные сомнения человека из поста:
+/// что с данными, что после ключа, правильно ли считает. Ответы — строками,
+/// которые уже есть, где они есть: карточками «Где ваши данные», словами
+/// первого экрана о ключе, списками «что даёт ключ», оговоркой и днём сверки
+/// подвала (`checked`; нет его — нет и абзаца), — и только о том, что
+/// программа делает в своей версии: страница, обещающая другое, — дефект.
+fn landing_faq(lang: Lang, checked: Option<Date>) -> Vec<Faq> {
+    let text = |key: Key| t(lang, key).to_owned();
+    let mut key_ends = vec![Part::Text(text(Key::LandingFaqKeyEndsText))];
+    key_ends.extend(key_lists());
+    let mut right = vec![Part::Text(fill(
+        t(lang, Key::LandingFaqRightText),
+        &[t(lang, Key::TaxTitle), t(lang, Key::TaxHow)],
+    ))];
+    if let Some(day) = checked {
+        right.push(Part::Text(fill(t(lang, Key::LandingRulesChecked), &[&i18n::date(lang, day)])));
+    }
+    right.push(Part::Link {
+        template: t(lang, Key::LandingFaqTaxPage),
+        href: tax_path(lang).to_owned(),
+        label: t(lang, Key::TaxPageLink),
+    });
+    right.push(Part::Text(text(Key::LandingDisclaimer)));
+    vec![
+        Faq {
+            question: Key::LandingFaqWhere,
+            answer: vec![
+                Part::Text(text(Key::LandingDataDeviceText)),
+                Part::Text(text(Key::LandingDataLeaves)),
+                Part::Link {
+                    template: t(lang, Key::LandingFaqPrivacy),
+                    href: Legal::Privacy.path(lang).to_owned(),
+                    label: t(lang, Key::LandingFaqPrivacyLink),
+                },
+            ],
+        },
+        Faq {
+            question: Key::LandingFaqLost,
+            answer: vec![
+                Part::Text(backup_text(lang)),
+                Part::Text(text(Key::LandingDataCloudText)),
+                Part::Text(fill(t(lang, Key::LandingFaqLostText), &[t(lang, Key::WelcomeHaveBackup)])),
+            ],
+        },
+        Faq { question: Key::LandingFaqOffline, answer: vec![Part::Text(text(Key::LandingFaqOfflineText))] },
+        Faq {
+            question: Key::LandingFaqTry,
+            answer: vec![Part::Text(trial_text(lang)), Part::Text(text(Key::WelcomeWithoutKey))],
+        },
+        Faq { question: Key::LandingFaqKeyEnds, answer: key_ends },
+        Faq { question: Key::LandingFaqRight, answer: right },
+        Faq { question: Key::LandingFaqAccountant, answer: vec![Part::Text(text(Key::LandingFaqAccountantText))] },
+    ]
+}
+
 /// «Или один ключ «Pro» на 10 ИП…» (задача 103) — после «ключ у каждого ИП
-/// свой» в ответе «У меня несколько ИП», экранирован.
+/// свой» в ответе «У меня несколько ИП», не экранирован.
 fn office_pro(lang: Lang) -> String {
-    escape(&fill(
+    fill(
         t(lang, Key::OfficeKeyPro),
         &[t(lang, Key::PlanPro), &PRO_SEATS.to_string(), t(lang, Key::OfficeTitle)],
-    ))
+    )
 }
 
 /// Шаблон с одним `{}`, на месте которого — готовая разметка `link`:
@@ -2443,9 +2669,31 @@ fn head<P: std::fmt::Display>(
     )
 }
 
-/// Шапка страницы: круги украшения, «Kvartik» — ссылкой на страницу языка
-/// `home` — и языки ссылками на ту же страницу на каждом (`path`).
-fn top<P: std::fmt::Display>(lang: Lang, home: &str, path: impl Fn(Lang) -> P) -> String {
+/// Меню разделов шапки (задача 134): якорь раздела страницы языка и подпись.
+/// Якоря — навсегда, как `#rates` страницы о налоге: на них поведут посты
+/// и поисковики. `#price` — карточка «Стандарта» (`plans`).
+const MENU: [(&str, Key); 4] = [
+    ("features", Key::LandingMenuFeatures),
+    ("calc", Key::LandingMenuCalc),
+    ("price", Key::LandingMenuPrice),
+    ("faq", Key::BuyFaq),
+];
+
+/// Шапка страницы: круги украшения, «Kvartik» — ссылкой на страницу языка —
+/// и языки ссылками на ту же страницу на каждом (`path`). Под ней — меню
+/// разделов страницы языка (`MENU`) и «Открыть Kvartik» (задача 134): строка
+/// видна всегда — `position: sticky`, без скрипта (`site/landing.css`). Меню
+/// одно на всех страницах сайта и ведёт на разделы страницы языка, а на ней
+/// самой это переход внутри страницы; одна шапка — и переход между
+/// страницами языков её не двигает. «Открыть Kvartik» — сразу в программу
+/// с языком страницы (`app_link`: переадресация — круг сети) и с
+/// `data-handoff`: на странице языка калькулятор отдаёт введённое.
+fn top<P: std::fmt::Display>(lang: Lang, app: &str, path: impl Fn(Lang) -> P) -> String {
+    let home = url(lang);
+    let menu: String = MENU
+        .iter()
+        .map(|&(id, key)| format!("<li><a href=\"{home}#{id}\">{}</a></li>", escape(t(lang, key))))
+        .collect();
     // Язык — ссылкой на свою страницу, именем на нём самом (как
     // переключатель окна, `Lang::native_name`). Текущий — `aria-current`:
     // им же его выделяет оформление, не одним цветом (Правило 4).
@@ -2465,9 +2713,16 @@ fn top<P: std::fmt::Display>(lang: Lang, home: &str, path: impl Fn(Lang) -> P) -
       <a class="brand" href="{home}">{brand}</a>
       <nav class="langs" aria-label="{language}">{langs}</nav>
     </header>
+    <nav class="sections" aria-label="{sections}">
+      <ul>{menu}</ul>
+      <a class="button" href="{link}" data-handoff><span class="label">{open}</span></a>
+    </nav>
 "#,
         brand = escape(t(lang, Key::Brand)),
         language = escape(t(lang, Key::Language)),
+        sections = escape(t(lang, Key::NavSections)),
+        link = app_link(app, lang),
+        open = escape(t(lang, Key::LandingOpen)),
     )
 }
 
@@ -2770,7 +3025,7 @@ mod tests {
                     t(lang, Key::LicenseMoveKey),
                     &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle), t(lang, Key::LicenseCopy)],
                 )),
-                format!("{} {}", text(Key::OfficeKeyEach), office_pro(lang)),
+                format!("{} {}", text(Key::OfficeKeyEach), escape(&office_pro(lang))),
                 format!("{} {}", text(Key::BuyFaqRenewWhen), text(Key::LicenseRenewKeeps)),
                 // Первые документы без ключа (задача 135) — словами экрана
                 // лицензии, с числом из ядра.
@@ -2967,11 +3222,13 @@ mod tests {
                 wrong.push(format!("{lang:?}: не сказано, что ссылка возьмёт с собой"));
             }
             // Ссылка в программу — с языком страницы (полный прогон
-            // 2026-11-10, п. 11), и голой `/app/` не осталось.
+            // 2026-11-10, п. 11), и голой `/app/` не осталось. Ссылок четыре:
+            // строка меню (задача 134), первый экран, калькулятор и «Кому
+            // подходит».
             let link = format!("href=\"/app/?lang={}\"", lang.code());
             let links = html.matches(&link).count();
-            if links != 3 || html.matches(&format!("{link} data-handoff>")).count() != links {
-                wrong.push(format!("{lang:?}: не у всех трёх ссылок в программу есть data-handoff и язык"));
+            if links != 4 || html.matches(&format!("{link} data-handoff>")).count() != links {
+                wrong.push(format!("{lang:?}: не у всех четырёх ссылок в программу есть data-handoff и язык"));
             }
             if html.contains("href=\"/app/\"") {
                 wrong.push(format!("{lang:?}: ссылка в программу без языка страницы"));
@@ -4947,5 +5204,246 @@ mod tests {
         let error = build(&edition).expect_err("слов согласия нет в условиях");
         assert!(error.contains("terms.en.md") && error.contains("Key::BuyAccept"), "{error}");
         assert!(names(&edition.0.join("stage")).is_empty(), "в сайт что-то легло");
+    }
+
+    /// Вопросы лендинга по порядку (задача 134).
+    const LANDING_QUESTIONS: [Key; 7] = [
+        Key::LandingFaqWhere,
+        Key::LandingFaqLost,
+        Key::LandingFaqOffline,
+        Key::LandingFaqTry,
+        Key::LandingFaqKeyEnds,
+        Key::LandingFaqRight,
+        Key::LandingFaqAccountant,
+    ];
+
+    /// Видимые вопросы раздела «Вопросы» и ответы на них текстом, как их
+    /// читает человек: без разметки, ссылки — словами, пробелы — по одному.
+    fn visible_faq(section: &str) -> Vec<(String, String)> {
+        // Блочный тег — граница слов, ссылка внутри абзаца — нет.
+        let plain = |html: &str| {
+            let mut text = String::new();
+            let mut tag: Option<String> = None;
+            for c in html.chars() {
+                match (c, &mut tag) {
+                    ('<', None) => tag = Some(String::new()),
+                    ('>', Some(name)) => {
+                        if !(name.starts_with("a ") || name == "/a") {
+                            text.push(' ');
+                        }
+                        tag = None;
+                    }
+                    (c, Some(name)) => name.push(c),
+                    (c, None) => text.push(c),
+                }
+            }
+            let text = text
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&amp;", "&");
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        section
+            .split("<details>")
+            .skip(1)
+            .filter_map(|item| {
+                let (question, rest) = item.split_once("</summary>")?;
+                let question = question.split_once("<summary>")?.1;
+                let answer = rest.split_once("</details>")?.0;
+                Some((plain(question), plain(answer)))
+            })
+            .collect()
+    }
+
+    /// «Вопросы» лендинга (задача 134): семь, каждый раскрывается без
+    /// скрипта, под якорем `#faq` меню. Ответы — строки ядра, что уже есть,
+    /// где они есть: карточки «Где ваши данные», слова первого экрана
+    /// о ключе, списки «что даёт ключ», день сверки и оговорка подвала, — со
+    /// ссылками на политику и страницу о налоге своего языка.
+    #[test]
+    fn the_landing_answers_the_questions_in_the_core_s_words() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = sample(lang);
+            let Some(faq) = piece(&html, "<section aria-labelledby=\"faq\">", "</section>") else {
+                wrong.push(format!("{lang:?}: нет раздела вопросов"));
+                continue;
+            };
+            let text = |key: Key| escape(t(lang, key));
+            let questions: Vec<String> = visible_faq(faq).into_iter().map(|(question, _)| question).collect();
+            let expected: Vec<String> = LANDING_QUESTIONS.iter().map(|&key| t(lang, key).to_owned()).collect();
+            if questions != expected {
+                wrong.push(format!("{lang:?}: вопросы {questions:?}"));
+            }
+            let mut need = vec![
+                format!("<h2 id=\"faq\">{}</h2>", text(Key::BuyFaq)),
+                format!("<p>{}</p>", text(Key::LandingDataDeviceText)),
+                format!("<p>{}</p>", text(Key::LandingDataLeaves)),
+                format!("<a href=\"{}\">{}</a>", Legal::Privacy.path(lang), text(Key::LandingFaqPrivacyLink)),
+                format!("<p>{}</p>", escape(&backup_text(lang))),
+                format!("<p>{}</p>", text(Key::LandingDataCloudText)),
+                escape(&fill(t(lang, Key::LandingFaqLostText), &[t(lang, Key::WelcomeHaveBackup)])),
+                format!("<p>{}</p>", text(Key::LandingFaqOfflineText)),
+                format!("<p>{}</p>", trial(lang)),
+                format!("<p>{}</p>", text(Key::WelcomeWithoutKey)),
+                format!("<p>{}</p>", text(Key::LandingFaqKeyEndsText)),
+                text(Key::LicenseWithTerm),
+                text(Key::LicenseAlways),
+                escape(&fill(t(lang, Key::LandingFaqRightText), &[t(lang, Key::TaxTitle), t(lang, Key::TaxHow)])),
+                format!("<a href=\"{}\">{}</a>", tax_path(lang), text(Key::TaxPageLink)),
+                format!("<p>{}</p>", text(Key::LandingDisclaimer)),
+                format!("<p>{}</p>", text(Key::LandingFaqAccountantText)),
+            ];
+            if let Some(day) = checked() {
+                need.push(escape(&fill(t(lang, Key::LandingRulesChecked), &[&i18n::date(lang, day)])));
+            }
+            for key in i18n::LICENSE_WITH_TERM.into_iter().chain(i18n::LICENSE_ALWAYS) {
+                need.push(format!("<li>{}</li>", text(key)));
+            }
+            for piece in need {
+                if !faq.contains(&piece) {
+                    wrong.push(format!("{lang:?}: в вопросах нет {piece}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Вопросы в описании для поисковиков (задача 134) — `FAQPage` рядом
+    /// с программой и продавцом, и только видимые: те же вопросы по порядку
+    /// и те же слова ответов, что на странице.
+    #[test]
+    fn the_faq_in_the_data_is_the_visible_faq() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = sample(lang);
+            let Some(faq) = piece(&html, "<section aria-labelledby=\"faq\">", "</section>") else {
+                wrong.push(format!("{lang:?}: нет раздела вопросов"));
+                continue;
+            };
+            let visible = visible_faq(faq);
+            let data: serde_json::Value =
+                serde_json::from_str(&json_ld(&html).expect("блок JSON-LD")).expect("JSON");
+            let page = &data["@graph"][2];
+            if page["@type"] != "FAQPage" || page["@id"] != format!("https://kvartik.com{}#faq", url(lang)) {
+                wrong.push(format!("{lang:?}: нет FAQPage — {page}"));
+                continue;
+            }
+            let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let described: Vec<(String, String)> = page["mainEntity"]
+                .as_array()
+                .map(|all| {
+                    all.iter()
+                        .map(|item| {
+                            (
+                                words(item["name"].as_str().unwrap_or_default()),
+                                words(item["acceptedAnswer"]["text"].as_str().unwrap_or_default()),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if visible.len() != LANDING_QUESTIONS.len() || described != visible {
+                wrong.push(format!("{lang:?}: в данных не то, что на странице:\n{described:#?}\n{visible:#?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Меню шапки (задача 134) — на каждой странице сайта: разделы страницы
+    /// своего языка по их якорям и «Открыть Kvartik» сразу в программу с
+    /// языком страницы и с передачей введённого в калькулятор. Каждый якорь
+    /// на странице языка есть, и ровно один.
+    #[test]
+    fn the_menu_leads_to_the_sections_of_the_language_page() {
+        let mut wrong = Vec::new();
+        for (name, html) in every_page() {
+            let Some(lang) = Lang::ALL.into_iter().find(|lang| html.contains(&format!("<html lang=\"{}\">", lang.code())))
+            else {
+                wrong.push(format!("{name}: язык страницы"));
+                continue;
+            };
+            let Some(menu) = piece(&html, "<nav class=\"sections\"", "</nav>") else {
+                wrong.push(format!("{name}: нет меню"));
+                continue;
+            };
+            for (id, key) in MENU {
+                let link = format!("<a href=\"{}#{id}\">{}</a>", url(lang), escape(t(lang, key)));
+                if !menu.contains(&link) {
+                    wrong.push(format!("{name}: в меню нет {link}"));
+                }
+            }
+            let open = format!(
+                "<a class=\"button\" href=\"/app/?lang={}\" data-handoff><span class=\"label\">{}</span></a>",
+                lang.code(),
+                escape(t(lang, Key::LandingOpen))
+            );
+            if !menu.contains(&open) {
+                wrong.push(format!("{name}: в меню нет «Открыть Kvartik»"));
+            }
+        }
+        for lang in Lang::ALL {
+            let html = sample(lang);
+            for (id, _) in MENU {
+                let count = html.matches(&format!(" id=\"{id}\"")).count();
+                if count != 1 {
+                    wrong.push(format!("{lang:?}: якорей #{id} — {count}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// «Где ваши данные» (задача 134): устройство, копия под паролем и папка
+    /// облака по порядку, что уходит с устройства — только вопросы
+    /// ИИ-помощнику, — и исходный код ссылкой на публичный репозиторий по
+    /// `https`. Код открыт для чтения, а не для использования (`LICENSE`):
+    /// «открытого кода» ни на одном языке.
+    #[test]
+    fn the_data_block_shows_the_way_and_the_source() {
+        assert!(SOURCE.starts_with("https://github.com/"), "{SOURCE}");
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = sample(lang);
+            let Some(data) = piece(&html, "<section class=\"data\" aria-labelledby=\"data\">", "</section>") else {
+                wrong.push(format!("{lang:?}: нет блока"));
+                continue;
+            };
+            let text = |key: Key| escape(t(lang, key));
+            let steps: Vec<String> = [Key::LandingDataDevice, Key::LandingDataBackup, Key::LandingDataCloud]
+                .iter()
+                .map(|&key| format!("<li>\n            <h3>{}</h3>", text(key)))
+                .collect();
+            let at: Vec<Option<usize>> = steps.iter().map(|step| data.find(step.as_str())).collect();
+            if at.iter().any(Option::is_none) || !at.windows(2).all(|pair| pair[0] < pair[1]) {
+                wrong.push(format!("{lang:?}: шаги не по порядку — {at:?}"));
+            }
+            // Сроки копии — числами ядра: пароль раз в `CHECK_AFTER_DAYS`,
+            // напоминание через `REMIND_AFTER_DAYS` — число, а за ним пробел
+            // (неразрывный у слов дней) и слово.
+            for days in [CHECK_AFTER_DAYS, REMIND_AFTER_DAYS] {
+                if !data.contains(&format!("{days}\u{A0}")) && !data.contains(&format!("{days} ")) {
+                    wrong.push(format!("{lang:?}: нет числа {days}"));
+                }
+            }
+            for piece in [
+                format!("<h2 id=\"data\">{}</h2>", text(Key::LandingDataTitle)),
+                format!("<p>{}</p>", text(Key::LandingDataLeaves)),
+                format!("<a href=\"{SOURCE}\">{}</a>", text(Key::LandingDataSourceLink)),
+            ] {
+                if !data.contains(&piece) {
+                    wrong.push(format!("{lang:?}: нет {piece}"));
+                }
+            }
+            let lower = data.to_lowercase();
+            for open in ["open source", "открытый код", "открытым кодом", "բաց կոդ"] {
+                if lower.contains(open) {
+                    wrong.push(format!("{lang:?}: «{open}»"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

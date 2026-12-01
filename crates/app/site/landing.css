@@ -124,6 +124,115 @@ footer {
   font-weight: var(--weight-strong);
 }
 
+/* Меню разделов и «Открыть Kvartik» (задача 134) — строкой под шапкой,
+   видной всегда: `position: sticky`, без скрипта. Фон — во всю ширину окна,
+   чтобы прокрученное под строкой не просвечивало, а ссылки — в колонке
+   страницы (64rem, как у `.top` и `main`). `z-index` — потому что у `main`
+   своё `position: relative`, и без него раздел ниже рисовался бы поверх
+   строки; кружок у курсора (landing.js) добавлен в страницу позже и
+   с тем же `z-index` рисуется над ней. Линия снизу отделяет строку от
+   того, что под ней прокручивается. */
+.sections {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-2) max(var(--space-5), calc((100% - 64rem) / 2 + var(--space-5)));
+}
+
+/* Фон строки — своим слоем под ней: у страницы, прокрученной к самому
+   верху, он может стать прозрачным, и круги украшения видны целиком (ниже,
+   «Движение»), а без шкалы прокрутки он есть всегда. */
+.sections::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  content: "";
+}
+
+/* Ссылки разделов — строкой; не помещаются (телефон) — листаются вбок
+   пальцем, а «Открыть Kvartik» стоит на месте. Цель касания — не ниже
+   пальца (--touch). Полосы прокрутки нет: узкой строке её заменяют
+   выглядывающая следующая подпись и тающий край (`mask-image` по
+   прозрачности --text: цвет маске не нужен, а запас справа даёт последней
+   подписи выйти из него целиком). */
+.sections ul {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 var(--space-7) 0 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to left, transparent, var(--text) var(--space-7));
+}
+
+.sections li {
+  flex: none;
+}
+
+.sections ul a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-round);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* Кольцо фокуса — внутри пилюли: снаружи его обрезала бы прокрутка
+   строки ссылок. */
+.sections ul a:focus-visible {
+  outline-offset: -3px;
+}
+
+/* «Открыть Kvartik» в строке — пилюлей ниже главной (--touch, а не
+   --control): строка, которая видна всегда, должна быть тонкой. */
+.sections .button {
+  flex: none;
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+/* С 48rem меню помещается целиком на трёх языках (глазной прогон задачи
+   134): подписи — обычным размером, без тающего края. */
+@media (min-width: 48rem) {
+  .sections ul {
+    padding: 0;
+    mask-image: none;
+  }
+
+  .sections ul a {
+    padding-inline: var(--space-3);
+    font-size: var(--font-size-md);
+  }
+
+  .sections .button {
+    padding-inline: var(--space-5);
+    font-size: var(--font-size-md);
+  }
+}
+
+/* Раздел, к которому ведёт якорь, встаёт под строкой меню, а не за ней —
+   и у раздела меню, и у пунктов юридических текстов (`#p6`), и у фокуса
+   с клавиатуры. Запас — высота строки и немного воздуха. */
+html {
+  scroll-padding-top: 5rem;
+}
+
 h1,
 h2 {
   font-family: var(--font-serif);
@@ -168,14 +277,16 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-/* Первый экран. Заголовок — ниже кругов украшения при любой ширине: 6rem
-   над ним и шапка выше — больше их высоты (11rem), как у первого экрана
-   окна. Ширина строки — не больше ~70 знаков. */
+/* Первый экран. Заголовок — ниже кругов украшения при любой ширине:
+   шапка, строка меню (задача 134; 3,8rem) и 2,25rem над ним — больше их
+   высоты (11rem), как у первого экрана окна; до строки меню над ним было
+   6rem, и заголовок стоит там же, где стоял. Ширина строки — не больше
+   ~70 знаков. */
 .hero {
   display: grid;
   gap: var(--space-4);
   max-width: 40rem;
-  padding-block: 6rem var(--space-7);
+  padding-block: 2.25rem var(--space-7);
 }
 
 .lead {
@@ -243,10 +354,68 @@ a:focus-visible {
   .langs a:hover:not([aria-current="page"]) {
     background: var(--surface);
   }
+
+  /* Раздел меню под мышью — на утопленном фоне, как дорожка языков
+     (--text на --surface-sunken). */
+  .sections ul a:hover {
+    background: var(--surface-sunken);
+  }
 }
 
-main > section + section {
+main > section + section,
+main > .plans + section {
   margin-top: var(--space-8);
+}
+
+/* Где ваши данные (задача 134): устройство → копия → папка облака —
+   карточками, как «Что умеет Kvartik», по порядку (`<ol>`). На телефоне —
+   столбцом, и стрелка вниз стоит в промежутке между карточками; с 48rem —
+   в ряд, стрелка вправо. Стрелка — уголок из двух рамок --border-strong
+   (3:1 на фоне страницы), без знака шрифта и картинки (CSP). */
+.flow {
+  display: grid;
+  gap: var(--space-7);
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.flow li {
+  position: relative;
+  box-sizing: border-box;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+
+.flow li + li::before {
+  position: absolute;
+  top: -1.5rem;
+  left: 50%;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-right: 2px solid var(--border-strong);
+  border-bottom: 2px solid var(--border-strong);
+  translate: -50% 0;
+  rotate: 45deg;
+  content: "";
+}
+
+.data > p {
+  max-width: 48rem;
+}
+
+@media (min-width: 48rem) {
+  .flow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .flow li + li::before {
+    top: 50%;
+    left: -1.125rem;
+    translate: -50% -50%;
+    rotate: -45deg;
+  }
 }
 
 /* Как это выглядит (задача 119): ролик телефона и снимки экранов. На
@@ -519,10 +688,11 @@ footer .links {
 
 /* Юридический текст (задача 32): читается, а не листается, — строка не
    длиннее ~70 знаков, название — ниже кругов украшения, как заголовок
-   первого экрана (`.hero`), разделы — с воздухом над заголовком. */
+   первого экрана (`.hero`, и отступ тот же — под строкой меню), разделы —
+   с воздухом над заголовком. */
 .legal {
   max-width: 44rem;
-  padding-block: 6rem 0;
+  padding-block: 2.25rem 0;
 }
 
 /* Название на телефоне — мельче, чем у первого экрана: «конфиденциальности»
@@ -981,6 +1151,11 @@ main > .plans {
     view-transition-name: top;
   }
 
+  /* Строка меню (задача 134) — та же на каждой странице и стоит на месте. */
+  .sections {
+    view-transition-name: sections;
+  }
+
   .decor {
     view-transition-name: decor;
   }
@@ -1062,6 +1237,29 @@ main > .plans {
         animation-range: entry calc(2 * var(--motion-step)) entry calc(var(--motion-reveal) + 2 * var(--motion-step));
       }
     }
+  }
+}
+
+/* Фон строки меню (задача 134) проявляется с первыми точками прокрутки:
+   у самого верха страницы строка прозрачна, и круги украшения в углу не
+   режет полоса, а к тому времени, когда строка встаёт наверх, фон уже есть.
+   Меняется только прозрачность слоя фона — её ведёт видеокарта (Правило 1).
+   Без шкалы прокрутки и при «меньше движения» фон есть всегда. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sections::before {
+      animation-name: motion-shade;
+      animation-fill-mode: both;
+      animation-timing-function: linear;
+      animation-timeline: scroll(root);
+      animation-range: 0 var(--space-8);
+    }
+  }
+}
+
+@keyframes motion-shade {
+  from {
+    opacity: 0;
   }
 }
 
