@@ -253,6 +253,21 @@ fn acts_come_once_with_their_latest_check() {
     assert_eq!(rules.checked(), Some(day(2026, 11, 1)));
 }
 
+/// День сверки — только у правил своей версии (задача 133): снимок закрытого
+/// квартала хранит версию правил, а файл правил в сборке один, нынешний, и
+/// дня прежней версии программа не знает — назвать нынешний было бы неправдой.
+#[test]
+fn the_check_day_belongs_to_its_version() {
+    let text = file(&[exclusion(&["69"], "2025-07-01", None)], &[]);
+    let rules = Rules::parse(&text).expect("годный файл");
+    assert_eq!(
+        rules.checked_for(version("2026.1")),
+        Some(day(2026, 10, 19))
+    );
+    assert_eq!(rules.checked_for(version("2025.3")), None);
+    assert_eq!(rules.checked_for(version("2026.2")), None);
+}
+
 /// Другой акт записи (`also`, задача 126) — своей ссылкой: он годен, только
 /// если годен и сам — номер `…-Ն`, статья, arlis.am или src.am, — а адреса
 /// в статье нет ни у записи, ни у него (до 0.0.201 он стоял там в скобках

@@ -78,7 +78,7 @@ pub(super) fn Payments(
                 id,
                 Change::AddPayment(payment),
                 move |_| {
-                    notice.set(Some(Notice::Paid));
+                    notice.set(Some(Notice::Paid(id, payment)));
                 },
             );
         }

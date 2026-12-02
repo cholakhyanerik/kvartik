@@ -588,8 +588,8 @@ pub(super) fn AwaitingRow(
     }
 }
 
-/// Сообщение о сделанном: с кнопкой «Вернуть» после аннулирования
-/// и «Восстановить» после удаления черновика.
+/// Сообщение о сделанном: с кнопкой «Вернуть» после аннулирования, оплаты,
+/// убранной оплаты и курса и «Восстановить» после удаления черновика.
 #[component]
 pub(super) fn NoticeLine(
     ctx: Ctx,
@@ -600,7 +600,24 @@ pub(super) fn NoticeLine(
     move || {
         notice.get().map(|shown| match shown {
             Notice::Saved => view! { <p role="status">{tr(lang, Key::DocSaved)}</p> }.into_any(),
-            Notice::Paid => view! { <p role="status">{tr(lang, Key::PaymentSaved)}</p> }.into_any(),
+            Notice::Paid(id, payment) => view! {
+                <div class="notice-row">
+                    <p role="status">{tr(lang, Key::PaymentSaved)}</p>
+                    <button
+                        type="button"
+                        class="secondary"
+                        disabled=move || busy.get()
+                        on:click=move |_| {
+                            act(ctx, busy, failure, id, Change::RemovePayment(payment), move |_| {
+                                ctx.notice.set(Some(Notice::PaymentRemoved(id, payment)));
+                            });
+                        }
+                    >
+                        <span class="label">{tr(lang, Key::DocUnannul)}</span>
+                    </button>
+                </div>
+            }
+            .into_any(),
             Notice::PaymentReturned => view! { <p role="status">{tr(lang, Key::PaymentReturned)}</p> }.into_any(),
             Notice::PaymentRemoved(id, payment) => view! {
                 <div class="notice-row">
@@ -620,7 +637,25 @@ pub(super) fn NoticeLine(
                 </div>
             }
             .into_any(),
-            Notice::RateSaved => view! { <p role="status">{tr(lang, Key::DocRateSaved)}</p> }.into_any(),
+            Notice::RateSaved(id, before) => view! {
+                <div class="notice-row">
+                    <p role="status">{tr(lang, Key::DocRateSaved)}</p>
+                    <button
+                        type="button"
+                        class="secondary"
+                        disabled=move || busy.get()
+                        on:click=move |_| {
+                            act(ctx, busy, failure, id, Change::SetRate(before), move |_| {
+                                ctx.notice.set(Some(Notice::RateUndone));
+                            });
+                        }
+                    >
+                        <span class="label">{tr(lang, Key::DocUnannul)}</span>
+                    </button>
+                </div>
+            }
+            .into_any(),
+            Notice::RateUndone => view! { <p role="status">{tr(lang, Key::DocRateUndone)}</p> }.into_any(),
             Notice::ActivitySaved => view! { <p role="status">{tr(lang, Key::DocActivitySaved)}</p> }.into_any(),
             Notice::IncomeKindSaved => view! { <p role="status">{tr(lang, Key::DocIncomeKindSaved)}</p> }.into_any(),
             Notice::Signed => view! { <p role="status">{tr(lang, Key::SignSaved)}</p> }.into_any(),

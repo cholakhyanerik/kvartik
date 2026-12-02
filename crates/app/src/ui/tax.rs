@@ -764,10 +764,11 @@ async fn apply(
     Ok(Some(changed))
 }
 
-/// Сообщение о сделанном — над карточкой налога.
+/// Сообщение о сделанном — внизу, у кнопок закрытия, где нажимали (задача
+/// 133). О закрытии сообщения нет: о нём говорит строка закрытого квартала
+/// над карточкой, а «Квартал закрыт.» над ней повторяло её.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Notice {
-    Closed,
     /// Открыт снова — с кнопкой «Вернуть» рядом.
     Reopened(RecordId),
     Restored,
@@ -836,7 +837,7 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
                 Ok(()) => {
                     sources.closings.put(snapshot);
                     ctx.backups.data_saved();
-                    notice.set(Some(Notice::Closed));
+                    notice.set(None);
                 }
                 Err(error) => failure.set(Some(error)),
             }
@@ -885,31 +886,16 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
         ctx.today
             .is_some_and(|today| quarter.get().last_day() < today)
     };
-    // Версия файла правил — его, а не расчёта: пока данные читаются, расчёта
-    // нет.
-    let rules_version = rules::armenia().version().to_string();
+    // Квартал кончился, открыт и не раньше регистрации ИП — его закрывают
+    // (или окно говорит, чего не хватает).
+    let open_ended = move || {
+        ended()
+            && closing.with(Option::is_none)
+            && tax.with(|tax| tax.as_ref().is_some_and(|tax| tax.not_yet.is_none()))
+    };
 
     view! {
         <QuarterBar ctx quarter />
-        {move || notice.get().map(|shown| match shown {
-            Notice::Closed => view! { <p role="status">{tr(lang, Key::TaxClosedNotice)}</p> }.into_any(),
-            Notice::Restored => view! { <p role="status">{tr(lang, Key::TaxRestoredNotice)}</p> }.into_any(),
-            Notice::Reopened(id) => view! {
-                <div class="notice-row">
-                    <p role="status">{tr(lang, Key::TaxReopenedNotice)}</p>
-                    <button
-                        type="button"
-                        class="secondary"
-                        disabled=move || busy.get()
-                        on:click=move |_| change(id, Closing::restore, Notice::Restored)
-                    >
-                        <span class="label">{tr(lang, Key::DocUnannul)}</span>
-                    </button>
-                </div>
-            }
-            .into_any(),
-        })}
-        {move || failure.get().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
         {move || sources.failure().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
         {move || (unreadable.get() > 0).then(|| view! {
             <p role="alert">{move || {
@@ -921,13 +907,18 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
             let closed_rules = closed.data().rules;
             let version = closed_rules.to_string();
             let before = closed.data().tax;
+            // Одной строкой, днём сверки правил снимка словами лендинга, а не
+            // номером версии (задача 133): день есть только у правил этой
+            // сборки, у прежних — «по прежним правилам» с версией.
+            let checked = rules::armenia().checked_for(closed_rules);
             view! {
-                <div class="notice-row tax-closed">
-                    <p role="status">{move || fill(t(lang.get(), Key::TaxClosed), &[&version])}</p>
-                    <button type="button" class="secondary" disabled=move || busy.get() on:click=reopen_quarter>
-                        <span class="label">{tr(lang, Key::TaxReopen)}</span>
-                    </button>
-                </div>
+                <p class="tax-closed" role="status">{move || {
+                    let lang = lang.get();
+                    match checked {
+                        Some(day) => fill(t(lang, Key::TaxClosed), &[&i18n::date(lang, day)]),
+                        None => fill(t(lang, Key::TaxClosedEarlier), &[&version]),
+                    }
+                }}</p>
                 {move || {
                     let (now, rules) = tax.with(|tax| {
                         let tax = tax.as_ref().filter(|tax| tax.differs_from(&closed))?;
@@ -971,45 +962,93 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
         {move || numbers.get().then(|| view! {
             <a class="button report-open" href=Screen::Report.href()>
                 {icon(Icon::Copy)}
-                <span class="label">{tr(lang, Key::ReportOpen)}</span>
+                <span class="label">{tr(lang, Key::ReportTitle)}</span>
             </a>
         })}
-        {move || (ended() && closing.with(Option::is_none) && tax.with(|tax| tax.as_ref().is_some_and(|tax| tax.not_yet.is_none()))).then(|| {
-            // Нечитаемая запись переноса: налог без неё мог бы быть другим, и
-            // закрывать нельзя, а о ней окно говорит своими словами (`ui/opening.rs`).
-            let closable = move || {
-                sources.closings.unreadable_openings() == 0
-                    && tax.with(|tax| tax.as_ref().zip(ctx.today).is_some_and(|(tax, today)| tax.closable(today)))
-            };
-            view! {
+        // Закрыть квартал или открыть снова — после суммы и чисел, и слова
+        // о сделанном — тут же, у кнопки, а не над карточкой за краем экрана
+        // телефона (задача 133). «Открыть снова» — второстепенной: это редкое
+        // действие, а над карточкой оно стояло выше суммы налога.
+        {move || {
+            let closed = closing.with(Option::is_some);
+            let open = open_ended();
+            let said = notice.with(Option::is_some) || failure.with(Option::is_some);
+            (closed || open || said).then(|| view! {
                 <div class="tax-close">
-                    {move || if closable() {
-                        view! {
-                            <button type="button" disabled=move || busy.get() on:click=close_quarter>
-                                {icon(Icon::Check)}
-                                <span class="label">{tr(lang, Key::TaxClose)}</span>
-                            </button>
-                            <p class="hint">{tr(lang, Key::TaxCloseHint)}</p>
+                    {move || notice.get().map(|shown| match shown {
+                        Notice::Restored => view! { <p role="status">{tr(lang, Key::TaxRestoredNotice)}</p> }.into_any(),
+                        Notice::Reopened(id) => view! {
+                            <div class="notice-row">
+                                <p role="status">{tr(lang, Key::TaxReopenedNotice)}</p>
+                                <button
+                                    type="button"
+                                    class="secondary"
+                                    disabled=move || busy.get()
+                                    on:click=move |_| change(id, Closing::restore, Notice::Restored)
+                                >
+                                    <span class="label">{tr(lang, Key::DocUnannul)}</span>
+                                </button>
+                            </div>
                         }
-                        .into_any()
-                    } else {
-                        let key = tax.with(|tax| match tax.as_ref().map(|tax| tax.regime) {
-                            Some(Regime::Micro) => Key::TaxCannotCloseMicro,
-                            Some(Regime::Left { why, .. }) if why.micro() => Key::TaxCannotCloseLeftMicro,
-                            Some(Regime::Left { .. }) => Key::TaxCannotCloseLeft,
-                            Some(Regime::Turnover) | None => Key::TaxCannotClose,
-                        });
-                        view! { <p class="hint">{tr(lang, key)}</p> }.into_any()
-                    }}
+                        .into_any(),
+                    })}
+                    {move || failure.get().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
+                    {closed.then(|| view! {
+                        <button type="button" class="secondary" disabled=move || busy.get() on:click=reopen_quarter>
+                            <span class="label">{tr(lang, Key::TaxReopen)}</span>
+                        </button>
+                    })}
+                    {open.then(|| {
+                        // Нечитаемая запись переноса: налог без неё мог бы быть
+                        // другим, и закрывать нельзя, а о ней окно говорит своими
+                        // словами (`ui/opening.rs`).
+                        let closable = move || {
+                            sources.closings.unreadable_openings() == 0
+                                && tax.with(|tax| tax.as_ref().zip(ctx.today).is_some_and(|(tax, today)| tax.closable(today)))
+                        };
+                        move || if closable() {
+                            view! {
+                                <button type="button" disabled=move || busy.get() on:click=close_quarter>
+                                    {icon(Icon::Check)}
+                                    <span class="label">{tr(lang, Key::TaxClose)}</span>
+                                </button>
+                                <p class="hint">{tr(lang, Key::TaxCloseHint)}</p>
+                            }
+                            .into_any()
+                        } else {
+                            let key = tax.with(|tax| match tax.as_ref().map(|tax| tax.regime) {
+                                Some(Regime::Micro) => Key::TaxCannotCloseMicro,
+                                Some(Regime::Left { why, .. }) if why.micro() => Key::TaxCannotCloseLeftMicro,
+                                Some(Regime::Left { .. }) => Key::TaxCannotCloseLeft,
+                                Some(Regime::Turnover) | None => Key::TaxCannotClose,
+                            });
+                            view! { <p class="hint">{tr(lang, key)}</p> }.into_any()
+                        }
+                    })}
                 </div>
-            }
-        })}
+            })
+        }}
         <AnnualEntry ctx />
         <DeadlinesEntry ctx />
         <AssistantEntry lang />
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
-        <p class="hint">{move || fill(t(lang.get(), Key::TaxRulesVersion), &[&rules_version])}</p>
+        {rules_checked(lang)}
     }
+}
+
+/// День последней сверки правил с законом — внизу экранов налога и чисел,
+/// словами лендинга (задача 133; до неё — номер версии файла правил, а он
+/// человеку ничего не говорит и стоит в «О программе»). День — файла правил,
+/// а не расчёта: пока данные читаются, расчёта нет.
+pub(super) fn rules_checked(lang: ReadSignal<Lang>) -> impl IntoView {
+    rules::armenia().checked().map(|day| {
+        view! {
+            <p class="hint">{move || {
+                let lang = lang.get();
+                fill(t(lang, Key::TaxRulesChecked), &[&i18n::date(lang, day)])
+            }}</p>
+        }
+    })
 }
 
 /// Квартал до регистрации ИП (`turnover::NotYet`): слова вместо налога —

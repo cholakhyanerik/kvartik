@@ -108,7 +108,6 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
     let last = RwSignal::new(None::<Copied>);
     // Другой квартал — прежнее «скопировано» не о нём.
     Effect::watch(move || quarter.get(), move |_, _, _| last.set(None), false);
-    let rules_version = rules::armenia().version().to_string();
     view! {
         <QuarterBar ctx quarter />
         <p>{tr(lang, Key::ReportAbout)}</p>
@@ -171,7 +170,7 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
             }
         })}
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
-        <p class="hint">{move || fill(t(lang.get(), Key::TaxRulesVersion), &[&rules_version])}</p>
+        {tax::rules_checked(lang)}
     }
 }
 

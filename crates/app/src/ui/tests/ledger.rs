@@ -770,6 +770,25 @@ async fn cba_rate_is_suggested() {
     if rate != Some((3_605_400, monday)) {
         wrong.push(format!("в базе курс не тот: {rate:?}"));
     }
+    // Курс одним нажатием меняет доход в книге — «Вернуть» рядом снимает его
+    // (задача 133): курса не было, и его снова нет.
+    press(&host, t(lang, Key::DocUnannul), &mut wrong);
+    if !wait_for(&host, t(lang, Key::DocRateUndone)).await {
+        wrong.push("«Вернуть» у курса не сказал, что правка отменена".to_owned());
+    }
+    let back = store
+        .read()
+        .expect("транзакция чтения")
+        .get::<Document>(invoice.id())
+        .await
+        .expect("счёт читается")
+        .expect("счёт есть");
+    if back.data().rate.is_some() {
+        wrong.push(format!(
+            "после «Вернуть» в базе курс {:?}",
+            back.data().rate
+        ));
+    }
 
     cba::set_for_tests(None);
     drop(mounted);
@@ -802,10 +821,24 @@ async fn document_rate_reaches_the_ledger() {
     }
 
     set_hash(&crate::ui::route::Screen::Document(invoice.id()).href());
-    if !wait_for(&host, t(lang, Key::DocRateSet)).await {
-        wrong.push("в карточке нет «Указать курс ЦБ»".to_owned());
+    // Курс правят нажатием на строку под итогом (задача 133): у счёта без
+    // курса она говорит, что его нет, а диктору — «Указать курс ЦБ».
+    let line = || {
+        host.query_selector(".doc-card button.rate-line")
+            .ok()
+            .flatten()
+            .filter(|line| {
+                line.text_content()
+                    .is_some_and(|text| text.contains(t(lang, Key::DocRateSet)))
+            })
+            .map(JsCast::unchecked_into::<HtmlElement>)
+    };
+    if !wait_until(|| line().is_some()).await {
+        wrong.push("в карточке нет строки «Указать курс ЦБ»".to_owned());
     }
-    press(&host, t(lang, Key::DocRateSet), &mut wrong);
+    if let Some(line) = line() {
+        line.click();
+    }
     sleep(50).await;
     fill_field(
         &host,

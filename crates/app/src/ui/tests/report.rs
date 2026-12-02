@@ -19,7 +19,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::HtmlElement;
 
-use super::documents::{commit, forget_device, profile};
+use super::documents::{commit, forget_device, profile, wait_until};
 use super::{mount_at, sleep, wait_for};
 use crate::platform::{clock, set_hash};
 use crate::store::Writes;
@@ -187,7 +187,15 @@ async fn the_numbers_follow_the_form() {
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/tax");
     let mut wrong = Vec::new();
-    if !wait_for(&host, t(lang, Key::ReportOpen)).await {
+    // Подпись кнопки — название экрана чисел (задача 133).
+    let open = || {
+        host.query_selector("#tax a.report-open")
+            .ok()
+            .flatten()
+            .and_then(|link| link.text_content())
+            .is_some_and(|text| text.trim() == t(lang, Key::ReportTitle))
+    };
+    if !wait_until(open).await {
         wrong.push("на экране налога нет кнопки к числам для расчёта".to_owned());
     }
     match host.query_selector("#tax a.report-open").ok().flatten() {

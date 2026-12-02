@@ -22,6 +22,7 @@ use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::model::recurring::Recurring;
 use kvartik_core::model::text::{Line, Lines};
 use kvartik_core::model::tin::Tin;
+use kvartik_core::tax::turnover;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -1453,6 +1454,112 @@ async fn a_removed_payment_is_said_and_can_be_returned() {
     assert!(wrong.is_empty(), "убранная оплата: {wrong:#?}");
 }
 
+/// «Отметить, что оплачен» говорит «Оплата отмечена.» с «Вернуть» рядом
+/// (задача 133), и «Вернуть» убирает ровно отмеченное поступление — остаток
+/// сегодняшним днём, — а не последнее в списке: другая вкладка успела
+/// добавить своё завтрашним днём, и оно остаётся, как и частичная оплата
+/// до него.
+#[wasm_bindgen_test]
+async fn marked_paid_can_be_returned() {
+    let client = fresh_base_with_client().await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let today = clock::today().expect("часы с датой");
+    let now = clock::now();
+    let earlier = Payment {
+        date: today,
+        amount: 100_000,
+    };
+    let invoice = Document::create(invoice_data(&client), now)
+        .expect("черновик")
+        .issue(&[], 0, Some(&profile()), Some(None), &client, now)
+        .expect("выпущен")
+        .add_payment(earlier, now)
+        .expect("оплата отмечена");
+    let left = invoice.left().expect("остаток считается").minor();
+    let mut writes = Writes::default();
+    writes.insert(&invoice);
+    commit(writes).await;
+    let stored_invoice = || async {
+        let (documents, _) = stored().await;
+        documents
+            .into_iter()
+            .find(|document| document.id() == invoice.id())
+    };
+
+    let address = Screen::Document(invoice.id()).href();
+    let (host, mounted) = mount_at(&address);
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::DocMarkPaid)).await {
+        wrong.push("нет «Отметить, что оплачен»".to_owned());
+    }
+    match button(&host, &[t(lang, Key::DocMarkPaid)]) {
+        Some(paid) => paid.click(),
+        None => wrong.push("нет кнопки «Отметить, что оплачен»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::PaymentSaved)).await {
+        wrong.push("оплата не подтвердилась".to_owned());
+    }
+    let marked = Payment {
+        date: today,
+        amount: left,
+    };
+    // Другая вкладка добавила своё поступление — завтрашним днём, последним.
+    let other = Payment {
+        date: today.add_days(1).expect("завтра есть"),
+        amount: 1_000,
+    };
+    match stored_invoice().await {
+        Some(paid) if paid.payments() == [earlier, marked] => {
+            let mut writes = Writes::default();
+            writes.update(
+                &paid,
+                &paid
+                    .add_payment(other, clock::now())
+                    .expect("оплата другой вкладки"),
+            );
+            commit(writes).await;
+        }
+        found => wrong.push(format!(
+            "после «Отметить, что оплачен» в базе оплаты {:?}",
+            found.map(|document| document.payments().to_vec())
+        )),
+    }
+    let notice = host
+        .query_selector_all(".notice-row")
+        .ok()
+        .and_then(|rows| {
+            (0..rows.length())
+                .filter_map(|at| rows.item(at))
+                .map(JsCast::unchecked_into::<HtmlElement>)
+                .find(|row| {
+                    row.text_content()
+                        .unwrap_or_default()
+                        .contains(t(lang, Key::PaymentSaved))
+                })
+        });
+    match notice {
+        Some(row) => match row.query_selector("button").ok().flatten() {
+            Some(back) => back.unchecked_into::<HtmlElement>().click(),
+            None => wrong.push("рядом с «Оплата отмечена.» нет «Вернуть»".to_owned()),
+        },
+        None => wrong.push("«Оплата отмечена.» — не строкой с кнопкой".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::PaymentRemoved)).await {
+        wrong.push("«Вернуть» не сказал, что оплата убрана".to_owned());
+    }
+    let payments = stored_invoice()
+        .await
+        .map(|document| document.payments().to_vec());
+    if payments != Some(vec![earlier, other]) {
+        wrong.push(format!("после «Вернуть» в базе оплаты {payments:?}"));
+    }
+    drop(mounted);
+    host.remove();
+    forget_device();
+    assert!(wrong.is_empty(), "«Вернуть» после оплаты: {wrong:#?}");
+}
+
 /// Файлы шрифтов документа — те же байты, что лежат в `public/fonts/`:
 /// раннер тестов раздаёт только свой wasm, а не папку шрифтов сайта.
 const FONT_FILES: [(&str, &[u8]); 11] = [
@@ -2279,7 +2386,14 @@ async fn an_invoice_with_an_act_leaves_the_rate_to_the_act() {
     if !wait_for(&host, t(lang, Key::DocIncomeByAct)).await {
         wrong.push("у счёта с актом нет слов, что курс — у акта".to_owned());
     }
-    if button(&host, &[t(lang, Key::DocRateSet)]).is_some() {
+    // Строка курса под итогом — кнопка правки (задача 133); у счёта с актом
+    // без курса её нет вовсе.
+    if host
+        .query_selector("button.rate-line")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         wrong.push("у счёта с актом — «Указать курс ЦБ»".to_owned());
     }
     let acted = t(lang, Key::DocActsSoFar)
@@ -2291,7 +2405,7 @@ async fn an_invoice_with_an_act_leaves_the_rate_to_the_act() {
     }
     // Кнопка прячется атрибутом, а не снимается (`DocCard`).
     if button(&host, &[t(lang, Key::DocActFromInvoice)]).is_some_and(|button| !button.hidden()) {
-        wrong.push("у счёта, закрытого актом целиком, — «Акт по этому счёту»".to_owned());
+        wrong.push("у счёта, закрытого актом целиком, — «Создать акт»".to_owned());
     }
     if host
         .text_content()
@@ -2301,8 +2415,18 @@ async fn an_invoice_with_an_act_leaves_the_rate_to_the_act() {
         wrong.push("у счёта с актом — «в книге этот доход без суммы в драмах»".to_owned());
     }
     crate::platform::set_hash(&format!("#/documents/{}", act.id()));
-    if !wait_for(&host, t(lang, Key::DocRateSet)).await {
-        wrong.push("у акта нет «Указать курс ЦБ»".to_owned());
+    let rate_line = || {
+        host.query_selector(".doc-card button.rate-line")
+            .ok()
+            .flatten()
+            .and_then(|line| line.text_content())
+            .is_some_and(|text| {
+                text.contains(t(lang, Key::DocRateMissing))
+                    && text.contains(t(lang, Key::DocRateSet))
+            })
+    };
+    if !wait_until(rate_line).await {
+        wrong.push("у акта строка курса — не «Указать курс ЦБ»".to_owned());
     }
     drop(mounted);
     host.remove();
@@ -2312,7 +2436,7 @@ async fn an_invoice_with_an_act_leaves_the_rate_to_the_act() {
 }
 
 /// Второй акт-этап (полный прогон 2026-11-10, п. 9): счёт на 2 400,00 $,
-/// первый акт — на 1 200,00 $. «Акт по этому счёту» открывает форму со
+/// первый акт — на 1 200,00 $. «Создать акт» открывает форму со
 /// строками счёта, а под итогом — «Осталось актировать по счёту: 1 200,00 $».
 /// Форма на всю сумму счёта говорит под итогом, что акт больше остатка, а
 /// «Выпустить» не повторяет тех же слов ещё раз внизу формы.
@@ -2349,11 +2473,11 @@ async fn the_next_act_stage_shows_what_is_left_once() {
     let (host, mounted) = mount_at(&address);
     let mut wrong = Vec::new();
     if !wait_for(&host, t(lang, Key::DocActFromInvoice)).await {
-        wrong.push("нет «Акт по этому счёту»".to_owned());
+        wrong.push("нет «Создать акт»".to_owned());
     }
     match button(&host, &[t(lang, Key::DocActFromInvoice)]) {
         Some(open) => open.click(),
-        None => wrong.push("нет кнопки «Акт по этому счёту»".to_owned()),
+        None => wrong.push("нет кнопки «Создать акт»".to_owned()),
     }
     let left = fill(
         t(lang, Key::DocActLeft),
@@ -2461,11 +2585,13 @@ async fn acts_covering_the_invoice_say_so_plainly() {
     assert!(wrong.is_empty(), "акты на весь счёт: {wrong:#?}");
 }
 
-/// Строка налога выпущенного документа — в его карточке, свёрнутым вопросом:
-/// сам выбор сохраняет её, номер и строки документа не меняются, а сохранённая
-/// строка раскрывает вопрос. Акт по этому счёту берёт её в свою форму и в свой
-/// черновик. Вернуть «по коду» можно тем же выбором. Выбор у выпущенного акта
-/// идёт и в счёт, а карточка счёта с актом говорит, где её указать.
+/// Строка налога выпущенного документа — свёрнутым вопросом под «Ещё», пока
+/// она не выбрана (задача 133): сам выбор сохраняет её, номер и строки
+/// документа не меняются, а сохранённая — строкой «Строка налога: …»
+/// в карточке, и выбор раскрывается нажатием на неё. Акт по этому счёту берёт
+/// её в свою форму и в свой черновик. Вернуть «по коду» можно тем же выбором.
+/// Выбор у выпущенного акта идёт и в счёт, а карточка счёта с актом говорит,
+/// где её указать.
 #[wasm_bindgen_test]
 async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
     let client = fresh_base_with_client().await;
@@ -2486,6 +2612,21 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
     if !wait_for(&host, t(lang, Key::IncomeKindAsk)).await {
         wrong.push("в карточке нет вопроса о строке налога".to_owned());
     }
+    // Не выбрана — вопрос под «Ещё», после истории, а не в карточке.
+    if host
+        .query_selector(".docs-detail ol.history ~ .rate-box details.income-kind")
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        wrong.push("вопрос о строке налога — не под «Ещё»".to_owned());
+    }
+    let kind_line = || {
+        host.query_selector(".docs-detail button.kind-line")
+            .ok()
+            .flatten()
+            .map(JsCast::unchecked_into::<HtmlElement>)
+    };
     let open = || {
         host.query_selector(".docs-detail details.income-kind")
             .ok()
@@ -2531,14 +2672,32 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
     {
         wrong.push(format!("в базе: {:?}", saved_kind().await.0));
     }
+    let assets = fill(
+        t(lang, Key::DocIncomeKindLine),
+        &[t(lang, turnover::kind_key(IncomeKind::Assets))],
+    );
+    if !wait_until(|| {
+        kind_line().and_then(|line| line.text_content()).as_deref() == Some(assets.as_str())
+    })
+    .await
+    {
+        wrong.push(format!("после сохранения нет строки «{assets}»"));
+    }
+    if open().is_some() {
+        wrong.push("выбранная строка — снова вопросом, а не строкой".to_owned());
+    }
+    match kind_line() {
+        Some(line) => line.click(),
+        None => wrong.push("нет строки налога".to_owned()),
+    }
     sleep(50).await;
     if open() != Some(true) {
-        wrong.push(format!("после сохранения вопрос свёрнут: {:?}", open()));
+        wrong.push(format!("нажатая строка не раскрыла выбор: {:?}", open()));
     }
 
     match button(&host, &[t(lang, Key::DocActFromInvoice)]) {
         Some(act) => act.click(),
-        None => wrong.push("нет «Акт по этому счёту»".to_owned()),
+        None => wrong.push("нет «Создать акт»".to_owned()),
     }
     sleep(150).await;
     if select(&host, t(lang, Key::IncomeKindLabel), 0)
@@ -2567,7 +2726,13 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
     }
 
     crate::platform::set_hash(&address);
-    sleep(150).await;
+    if !wait_until(|| kind_line().is_some()).await {
+        wrong.push("после формы акта нет строки налога счёта".to_owned());
+    }
+    if let Some(line) = kind_line() {
+        line.click();
+    }
+    sleep(50).await;
     chosen("", &mut wrong);
     sleep(200).await;
     if saved_kind().await.0.is_some() {
@@ -2592,9 +2757,20 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
 
     let address = format!("#/documents/{}", issued.id());
     let (host, mounted) = mount_at(&address);
-    if !wait_for(&host, t(lang, Key::IncomeKindAsk)).await {
-        wrong.push("в карточке акта нет вопроса о строке налога".to_owned());
+    // У акта строка — его черновика, «продажа имущества»: правка — по нажатию.
+    let act_line = || {
+        host.query_selector(".docs-detail button.kind-line")
+            .ok()
+            .flatten()
+            .map(JsCast::unchecked_into::<HtmlElement>)
+    };
+    if !wait_until(|| act_line().is_some()).await {
+        wrong.push("в карточке акта нет строки налога".to_owned());
     }
+    if let Some(line) = act_line() {
+        line.click();
+    }
+    sleep(50).await;
     match select(&host, t(lang, Key::IncomeKindLabel), 0) {
         Some(list) => super::pick(&list, "5"),
         None => wrong.push("у акта нет списка строк налога".to_owned()),

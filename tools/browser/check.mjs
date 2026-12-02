@@ -140,8 +140,6 @@ const HIDDEN = (selector) =>
 // Видимый текст внутри раздела экрана: спрятанное `innerText` не отдаёт.
 const TEXT_IN = (scope, text) =>
   `return document.querySelector(${JSON.stringify(scope)})?.innerText.includes(${JSON.stringify(text)}) ? true : null;`;
-const NO_TEXT_IN = (scope, text) =>
-  `return document.querySelector(${JSON.stringify(scope)})?.innerText.includes(${JSON.stringify(text)}) ? null : true;`;
 const NO_PANIC = `return document.getElementById("panic") ? null : true;`;
 /// Виден ли текст внутри раздела — выражением, для своих условий.
 const SHOWN_IN = (scope, text) =>
@@ -172,8 +170,10 @@ const FORMS = [
     shown: VISIBLE("#documents .wizard-head"), gone: HIDDEN("#documents .wizard-head") },
   { name: "Клиенты", hash: "#/clients", scope: "#clients", open: "ClientAdd", close: "Back",
     shown: VISIBLE("#clients .wizard-head"), gone: HIDDEN("#clients .wizard-head") },
+  // Форма книги — элементом, а не заголовком «Новый доход»: так с 0.0.229
+  // зовётся и кнопка, которая её открывает (задача 133).
   { name: "Книга", hash: "#/ledger", scope: "#ledger", open: "LedgerAddIncome", close: "Cancel",
-    shown: TEXT_IN("#ledger", s("OpNewIncome")), gone: NO_TEXT_IN("#ledger", s("OpNewIncome")) },
+    shown: VISIBLE("#ledger form.operation"), gone: HIDDEN("#ledger form.operation") },
   { name: "Профиль", hash: "#/profile", scope: "#profile", open: "ProfileEdit", close: "Cancel",
     shown: VISIBLE("#profile-accounts"), gone: HIDDEN("#profile-accounts") },
 ];
@@ -1641,7 +1641,7 @@ async function rates(page) {
   checks.check("курс ЦБ: файл курсов запомнен на устройстве",
     (await page.eval(`return localStorage.getItem("kvartik.rates");`)) === RATES_FILE);
   await press(page, "#ledger", s("Cancel"));
-  checks.check("курс ЦБ: форма закрылась", await page.waitFor(NO_TEXT_IN("#ledger", s("OpNewIncome"))));
+  checks.check("курс ЦБ: форма закрылась", await page.waitFor(HIDDEN("#ledger form.operation")));
 }
 
 /// Восстановить последний образец копии: в нём есть выпущенные документы.

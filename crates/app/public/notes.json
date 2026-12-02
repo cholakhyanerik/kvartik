@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.229",
+      "date": "2026-12-02",
+      "hy": [
+        "Հաշվի քարտում մեկ գլխավոր կոճակ է՝ «Նշել, որ վճարվել է», և դրանից հետո «Հետ բերել» է հայտնվում։ Փոխարժեքը փոխվում է գումարի տակի տողը սեղմելով։",
+        "Եռամսյակի փակման մասին՝ մեկ տող՝ կանոնների օրենքի հետ ստուգման ամսաթվով, իսկ «Կրկին բացել»-ը գումարից և թվերից ներքև է։",
+        "Մատյանում «Նոր եկամուտ» և «Նոր ծախս» կոճակները մեկ շարքում են. հեռախոսում ցուցակից առաջ ավելի քիչ տեղ են զբաղեցնում։"
+      ],
+      "ru": [
+        "В карточке счёта одна главная кнопка — «Отметить, что оплачен», и после неё есть «Вернуть». Курс меняется нажатием на строку под суммой.",
+        "О закрытом квартале — одна строка с днём сверки правил с законом, а «Открыть снова» — ниже суммы и чисел.",
+        "В книге «Новый доход» и «Новый расход» — в один ряд: на телефоне до списка видно больше."
+      ],
+      "en": [
+        "An invoice card has one main button, “Mark as paid”, and “Undo” after it. Change the rate by tapping the line under the amount.",
+        "A closed quarter takes one line with the day the rules were checked against the law, and “Reopen” sits below the sum and the numbers.",
+        "In the Ledger, “New income” and “New expense” share one row, so a phone shows more of the list."
+      ]
+    },
+    {
       "version": "0.0.228",
       "date": "2026-12-02",
       "hy": [
@@ -290,19 +309,6 @@
       ],
       "en": [
         "Under the health insurance premium for January 2027, after January 20 the app says that if you paid it in January you don't need to pay again, and if you paid the annual rate for 2026, it suggests checking with your accountant whether you need this premium."
-      ]
-    },
-    {
-      "version": "0.0.209",
-      "date": "2026-11-26",
-      "hy": [
-        "2027 թվականի հունվար ամսվա համար առողջության ապահովագրավճարի ժամկետը ժամկետների էկրանին և օրացույցում՝ 20.02.2027 է, առանց տեղափոխման, բայց ավելի ապահով է այն վճարել հունվարին՝ մինչև 20.01.2027։ Հիշեցումը կգա այդ օրվա համար։"
-      ],
-      "ru": [
-        "Срок взноса медстраховки за январь 2027 года на экране сроков и в календаре\u00a0— 20.02.2027, без переноса, но заплатить его надёжнее в январе, до 20.01.2027: напоминание придёт к этому дню."
-      ],
-      "en": [
-        "On the deadlines screen and in the calendar, the health insurance premium for January 2027 is due Feb 20, 2027, with no shift, but it's safer to pay it in January, by Jan 20, 2027: the reminder comes for that day."
       ]
     }
   ]

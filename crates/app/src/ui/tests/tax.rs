@@ -11,12 +11,13 @@ use kvartik_core::model::profile::{Profile, ProfileData};
 use kvartik_core::model::text::Line;
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::opening::Opening;
+use kvartik_core::tax::rules::{self, Version};
 use kvartik_core::tax::turnover::{self, Books};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::{HtmlElement, HtmlInputElement};
 
-use super::documents::{commit, forget_device, profile};
+use super::documents::{commit, forget_device, profile, wait_until};
 use super::{button, mount_at, sleep, type_into, wait_for};
 use crate::platform::{clock, set_hash};
 use crate::store::device::Device;
@@ -224,8 +225,37 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
         Some(close) => close.click(),
         None => wrong.push("нет «Закрыть квартал»".to_owned()),
     }
-    if !wait_for(&host, t(lang, Key::TaxClosedNotice)).await {
-        wrong.push("квартал не закрылся".to_owned());
+    // О закрытии — одна строка, днём сверки правил словами лендинга, а не
+    // номером версии и не вторым «Квартал закрыт.» над ней (задача 133).
+    let checked = i18n::date(
+        lang,
+        rules::armenia()
+            .checked()
+            .expect("у правил есть день сверки"),
+    );
+    let closed_line = fill(t(lang, Key::TaxClosed), &[&checked]);
+    if !wait_for(&host, &closed_line).await {
+        wrong.push("квартал не закрылся или строка не о дне сверки".to_owned());
+    }
+    let said: Vec<String> = host
+        .query_selector_all("#tax [role=\"status\"]")
+        .map(|found| {
+            (0..found.length())
+                .filter_map(|at| found.item(at))
+                .filter_map(|node| node.text_content())
+                .collect()
+        })
+        .unwrap_or_default();
+    if said != [closed_line.clone()] {
+        wrong.push(format!("о закрытии сказано не одной строкой: {said:?}"));
+    }
+    // «Открыть снова» — после суммы и чисел, второстепенной.
+    if text(&host, "#tax .hero-card ~ .tax-close button.secondary") != t(lang, Key::TaxReopen) {
+        wrong.push("«Открыть снова» — не под карточкой налога".to_owned());
+    }
+    let bottom = fill(t(lang, Key::TaxRulesChecked), &[&checked]);
+    if !text(&host, "#tax").contains(&bottom) {
+        wrong.push("внизу экрана налога не день сверки правил".to_owned());
     }
     match closings().await.as_slice() {
         [closed]
@@ -253,12 +283,92 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
         [reopened] if reopened.is_deleted() => {}
         other => wrong.push(format!("снимки после «Открыть снова»: {other:?}")),
     }
+    // Слова о сделанном — у кнопки, где нажимали, а не над карточкой.
+    if !text(&host, "#tax .hero-card ~ .tax-close .notice-row")
+        .contains(t(lang, Key::TaxReopenedNotice))
+    {
+        wrong.push("«Квартал открыт снова» — не у кнопок закрытия".to_owned());
+    }
 
     drop(mounted);
     host.remove();
     set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "налог квартала: {wrong:#?}");
+}
+
+/// Квартал, закрытый по прежним правилам (задача 133): дня их сверки
+/// в программе нет — файл правил в сборке один, нынешний, — и строка называет
+/// их прежними, с версией снимка, а не днём нынешних. Числа те же, и
+/// расхождения нет.
+#[wasm_bindgen_test]
+async fn a_quarter_closed_under_earlier_rules_says_so() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let closed = today.quarter().previous().expect("прошлый квартал есть");
+    let now = clock::now();
+    let mut data: ProfileData = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let income = [operation(Flow::Income, closed.first_day(), 1_000_000)];
+    let books = Books {
+        documents: &[],
+        operations: &income,
+        profile: Some(&data),
+        closings: &[],
+        openings: &[],
+        unreadable: 0,
+    };
+    let earlier = Version::parse("2025.1").expect("версия правил");
+    let mut tax = turnover::quarter(books, closed);
+    tax.rules = earlier;
+    let closing = Closing::close(&tax, today, now).expect("квартал кончился");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&closing);
+    writes.insert(&income[0]);
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    // Прошлый квартал закрыт — экран встаёт на текущем, как карточка
+    // главного; к закрытому — стрелкой назад.
+    let now_name = i18n::quarter(lang, today.quarter());
+    if !wait_until(|| text(&host, "#tax .quarter-name") == now_name).await {
+        wrong.push("экран налога не встал на текущем квартале".to_owned());
+    }
+    let back = format!(
+        "#tax .quarter-bar button[aria-label=\"{}\"]",
+        t(lang, Key::LedgerPrevQuarter)
+    );
+    match host.query_selector(&back).ok().flatten() {
+        Some(button) => button.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("нет стрелки к прошлому кварталу".to_owned()),
+    }
+    let line = fill(t(lang, Key::TaxClosedEarlier), &[&earlier.to_string()]);
+    if !wait_for(&host, &line).await {
+        wrong.push("строка закрытого квартала не о прежних правилах".to_owned());
+    }
+    let shown = text(&host, "#tax .tax-closed");
+    let today_rules = rules::armenia()
+        .checked()
+        .expect("у правил есть день сверки");
+    if shown.contains(&i18n::date(lang, today_rules)) {
+        wrong.push(format!("у прежних правил — день нынешних: «{shown}»"));
+    }
+    if text(&host, "#tax").contains(t(lang, Key::TaxClosedNow)) {
+        wrong.push("числа те же, а окно говорит о расхождении".to_owned());
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "квартал прежних правил: {wrong:#?}");
 }
 
 /// Текущий квартал на главном (задача 132): «пока» — со сроком расчёта

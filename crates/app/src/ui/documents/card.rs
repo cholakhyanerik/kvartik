@@ -55,7 +55,7 @@ pub(super) fn DocView(ctx: Ctx, id: RecordId) -> impl IntoView {
 /// клиент, даты и язык. У счёта, который ждёт оплаты, — главное действие
 /// «Отметить, что оплачен»: поступление на весь остаток сегодняшним днём;
 /// оплату частями и другим днём отмечают ниже, в оплатах. У действующего
-/// счёта — «Акт по счёту», у всякого выпущенного документа рядом — «PDF»
+/// счёта — «Создать акт», у всякого выпущенного документа рядом — «PDF»
 /// (задача 12): аннулированный тоже хранят, и в PDF он с пометкой.
 #[component]
 pub(super) fn DocCard(
@@ -120,7 +120,7 @@ pub(super) fn DocCard(
             id,
             Change::AddPayment(payment),
             move |_| {
-                notice.set(Some(Notice::Paid));
+                notice.set(Some(Notice::Paid(id, payment)));
             },
         );
     };
@@ -130,25 +130,10 @@ pub(super) fn DocCard(
             <span class=format!("{status_class} dot")>{tr(lang, status_key)}</span>
             <p class="amount">{move || money_text(lang.get(), total)}</p>
             // Итог в драмах по курсу ЦБ — под итогом, как в дизайне «Kvartik
-            // Design» (экран 05); у действующего документа в валюте. У счёта
-            // с действующим актом без курса — ничего: книга берёт акт, и о нём
-            // говорит `ForBook`.
-            {(data.currency != Currency::Amd && open).then(|| {
-                let amd = data.total_lumas().ok();
-                let (currency, rate) = (data.currency, data.rate);
-                move || (rate.is_some() || !covered.get()).then(|| view! {
-                    <p class="hint">{move || {
-                        let lang = lang.get();
-                        match (amd, rate) {
-                            (Some(amd), Some(rate)) => format!(
-                                "{} ({})",
-                                fill(t(lang, Key::LedgerInDrams), &[&i18n::lumas(lang, amd)]),
-                                i18n::rate_pair(lang, currency, rate.per_unit_e4())
-                            ),
-                            _ => t(lang, Key::DocRateMissing).to_owned(),
-                        }
-                    }}</p>
-                })
+            // Design» (экран 05); у действующего документа в валюте. Строка
+            // и правит курс (`DocRate`).
+            {(data.currency != Currency::Amd && open).then(|| view! {
+                <DocRate ctx document=document.clone() covered busy failure />
             })}
             <p class="doc-client">{move || client_label(lang.get(), &client, clients)}</p>
             <dl class="pairs">
@@ -243,12 +228,14 @@ pub(super) fn DocCard(
     }
 }
 
-/// Курс ЦБ, вид деятельности и строка налога выпущенного документа — для книги
-/// и налога. У счёта с действующим актом доход — по акту
-/// (`ledger::income_documents`): курс и вид у такого счёта ни на что не влияют,
-/// и карточка говорит, что они у акта, а не предлагает их (дефект
-/// 0.0.27–0.0.47: «Указать курс ЦБ» был и у такого счёта, и курс молча не
-/// доходил до книги).
+/// Вид деятельности и строка налога выпущенного документа — для книги
+/// и налога; курс — строкой под итогом (`DocRate`). У счёта с действующим
+/// актом доход — по акту (`ledger::income_documents`): курс и вид у такого
+/// счёта ни на что не влияют, и карточка говорит, что они у акта, а не
+/// предлагает их (дефект 0.0.27–0.0.47: «Указать курс ЦБ» был и у такого
+/// счёта, и курс молча не доходил до книги). Строка налога здесь — только
+/// выбранная (задача 133): вопрос о ней нужен редко и стоит под «Ещё»
+/// (`DocActions`).
 #[component]
 pub(super) fn ForBook(
     ctx: Ctx,
@@ -257,9 +244,8 @@ pub(super) fn ForBook(
     failure: RwSignal<Option<Problem>>,
 ) -> impl IntoView {
     let lang = ctx.lang;
-    let data = document.data();
     let live = document.annulled().is_none();
-    let foreign = data.currency != Currency::Amd && live;
+    let kind = document.data().income_kind.is_some();
     let covered = covered_by_act(ctx, &document);
     move || {
         if covered.get() {
@@ -271,9 +257,8 @@ pub(super) fn ForBook(
             .into_any()
         } else {
             view! {
-                {foreign.then(|| view! { <DocRate ctx document=document.clone() busy failure /> })}
                 {live.then(|| view! { <DocActivity ctx document=document.clone() busy failure /> })}
-                {live.then(|| view! { <DocIncomeKind ctx document=document.clone() busy failure /> })}
+                {(live && kind).then(|| view! { <DocIncomeKind ctx document=document.clone() busy failure /> })}
             }
             .into_any()
         }
@@ -356,14 +341,20 @@ pub(super) fn covered_by_act(ctx: Ctx, document: &Document) -> Memo<bool> {
     })
 }
 
-/// Курс документа в валюте для книги (задача 14): «Указать курс ЦБ» или
-/// «Изменить курс» — полем по нажатию; итог в драмах — в карточке, под
-/// итогом. В PDF курса нет: выпущенный документ от него не меняется
-/// (`Document::set_rate`).
+/// Курс документа в валюте для книги (задача 14) — строкой под итогом
+/// карточки: сумма в драмах по курсу ЦБ, а без курса — что его нет. Строка —
+/// кнопкой, и поле курса открывается тут же (задача 133): «Изменить курс»
+/// отдельной кнопкой стоял под действиями третьим весом рядом с главной.
+/// Курса нет, а курс ЦБ дня услуги есть — «Указать курс ЦБ: …» одним
+/// нажатием (задача 43). У счёта с действующим актом курс ни на что не
+/// влияет: строка — словами, без правки, а без курса её нет — что доход по
+/// акту, говорит `ForBook`. В PDF курса нет: выпущенный документ от него не
+/// меняется (`Document::set_rate`).
 #[component]
 pub(super) fn DocRate(
     ctx: Ctx,
     document: Document,
+    covered: Memo<bool>,
     busy: RwSignal<bool>,
     failure: RwSignal<Option<Problem>>,
 ) -> impl IntoView {
@@ -371,7 +362,30 @@ pub(super) fn DocRate(
     let id = document.id();
     let data = document.data().clone();
     let rate = data.rate;
+    // Прежний курс — в сообщении о сохранённом: «Вернуть» ставит его назад.
+    let before = rate.map(|rate| rate.per_unit_e4());
     let editing = RwSignal::new(false);
+    // Фокус — в поле, когда оно открылось, и на строку, когда закрылось без
+    // записи: нажатая кнопка уходит из страницы. Следующим кадром — когда
+    // поле уже в ней.
+    let field = NodeRef::<leptos::html::Input>::new();
+    let opener = NodeRef::<leptos::html::Button>::new();
+    let open = move |_| {
+        editing.set(true);
+        request_animation_frame(move || {
+            if let Some(input) = field.try_get_untracked().flatten() {
+                let _ = input.focus();
+            }
+        });
+    };
+    let shut = move |_| {
+        editing.set(false);
+        request_animation_frame(move || {
+            if let Some(button) = opener.try_get_untracked().flatten() {
+                let _ = button.focus();
+            }
+        });
+    };
     let typed = RwSignal::new(
         rate.map(|rate| i18n::rate(lang.get_untracked(), rate.per_unit_e4()))
             .unwrap_or_default(),
@@ -410,26 +424,41 @@ pub(super) fn DocRate(
             id,
             Change::SetRate(per_unit_e4),
             move |_| {
-                notice.set(Some(Notice::RateSaved));
+                notice.set(Some(Notice::RateSaved(id, before)));
             },
         );
     };
     let currency = data.currency;
     let service = data.service_date;
     let total = data.total().ok();
+    let amd = data.total_lumas().ok();
     let ours = Signal::derive(move || Some(currency));
     let day = Signal::derive(move || Some(service));
+    // Итог в драмах по курсу или что курса нет — на языке окна.
+    let line = move || {
+        let lang = lang.get();
+        match (amd, rate) {
+            (Some(amd), Some(rate)) => format!(
+                "{} ({})",
+                fill(t(lang, Key::LedgerInDrams), &[&i18n::lumas(lang, amd)]),
+                i18n::rate_pair(lang, currency, rate.per_unit_e4())
+            ),
+            _ => t(lang, Key::DocRateMissing).to_owned(),
+        }
+    };
     // Курса нет, а курс ЦБ для дня услуги есть — «Указать курс ЦБ» одним
-    // нажатием, с курсом в подписи (задача 43).
+    // нажатием, с курсом в подписи (задача 43). Второстепенной: главная на
+    // карточке одна — «Отметить, что оплачен» (задача 133).
     let found = cba::hint(ours, day);
     let quick = move || match (rate, found.get()) {
         (None, Some(cba::Hint::Rate { per_unit_e4, .. })) => Some(view! {
             <button
                 type="button"
+                class="secondary"
                 disabled=move || busy.get()
                 on:click=move |_| {
                     act(ctx, busy, failure, id, Change::SetRate(Some(per_unit_e4)), move |_| {
-                        notice.set(Some(Notice::RateSaved));
+                        notice.set(Some(Notice::RateSaved(id, None)));
                     });
                 }
             >
@@ -441,13 +470,18 @@ pub(super) fn DocRate(
         }),
         _ => None,
     };
-    view! {
-        <div class="rate-box">
-            {move || if editing.get() {
-                view! {
+    move || {
+        if covered.get() {
+            return rate
+                .is_some()
+                .then(|| view! { <p class="hint">{line}</p> }.into_any());
+        }
+        Some(if editing.get() {
+            view! {
+                <div class="rate-box">
                     <label>
                         {move || fill(t(lang.get(), Key::OpRate), &[currency_code(currency)])}
-                        <input type="text" inputmode="decimal" autocomplete="off" maxlength="24" bind:value=typed />
+                        <input type="text" inputmode="decimal" autocomplete="off" maxlength="24" node_ref=field bind:value=typed />
                     </label>
                     <CbaHint lang currency=ours day field=typed />
                     <p class="hint">{tr(lang, Key::RateHint)}</p>
@@ -460,22 +494,26 @@ pub(super) fn DocRate(
                         <button type="button" disabled=move || busy.get() on:click=save>
                             <span class="label">{tr(lang, Key::DocRateSave)}</span>
                         </button>
-                        <button type="button" class="secondary" on:click=move |_| editing.set(false)>
+                        <button type="button" class="secondary" on:click=shut>
                             <span class="label">{tr(lang, Key::Cancel)}</span>
                         </button>
                     </div>
-                }
-                .into_any()
-            } else {
-                view! {
-                    {quick}
-                    <button type="button" class="secondary" on:click=move |_| editing.set(true)>
-                        <span class="label">{tr(lang, if rate.is_some() { Key::DocRateChange } else { Key::DocRateSet })}</span>
-                    </button>
-                }
-                .into_any()
-            }}
-        </div>
+                </div>
+            }
+            .into_any()
+        } else {
+            // Строка — кнопкой-ссылкой; диктор слышит и что она делает:
+            // «Изменить курс» или «Указать курс ЦБ» после видимых слов.
+            view! {
+                <button type="button" class="link rate-line" node_ref=opener on:click=open>
+                    <span>{line}</span>
+                    " "
+                    <span class="visually-hidden">{tr(lang, if rate.is_some() { Key::DocRateChange } else { Key::DocRateSet })}</span>
+                </button>
+                {quick}
+            }
+            .into_any()
+        })
     }
 }
 
@@ -541,13 +579,16 @@ pub(super) fn DocActivity(
     }
 }
 
-/// Строка налога дохода выпущенного документа (задача 70): свёрнутым вопросом,
-/// и сам выбор — уже команда. С отдельным «Сохранить», как у вида деятельности,
-/// выбор пропадал бы молча от любого соседнего действия: карточка строится
-/// заново на каждое изменение документа, а о пропущенной строке, в отличие от
-/// вида, окну сказать нечего — `None` законно. В PDF её нет: выпущенный документ
-/// от неё не меняется (`Document::set_income_kind`). У счёта с действующим
-/// актом её нет вовсе (`ForBook`).
+/// Строка налога дохода выпущенного документа (задача 70), и сам выбор — уже
+/// команда. С отдельным «Сохранить», как у вида деятельности, выбор пропадал
+/// бы молча от любого соседнего действия: карточка строится заново на каждое
+/// изменение документа, а о пропущенной строке, в отличие от вида, окну
+/// сказать нечего — `None` законно. Выбранная — строкой «Строка налога: …»
+/// в карточке, и выбор раскрывается нажатием на неё; не выбранная — свёрнутым
+/// вопросом под «Ещё» (задача 133): на карточке каждого счёта он стоял,
+/// хотя нужен редко. В PDF её нет: выпущенный документ от неё не меняется
+/// (`Document::set_income_kind`). У счёта с действующим актом её нет вовсе
+/// (`ForBook`, `DocActions`).
 #[component]
 pub(super) fn DocIncomeKind(
     ctx: Ctx,
@@ -559,6 +600,7 @@ pub(super) fn DocIncomeKind(
     let id = document.id();
     let saved = document.data().income_kind;
     let chosen = RwSignal::new(saved);
+    let shown = RwSignal::new(false);
     let date = RwSignal::new(document.data().service_date.iso());
     Effect::watch(
         move || chosen.get(),
@@ -585,10 +627,30 @@ pub(super) fn DocIncomeKind(
         },
         false,
     );
-    view! {
-        <div class="rate-box">
-            <IncomeKindChoice lang profiles=ctx.profiles chosen date />
-        </div>
+    let choice = move || {
+        view! {
+            <div class="rate-box">
+                <IncomeKindChoice lang profiles=ctx.profiles chosen date />
+            </div>
+        }
+    };
+    match saved {
+        None => choice().into_any(),
+        Some(kind) => view! {
+            <button
+                type="button"
+                class="link kind-line"
+                aria-expanded=move || shown.get().to_string()
+                on:click=move |_| shown.update(|open| *open = !*open)
+            >
+                {move || {
+                    let lang = lang.get();
+                    fill(t(lang, Key::DocIncomeKindLine), &[t(lang, turnover::kind_key(kind))])
+                }}
+            </button>
+            {move || shown.get().then(choice)}
+        }
+        .into_any(),
     }
 }
 
@@ -721,8 +783,8 @@ pub(super) fn History(ctx: Ctx, document: Document) -> impl IntoView {
 }
 
 /// Редкие действия с выпущенным документом — внизу карточки, под «Ещё»:
-/// повтор счёта и аннулирование. Акт по счёту — в карточке, рядом с главным
-/// действием.
+/// повтор счёта, вопрос о строке налога, пока она не выбрана (задача 133),
+/// и аннулирование. Акт по счёту — в карточке, рядом с главным действием.
 #[component]
 pub(super) fn DocActions(
     ctx: Ctx,
@@ -744,6 +806,11 @@ pub(super) fn DocActions(
     let named = title(lang.get_untracked(), &document);
     let invoice = document.data().kind == DocKind::Invoice;
     let repeat = document.clone();
+    // Строка налога не выбрана — вопрос о ней здесь, а не в карточке; у счёта
+    // с действующим актом её нет вовсе: доход — по акту.
+    let unkind = document.data().income_kind.is_none();
+    let covered = covered_by_act(ctx, &document);
+    let asked = document.clone();
     let recurring = Memo::new(move |_| {
         documents.with(|_, recurrings, _| {
             Recurring::of(recurrings, id)
@@ -830,6 +897,9 @@ pub(super) fn DocActions(
                     .into_any(),
                 }}
             </div>
+        })}
+        {move || (unkind && !covered.get()).then(|| view! {
+            <DocIncomeKind ctx document=asked.clone() busy failure />
         })}
         <div class="actions">
             <button type="button" class="secondary" disabled=move || busy.get() on:click=annul>

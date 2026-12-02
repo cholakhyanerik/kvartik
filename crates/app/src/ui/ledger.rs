@@ -710,13 +710,17 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
                 })
             }}
         </div>
+        // Доход и расход — одного веса в ряд (задача 133): доход по счетам
+        // и актам книга берёт сама, и руками чаще вносят расход, а главная
+        // «Добавить доход» над второстепенной «Добавить расход» во всю ширину
+        // каждая занимали на 360 точек полэкрана до списка. Без значка «+»:
+        // с ним подпись на 360 точек шла в две строки на всех трёх языках
+        // (замер глазного прогона задачи 133), а «Новый» говорит то же.
         <div class="actions ledger-add">
-            <button type="button" on:click=move |_| start(Flow::Income)>
-                {icon(Icon::Plus)}
+            <button type="button" class="secondary" on:click=move |_| start(Flow::Income)>
                 <span class="label">{tr(lang, Key::LedgerAddIncome)}</span>
             </button>
             <button type="button" class="secondary" on:click=move |_| start(Flow::Expense)>
-                {icon(Icon::Plus)}
                 <span class="label">{tr(lang, Key::LedgerAddExpense)}</span>
             </button>
         </div>

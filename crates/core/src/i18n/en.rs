@@ -436,7 +436,7 @@ macro_rules! en {
     (DocDeleteDraft) => { "Delete draft" };
     (DocAnnul) => { "Cancel this document" };
     (DocUnannul) => { "Undo" };
-    (DocActFromInvoice) => { "Act for this invoice" };
+    (DocActFromInvoice) => { "Create an act" };
     (DocBasis) => { "Based on invoice No.\u{A0}{}" };
     (DocActsSoFar) => { "Acts for this invoice come to {}; the invoice is for {}." };
     (DocActsWhole) => { "The acts for this invoice cover it in full." };
@@ -591,15 +591,15 @@ macro_rules! en {
 
     (NavLedger) => { "Ledger" };
     (LedgerTitle) => { "Income and expenses" };
-    (LedgerAbout) => { "The ledger takes income from issued invoices and acts by itself, by the date of service. Add income without a document in the app and expenses here." };
+    (LedgerAbout) => { "The ledger takes income from invoices and acts by itself, by the date of service. Add income without a document and expenses here." };
     (LedgerPrevQuarter) => { "Previous quarter" };
     (LedgerNextQuarter) => { "Next quarter" };
     (LedgerIncome) => { "Income" };
     (LedgerExpense) => { "Expense" };
     (LedgerExpenses) => { "Expenses" };
     (LedgerUnrated) => { "Foreign-currency lines without a CBA rate: {}. They aren't in the totals\u{A0}— enter the rate." };
-    (LedgerAddIncome) => { "Add income" };
-    (LedgerAddExpense) => { "Add an expense" };
+    (LedgerAddIncome) => { "New income" };
+    (LedgerAddExpense) => { "New expense" };
     (LedgerFilter) => { "Which entries to show" };
     (LedgerIncomes) => { "Income" };
     (LedgerEmpty) => { "Nothing in this quarter." };
@@ -742,6 +742,7 @@ macro_rules! en {
     (IncomeKindRate) => { "{} of the full amount, with no deduction of expenses (Tax Code, Art.\u{A0}258(1) and Art.\u{A0}260(1))." };
     (IncomeKindRentHint) => { "Enter rent and interest for several quarters separately for each one: income belongs to the quarter it accrued for (Art.\u{A0}40(2) and Art.\u{A0}109(3)). Payment for your own software is a disputed case: the Tax Code (Art.\u{A0}4(1)(34)) calls it a royalty, while a code on the high-tech list has a lower rate. Bank interest on the IE's account balance belongs here: the bank withholds no tax on it, and it's taxed with turnover tax in the quarter it accrues, according to the SRC's reply to the program author's request, ԿՊ//3-3/15942-2026 of 30.11.2026. Interest on a personal deposit and renting out personal property don't belong here. When renting out a building, premises or land, a minimum income based on the cadastral value may apply (Art.\u{A0}109(1)). Check with your accountant." };
     (IncomeKindAssetsHint) => { "This means equipment, machinery or real estate. A trader's goods other than real estate and your own products don't belong here, nor does personal property unrelated to your business, including a home. For real estate, the income date is the day the title is registered (Art.\u{A0}38(2)). For a building, premises, land or a car imported from December 2023 to July 2025, a minimum income may apply (Art.\u{A0}109(1) and (1.2)). Selling your own software outright is a disputed case. Check with your accountant." };
+    (DocIncomeKindLine) => { "Tax row: {}" };
     (DocIncomeKindSaved) => { "Tax row saved." };
     (DocActivitySave) => { "Save the activity" };
     (DocActivitySaved) => { "Activity saved." };
@@ -845,7 +846,8 @@ macro_rules! en {
     (TaxCannotCloseMicro) => { "A micro-entrepreneurship quarter doesn't need closing: there's no turnover tax return for it." };
     (TaxCannotCloseLeftMicro) => { "The app doesn't close this quarter: you're not a micro-entrepreneurship entity in it, and its return\u{A0}— turnover tax or VAT\u{A0}— is for your accountant." };
     (TaxCannotCloseLeft) => { "The app doesn't close a quarter in which you left turnover tax: its return is for your accountant." };
-    (TaxClosed) => { "The quarter is closed under rules {}." };
+    (TaxClosed) => { "The quarter is closed under rules checked against the law on {}." };
+    (TaxClosedEarlier) => { "The quarter is closed under earlier rules ({})." };
     (TaxReopen) => { "Reopen" };
     (TaxChangedAfterClose) => { "The quarter's calculation changed after it was closed: the tax is now {}, in the closed quarter\u{A0}— {}. If the quarter's data changed, file a corrected return or reopen the quarter\u{A0}— check with your accountant." };
     (TaxChangedSameTax) => { "The quarter's calculation changed after it was closed: the tax is the same, {}, but its lines differ. If the quarter's data changed, file a corrected return or reopen the quarter\u{A0}— check with your accountant." };
@@ -856,14 +858,12 @@ macro_rules! en {
     (TaxDrift) => { "The calculation changed after closing" };
     (TaxDriftBefore) => { "In the closed quarter\u{A0}— {}." };
     (TaxDriftSameTax) => { "The tax is the same, but the calculation's lines differ." };
-    (TaxClosedNotice) => { "Quarter closed." };
     (TaxReopenedNotice) => { "Quarter reopened." };
     (TaxRestoredNotice) => { "The quarter is closed again, with its earlier numbers and rules." };
     (TaxCheck) => { "Check the calculation with an accountant" };
     (TaxUnreadable) => { "Closed quarters that can't be read: {}. Restore them from a backup." };
-    (TaxRulesVersion) => { "Tax rules version {}: Tax Code, Art.\u{A0}254–262." };
+    (TaxRulesChecked) => { "Tax rules checked against the law on {}: Tax Code, Art.\u{A0}254–262." };
 
-    (ReportOpen) => { "Copy the numbers for the return" };
     (ReportTitle) => { "Numbers for the return" };
     (ReportAbout) => { "Fields of the turnover tax return in the SRC system, numbered as in the form (order 299-Ն). Copy a number and paste it into the field with the same number." };
     (ReportClosed) => { "The quarter is closed: the numbers are as in the return you filed." };
@@ -1226,6 +1226,7 @@ macro_rules! en {
     (DocRateMissing) => { "No CBA rate yet: in the ledger this income has no amount in drams." };
     (DocRateSave) => { "Save the rate" };
     (DocRateSaved) => { "Rate saved." };
+    (DocRateUndone) => { "Rate change undone." };
 
     (BackupOversized) => { "The backup didn't fit even in parts, and the app couldn't open it. Write to the seller: {}." };
     (BackupParts) => { "The backup is over {}\u{A0}MB, so it is split into {} files: save each one. The parts are restored one at a time, in any order, and the whole backup is all of them together." };
