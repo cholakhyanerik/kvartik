@@ -755,10 +755,11 @@ async fn look(host: &HtmlElement, step: &str, screen: &str, tab: &str, wrong: &m
 }
 
 /// Экран — по адресу: окно, открытое с `#/clients`, показывает клиентов,
-/// а остальные экраны прячет; вкладка меню открывает свой экран и отмечена
-/// открытой; «Назад» браузера возвращает прежний экран, а не уводит из
-/// программы; книга — своей вкладкой; копия — экран внутри профиля; чужой
-/// адрес — главный экран.
+/// а остальные экраны прячет; вкладок пять, клиентов среди них нет, и у их
+/// экрана открыта вкладка счетов, а «назад» ведёт к счетам (задача 137);
+/// вкладка меню открывает свой экран и отмечена открытой; «Назад» браузера
+/// возвращает прежний экран, а не уводит из программы; книга — своей
+/// вкладкой; копия — экран внутри профиля; чужой адрес — главный экран.
 #[wasm_bindgen_test]
 async fn screens_follow_the_address() {
     use crate::platform::{hash, set_hash};
@@ -767,32 +768,44 @@ async fn screens_follow_the_address() {
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/clients");
     let mut wrong = Vec::new();
-    look(&host, "с #/clients", "clients", "#/clients", &mut wrong).await;
+    look(&host, "с #/clients", "clients", "#/documents", &mut wrong).await;
+    let tabs: Vec<String> = host
+        .query_selector_all(".tabs a")
+        .map(|tabs| {
+            (0..tabs.length())
+                .filter_map(|at| tabs.item(at))
+                .filter_map(|tab| tab.unchecked_into::<Element>().get_attribute("href"))
+                .collect()
+        })
+        .unwrap_or_default();
+    if tabs != ["#/", "#/documents", "#/ledger", "#/tax", "#/profile"] {
+        wrong.push(format!("вкладки меню: {tabs:?}"));
+    }
 
     match host
-        .query_selector(r##".tabs a[href="#/documents"]"##)
+        .query_selector(r##"#clients > a.back[href="#/documents"]"##)
         .ok()
         .flatten()
     {
-        Some(tab) => tab.unchecked_into::<HtmlElement>().click(),
-        None => wrong.push("нет вкладки счетов".to_owned()),
+        Some(back) => back.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("у клиентов нет «назад» к счетам".to_owned()),
     }
     look(
         &host,
-        "вкладка счетов",
+        "«назад» клиентов",
         "documents",
         "#/documents",
         &mut wrong,
     )
     .await;
     if hash() != "#/documents" {
-        wrong.push(format!("адрес после вкладки — {}", hash()));
+        wrong.push(format!("адрес после «назад» клиентов — {}", hash()));
     }
 
     if let Some(window) = web_sys::window() {
         let _ = window.history().map(|history| history.back());
     }
-    look(&host, "«Назад»", "clients", "#/clients", &mut wrong).await;
+    look(&host, "«Назад»", "clients", "#/documents", &mut wrong).await;
 
     match host
         .query_selector(r##".tabs a[href="#/ledger"]"##)

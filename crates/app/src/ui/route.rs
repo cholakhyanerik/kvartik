@@ -27,6 +27,9 @@ pub enum Screen {
     Document(RecordId),
     /// Книга доходов и расходов (задача 14).
     Ledger,
+    /// Клиенты — экран внутри раздела счетов (задача 137): своей вкладки у
+    /// них нет, их выбирают в форме счёта, а адрес `#/clients` остался —
+    /// старые закладки открываются.
     Clients,
     /// Налог с оборота за квартал (задача 19).
     Tax,
@@ -48,8 +51,8 @@ pub enum Screen {
     /// ИП в программе — экран внутри профиля (задача 38).
     Office,
     /// Настройки — свой раздел (задача 88): на компьютере у него своя строка
-    /// внизу меню, а на телефоне вкладки для него нет — шестерёнка на главном
-    /// экране и строка в профиле.
+    /// внизу меню, а на телефоне вкладки для него нет — строка в профиле
+    /// (решение человека 2026-11-30, задача 137).
     Settings,
     /// Другое устройство — экран внутри профиля (задача 110): изменения кодом
     /// на другое устройство и с него.
@@ -129,15 +132,15 @@ impl Screen {
     /// Раздел, который подсвечен в меню на этом экране: копия, лицензия,
     /// «О программе», ИП в программе и другое устройство — часть профиля,
     /// годовые платежи, сроки,
-    /// числа для расчёта и ИИ-помощник — налога, документ — раздела
-    /// документов.
+    /// числа для расчёта и ИИ-помощник — налога, документ и клиенты
+    /// (задача 137) — раздела документов.
     pub const fn section(self) -> Screen {
         match self {
             Screen::Backup | Screen::License | Screen::About | Screen::Office | Screen::Sync => {
                 Screen::Profile
             }
             Screen::Annual | Screen::Deadlines | Screen::Report | Screen::Assistant => Screen::Tax,
-            Screen::Document(_) => Screen::Documents,
+            Screen::Document(_) | Screen::Clients => Screen::Documents,
             other => other,
         }
     }
@@ -198,10 +201,11 @@ pub struct Router {
     screen: RwSignal<Screen>,
     /// Экран по адресу — сразу. По нему решают переходы и первые шаги.
     target: RwSignal<Screen>,
-    /// Экран, на который привели первые шаги (`ui/onboarding.rs`): его форма,
-    /// закрывшись, вернёт на главный экран ([`Router::form_closed`]). Ушёл
-    /// человек с него сам — больше не ведём.
-    guided: RwSignal<Option<Screen>>,
+    /// Экран, на который привели, и экран, куда его форма, закрывшись,
+    /// вернёт ([`Router::form_closed`]): первые шаги (`ui/onboarding.rs`)
+    /// возвращают на главный экран, «Новый клиент» формы документа — к ней
+    /// (задача 137). Ушёл человек с него сам — больше не ведём.
+    guided: RwSignal<Option<(Screen, Screen)>>,
     /// Сменился ли экран с открытия окна — ссылкой, «Назад» или из кода.
     moved: StoredValue<bool>,
 }
@@ -221,7 +225,7 @@ impl Router {
         };
         let listener = window_event_listener(ev::hashchange, move |_| {
             let next = Screen::from_hash(&platform::hash());
-            if router.guided.get_untracked() != Some(next) {
+            if router.guided.get_untracked().map(|(led, _)| led) != Some(next) {
                 router.guided.set(None);
             }
             router.show(next);
@@ -280,15 +284,25 @@ impl Router {
     /// Перейти на экран по первым шагам: его форма, закрывшись, вернёт на
     /// главный экран к следующему шагу.
     pub fn guide(self, screen: Screen) {
-        self.go(screen);
-        self.guided.set(Some(screen));
+        self.lead(screen, Screen::Home);
     }
 
-    /// Форма закрылась — сохранили или передумали. Если на её экран привели
-    /// первые шаги, дальше главный экран: следующий шаг там.
+    /// Перейти на экран, чья форма, закрывшись, вернёт на `back`: форма
+    /// нового клиента — к форме документа, из которой её открыли
+    /// (задача 137). Экраны спрятаны, а не сняты, и начатое там цело.
+    pub fn lead(self, screen: Screen, back: Screen) {
+        self.go(screen);
+        self.guided.set(Some((screen, back)));
+    }
+
+    /// Форма закрылась — сохранили или передумали. Если на её экран привели,
+    /// дальше — экран, откуда вели: у первых шагов — главный, следующий шаг
+    /// там.
     pub fn form_closed(self) {
-        if self.guided.get_untracked() == Some(self.target.get_untracked()) {
-            self.go(Screen::Home);
+        if let Some((led, back)) = self.guided.get_untracked()
+            && led == self.target.get_untracked()
+        {
+            self.go(back);
         }
     }
 }
@@ -329,11 +343,15 @@ mod tests {
     }
 
     /// В меню подсвечен раздел экрана: у копии — профиль, у годовых
-    /// платежей, сроков и чисел для расчёта — налог, у документа —
-    /// документы; документ показан на странице документов.
+    /// платежей, сроков и чисел для расчёта — налог, у документа
+    /// и клиентов — документы; документ показан на странице документов,
+    /// а клиенты — на своей, по прежнему адресу.
     #[test]
     fn screens_live_in_their_sections() {
         let document = Screen::Document(RecordId::random());
+        assert_eq!(Screen::Clients.section(), Screen::Documents);
+        assert_eq!(Screen::Clients.page(), Screen::Clients);
+        assert_eq!(Screen::Clients.href(), "#/clients");
         assert_eq!(Screen::Backup.section(), Screen::Profile);
         assert_eq!(Screen::Annual.section(), Screen::Tax);
         assert_eq!(Screen::Annual.page(), Screen::Annual);
@@ -363,7 +381,6 @@ mod tests {
             Screen::Home,
             Screen::Documents,
             Screen::Ledger,
-            Screen::Clients,
             Screen::Tax,
             Screen::Profile,
             Screen::Settings,

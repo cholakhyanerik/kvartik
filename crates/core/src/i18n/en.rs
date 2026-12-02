@@ -380,7 +380,7 @@ macro_rules! en {
     (FilterAll) => { "All" };
     (FilterActs) => { "Acts" };
     (DocsNotFound) => { "Nothing found." };
-    (DocsNeedClient) => { "A document is made out to a client: first add a client under Clients." };
+    (DocsNeedClient) => { "A document is made out to a client: first add a client." };
     (DocNewInvoice) => { "New invoice" };
     (DocNewAct) => { "New act" };
     (DocsUnreadable) => { "Document records that can't be read: {}. Restore them from a backup." };
@@ -579,6 +579,9 @@ macro_rules! en {
     (DocumentsOne) => { "{}\u{A0}document" };
     (DocumentsFew) => { "{}\u{A0}documents" };
     (DocumentsMany) => { "{}\u{A0}documents" };
+    (ClientsOne) => { "{}\u{A0}client" };
+    (ClientsFew) => { "{}\u{A0}clients" };
+    (ClientsMany) => { "{}\u{A0}clients" };
 
     (RecurStart) => { "Repeat every month" };
     (RecurAbout) => { "A draft of the next invoice will appear on its day, when you open the app: the same client, lines, currency and language, with dates a month later." };

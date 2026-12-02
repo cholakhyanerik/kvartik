@@ -347,7 +347,14 @@ pub fn App() -> impl IntoView {
                 <section id=Screen::Ledger.id() class="screen" hidden=hidden(Screen::Ledger)>
                     <LedgerScreen lang documents clients profiles operations base backups router forms tax />
                 </section>
+                // Клиенты — внутри счетов (задача 137): «назад» — к ним. Из
+                // формы документа сюда ведёт «Новый клиент», и закрытая форма
+                // клиента возвращает к ней сама (`Router::lead`).
                 <section id=Screen::Clients.id() class="screen" hidden=hidden(Screen::Clients)>
+                    <a class="back" href=Screen::Documents.href()>
+                        {icon(Icon::Back)}
+                        <span>{tr(lang, Key::NavDocuments)}</span>
+                    </a>
                     <h1 tabindex="-1">{tr(lang, Key::ClientsTitle)}</h1>
                     <BackupChip lang backups nudge=true />
                     <ClientsSection lang clients documents base backups router forms />

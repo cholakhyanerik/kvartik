@@ -51,6 +51,12 @@ pub struct Clients {
     /// Что показывает раздел — здесь, а не в самом разделе: первые шаги
     /// открывают форму нового клиента (`new_client`).
     mode: RwSignal<Mode>,
+    /// Форму нового клиента открыла форма документа (задача 137,
+    /// `new_client_for_document`): записанного клиента она ждёт обратно.
+    asked: StoredValue<bool>,
+    /// Клиент, которого записала форма, открытая из формы документа, —
+    /// отслеживаемое: форма документа выбирает его сама и идёт дальше.
+    handed: RwSignal<Option<RecordId>>,
 }
 
 /// Где клиенты.
@@ -73,12 +79,29 @@ impl Clients {
         Self {
             state: RwSignal::new(State::Loading),
             mode: RwSignal::new(Mode::List),
+            asked: StoredValue::new(false),
+            handed: RwSignal::new(None),
         }
     }
 
-    /// Открыть форму нового клиента — из первых шагов (`ui/onboarding.rs`).
+    /// Открыть форму нового клиента — из первых шагов (`ui/onboarding.rs`)
+    /// и со слов экрана счетов, что клиента нет.
     pub fn new_client(&self) {
+        self.asked.set_value(false);
         self.mode.set(Mode::New);
+    }
+
+    /// Открыть форму нового клиента из формы документа (задача 137):
+    /// записанный клиент вернётся в неё ([`Clients::handed`]).
+    pub(super) fn new_client_for_document(&self) {
+        self.asked.set_value(true);
+        self.mode.set(Mode::New);
+    }
+
+    /// Клиент, которого записала форма, открытая из формы документа, —
+    /// отслеживаемое.
+    pub(super) fn handed(&self) -> Option<RecordId> {
+        self.handed.get()
     }
 
     /// Прочитать клиентов из базы: когда она открылась и когда её
@@ -818,7 +841,14 @@ fn ClientForm(ctx: Ctx, existing: Option<Client>) -> impl IntoView {
             form.busy.set(false);
             match outcome {
                 Ok(client) => {
+                    // Новый клиент для формы документа — ей (задача 137): до
+                    // перехода, чтобы форма встала на следующем шаге сразу.
+                    let fresh = client.id();
                     clients.put(client);
+                    if id.is_none() && clients.asked.get_value() {
+                        clients.handed.set(Some(fresh));
+                    }
+                    clients.asked.set_value(false);
                     backups.data_saved();
                     notice.set(Some(Notice::Saved));
                     mode.set(Mode::List);
@@ -829,6 +859,7 @@ fn ClientForm(ctx: Ctx, existing: Option<Client>) -> impl IntoView {
         });
     };
     let leave = move || {
+        clients.asked.set_value(false);
         mode.set(Mode::List);
         router.form_closed();
     };

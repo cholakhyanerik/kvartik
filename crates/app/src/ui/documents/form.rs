@@ -453,6 +453,27 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
         mode.set(Mode::List);
         ctx.router.form_closed();
     };
+    // «Новый клиент» на шаге «кому» (задача 137): форма клиента — на его
+    // экране, и, закрывшись, она вернёт сюда (`Router::lead`); эта форма
+    // спрятана, а не снята, и введённое в ней цело.
+    let new_client = move |_| {
+        clients.new_client_for_document();
+        ctx.router.lead(Screen::Clients, Screen::Documents);
+    };
+    // Записанный там клиент — выбран, и форма идёт дальше, как после нажатия
+    // на его строку. Правке черновика и акту по счёту клиентов не заводят.
+    if wizard {
+        Effect::watch(
+            move || clients.handed(),
+            move |handed, _, _| {
+                if let Some(client) = handed.and_then(|id| clients.get(id)) {
+                    form.choose_client(Some(client));
+                    step.set(2);
+                }
+            },
+            false,
+        );
+    }
     // Шаг сменился — прежняя жалоба к нему не относится.
     Effect::watch(move || step.get(), move |_, _, _| invalid.set(false), false);
     // «Как будет выглядеть» (задача 12): страницы черновика — снимок полей
@@ -680,6 +701,10 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                                 }
                             }).collect_view()}
                         </ul>
+                        <button type="button" class="secondary" on:click=new_client>
+                            {icon(Icon::Plus)}
+                            <span class="label">{tr(lang, Key::ClientNew)}</span>
+                        </button>
                     }
                     .into_any()
                 } else {

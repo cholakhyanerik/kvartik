@@ -12,10 +12,11 @@ pub(super) const FILTERS: [(Option<DocKind>, Key); 3] = [
     (Some(DocKind::Act), Key::FilterActs),
 ];
 
-/// Список (дизайн «Kvartik Design»): поиск по клиенту и номеру, «все,
-/// счета, акты», документы по месяцам — свежие сверху — и по страницам,
-/// удалённые черновики — по кнопке. Новый счёт на телефоне — круглой
-/// кнопкой «+» внизу, на компьютере — в меню; новый акт — под списком.
+/// Список (дизайн «Kvartik Design»): строка «Клиенты» (задача 137), поиск
+/// по клиенту и номеру, «все, счета, акты», документы по месяцам — свежие
+/// сверху — и по страницам, удалённые черновики — по кнопке. Новый счёт на
+/// телефоне — круглой кнопкой «+» внизу, на компьютере — в меню; новый
+/// акт — под списком.
 #[component]
 pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
     let Ctx {
@@ -92,7 +93,12 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
     // копий оставило оба документа.
     let repeated =
         Memo::new(move |_| documents.with(|list, _, _| Document::repeated_numbers(list)));
-    let has_clients = Memo::new(move |_| !clients.alive().is_empty());
+    // Живые клиенты — числом в строке «Клиенты» (задача 137); нет ни
+    // одного — слова, что документ выписывается клиенту.
+    let alive_clients = Memo::new(move |_| {
+        clients.with(|list, _| list.iter().filter(|client| !client.is_deleted()).count())
+    });
+    let has_clients = Memo::new(move |_| alive_clients.get() > 0);
     // Год «этого» месяца — без года в заголовке: сегодня, а часы без даты —
     // год самого свежего документа.
     let this_year = move || {
@@ -157,14 +163,46 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
                 }}
             </p>
         })}
-        {move || (!any.get()).then(|| view! { <p>{tr(lang, Key::DocsAbout)}</p> })}
-        {move || (!has_clients.get()).then(|| view! { <p class="hint">{tr(lang, Key::DocsNeedClient)}</p> })}
+        {move || (!any.get()).then(|| view! { <p class="docs-about">{tr(lang, Key::DocsAbout)}</p> })}
+        // Без клиента документ не выписать: слова и «Добавить клиента»
+        // плашкой, как другие слова, что просят действия; форма клиента,
+        // закрывшись, вернёт сюда (`Router::lead`, задача 137).
+        {move || (!has_clients.get()).then(|| view! {
+            <div class="notice">
+                <p>{tr(lang, Key::DocsNeedClient)}</p>
+                <button
+                    type="button"
+                    class="secondary"
+                    on:click=move |_| {
+                        clients.new_client();
+                        ctx.router.lead(Screen::Clients, Screen::Documents);
+                    }
+                >
+                    {icon(Icon::Plus)}
+                    <span class="label">{tr(lang, Key::ClientAdd)}</span>
+                </button>
+            </div>
+        })}
         // Сообщение о сделанном — в карточке, когда она открыта, иначе здесь:
         // дважды на экране оно было бы лишним.
         <Show when=move || !matches!(ctx.router.screen(), Screen::Document(_))>
             <NoticeLine ctx busy failure />
         </Show>
         {move || failure.get().map(|problem| view! { <p role="alert">{tr(lang, problem.key())}</p> })}
+        // Клиенты — внутри счетов (задача 137): своей вкладки у них нет, и
+        // вход — строкой над поиском, как экраны внутри профиля, с числом
+        // живых клиентов.
+        <ul class="list docs-clients">
+            <li>
+                <a class="entry" href=Screen::Clients.href()>
+                    <span class="entry-main">
+                        <span class="entry-title">{tr(lang, Key::ClientsTitle)}</span>
+                        <span class="entry-meta">{move || clients_count(lang.get(), alive_clients.get())}</span>
+                    </span>
+                    {icon(Icon::Forward)}
+                </a>
+            </li>
+        </ul>
         <Show when=move || any.get()>
             <div class="docs-tools">
                 <label class="search-field">
@@ -401,6 +439,20 @@ pub(super) fn settle_look(lang: Lang, due: Option<Date>, today: Date) -> (String
         ),
         None => (t(lang, Key::SettleNone).to_owned(), "status muted"),
     }
+}
+
+/// «3 клиента» — по правилам множественного числа языка (задача 137).
+fn clients_count(lang: Lang, count: usize) -> String {
+    fill(
+        plural(
+            lang,
+            count as u64,
+            Key::ClientsOne,
+            Key::ClientsFew,
+            Key::ClientsMany,
+        ),
+        &[&i18n::integer(lang, count as i64)],
+    )
 }
 
 /// «3 документа» — по правилам множественного числа языка.

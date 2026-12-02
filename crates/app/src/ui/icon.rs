@@ -17,8 +17,6 @@ pub enum Icon {
     Book,
     /// Вложение — скрепка.
     Clip,
-    /// Клиенты — двое.
-    Clients,
     /// Профиль — один человек.
     Person,
     /// Новое — плюс.
@@ -72,11 +70,6 @@ pub fn icon(icon: Icon) -> impl IntoView {
         .into_any(),
         Icon::Clip => view! {
             <path d="m20 11.5-7.6 7.6a5 5 0 0 1-7-7l8.2-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.5-7.5" />
-        }
-        .into_any(),
-        Icon::Clients => view! {
-            <circle cx="9" cy="8" r="3.5" />
-            <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14.4c1.8.9 3 2.9 3 5.6" />
         }
         .into_any(),
         Icon::Person => view! {

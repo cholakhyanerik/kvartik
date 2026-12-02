@@ -30,8 +30,8 @@ use web_sys::{HtmlElement, Response};
 use super::ledger::png;
 use super::share::ShareStub;
 use super::{
-    backup_file, button, choose_file, field, mount, mount_at, pick_client, select, shown_step,
-    sleep, type_into, visit, wait_for,
+    backup_file, button, choice_card, choose_file, field, mount, mount_at, pick_client, select,
+    shown_step, sleep, type_into, visit, wait_for,
 };
 use crate::platform::clock;
 use crate::store::device::Device;
@@ -3211,4 +3211,174 @@ async fn receipt_marks_the_settlement() {
     crate::platform::set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "чек ККМ: {wrong:#?}");
+}
+
+/// Нажать кнопку с подписью `label` внутри `scope` (CSS): в странице
+/// лежат и спрятанные экраны, и «Добавить клиента» есть ещё у списка
+/// клиентов.
+fn press_in(host: &HtmlElement, scope: &str, label: &str, wrong: &mut Vec<String>) {
+    let found = host
+        .query_selector(scope)
+        .ok()
+        .flatten()
+        .and_then(|scope| button(&scope.unchecked_into(), &[label]));
+    match found {
+        Some(found) => found.click(),
+        None => wrong.push(format!("в {scope} нет кнопки «{label}»")),
+    }
+}
+
+/// Записать нового клиента из Армении с названием `name` в открытой форме
+/// клиента: название, «В Армении», «Дальше», «Сохранить».
+async fn fill_new_client(host: &HtmlElement, lang: Lang, name: &str, wrong: &mut Vec<String>) {
+    if !wait_selector(host, "#clients form.client .wizard-head").await {
+        wrong.push(format!("форма клиента «{name}» не открылась"));
+        return;
+    }
+    // Только в форме клиента: спрятанная форма счёта лежит в странице
+    // раньше, и у неё свои карточки выбора.
+    let Some(form) = host
+        .query_selector("#clients form.client")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into::<HtmlElement>)
+    else {
+        wrong.push("нет формы клиента".to_owned());
+        return;
+    };
+    match field(&form, t(lang, Key::ClientName), 0) {
+        Some(input) => type_into(&input, name),
+        None => wrong.push("нет поля названия клиента".to_owned()),
+    }
+    match choice_card(&form, 0) {
+        Some(armenia) => armenia.click(),
+        None => wrong.push("нет карточки «В Армении»".to_owned()),
+    }
+    sleep(50).await;
+    press_in(host, "#clients", t(lang, Key::ClientNextDefaults), wrong);
+    sleep(50).await;
+    press_in(host, "#clients", t(lang, Key::ProfileSave), wrong);
+}
+
+/// Число клиентов в строке «Клиенты» над списком документов.
+fn clients_entry(host: &HtmlElement) -> Option<String> {
+    host.query_selector(r##"#documents ul.docs-clients a.entry[href="#/clients"] .entry-meta"##)
+        .ok()
+        .flatten()
+        .and_then(|meta| meta.text_content())
+}
+
+/// Клиенты — внутри счетов (задача 137): строка «Клиенты» над списком
+/// документов называет их число и ведёт к ним; без клиента — слова
+/// и «Добавить клиента», и форма клиента, записав его, возвращает к счетам;
+/// «Новый клиент» в форме счёта ведёт в форму клиента, её «назад» —
+/// обратно к шагу «кому», а записанный там клиент выбран, и счёт уже на
+/// втором шаге.
+#[wasm_bindgen_test]
+async fn clients_are_reached_from_invoices_and_return_to_them() {
+    crate::store::delete_database(DB_NAME).await;
+    let owner = Profile::save(None, profile(), clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&owner);
+    commit(writes).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/documents");
+    let mut wrong = Vec::new();
+    let hash = crate::platform::hash;
+    let count = |n: &str, key: Key| fill(t(lang, key), &[n]);
+
+    if !wait_for(&host, t(lang, Key::DocsNeedClient)).await {
+        wrong.push("без клиента — ни слова, что он нужен".to_owned());
+    }
+    if clients_entry(&host) != Some(count("0", Key::ClientsMany)) {
+        wrong.push(format!(
+            "строка «Клиенты» без клиентов: {:?}",
+            clients_entry(&host)
+        ));
+    }
+    press_in(&host, "#documents", t(lang, Key::ClientAdd), &mut wrong);
+    fill_new_client(&host, lang, "ООО Ромашка", &mut wrong).await;
+    if !wait_until(|| hash() == "#/documents").await {
+        wrong.push(format!("записанный клиент — не к счетам: {}", hash()));
+    }
+    if !wait_until(|| clients_entry(&host) == Some(count("1", Key::ClientsOne))).await {
+        wrong.push(format!(
+            "строка «Клиенты» с клиентом: {:?}",
+            clients_entry(&host)
+        ));
+    }
+
+    match host.query_selector("#documents button.fab").ok().flatten() {
+        Some(fab) => fab.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("нет круглой кнопки «Новый счёт»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::DocWhoInvoice)).await {
+        wrong.push("форма счёта не открылась".to_owned());
+    }
+    press_in(&host, "form.document", t(lang, Key::ClientNew), &mut wrong);
+    if !wait_selector(&host, "#clients form.client .wizard-head").await || hash() != "#/clients" {
+        wrong.push(format!(
+            "«Новый клиент» не открыл форму клиента: {}",
+            hash()
+        ));
+    }
+    match host
+        .query_selector("#clients form.client .wizard-head button.round")
+        .ok()
+        .flatten()
+    {
+        Some(back) => back.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("у формы клиента нет «назад»".to_owned()),
+    }
+    // Ждать состояния, а не адреса: адрес меняется сразу, а форма клиента
+    // уходит из страницы следующим тактом — новое «Новый клиент» застало бы
+    // её и ввело бы название в уходящую.
+    let closed = || {
+        hash() == "#/documents"
+            && host
+                .query_selector("#clients form.client")
+                .ok()
+                .flatten()
+                .is_none()
+    };
+    if !wait_until(closed).await || shown_step(&host, "form.document") != Some(1) {
+        wrong.push(format!(
+            "«назад» формы клиента — не к шагу «кому»: {}, шаг {:?}",
+            hash(),
+            shown_step(&host, "form.document")
+        ));
+    }
+
+    press_in(&host, "form.document", t(lang, Key::ClientNew), &mut wrong);
+    fill_new_client(&host, lang, "ООО Василёк", &mut wrong).await;
+    if !wait_until(|| hash() == "#/documents" && shown_step(&host, "form.document") == Some(2))
+        .await
+    {
+        wrong.push(format!(
+            "записанный клиент — не на втором шаге счёта: {}, шаг {:?}",
+            hash(),
+            shown_step(&host, "form.document")
+        ));
+    }
+    let picked = host
+        .query_selector("form.document .picked .entry-title")
+        .ok()
+        .flatten()
+        .and_then(|title| title.text_content());
+    if picked.as_deref() != Some("ООО Василёк") {
+        wrong.push(format!("в счёте выбран не новый клиент: {picked:?}"));
+    }
+    match super::stored_clients().await {
+        Ok(stored) if stored.len() == 2 => {}
+        other => wrong.push(format!("в базе клиентов: {other:?}")),
+    }
+
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "клиенты в счетах: {wrong:#?}");
 }

@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.228",
+      "date": "2026-12-02",
+      "hy": [
+        "Հեռախոսի ընտրացանկում հինգ ներդիր է՝ ավելի խոշոր անվանումներով. Գլխավոր, Հաշիվներ, Մատյան, Հարկ, Պրոֆիլ։ Հաճախորդներն այժմ հաշիվների մեջ են՝ որոնման վերևում «Հաճախորդներ» տողով։",
+        "Նոր հաճախորդ կարելի է ավելացնել անմիջապես հաշվից. առաջին քայլում սեղմեք «Նոր հաճախորդ», և հաշիվը կշարունակվի նրանով։",
+        "Հեռախոսում կարգավորումները պրոֆիլում են՝ «Կարգավորումներ» տողով։"
+      ],
+      "ru": [
+        "Меню телефона — пять вкладок с подписями крупнее: Главная, Счета, Книга, Налог, Профиль. Клиенты теперь внутри счетов: строкой «Клиенты» над поиском.",
+        "Нового клиента можно завести прямо из счёта: «Новый клиент» на первом шаге, и счёт продолжится с ним.",
+        "Настройки на телефоне — в профиле, строкой «Настройки»."
+      ],
+      "en": [
+        "The phone menu has five tabs with larger labels: Home, Invoices, Ledger, Tax, Profile. Clients now live inside Invoices, in the “Clients” row above the search.",
+        "Add a new client right from an invoice: tap “New client” on the first step, and the invoice goes on with them.",
+        "On a phone, Settings are in Profile, in the “Settings” row."
+      ]
+    },
+    {
       "version": "0.0.227",
       "date": "2026-12-01",
       "hy": [
@@ -284,19 +303,6 @@
       ],
       "en": [
         "On the deadlines screen and in the calendar, the health insurance premium for January 2027 is due Feb 20, 2027, with no shift, but it's safer to pay it in January, by Jan 20, 2027: the reminder comes for that day."
-      ]
-    },
-    {
-      "version": "0.0.208",
-      "date": "2026-11-26",
-      "hy": [
-        "Տարեկան վճարումների էկրանին անգլերենով առողջության ապահովագրավճարի ամսական ժամկետն այժմ գրվում է «by the 20th of the next month», ինչպես կայքի ուղեցույցներում։"
-      ],
-      "ru": [
-        "На экране годовых платежей по-английски срок помесячного взноса медстраховки теперь\u00a0— «by the 20th of the next month», как в руководствах на сайте."
-      ],
-      "en": [
-        "On the annual payments screen, the monthly health insurance deadline now reads “by the 20th of the next month”, as in the guides on the site."
       ]
     }
   ]
