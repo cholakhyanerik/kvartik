@@ -132,6 +132,28 @@ pub(super) fn AboutPage(ctx: tax::Ctx) -> impl IntoView {
             }
         })
         .collect_view();
+    // Письма ՊԵԿ на запросы автора программы (задача 138) — под актами:
+    // номер, как в письме, по-армянски, а под ним — день и кто подписал.
+    let letters = all.letters();
+    let any_letter = !letters.is_empty();
+    let letters = letters
+        .into_iter()
+        .map(|letter| {
+            let (number, day, signed) =
+                (letter.number.as_str(), letter.date, letter.signed.as_str());
+            view! {
+                <li class="entry">
+                    <span class="entry-main">
+                        <span class="entry-title" lang="hy">{number}</span>
+                        <span class="entry-meta">{move || {
+                            let lang = lang.get();
+                            fill(t(lang, Key::AboutLetter), &[&i18n::date(lang, day), signed])
+                        }}</span>
+                    </span>
+                </li>
+            }
+        })
+        .collect_view();
 
     view! {
         <ul class="list">
@@ -171,6 +193,10 @@ pub(super) fn AboutPage(ctx: tax::Ctx) -> impl IntoView {
         }}</p>
         <ul class="list">{acts}</ul>
         <p class="hint">{tr(lang, Key::AboutActsHint)}</p>
+        {any_letter.then(|| view! {
+            <ul class="list">{letters}</ul>
+            <p class="hint">{tr(lang, Key::AboutLettersHint)}</p>
+        })}
         <h2>{tr(lang, Key::AboutCalculation)}</h2>
         <p>{tr(lang, Key::AboutDisclaimer)}</p>
         <h2>{tr(lang, Key::AboutLegal)}</h2>

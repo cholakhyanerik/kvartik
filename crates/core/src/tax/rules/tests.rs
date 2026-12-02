@@ -363,6 +363,98 @@ fn another_act_of_a_record_has_its_own_link() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Письмо ՊԵԿ записи (`letters`, задача 138) стоит рядом с актом: номер,
+/// кончающийся годом письма, день, подписавший и вопросы. Список писем «О
+/// программе» — по номеру, по разу, хоть письмо и у двух записей, а день
+/// сверки правил от письма не сдвигается: это день, когда сверяли закон.
+/// Номер без года письма, пустые подписавший или вопросы, адрес в номере —
+/// источник негоден; незнакомое поле — ошибка разбора. Без `letters` писем
+/// нет.
+#[test]
+fn a_letter_of_the_src_stands_beside_the_act() {
+    let letter = |number: &str, date: &str, signed: &str, questions: &str| {
+        let mut record = exclusion(&["69"], "2025-07-01", None);
+        record["source"]["letters"] = json!([{
+            "number": number, "date": date, "signed": signed, "questions": questions
+        }]);
+        record
+    };
+    let sound = letter(
+        "ԿՊ//3-3/16168-2026",
+        "2026-12-01",
+        "Լեռնիկ Հարությունյան",
+        "12, 13",
+    );
+    let mut wrong = Vec::new();
+    let rules = Rules::parse(&file(std::slice::from_ref(&sound), &[])).expect("годный файл");
+    let letters = rules.letters();
+    if letters.len() != 1
+        || letters[0].number != "ԿՊ//3-3/16168-2026"
+        || letters[0].date != day(2026, 12, 1)
+        || letters[0].questions != "12, 13"
+    {
+        wrong.push(format!("письмо не прочитано: {letters:?}"));
+    }
+    if rules.checked() != Some(day(2026, 10, 19)) {
+        wrong.push(format!("день сверки сдвинулся: {:?}", rules.checked()));
+    }
+    let pension_with = {
+        let mut record = pension("2014-01-01", None);
+        record["source"]["letters"] = sound["source"]["letters"].clone();
+        record
+    };
+    let shared =
+        Rules::parse(&file(std::slice::from_ref(&sound), &[pension_with])).expect("годный файл");
+    if shared.letters().len() != 1 {
+        wrong.push(format!(
+            "одно письмо двух записей — не по разу: {:?}",
+            shared.letters()
+        ));
+    }
+    let unsourced = [
+        letter(
+            "ԿՊ//3-3/16168-2025",
+            "2026-12-01",
+            "Լեռնիկ Հարությունյան",
+            "12",
+        ),
+        letter("ԿՊ//3-3/16168", "2026-12-01", "Լեռնիկ Հարությունյան", "12"),
+        letter("ԿՊ//3-3/16168-2026", "2026-12-01", " ", "12"),
+        letter(
+            "ԿՊ//3-3/16168-2026",
+            "2026-12-01",
+            "Լեռնիկ Հարությունյան",
+            "",
+        ),
+        letter(
+            "https://src.am/16168-2026",
+            "2026-12-01",
+            "Լեռնիկ Հարությունյան",
+            "12",
+        ),
+    ];
+    for record in unsourced {
+        let got = Rules::parse(&file(std::slice::from_ref(&record), &[]));
+        if got != Err(RulesError::Unsourced(at(EXCLUSIONS, 0))) {
+            wrong.push(format!("{}: {got:?}", record["source"]["letters"]));
+        }
+    }
+    let mut typo = sound.clone();
+    typo["source"]["letters"][0]["url"] = json!("https://src.am/");
+    if !matches!(
+        Rules::parse(&file(&[typo], &[])),
+        Err(RulesError::Malformed(_))
+    ) {
+        wrong.push("незнакомое поле письма прошло".to_owned());
+    }
+    let plain =
+        Rules::parse(&file(&[exclusion(&["69"], "2025-07-01", None)], &[])).expect("годный файл");
+    if !plain.letters().is_empty() {
+        wrong.push(format!("без letters: {:?}", plain.letters()));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Годный файл разбирается — без этого отказы ниже ничего бы не значили.
 #[test]
 fn a_sound_file_reads() {

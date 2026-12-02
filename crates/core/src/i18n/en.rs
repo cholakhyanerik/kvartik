@@ -1070,6 +1070,8 @@ macro_rules! en {
     (AboutRulesChecked) => { "Last checked against the law on {}." };
     (AboutActChecked) => { "checked {}" };
     (AboutActsHint) => { "Act names are as in the official texts on arlis.am." };
+    (AboutLetter) => { "the SRC's reply to the program author's request of {}, signed by {}" };
+    (AboutLettersHint) => { "An SRC reply is a clarification for the one who asked (Tax Code, Art.\u{A0}35), not a law: in the rules it stands next to the article of the law, not instead of it." };
     (AboutCalculation) => { "About the calculation" };
     (AboutDisclaimer) => { "Kvartik calculates taxes from the text of Armenian law as the app's author reads it; the acts and check dates are above. It helps with the calculation and is not tax advice: the law changes and can be read in more than one way, and the app knows only what you have entered. Check the numbers with an accountant before you file a return or pay. The individual entrepreneur is responsible for the returns filed and the taxes paid." };
     (AboutLicenses) => { "Licenses" };
@@ -1337,6 +1339,8 @@ macro_rules! en {
     (TaxRateUntil) => { "applies until {}" };
     (TaxPageSource) => { "Source:" };
     (TaxPageChecked) => { "checked on {}" };
+    (TaxPageLetter) => { "the SRC's reply to the program author's request, {} of {} (questions {})" };
+    (TaxPageLetterOne) => { "the SRC's reply to the program author's request, {} of {} (question {})" };
     (TaxPageThreshold) => { "Turnover tax applies while the year's turnover from all activities is no more than {}: above that, the IE is no longer a turnover tax payer." };
     (TaxPageDeadlines) => { "Deadlines" };
     (TaxPageDeadlinesAbout) => { "Deadlines for all IEs on turnover tax from {} to {}\u{A0}— the same as in the shared calendar. Health insurance and the income declaration don't apply to everyone: the app works out your own deadlines from your profile." };

@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.232",
+      "date": "2026-12-02",
+      "hy": [
+        "«Ծրագրի մասին»-ում ակտերի տակ՝ ծրագրի հեղինակի հարցումներին ՊԵԿ-ի գրավոր պատասխանները, որոնց վրա հենվում են կանոնները՝ համարով, օրով և ստորագրողով։ Պատասխանը պարզաբանում է, ոչ թե օրենք, և կանոններում այն նշված է օրենքի հոդվածի կողքին։"
+      ],
+      "ru": [
+        "В «О программе» под актами — письменные ответы ՊԵԿ на запросы автора программы, на которых стоят правила: номер, день и кто подписал. Ответ — разъяснение, а не закон, и в правилах он стоит рядом со статьёй закона."
+      ],
+      "en": [
+        "About now lists, under the acts, the SRC’s written replies to the program author’s requests that the rules rely on: number, date and who signed. A reply is a clarification, not a law, and in the rules it stands next to the article of the law."
+      ]
+    },
+    {
       "version": "0.0.231",
       "date": "2026-12-02",
       "hy": [
@@ -305,19 +318,6 @@
       ],
       "en": [
         "A large backup now needs almost half as much of the app's memory: its parts are put together one at a time, and a backup of all IEs one IE at a time."
-      ]
-    },
-    {
-      "version": "0.0.212",
-      "date": "2026-11-27",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]

@@ -399,6 +399,26 @@ async fn choosing_a_language_translates_the_whole_window() {
     if !wait_for(&host, t(Lang::Am, Key::BackupChooseFile)).await {
         wrong.push("раздел копии не появился".to_owned());
     }
+    // «О программе» — письма ՊԵԿ под актами правил (задача 138): оба ответа
+    // на запросы автора программы, по разу, и слова, что это не закон.
+    for shown in [
+        "ԿՊ//3-3/16168-2026",
+        "ԿՊ//3-3/15942-2026",
+        t(Lang::Am, Key::AboutLettersHint),
+    ] {
+        if !wait_for(&host, shown).await {
+            wrong.push(format!("в «О программе» нет «{shown}»"));
+        }
+    }
+    let about = host
+        .query_selector("#about")
+        .ok()
+        .flatten()
+        .and_then(|about| about.text_content())
+        .unwrap_or_default();
+    if about.matches("ԿՊ//3-3/16168-2026").count() != 1 {
+        wrong.push("письмо 16168 в «О программе» — не по разу".to_owned());
+    }
     if !wait_for(&host, t(Lang::Am, Key::AnnualSumOf)).await {
         wrong.push("экран годовых платежей не показал платежей".to_owned());
     }

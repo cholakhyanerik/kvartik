@@ -1975,17 +1975,49 @@ fn source_links(source: &rules::Source) -> String {
         .join(", ")
 }
 
+/// День сверки записи правил, а за ним через «; » — письма ՊԵԿ на запросы
+/// автора программы, на которых она стоит (`Source::letters`, задача 138):
+/// «сверено 25.11.2026; ответ … от 01.12.2026 (вопрос 16)». Письмо — после
+/// дня сверки: сверяли текст закона, а у письма свой день, и перед
+/// «сверено» оно читалось бы сверенным раньше, чем написано. Текстом, без
+/// ссылки: ответы не опубликованы, — рядом с законом, а не вместо него.
+fn source_checked(lang: Lang, source: &rules::Source) -> String {
+    let checked = escape(&fill(
+        t(lang, Key::TaxPageChecked),
+        &[&i18n::date(lang, source.checked)],
+    ));
+    // Номер письма — армянскими буквами (`ԿՊ//…`): своим `lang`, как акт.
+    // Шаблон и подстановки экранированы порознь: разметка — только своя.
+    // Вопрос один — свои слова: «вопрос 16», а не «вопросы 16».
+    let letter = |letter: &rules::Letter| {
+        let key = if letter.questions.contains(',') {
+            Key::TaxPageLetter
+        } else {
+            Key::TaxPageLetterOne
+        };
+        fill(
+            &escape(t(lang, key)),
+            &[
+                &format!("<span lang=\"hy\">{}</span>", escape(&letter.number)),
+                &escape(&i18n::date(lang, letter.date)),
+                &escape(&letter.questions),
+            ],
+        )
+    };
+    std::iter::once(checked)
+        .chain(source.letters.iter().map(letter))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// Откуда правило — строкой под ним: «Источник:», ссылки на тексты
-/// (`source_links`) и день сверки.
+/// (`source_links`) и день сверки с письмами (`source_checked`).
 fn tax_source(lang: Lang, source: &rules::Source) -> String {
     format!(
         "          <span class=\"note source\">{} {}; {}</span>\n",
         escape(t(lang, Key::TaxPageSource)),
         source_links(source),
-        escape(&fill(
-            t(lang, Key::TaxPageChecked),
-            &[&i18n::date(lang, source.checked)]
-        ))
+        source_checked(lang, source)
     )
 }
 
@@ -2034,7 +2066,7 @@ fn tax_rates(lang: Lang, all: &rules::Rules, day: Date) -> String {
             escape(&flat),
             escape(&deduction),
             source_links(&rate.source),
-            escape(&fill(t(lang, Key::TaxPageChecked), &[&i18n::date(lang, rate.source.checked)]))
+            source_checked(lang, &rate.source)
         ));
     }
     out.push_str("          </tbody>\n        </table>\n");
@@ -2286,16 +2318,7 @@ fn capitalized(text: &str) -> String {
 fn deadline_sources(lang: Lang, kind: Kind) -> String {
     deadlines::sources(kind)
         .into_iter()
-        .map(|source| {
-            format!(
-                "{}; {}",
-                source_links(source),
-                escape(&fill(
-                    t(lang, Key::TaxPageChecked),
-                    &[&i18n::date(lang, source.checked)]
-                ))
-            )
-        })
+        .map(|source| format!("{}; {}", source_links(source), source_checked(lang, source)))
         .collect::<Vec<_>>()
         .join("<br />\n                ")
 }
@@ -4248,6 +4271,25 @@ mod tests {
         )
     }
 
+    /// Письмо ՊԵԿ записи правил (задача 138) так, как его ждёт тест, —
+    /// своей записью шаблона, а не через `source_checked`: у записей файла
+    /// правил вопрос один — «16» — или их несколько через запятую.
+    fn letter_text(lang: Lang, letter: &rules::Letter) -> String {
+        let key = if letter.questions.contains(", ") {
+            Key::TaxPageLetter
+        } else {
+            Key::TaxPageLetterOne
+        };
+        fill(
+            &escape(t(lang, key)),
+            &[
+                &format!("<span lang=\"hy\">{}</span>", escape(&letter.number)),
+                &escape(&i18n::date(lang, letter.date)),
+                &escape(&letter.questions),
+            ],
+        )
+    }
+
     /// Страница о налоге (задачи 118 и 126) — на своём языке, по адресу
     /// в папке страницы языка, и всё на ней — из ядра. Сразу под заголовком —
     /// ответ: самая низкая и самая высокая ставка строк дня сверки, порог
@@ -4640,10 +4682,19 @@ mod tests {
 
     /// Ссылки на законы (задача 126) — только текстом: адрес, акт и статья
     /// записи правил экранированы и в `href`, и в тексте, у записи и у её
-    /// другого акта (`also`). Сегодня в файле правил таких знаков нет, и без
-    /// этой проверки `escape`, убранный из `source_links`, прошёл бы молча.
+    /// другого акта (`also`), а номер и вопросы писем ՊԵԿ (`letters`, задача
+    /// 138) — в своём тексте после дня сверки: «сверено …; ответ …», у одного
+    /// вопроса — «вопрос», у нескольких — «вопросы». Сегодня в файле правил
+    /// таких знаков нет, и без этой проверки `escape`, убранный из
+    /// `source_links` или `source_checked`, прошёл бы молча.
     #[test]
     fn law_links_are_text() {
+        let letter = |number: &str, questions: &str| rules::Letter {
+            number: number.to_owned(),
+            date: Date::new(2026, 12, 1).expect("день"),
+            signed: "Ա".to_owned(),
+            questions: questions.to_owned(),
+        };
         let source = rules::Source {
             law: "ՀՕ-1-Ն \"A\" & <b>".to_owned(),
             article: "հոդված 1 <i>".to_owned(),
@@ -4654,6 +4705,10 @@ mod tests {
                 article: "<script>".to_owned(),
                 url: "https://www.arlis.am/hy/acts/2?c=3&d=4".to_owned(),
             }],
+            letters: vec![
+                letter("ԿՊ//<b>-2026", "1, <i>2</i>"),
+                letter("ԿՊ//&-2026", "3"),
+            ],
         };
         let html = source_links(&source);
         assert_eq!(
@@ -4663,8 +4718,14 @@ mod tests {
              &lt;script&gt;</a>"
         );
         let line = tax_source(Lang::Ru, &source);
+        let tail = "; сверено 25.11.2026; ответ КГД (ՊԵԿ) на запрос автора программы, \
+                    <span lang=\"hy\">ԿՊ//&lt;b&gt;-2026</span> от 01.12.2026 (вопросы 1, &lt;i&gt;2&lt;/i&gt;); \
+                    ответ КГД (ՊԵԿ) на запрос автора программы, <span lang=\"hy\">ԿՊ//&amp;-2026</span> \
+                    от 01.12.2026 (вопрос 3)</span>";
         assert!(
-            line.contains(&html) && !line.contains("<script>") && !line.contains("<b>"),
+            line.contains(&format!("{html}{tail}"))
+                && !line.contains("<script>")
+                && !line.contains("<b>"),
             "{line}"
         );
     }
@@ -4785,6 +4846,49 @@ mod tests {
             serde_json::from_str(&json_ld(&bare).expect("блок")).expect("JSON");
         if !data["@graph"][0]["dateModified"].is_null() {
             wrong.push("без сверки — день изменения".to_owned());
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Письма ՊԵԿ записей правил (задача 138) — рядом со ссылками на закон,
+    /// а не вместо них, на трёх языках: на странице о налоге — ответ о курсе
+    /// ЦБ дня услуги в источнике курса, в руководстве сроков — ответ о годовых
+    /// платежах, в руководстве медстраховки — он же о помесячном взносе.
+    /// Номер — своим `lang`, ссылки на него нет: ответы не опубликованы.
+    #[test]
+    fn letters_of_the_src_stand_next_to_the_law() {
+        let span = |number: &str| format!("<span lang=\"hy\">{number}</span>");
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let pages = [
+                ("о налоге", tax_sample(lang), "ԿՊ//3-3/15942-2026"),
+                (
+                    "сроки",
+                    guide_sample(lang, Guide::Deadlines),
+                    "ԿՊ//3-3/16168-2026",
+                ),
+                (
+                    "медстраховка",
+                    guide_sample(lang, Guide::Health),
+                    "ԿՊ//3-3/16168-2026",
+                ),
+            ];
+            for (page, html, number) in pages {
+                let Some(at) = html.find(&span(number)) else {
+                    wrong.push(format!("{lang:?}, {page}: нет письма {number}"));
+                    continue;
+                };
+                // Перед письмом в той же строке — ссылка на закон.
+                let line = &html[html[..at].rfind('\n').unwrap_or(0)..at];
+                if !line.contains("<a href=\"https://www.arlis.am/") {
+                    wrong.push(format!(
+                        "{lang:?}, {page}: письмо {number} без закона рядом: {line}"
+                    ));
+                }
+                if html.contains(&format!("href=\"{number}")) {
+                    wrong.push(format!("{lang:?}, {page}: у письма {number} ссылка"));
+                }
+            }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
@@ -4970,7 +5074,8 @@ mod tests {
                         deadline.kind
                     ));
                 }
-                // Источник — ссылки на акты записи и через «; » день сверки.
+                // Источник — ссылки на акты записи, через «; » день сверки
+                // и за ним её письма ՊԵԿ (задача 138).
                 for source in sources {
                     let links =
                         std::iter::once(law_link(&source.url, &source.law, &source.article))
@@ -4982,8 +5087,13 @@ mod tests {
                             )
                             .collect::<Vec<_>>()
                             .join(", ");
+                    let letters: String = source
+                        .letters
+                        .iter()
+                        .map(|letter| format!("; {}", letter_text(lang, letter)))
+                        .collect();
                     cells.push(format!(
-                        "{links}; {}",
+                        "{links}; {}{letters}",
                         escape(&fill(
                             t(lang, Key::TaxPageChecked),
                             &[&i18n::date(lang, source.checked)]

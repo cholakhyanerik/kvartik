@@ -311,6 +311,11 @@ pub struct Source {
     /// писать: без него других актов нет, и правило от этого не меняется.
     #[serde(default)]
     pub also: Vec<Also>,
+    /// Письменные ответы ՊԵԿ на запросы автора программы, на которых стоит
+    /// та же запись (задача 138, решение человека 2026-12-01). Ключ можно не
+    /// писать: без него писем нет, и правило от этого не меняется.
+    #[serde(default)]
+    pub letters: Vec<Letter>,
 }
 
 /// Ещё один акт записи правил ([`Source::also`]): номер и название, статья
@@ -321,6 +326,40 @@ pub struct Also {
     pub law: String,
     pub article: String,
     pub url: String,
+}
+
+/// Письменный ответ ՊԵԿ на запрос автора программы ([`Source::letters`],
+/// задача 138): подтверждает правило, как текст закона (CLAUDE.md, «Общее»),
+/// но это разъяснение одному заявителю (НК, ст. 35, ч. 1; ст. 307), а не
+/// акт — поэтому он стоит рядом со статьёй закона, а не вместо неё, и запись
+/// без акта не годится и с письмом. Адреса нет: ответы не опубликованы, —
+/// и день его сверки — день письма: новое письмо по той же норме — новая
+/// запись в списке, а не правка этой. Домашнего адреса заявителя и кодов
+/// запросов здесь нет (Правило 11: репозиторий публичный).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Letter {
+    /// Номер, как в письме: `ԿՊ//3-3/16168-2026`.
+    pub number: String,
+    /// День письма.
+    pub date: Date,
+    /// Кто подписал — по-армянски, как в письме.
+    pub signed: String,
+    /// На какие вопросы запроса отвечает для этой записи: `12, 13, 18`.
+    pub questions: String,
+}
+
+impl Letter {
+    /// Годится ли (шапка модуля): номер кончается годом письма — у ՊԵԿ
+    /// он `…-2026`, — без адреса, а подписавший и вопросы названы.
+    fn is_sound(&self) -> bool {
+        let year = format!("-{}", self.date.year());
+        let named = |text: &str| !text.trim().is_empty() && !text.contains("://");
+        named(&self.number)
+            && self.number.ends_with(&year)
+            && named(&self.signed)
+            && named(&self.questions)
+    }
 }
 
 /// Где лежат тексты законов (arlis.am) и разъяснения ՊԵԿ (src.am). Другой
@@ -356,6 +395,7 @@ impl Source {
                 .also
                 .iter()
                 .all(|also| sound(&also.law, &also.article, &also.url) && no_link(&also.article))
+            && self.letters.iter().all(Letter::is_sound)
     }
 
     /// Акт без закона, который ввёл норму: `ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք
@@ -1694,6 +1734,24 @@ impl Rules {
             }
         }
         acts
+    }
+
+    /// Письма ՊԵԿ, на которых стоят правила ([`Source::letters`], задача
+    /// 138), — для экрана «О программе»: по разу, по номеру, в порядке файла.
+    /// В день сверки правил ([`Self::checked`]) они не идут: это день, когда
+    /// сверяли тексты законов, а письмо после своего дня не меняется.
+    pub fn letters(&self) -> Vec<&Letter> {
+        let mut letters: Vec<&Letter> = Vec::new();
+        for letter in self
+            .sources()
+            .into_iter()
+            .flat_map(|source| &source.letters)
+        {
+            if !letters.iter().any(|known| known.number == letter.number) {
+                letters.push(letter);
+            }
+        }
+        letters
     }
 
     /// Источники всех записей — в порядке файла.
