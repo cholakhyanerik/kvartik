@@ -35,8 +35,9 @@ use super::route::{Router, Screen};
 use super::split::screen;
 use super::storage::error_key;
 use super::tax::{self, Part, QuarterBar, alerts, drams, percent, shown};
-use super::tr;
+use super::{Base, tr};
 use crate::platform::clipboard;
+use crate::store::device::Device;
 
 /// Экран чисел для расчёта на языке окна: «назад» к налогу и заголовок —
 /// сразу, остальное — частью wasm с первого показа (`split::screen`).
@@ -138,7 +139,7 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
                     .into_any(),
                     None => view! {
                         {said}
-                        <Form lang ready shares today=ctx.today last />
+                        <Form lang ready shares today=ctx.today last base=ctx.base />
                     }
                     .into_any(),
                 },
@@ -209,6 +210,7 @@ fn Form(
     shares: Memo<Option<Activities>>,
     today: Option<Date>,
     last: RwSignal<Option<Copied>>,
+    base: Base,
 ) -> impl IntoView {
     // Строки, у которых перенос до программы мог быть: у их x.7 это и сказано.
     let unknown: &'static [IncomeKind] = match ready.origin {
@@ -246,16 +248,28 @@ fn Form(
     let closed = matches!(ready.origin, Origin::Closed { .. });
     let numbers = ready.numbers.clone();
     let all = StoredValue::new(ready);
+    // «Скопировать всё» — ещё и шаг 2 закрытия квартала (задача 136):
+    // скопированное легло в буфер — устройство помнит, что числа квартала
+    // скопированы. Имя базы — до `await`: базу могут сменить.
     let copy_all = move |_| {
-        let text = all.with_value(|ready| {
-            report::text(
+        let (text, quarter) = all.with_value(|ready| {
+            let text = report::text(
                 lang.get_untracked(),
                 ready,
                 shares.get_untracked().as_ref(),
                 today,
-            )
+            );
+            (text, ready.quarter)
         });
-        copy(last, None, &text);
+        let name = base.get().map(|store| store.name().to_owned());
+        let written = clipboard::copy(&text);
+        leptos::task::spawn_local(async move {
+            let done = written.await.is_ok();
+            if done && let Some(name) = &name {
+                Device::new().set_numbers_handed(name, quarter, true);
+            }
+            last.try_set(Some(Copied { spot: None, done }));
+        });
     };
     let total = numbers.total;
     let total_number = total.number.clone();

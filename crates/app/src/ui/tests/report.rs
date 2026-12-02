@@ -307,6 +307,14 @@ async fn the_numbers_follow_the_form() {
     if !text_of(&host, "#report .report-all").contains(t(lang, Key::ReportCopied)) {
         wrong.push("у «Скопировать всё» не сказано «скопировано»".to_owned());
     }
+    // «Скопировать всё» — шаг 2 закрытия квартала (задача 136): устройство
+    // помнит, что числа этого квартала скопированы.
+    if !Device::new()
+        .numbers_handed(crate::store::DB_NAME)
+        .contains(&previous)
+    {
+        wrong.push("«Скопировать всё» не отметило шаг 2 закрытия квартала".to_owned());
+    }
     unstub_clipboard();
 
     // Квартал — один на оба экрана.

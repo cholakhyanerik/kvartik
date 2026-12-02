@@ -16,7 +16,8 @@
 //! формы расчёта ՊԵԿ — [`report`] (задача 24), пример расчёта для
 //! калькулятора лендинга — [`example`] (задача 34), сводка конторы по всем
 //! ИП — [`summary`] (задача 38), подсказка курса ЦБ у поля курса — [`cba`]
-//! (задача 43).
+//! (задача 43), шаги закрытия квартала и итог закрытого — [`steps`]
+//! (задача 136).
 
 pub mod annual;
 pub mod calendar;
@@ -28,5 +29,6 @@ pub mod opening;
 pub mod report;
 pub mod rules;
 pub mod settlement;
+pub mod steps;
 pub mod summary;
 pub mod turnover;

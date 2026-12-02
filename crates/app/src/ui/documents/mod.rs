@@ -88,6 +88,7 @@ use list::*;
 use marks::*;
 
 pub(super) use form::{DateField, number_problem, shown_problem};
+pub(super) use list::documents_count;
 pub use list::{Awaiting, SettlementReminder};
 // Выпуск без формы зовёт только браузерный тест документов.
 #[cfg(all(test, target_arch = "wasm32"))]
@@ -179,6 +180,13 @@ impl Documents {
     /// форму закроют.
     pub fn show_unsettled(&self) {
         self.unsettled.set(true);
+    }
+
+    /// Показать список целиком, а не только документы без отметки: шаг
+    /// «счета и акты» закрытия квартала ведёт к черновикам (задача 136), а
+    /// их в списке без отметки нет.
+    pub fn show_all(&self) {
+        self.unsettled.set(false);
     }
 
     /// Прочитать документы и повторы: когда база открылась и когда её

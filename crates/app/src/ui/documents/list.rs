@@ -456,7 +456,7 @@ fn clients_count(lang: Lang, count: usize) -> String {
 }
 
 /// «3 документа» — по правилам множественного числа языка.
-pub(super) fn documents_count(lang: Lang, count: usize) -> String {
+pub(in crate::ui) fn documents_count(lang: Lang, count: usize) -> String {
     let n = count as u64;
     fill(
         plural(
@@ -556,7 +556,15 @@ pub(super) fn AwaitingRow(
     today: Option<Date>,
 ) -> impl IntoView {
     let today = today.unwrap_or(document.data().date);
-    let (status_key, status_class) = status_look(document.status(today));
+    let status = document.status(today);
+    let (status_key, status_class) = status_look(status);
+    // Просроченный — на сколько дней (задача 136): «Просрочен» без числа не
+    // говорил, давно ли. Просрочен — значит, срок раньше сегодня.
+    let late = document
+        .data()
+        .due
+        .filter(|_| status == Status::Overdue)
+        .map(|due| u64::try_from(today.days_since(due)).unwrap_or_default());
     let left = document.left().ok();
     let number = document
         .number()
@@ -581,7 +589,19 @@ pub(super) fn AwaitingRow(
                 </span>
                 <span class="entry-side">
                     <span class="entry-amount">{move || money_text(lang.get(), left)}</span>
-                    <span class=status_class>{tr(lang, status_key)}</span>
+                    <span class=status_class>{move || {
+                        let lang = lang.get();
+                        match late {
+                            Some(days) => {
+                                let count = fill(
+                                    plural(lang, days, Key::DaysOne, Key::DaysFew, Key::DaysMany),
+                                    &[&i18n::integer(lang, days as i64)],
+                                );
+                                fill(t(lang, Key::StatusOverdueFor), &[&count])
+                            }
+                            None => t(lang, status_key).to_owned(),
+                        }
+                    }}</span>
                 </span>
             </a>
         </li>

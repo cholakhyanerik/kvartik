@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.230",
+      "date": "2026-12-02",
+      "hy": [
+        "Եռամսյակը փակվում է քայլերով՝ «Հաշիվներ և ակտեր», «Թվեր հաշվարկի համար» և «Հաշվարկի ներկայացում»։ Առաջին քայլը ցույց է տալիս սևագրերը և առանց ՊԵԿ նշման կամ փոխարժեքի փաստաթղթերը՝ հղումով, որտեղ ուղղել։",
+        "Փակված եռամսյակի համար ամփոփում կա՝ փաստաթղթեր, եկամուտ և հարկ, «Հաշվարկը նշված է որպես ժամկետում ներկայացված», եթե այդպես է, և մինչև որ օրը վճարել հարկը։",
+        "«Սպասում են վճարման» ցուցակում ժամկետանց հաշիվը ցույց է տալիս, թե քանի օրով է ուշացել։"
+      ],
+      "ru": [
+        "Квартал закрывается по шагам: «Счета и акты», «Числа для расчёта» и «Подача расчёта». Первый шаг сам называет черновики и документы без отметки ՊԵԿ или курса — со ссылкой, где это исправить.",
+        "У закрытого квартала — итог: документы, доход и налог, «Расчёт отмечен поданным в срок», если это так, и до какого дня заплатить налог.",
+        "В «Ждут оплаты» просроченный счёт говорит, на сколько дней."
+      ],
+      "en": [
+        "Close the quarter step by step: “Invoices and acts”, “Numbers for the return” and “Filing the return”. The first step names drafts and documents without an SRC mark or a rate — with a link to fix them.",
+        "A closed quarter shows a summary: documents, income and tax, “marked filed on time” when it was, and the day to pay the tax by.",
+        "In “Awaiting payment”, an overdue invoice says by how many days."
+      ]
+    },
+    {
       "version": "0.0.229",
       "date": "2026-12-02",
       "hy": [
@@ -177,8 +196,8 @@
         "Առաջին քայլերում «Փորձնական բանալի» քայլն այժմ առաջին հաշվի PDF-ից հետո է, ոչ թե վավերապայմաններից անմիջապես հետո։ Լիցենզիայի պայմանները՝ 01.12.2026 խմբագրությամբ (3 և 4.4 կետեր)։"
       ],
       "ru": [
-        "Первые 3 документа\u00a0— счёт или акт\u00a0— у каждого ИП можно выпустить без ключа лицензии: до первого PDF больше не нужно ждать ответа продавца. Сколько осталось, говорит метка «Без ключа: осталось 2 из 3 документов»\u00a0— в меню на компьютере, на главном экране телефона и в форме над «Выпустить».",
-        "В первых шагах «Пробный ключ» теперь после PDF первого счёта, а не сразу после реквизитов. Условия лицензии\u00a0— в редакции от 01.12.2026 (п. 3 и 4.4)."
+        "Первые 3 документа — счёт или акт — у каждого ИП можно выпустить без ключа лицензии: до первого PDF больше не нужно ждать ответа продавца. Сколько осталось, говорит метка «Без ключа: осталось 2 из 3 документов» — в меню на компьютере, на главном экране телефона и в форме над «Выпустить».",
+        "В первых шагах «Пробный ключ» теперь после PDF первого счёта, а не сразу после реквизитов. Условия лицензии — в редакции от 01.12.2026 (п. 3 и 4.4)."
       ],
       "en": [
         "The first 3 documents of each IE, invoices or acts, can be issued without a license key: you no longer wait for the seller's reply before your first PDF. A label says how many are left, “Without a key: 2 of 3 documents left”: in the menu on a computer, on the phone's home screen and in the form above “Issue”.",
@@ -296,19 +315,6 @@
       ],
       "en": [
         "The “Buy Kvartik” page now has a “Card payment” section with ArCa, Visa and Mastercard logos: card payment will start working once the bank has checked the site, and until then the key is bought by bank transfer. About and the bottom of every site page show the seller’s phone and address."
-      ]
-    },
-    {
-      "version": "0.0.210",
-      "date": "2026-11-26",
-      "hy": [
-        "2027 թվականի հունվար ամսվա առողջության ապահովագրավճարի տակ հունվարի 20-ից հետո ծրագիրը գրում է, որ հունվարին վճարածը կրկին վճարել պետք չէ, իսկ 2026 թվականի տարեկան դրույքաչափը վճարածներին խորհուրդ է տալիս ճշտել հաշվապահի հետ՝ արդյոք այդ ապահովագրավճարն իրենց անհրաժեշտ է։"
-      ],
-      "ru": [
-        "Под взносом медстраховки за январь 2027 года после 20 января программа пишет, что заплатившему в январе второй раз платить не нужно, а заплатившим годовую ставку за 2026 год советует уточнить у бухгалтера, нужен ли им этот взнос."
-      ],
-      "en": [
-        "Under the health insurance premium for January 2027, after January 20 the app says that if you paid it in January you don't need to pay again, and if you paid the annual rate for 2026, it suggests checking with your accountant whether you need this premium."
       ]
     }
   ]

@@ -50,7 +50,7 @@ use kvartik_core::format::backup::{DeviceKey, Files, Laid, MAX_PARTS};
 use kvartik_core::format::sync::{Peers, Received};
 use kvartik_core::i18n::Lang;
 use kvartik_core::license::{self, Paid};
-use kvartik_core::model::date::Date;
+use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::office::Issuing;
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::release::Version;
@@ -303,6 +303,29 @@ impl Device {
     /// Запомнить попытку включить версию. `false` — `localStorage` отказал.
     pub fn set_update_tried(&self, version: Version) -> bool {
         self.set("update_tried", &version.to_string())
+    }
+
+    /// Кварталы базы `base`, чьи числа для расчёта на этом устройстве
+    /// скопированы «Скопировать всё» или отмечены флажком «скопированы или
+    /// у бухгалтера» (шаг 2 закрытия квартала, `tax::steps`, задача 136).
+    /// Это памятка себе, а не данные ИП: в базу и в копию она не идёт —
+    /// иначе новая версия формата, — и на другом устройстве шаг не отмечен,
+    /// а квартал, закрытый там, закрыт и здесь: закрытие — данные.
+    pub fn numbers_handed(&self, base: &str) -> Vec<Quarter> {
+        self.get(&per_base("numbers_handed", base))
+            .map(|text| handed_parse(&text))
+            .unwrap_or_default()
+    }
+
+    /// Отметить или снять отметку шага 2 у квартала `quarter` базы `base`.
+    /// `false` — `localStorage` отказал: шаг останется, каким был.
+    pub fn set_numbers_handed(&self, base: &str, quarter: Quarter, handed: bool) -> bool {
+        let mut list = self.numbers_handed(base);
+        list.retain(|known| *known != quarter);
+        if handed {
+            list.push(quarter);
+        }
+        self.set(&per_base("numbers_handed", base), &handed_text(&list))
     }
 
     /// Скрыты ли первые шаги на главном экране у ИП базы `base`
@@ -765,6 +788,7 @@ impl Device {
                 "seen_version",
                 "update_tried",
                 "steps_hidden",
+                "numbers_handed",
                 "last_auto",
                 "changed",
                 "auto_tag",
@@ -796,6 +820,34 @@ impl Device {
             }
         }
     }
+}
+
+/// Сколько кварталов помнит отметка шага 2 ([`Device::numbers_handed`]):
+/// два года — закрывают обычно прошлый квартал, а старые отметки никому не
+/// нужны (CLAUDE.md, Правило 1, «Накопители ограничены»).
+const MAX_HANDED: usize = 8;
+
+/// Кварталы отметки шага 2 из записи `2026-3,2026-4`: непонятное
+/// пропускается — запись устройства могла испортиться, а шаг тогда просто не
+/// отмечен.
+fn handed_parse(text: &str) -> Vec<Quarter> {
+    text.split(',')
+        .filter_map(|item| {
+            let (year, number) = item.trim().split_once('-')?;
+            Quarter::new(year.parse().ok()?, number.parse().ok()?)
+        })
+        .collect()
+}
+
+/// Запись отметки шага 2 — последние [`MAX_HANDED`] кварталов, в порядке
+/// отметки.
+fn handed_text(list: &[Quarter]) -> String {
+    let skip = list.len().saturating_sub(MAX_HANDED);
+    list.iter()
+        .skip(skip)
+        .map(|quarter| format!("{}-{}", quarter.year(), quarter.number()))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Имя записи скрытых первых шагов: у первого ИП — прежнее, какое было до
@@ -892,5 +944,23 @@ mod tests {
             Device::new().prefix
         );
         assert!(landing.contains(&write), "в site/landing.js нет «{write}»");
+    }
+
+    /// Отметка шага 2 (задача 136) читается тем, что записано, помнит не
+    /// больше `MAX_HANDED` последних кварталов, а испорченные куски
+    /// пропускает, не теряя остальных.
+    #[test]
+    fn handed_quarters_round_trip_and_stay_bounded() {
+        let quarter = |year, number| Quarter::new(year, number).expect("квартал");
+        let list: Vec<Quarter> = (0_u8..10)
+            .map(|at| quarter(2025 + u16::from(at / 4), at % 4 + 1))
+            .collect();
+        let text = handed_text(&list);
+        assert_eq!(handed_parse(&text), list[2..]);
+        assert_eq!(handed_text(&list[..2]), "2025-1,2025-2");
+        assert_eq!(
+            handed_parse("2026-3,мусор,2026-5,,2026-4"),
+            [quarter(2026, 3), quarter(2026, 4)]
+        );
     }
 }

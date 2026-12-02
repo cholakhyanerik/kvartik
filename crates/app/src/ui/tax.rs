@@ -40,6 +40,7 @@ use kvartik_core::tax::deadlines;
 use kvartik_core::tax::opening::Opening;
 use kvartik_core::tax::report;
 use kvartik_core::tax::rules::{self, Percent};
+use kvartik_core::tax::steps::{self, Outcome, Paperwork};
 use kvartik_core::tax::turnover::{
     self, Books, Leaving, Line, NotYet, QuarterTax, Regime, kind_key,
 };
@@ -50,7 +51,7 @@ use super::annual::{AnnualCard, AnnualEntry, AnnualPage};
 use super::assistant::{AssistantEntry, AssistantFrame};
 use super::backup::{AutoCards, BackupChip, Backups};
 use super::deadlines::{ApplicationCard, DeadlineReminder, DeadlinesEntry, DeadlinesPage};
-use super::documents::{Documents, SettlementReminder};
+use super::documents::{Documents, SettlementReminder, documents_count};
 use super::form::Forms;
 use super::icon::{Icon, icon};
 use super::ledger::{Operations, tax_part};
@@ -65,6 +66,7 @@ use super::storage::error_key;
 use super::{Base, tr};
 use crate::platform::clock;
 use crate::platform::pwa::Browser;
+use crate::store::device::Device;
 use crate::store::{Store, StoreError, Writes};
 
 /// Квартал, когда часы без даты.
@@ -670,7 +672,7 @@ pub fn TaxScreen(ctx: Ctx, router: Router) -> impl IntoView {
     view! {
         <h1 tabindex="-1">{tr(lang, Key::TaxTitle)}</h1>
         <BackupChip lang backups nudge=true />
-        {screen(lang, router, Screen::Tax, move || tax_part(ctx, Part::Screen))}
+        {screen(lang, router, Screen::Tax, move || tax_part(ctx, Part::Screen(router)))}
     }
 }
 
@@ -681,8 +683,9 @@ pub(super) enum Part {
     /// документах, разошедшийся закрытый квартал, налог квартала и годовые
     /// платежи.
     Card,
-    /// Содержимое экрана налога.
-    Screen,
+    /// Содержимое экрана налога: роутер — чтобы перечитать шаг 2 закрытия
+    /// квартала, когда человек вернулся с экрана чисел (задача 136).
+    Screen(Router),
     /// Содержимое экрана годовых платежей (`ui/annual.rs`, задача 20).
     Annual,
     /// Содержимое экрана сроков (`ui/deadlines.rs`, задача 21).
@@ -721,7 +724,7 @@ pub(super) fn content(ctx: Ctx, part: Part) -> AnyView {
             <AnnualCard ctx />
         }
         .into_any(),
-        Part::Screen => view! { <TaxBody ctx /> }.into_any(),
+        Part::Screen(router) => view! { <TaxBody ctx router /> }.into_any(),
         Part::Annual => view! { <AnnualPage ctx /> }.into_any(),
         Part::Deadlines => view! { <DeadlinesPage ctx /> }.into_any(),
         Part::Report => view! { <ReportPage ctx /> }.into_any(),
@@ -778,7 +781,7 @@ enum Notice {
 /// доход по месяцам, расчёт по строкам формы, числа для расчёта и закрытие
 /// квартала.
 #[component]
-fn TaxBody(ctx: Ctx) -> impl IntoView {
+fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
     let lang = ctx.lang;
     let sources = ctx.sources;
     sources.watch(ctx.base);
@@ -800,6 +803,54 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
             .flatten()
     });
     let unreadable = Memo::new(move |_| sources.closings.with(|_, _, unreadable| unreadable));
+    // Шаги закрытия (задача 136) — у кончившегося открытого квартала на
+    // налоге с оборота, а у закрытого — итог. Шаг 1 — по документам сейчас,
+    // и у закрытого тоже: снимок прежний, а данные могли поменяться.
+    let stepped = Memo::new(move |_| {
+        closing.with(Option::is_none)
+            && tax.with(|tax| {
+                tax.as_ref().zip(ctx.today).is_some_and(|(tax, today)| {
+                    deadline.with(|deadline| steps::applies(tax, today, deadline.as_ref()))
+                })
+            })
+    });
+    let paperwork = Memo::new(move |_| {
+        tax.with(|tax| {
+            tax.as_ref().map(|tax| {
+                sources
+                    .documents
+                    .with(|list, _, _| Paperwork::of(list, tax))
+            })
+        })
+    });
+    // Шаг 2 — запись устройства (`Device::numbers_handed`): перечитывается
+    // при смене квартала, при возвращении на экран — числа копируют на
+    // соседнем, а этот спрятан, но не снят, — и после флажка.
+    let marked = RwSignal::new(0_u32);
+    let handed = Memo::new(move |_| {
+        // Имя базы — у открытой: до открытия записи не прочесть.
+        ctx.base.is_open();
+        router.screen();
+        marked.get();
+        let quarter = quarter.get();
+        ctx.base.get().is_some_and(|store| {
+            Device::new()
+                .numbers_handed(store.name())
+                .contains(&quarter)
+        })
+    });
+    let hand = move |on: bool| {
+        if let Some(store) = ctx.base.get() {
+            Device::new().set_numbers_handed(store.name(), quarter.get_untracked(), on);
+        }
+        marked.update(|count| *count = count.wrapping_add(1));
+    };
+    // Итог закрытого квартала — со сроком квартала (`deadline`).
+    let outcome = Memo::new(move |_| {
+        let closed = closing.get()?;
+        let work = paperwork.get()?;
+        Some(deadline.with(|deadline| Outcome::of(&closed, &work, deadline.as_ref())))
+    });
     let busy = RwSignal::new(false);
     let notice = RwSignal::new(None::<Notice>);
     let failure = RwSignal::new(None::<StoreError>);
@@ -893,6 +944,20 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
             && closing.with(Option::is_none)
             && tax.with(|tax| tax.as_ref().is_some_and(|tax| tax.not_yet.is_none()))
     };
+    // Что под карточкой: закрыт ли квартал, кончился ли открытым, с шагами ли.
+    // Мемо, а не прямое чтение расчёта: правка книги меняет расчёт, а блок
+    // с флажком шага 2 перерисовывался бы и терял фокус клавиатуры.
+    let area = Memo::new(move |_| (closing.with(Option::is_some), open_ended(), stepped.get()));
+    // Нечитаемая запись переноса: налог без неё мог бы быть другим, и
+    // закрывать нельзя, а о ней окно говорит своими словами (`ui/opening.rs`).
+    let closable = move || {
+        sources.closings.unreadable_openings() == 0
+            && tax.with(|tax| {
+                tax.as_ref()
+                    .zip(ctx.today)
+                    .is_some_and(|(tax, today)| tax.closable(today))
+            })
+    };
 
     view! {
         <QuarterBar ctx quarter />
@@ -959,19 +1024,16 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
             (_, closing) => view! { <Quarterly lang tax closing /> }.into_any(),
         })}
         <OpeningEntry ctx quarter tax />
-        {move || numbers.get().then(|| view! {
-            <a class="button report-open" href=Screen::Report.href()>
-                {icon(Icon::Copy)}
-                <span class="label">{tr(lang, Key::ReportTitle)}</span>
-            </a>
-        })}
+        // Числа для расчёта — кнопкой, как в дизайне (экран 10); у квартала
+        // с шагами закрытия она — в шаге 2 (задача 136), а не дважды.
+        {move || (numbers.get() && !stepped.get()).then(|| view! { <NumbersButton lang /> })}
         // Закрыть квартал или открыть снова — после суммы и чисел, и слова
         // о сделанном — тут же, у кнопки, а не над карточкой за краем экрана
-        // телефона (задача 133). «Открыть снова» — второстепенной: это редкое
-        // действие, а над карточкой оно стояло выше суммы налога.
+        // телефона (задача 133). Над «Закрыть квартал» — шаги, а у закрытого
+        // — итог с «Открыть снова» второстепенной: это редкое действие
+        // (задача 136).
         {move || {
-            let closed = closing.with(Option::is_some);
-            let open = open_ended();
+            let (closed, open, stepped) = area.get();
             let said = notice.with(Option::is_some) || failure.with(Option::is_some);
             (closed || open || said).then(|| view! {
                 <div class="tax-close">
@@ -994,36 +1056,100 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
                     })}
                     {move || failure.get().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
                     {closed.then(|| view! {
-                        <button type="button" class="secondary" disabled=move || busy.get() on:click=reopen_quarter>
-                            <span class="label">{tr(lang, Key::TaxReopen)}</span>
-                        </button>
+                        <section class="notice quarter-done">
+                            <h2>
+                                {icon(Icon::Check)}
+                                <span>{move || {
+                                    let lang = lang.get();
+                                    fill(t(lang, Key::TaxDoneTitle), &[&i18n::quarter(lang, quarter.get())])
+                                }}</span>
+                            </h2>
+                            {move || outcome.get().map(|result| view! {
+                                <OutcomeLines lang result deadline=deadline.get() today=ctx.today />
+                            })}
+                            {move || paperwork.get().filter(|work| !work.done()).map(|work| view! {
+                                <p class="hint">{tr(lang, Key::TaxDoneNow)}</p>
+                                <PaperworkLines lang documents=sources.documents work />
+                            })}
+                            <button type="button" class="secondary" disabled=move || busy.get() on:click=reopen_quarter>
+                                <span class="label">{tr(lang, Key::TaxReopen)}</span>
+                            </button>
+                        </section>
                     })}
-                    {open.then(|| {
-                        // Нечитаемая запись переноса: налог без неё мог бы быть
-                        // другим, и закрывать нельзя, а о ней окно говорит своими
-                        // словами (`ui/opening.rs`).
-                        let closable = move || {
-                            sources.closings.unreadable_openings() == 0
-                                && tax.with(|tax| tax.as_ref().zip(ctx.today).is_some_and(|(tax, today)| tax.closable(today)))
-                        };
-                        move || if closable() {
-                            view! {
-                                <button type="button" disabled=move || busy.get() on:click=close_quarter>
-                                    {icon(Icon::Check)}
-                                    <span class="label">{tr(lang, Key::TaxClose)}</span>
-                                </button>
-                                <p class="hint">{tr(lang, Key::TaxCloseHint)}</p>
-                            }
-                            .into_any()
-                        } else {
-                            let key = tax.with(|tax| match tax.as_ref().map(|tax| tax.regime) {
-                                Some(Regime::Micro) => Key::TaxCannotCloseMicro,
-                                Some(Regime::Left { why, .. }) if why.micro() => Key::TaxCannotCloseLeftMicro,
-                                Some(Regime::Left { .. }) => Key::TaxCannotCloseLeft,
-                                Some(Regime::Turnover) | None => Key::TaxCannotClose,
-                            });
-                            view! { <p class="hint">{tr(lang, key)}</p> }.into_any()
+                    {(open && stepped).then(|| {
+                        let papers = Memo::new(move |_| paperwork.with(|work| work.is_some_and(|work| work.done())));
+                        let given = Memo::new(move |_| numbers.get() && handed.get());
+                        let current = Memo::new(move |_| match (papers.get(), given.get()) {
+                            (false, _) => 1,
+                            (true, false) => 2,
+                            (true, true) => 3,
+                        });
+                        view! {
+                            <section class="notice quarter-steps">
+                                <h2>{tr(lang, Key::TaxStepsTitle)}</h2>
+                                <ol>
+                                    <Step lang number=1 title=Key::DocsTitle done=papers.into() current=Signal::derive(move || current.get() == 1)>
+                                        {move || paperwork.get().map(|work| view! { <PaperworkLines lang documents=sources.documents work /> })}
+                                    </Step>
+                                    <Step lang number=2 title=Key::ReportTitle done=given.into() current=Signal::derive(move || current.get() == 2)>
+                                        {move || if numbers.get() {
+                                            view! {
+                                                <p class="hint">{tr(lang, Key::TaxStepNumbersAbout)}</p>
+                                                <NumbersButton lang secondary=true />
+                                                <label class="choice">
+                                                    <input
+                                                        type="checkbox"
+                                                        prop:checked=move || handed.get()
+                                                        on:change=move |event| hand(event_target_checked(&event))
+                                                    />
+                                                    {tr(lang, Key::TaxStepNumbersHanded)}
+                                                </label>
+                                            }
+                                            .into_any()
+                                        } else {
+                                            view! { <p class="hint">{tr(lang, Key::TaxStepNumbersLater)}</p> }.into_any()
+                                        }}
+                                    </Step>
+                                    <Step lang number=3 title=Key::TaxStepFiling done=Signal::stored(false) current=Signal::derive(move || current.get() == 3)>
+                                        {move || if closable() {
+                                            view! {
+                                                <button type="button" disabled=move || busy.get() on:click=close_quarter>
+                                                    {icon(Icon::Check)}
+                                                    <span class="label">{tr(lang, Key::TaxClose)}</span>
+                                                </button>
+                                                <p class="hint">{tr(lang, Key::TaxCloseHint)}</p>
+                                            }
+                                            .into_any()
+                                        } else {
+                                            view! { <p class="hint">{tr(lang, Key::TaxCannotClose)}</p> }.into_any()
+                                        }}
+                                    </Step>
+                                </ol>
+                            </section>
                         }
+                    })}
+                    // Без шагов — как до задачи 136: квартал целиком
+                    // в остановке закрывают кнопкой (расчёт за него не
+                    // подают, и шагов «подача расчёта» нет), а квартал года
+                    // микропредпринимательства или с уходом с режима — не
+                    // закрывают, словами.
+                    {(open && !stepped).then_some(move || if closable() {
+                        view! {
+                            <button type="button" disabled=move || busy.get() on:click=close_quarter>
+                                {icon(Icon::Check)}
+                                <span class="label">{tr(lang, Key::TaxClose)}</span>
+                            </button>
+                            <p class="hint">{tr(lang, Key::TaxCloseHint)}</p>
+                        }
+                        .into_any()
+                    } else {
+                        let key = tax.with(|tax| match tax.as_ref().map(|tax| tax.regime) {
+                            Some(Regime::Micro) => Key::TaxCannotCloseMicro,
+                            Some(Regime::Left { why, .. }) if why.micro() => Key::TaxCannotCloseLeftMicro,
+                            Some(Regime::Left { .. }) => Key::TaxCannotCloseLeft,
+                            Some(Regime::Turnover) | None => Key::TaxCannotClose,
+                        });
+                        view! { <p class="hint">{tr(lang, key)}</p> }.into_any()
                     })}
                 </div>
             })
@@ -1033,6 +1159,178 @@ fn TaxBody(ctx: Ctx) -> impl IntoView {
         <AssistantEntry lang />
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
         {rules_checked(lang)}
+    }
+}
+
+/// Кнопка к числам для расчёта — названием экрана со значком копирования
+/// (задача 133): под карточкой — главной, а в шаге 2 закрытия —
+/// второстепенной и без значка: главная в карточке шагов одна — «Закрыть
+/// квартал» (задача 136).
+#[component]
+fn NumbersButton(lang: ReadSignal<Lang>, #[prop(optional)] secondary: bool) -> impl IntoView {
+    view! {
+        <a class="button report-open" class:secondary=secondary href=Screen::Report.href()>
+            // В шаге узко: армянская подпись со значком шла на 360 точек в две
+            // строки (глазной прогон задачи 136) — там она без значка.
+            {(!secondary).then(|| icon(Icon::Copy))}
+            <span class="label">{tr(lang, Key::ReportTitle)}</span>
+        </a>
+    }
+}
+
+/// Шаг закрытия квартала (задача 136) — как у первых шагов
+/// (`ui/onboarding.rs`): сделанный — галочкой в кружке и словом для диктора,
+/// нынешний — номером на акценте, а не одним цветом (Правило 4). Под
+/// заголовком — что сказать и что нажать.
+#[component]
+fn Step(
+    lang: ReadSignal<Lang>,
+    number: u8,
+    title: Key,
+    done: Signal<bool>,
+    current: Signal<bool>,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <li class:done=move || done.get() aria-current=move || current.get().then_some("step")>
+            <span class="step-mark" aria-hidden="true">
+                {move || if done.get() { icon(Icon::Check).into_any() } else { number.to_string().into_any() }}
+            </span>
+            <div class="step-body">
+                <h3>
+                    {tr(lang, title)}
+                    {move || done.get().then(|| view! {
+                        <span class="visually-hidden">{tr(lang, Key::StepDone)}</span>
+                    })}
+                </h3>
+                {children()}
+            </div>
+        </li>
+    }
+}
+
+/// Шаг 1 закрытия словами (`steps::Paperwork`, задача 136): сделан —
+/// сколько документов выпущено и отмечено; нет — чего не хватает, у каждой
+/// недоделки — ссылкой, где её исправить. Недоделки — абзацами: ссылку
+/// в абзаце окно красит цветом ссылок программы (`main p a:not([class])`),
+/// а в пункте списка она была бы синей браузера (глазной прогон задачи 136).
+#[component]
+fn PaperworkLines(lang: ReadSignal<Lang>, documents: Documents, work: Paperwork) -> impl IntoView {
+    let Paperwork {
+        documents: count,
+        drafts,
+        unsettled,
+        unrated,
+        unreadable,
+    } = work;
+    if work.done() {
+        return view! {
+            <p class="hint">{move || {
+                let lang = lang.get();
+                if count == 0 {
+                    t(lang, Key::TaxStepPapersNone).to_owned()
+                } else {
+                    fill(t(lang, Key::TaxStepPapersDone), &[&documents_count(lang, count)])
+                }
+            }}</p>
+        }
+        .into_any();
+    }
+    view! {
+        <div class="step-issues">
+            {(drafts > 0).then(|| view! {
+                <p>
+                    <span>{move || {
+                        let lang = lang.get();
+                        fill(t(lang, Key::TaxStepDrafts), &[&documents_count(lang, drafts)])
+                    }}</span>
+                    " "
+                    <a href=Screen::Documents.href() on:click=move |_| documents.show_all()>
+                        {tr(lang, Key::TaxStepOpenDocuments)}
+                    </a>
+                </p>
+            })}
+            {(unsettled > 0).then(|| view! {
+                <p>
+                    <span>{move || {
+                        let lang = lang.get();
+                        fill(t(lang, Key::TaxStepUnsettled), &[&documents_count(lang, unsettled)])
+                    }}</span>
+                    " "
+                    <a href=Screen::Documents.href() on:click=move |_| documents.show_unsettled()>
+                        {tr(lang, Key::SettleOpen)}
+                    </a>
+                </p>
+            })}
+            {(unrated > 0).then(|| view! {
+                <p>
+                    <span>{move || {
+                        let lang = lang.get();
+                        fill(t(lang, Key::TaxStepUnrated), &[&i18n::integer(lang, unrated as i64)])
+                    }}</span>
+                    " "
+                    <a href=Screen::Ledger.href()>{tr(lang, Key::TaxStepOpenLedger)}</a>
+                </p>
+            })}
+            {(unreadable > 0).then(|| view! {
+                <p>{move || {
+                    let lang = lang.get();
+                    fill(t(lang, Key::TaxStepUnreadable), &[&i18n::integer(lang, unreadable as i64)])
+                }}</p>
+            })}
+        </div>
+    }
+    .into_any()
+}
+
+/// Итог закрытого квартала (`steps::Outcome`, задача 136): документы
+/// дохода, доход и налог снимка, «расчёт подан в срок» — только когда это
+/// правда по данным, — и срок уплаты, пока он не прошёл: уплаты программа не
+/// знает (отметка — задача 140).
+#[component]
+fn OutcomeLines(
+    lang: ReadSignal<Lang>,
+    result: Outcome,
+    deadline: Option<deadlines::Deadline>,
+    today: Option<Date>,
+) -> impl IntoView {
+    let Outcome {
+        documents,
+        income,
+        tax,
+        on_time,
+    } = result;
+    // Налога нет — платить нечего (ревью задачи 136).
+    let pay =
+        deadline.filter(|deadline| tax > 0 && today.is_some_and(|today| today <= deadline.day));
+    view! {
+        <dl class="pairs">
+            <div>
+                <dt>{tr(lang, Key::TaxDoneDocuments)}</dt>
+                <dd>{move || i18n::integer(lang.get(), documents as i64)}</dd>
+            </div>
+            <div>
+                <dt>{tr(lang, Key::LedgerIncome)}</dt>
+                <dd>{move || drams(lang.get(), income)}</dd>
+            </div>
+            <div>
+                <dt>{tr(lang, Key::TaxTitle)}</dt>
+                <dd>{move || drams(lang.get(), tax)}</dd>
+            </div>
+        </dl>
+        {deadline.filter(|_| on_time).map(|deadline| view! {
+            <p>{move || {
+                let lang = lang.get();
+                fill(t(lang, Key::TaxDoneOnTime), &[&i18n::date(lang, deadline.by_law)])
+            }}</p>
+        })}
+        {pay.map(|deadline| view! {
+            <p>{move || {
+                let lang = lang.get();
+                fill(t(lang, Key::TaxDonePay), &[&i18n::date(lang, deadline.day)])
+            }}</p>
+            {move || deadlines::moved(lang.get(), deadline.kind, deadline.by_law).map(|note| view! { <p class="hint">{note}</p> })}
+        })}
     }
 }
 

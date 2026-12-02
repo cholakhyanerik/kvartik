@@ -753,6 +753,80 @@ section > .button + p {
   margin-top: 0;
 }
 
+/* Шаги закрытия квартала (`ui/tax.rs`, задача 136): та же карточка и те же
+   кружки, что у первых шагов, — сделанный галочкой и словом для диктора,
+   нынешний номером на акценте (Правило 4), — а под заголовком шага его слова
+   и действие: шаг здесь — маленький раздел, а не строка. Сделанный — тише:
+   внимание на нынешнем. */
+.quarter-steps h2,
+.quarter-done h2 {
+  margin: 0;
+}
+
+.quarter-steps ol {
+  display: grid;
+  gap: var(--space-5);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quarter-steps ol > li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.quarter-steps ol > li[aria-current="step"] .step-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.quarter-steps .step-mark .icon,
+.quarter-done h2 .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.step-body {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Заголовок шага — высотой кружка: вровень с номером. */
+.step-body h3 {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-strong);
+  line-height: 1.75rem;
+}
+
+.quarter-steps ol > li.done .step-body h3 {
+  color: var(--text-muted);
+}
+
+.step-body p,
+.quarter-done p {
+  margin: 0;
+}
+
+.step-issues {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Итог закрытого квартала: галочка в заголовке — рядом со словами. */
+.quarter-done h2 {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 /* ИП в программе (задача 38): над каждым экраном — какой открыт, словами
    и ссылкой на список; полоса — заливкой метки, как метка копии. В строке
    списка — «Открыть» и «Убрать» справа, а на узком экране — под именем. */

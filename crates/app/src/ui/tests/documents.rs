@@ -134,6 +134,8 @@ pub(super) fn forget_device() {
         let _ = storage.remove_item("kvartik.trial_data");
         // Собранный PDF (задача 135): шаг «PDF счёта» первых шагов пройден.
         let _ = storage.remove_item("kvartik.pdf_made");
+        // Шаг 2 закрытия квартала (задача 136): числа квартала скопированы.
+        let _ = storage.remove_item("kvartik.numbers_handed");
     }
 }
 
@@ -3557,4 +3559,62 @@ async fn clients_are_reached_from_invoices_and_return_to_them() {
     crate::platform::set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "клиенты в счетах: {wrong:#?}");
+}
+
+/// Просроченный счёт в «Ждут оплаты» на главном говорит, на сколько дней
+/// (задача 136): «Просрочен на 3 дня», а не одно «Просрочен»; счёт, срок
+/// которого не прошёл, — своим словом, без дней.
+#[wasm_bindgen_test]
+async fn an_overdue_invoice_says_by_how_many_days() {
+    let client = fresh_base_with_client().await;
+    let today = clock::today().expect("часы с датой");
+    let now = clock::now();
+    let issue = |date: Date, due: Date, documents: &[Document]| {
+        Document::create(
+            DocumentData {
+                date,
+                service_date: date,
+                due: Some(due),
+                ..invoice_data(&client)
+            },
+            now,
+        )
+        .expect("черновик")
+        .issue(documents, 0, Some(&profile()), Some(None), &client, now)
+        .expect("выпущен")
+    };
+    let day = |days: i32| today.add_days(days).expect("день в календаре");
+    let late = issue(day(-10), day(-3), &[]);
+    let waiting = issue(today, day(5), std::slice::from_ref(&late));
+    let mut writes = Writes::default();
+    writes.insert(&late);
+    writes.insert(&waiting);
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/");
+    let mut wrong = Vec::new();
+    let days = fill(t(lang, Key::DaysFew), &[&i18n::integer(lang, 3)]);
+    let overdue = fill(t(lang, Key::StatusOverdueFor), &[&days]);
+    if !wait_for(&host, &overdue).await {
+        wrong.push(format!("в «Ждут оплаты» нет «{overdue}»"));
+    }
+    let number = |document: &Document| document.number().expect("номер").to_string();
+    match row_with(&host, "#home .list", &number(&waiting)) {
+        Some(row) => {
+            let text = row.text_content().unwrap_or_default();
+            if !text.contains(t(lang, Key::StatusUnpaid))
+                || text.contains(t(lang, Key::StatusOverdue))
+            {
+                wrong.push(format!("счёт со сроком впереди: «{text}»"));
+            }
+        }
+        None => wrong.push("нет счёта со сроком впереди".to_owned()),
+    }
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "просроченный счёт: {wrong:#?}");
 }

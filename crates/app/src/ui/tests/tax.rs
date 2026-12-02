@@ -4,20 +4,23 @@
 
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::{ActivityCode, IncomeKind};
+use kvartik_core::model::client::{Client, ClientData};
 use kvartik_core::model::date::{Date, Quarter};
+use kvartik_core::model::document::{DocKind, Document, DocumentData, Item};
 use kvartik_core::model::ledger::{Flow, Nature, Operation, OperationData, Proof};
 use kvartik_core::model::money::{Currency, Money};
-use kvartik_core::model::profile::{Profile, ProfileData};
+use kvartik_core::model::profile::{Profile, ProfileData, Stop};
 use kvartik_core::model::text::Line;
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::opening::Opening;
 use kvartik_core::tax::rules::{self, Version};
 use kvartik_core::tax::turnover::{self, Books};
+use kvartik_core::tax::{deadlines, steps};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::{HtmlElement, HtmlInputElement};
 
-use super::documents::{commit, forget_device, profile, wait_until};
+use super::documents::{acme, commit, forget_device, profile, wait_until};
 use super::{button, mount_at, sleep, type_into, wait_for};
 use crate::platform::{clock, set_hash};
 use crate::store::device::Device;
@@ -1123,4 +1126,264 @@ async fn a_code_like_a_closed_kind_warns_in_a_micro_year() {
         wrong.is_empty(),
         "похожий код в году микропредпринимательства: {wrong:#?}"
     );
+}
+
+/// Закрытие квартала по шагам (задача 136): у кончившегося открытого
+/// квартала над «Закрыть квартал» — три шага. Шаг 1 называет черновик
+/// и документ без отметки ՊԵԿ и стоит текущим; кнопка к числам — одна, в шаге
+/// 2, а его флажок помнит устройство. Закрытый квартал — итог у «Открыть
+/// снова»: доход и налог снимка, «в срок» и «заплатите до» — только когда
+/// это правда по данным, — и что сейчас не так с документами, а шагов нет.
+/// «Открыть снова» возвращает шаги, и шаг 2 по-прежнему отмечен.
+#[wasm_bindgen_test]
+async fn closing_goes_by_steps_and_ends_in_a_summary() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let previous = today.quarter().previous().expect("прошлый квартал есть");
+    let now = clock::now();
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data.clone(), now)
+        .expect("годный профиль")
+        .expect("новый");
+    let client = Client::create(
+        ClientData {
+            currency: Some(Currency::Amd),
+            ..acme()
+        },
+        now,
+    )
+    .expect("годный клиент");
+    let invoice = |service: Date| DocumentData {
+        kind: DocKind::Invoice,
+        client: client.id(),
+        lang: Lang::Ru,
+        currency: Currency::Amd,
+        date: service,
+        service_date: service,
+        due: None,
+        items: vec![Item {
+            text: Line::new("Дизайн сайта").expect("текст"),
+            quantity_e3: 1_000,
+            price: 1_000_000,
+        }],
+        basis: None,
+        recurring: None,
+        rate: None,
+        activity: None,
+        income_kind: None,
+    };
+    // Выпущен без отметки ՊԵԿ — и черновик того же квартала.
+    let issued = Document::create(invoice(previous.first_day()), now)
+        .expect("черновик")
+        .issue(&[], 0, Some(&data), Some(None), &client, now)
+        .expect("выпущен");
+    let draft = Document::create(invoice(previous.last_day()), now).expect("черновик");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&client);
+    writes.insert(&issued);
+    writes.insert(&draft);
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::TaxStepsTitle)).await {
+        wrong.push("над «Закрыть квартал» нет шагов".to_owned());
+    }
+    let one = fill(t(lang, Key::DocumentsOne), &[&i18n::integer(lang, 1)]);
+    let draft_line = fill(t(lang, Key::TaxStepDrafts), &[&one]);
+    let steps_text = text(&host, "#tax .quarter-steps");
+    for expected in [
+        draft_line.clone(),
+        fill(t(lang, Key::TaxStepUnsettled), &[&one]),
+    ] {
+        if !steps_text.contains(&expected) {
+            wrong.push(format!("в шаге 1 нет «{expected}»"));
+        }
+    }
+    if text(&host, "#tax .quarter-steps li[aria-current=\"step\"] h3").trim()
+        != t(lang, Key::DocsTitle)
+    {
+        wrong.push("текущий шаг — не «Счета и акты»".to_owned());
+    }
+    // Кнопка к числам — одна, в шаге 2: под карточкой её нет.
+    let links = host
+        .query_selector_all("#tax a.report-open")
+        .map(|found| found.length())
+        .unwrap_or(0);
+    let in_step = host
+        .query_selector("#tax .quarter-steps a.report-open")
+        .ok()
+        .flatten()
+        .is_some();
+    if links != 1 || !in_step {
+        wrong.push(format!("кнопок к числам — {links}, в шаге 2 — {in_step}"));
+    }
+    // Флажок шага 2 — запись устройства, и шаг — сделанным.
+    match host
+        .query_selector("#tax .quarter-steps input[type=\"checkbox\"]")
+        .ok()
+        .flatten()
+    {
+        Some(flag) => flag.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("в шаге 2 нет флажка".to_owned()),
+    }
+    let handed = || {
+        Device::new()
+            .numbers_handed(crate::store::DB_NAME)
+            .contains(&previous)
+    };
+    if !wait_until(handed).await {
+        wrong.push("флажок шага 2 не запомнился".to_owned());
+    }
+    let second_done = || {
+        host.query_selector("#tax .quarter-steps li.done:nth-child(2)")
+            .ok()
+            .flatten()
+            .is_some()
+    };
+    if !wait_until(second_done).await {
+        wrong.push("шаг 2 не отмечен сделанным".to_owned());
+    }
+
+    match button(&host, &[t(lang, Key::TaxClose)]) {
+        Some(close) => close.click(),
+        None => wrong.push("нет «Закрыть квартал»".to_owned()),
+    }
+    let title = fill(
+        t(lang, Key::TaxDoneTitle),
+        &[&i18n::quarter(lang, previous)],
+    );
+    if !wait_for(&host, &title).await {
+        wrong.push("у закрытого квартала нет итога".to_owned());
+    }
+    let done = text(&host, "#tax .quarter-done");
+    for expected in [
+        drams(lang, 1_000_000),
+        drams(lang, 100_000),
+        t(lang, Key::TaxDoneNow).to_owned(),
+        draft_line,
+    ] {
+        if !done.contains(&expected) {
+            wrong.push(format!("в итоге нет «{expected}»"));
+        }
+    }
+    if text(&host, "#tax").contains(t(lang, Key::TaxStepsTitle)) {
+        wrong.push("у закрытого квартала остались шаги".to_owned());
+    }
+    // «В срок» и «заплатите до» — только когда это правда: день теста
+    // любой, поэтому ждём то, что говорит срок квартала из файла правил.
+    let closed = closings().await;
+    match closed.first() {
+        Some(closing) => {
+            let documents = [issued, draft];
+            let books = Books {
+                documents: &documents,
+                operations: &[],
+                profile: Some(&data),
+                closings: &closed,
+                openings: &[],
+                unreadable: 0,
+            };
+            match deadlines::quarter_deadline(books, previous) {
+                Some(deadline) => {
+                    let on_time = fill(
+                        t(lang, Key::TaxDoneOnTime),
+                        &[&i18n::date(lang, deadline.by_law)],
+                    );
+                    if done.contains(&on_time) != steps::on_time(closing, deadline.by_law) {
+                        wrong.push(format!("«в срок» — не по сроку: «{done}»"));
+                    }
+                    let pay = fill(t(lang, Key::TaxDonePay), &[&i18n::date(lang, deadline.day)]);
+                    if done.contains(&pay) != (today <= deadline.day) {
+                        wrong.push(format!("«заплатите до» — не по сроку: «{done}»"));
+                    }
+                }
+                None => wrong.push("у квартала нет срока".to_owned()),
+            }
+        }
+        None => wrong.push("снимка нет".to_owned()),
+    }
+
+    match button(&host, &[t(lang, Key::TaxReopen)]) {
+        Some(reopen) => reopen.click(),
+        None => wrong.push("нет «Открыть снова»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::TaxStepsTitle)).await {
+        wrong.push("после «Открыть снова» шагов нет".to_owned());
+    }
+    if !wait_until(second_done).await {
+        wrong.push("после «Открыть снова» шаг 2 не отмечен".to_owned());
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "шаги закрытия квартала: {wrong:#?}");
+}
+
+/// Квартал целиком в остановке (НК 53(8)): расчёт за него не подают —
+/// срока у него нет, — и шагов «подача расчёта» нет; закрывают его, как до
+/// задачи 136, кнопкой «Закрыть квартал» (ревью задачи 136).
+#[wasm_bindgen_test]
+async fn a_stopped_quarter_has_no_steps_but_closes() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let previous = today.quarter().previous().expect("прошлый квартал есть");
+    let now = clock::now();
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    data.person.stops = vec![Stop::new(previous.first_day(), None).expect("период годен")];
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    // Без дохода экран открывается на текущем квартале — к прошлому стрелкой.
+    let back = format!(
+        "#tax button[aria-label=\"{}\"]",
+        t(lang, Key::LedgerPrevQuarter)
+    );
+    let arrow = || host.query_selector(&back).ok().flatten();
+    if !wait_until(|| arrow().is_some()).await {
+        wrong.push("нет стрелки прошлого квартала".to_owned());
+    }
+    let now_shown = i18n::quarter(lang, today.quarter());
+    if wait_until(|| text(&host, "#tax .quarter-name").contains(&now_shown)).await
+        && let Some(arrow) = arrow()
+    {
+        arrow.unchecked_into::<HtmlElement>().click();
+    }
+    if !wait_for(&host, t(lang, Key::TaxCloseHint)).await {
+        wrong.push("у квартала в остановке нет «Закрыть квартал»".to_owned());
+    }
+    if text(&host, "#tax").contains(t(lang, Key::TaxStepsTitle)) {
+        wrong.push("у квартала в остановке — шаги с подачей расчёта".to_owned());
+    }
+    match button(&host, &[t(lang, Key::TaxClose)]) {
+        Some(close) => close.click(),
+        None => wrong.push("нет кнопки «Закрыть квартал»".to_owned()),
+    }
+    let title = fill(
+        t(lang, Key::TaxDoneTitle),
+        &[&i18n::quarter(lang, previous)],
+    );
+    if !wait_for(&host, &title).await {
+        wrong.push("квартал в остановке не закрылся".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "квартал в остановке: {wrong:#?}");
 }
