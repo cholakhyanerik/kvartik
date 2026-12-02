@@ -450,6 +450,150 @@ async fn the_current_quarter_card_has_its_deadline_and_numbers() {
     assert!(wrong.is_empty(), "карточка текущего квартала: {wrong:#?}");
 }
 
+/// Срок квартала к уплате — одной карточкой (задача 141): прошлый квартал
+/// не закрыт, и о его сроке говорит карточка налога — днём «к уплате до …»,
+/// а когда срок через неделю или прошёл, ещё и тем, насколько он близок, —
+/// а строки о нём в напоминании над ней нет. Что сказать, зависит от дня
+/// прогона: тест считает это сам, по сроку квартала из ядра.
+#[wasm_bindgen_test]
+async fn the_due_quarter_deadline_is_said_once() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let previous = today.quarter().previous().expect("прошлый квартал есть");
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&operation(Flow::Income, previous.first_day(), 1_000_000));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/");
+    let mut wrong = Vec::new();
+    let day = deadlines::turnover(previous)
+        .expect("срок квартала есть")
+        .day;
+    let label = fill(t(lang, Key::TaxToPayBy), &[&i18n::date(lang, day)]);
+    if !wait_for(&host, &label).await {
+        wrong.push(format!("на главном нет «{label}»"));
+    }
+    let left = day.days_since(today);
+    let expected = match left {
+        ..0 => Some(t(lang, Key::TaxDueOverdue).to_owned()),
+        0 => Some(t(lang, Key::RemindToday).to_owned()),
+        1 => Some(t(lang, Key::RemindTomorrow).to_owned()),
+        2..=deadlines::REMIND_DAYS => {
+            let count = fill(
+                i18n::plural(
+                    lang,
+                    u64::from(left.unsigned_abs()),
+                    Key::DaysOne,
+                    Key::DaysFew,
+                    Key::DaysMany,
+                ),
+                &[&i18n::integer(lang, i64::from(left))],
+            );
+            Some(fill(t(lang, Key::TaxDueIn), &[&count]))
+        }
+        _ => None,
+    };
+    let shown = card(&host).unwrap_or_default();
+    match &expected {
+        Some(words) if !shown.contains(words.as_str()) => {
+            wrong.push(format!("карточка без «{words}»: {shown}"));
+        }
+        None if [Key::TaxDueOverdue, Key::RemindToday, Key::RemindTomorrow]
+            .iter()
+            .any(|key| shown.contains(t(lang, *key))) =>
+        {
+            wrong.push(format!("срок далеко, а карточка торопит: {shown}"));
+        }
+        _ => {}
+    }
+    let quarter_row = deadlines::what(lang, deadlines::Kind::Turnover(previous));
+    let reminder = text(&host, "#home .deadline-reminder");
+    if reminder.contains(&quarter_row) {
+        wrong.push(format!("срок квартала и в напоминании: {reminder}"));
+    }
+
+    drop(mounted);
+    host.remove();
+    forget_device();
+    assert!(
+        wrong.is_empty(),
+        "срок квартала к уплате ({left} дн.): {wrong:#?}"
+    );
+}
+
+/// Оборот года у порога (задача 141, решение человека 2026-12-02 — с 80 %):
+/// дизайнер с доходом 95 000 000 ֏ в этом квартале — 82 % порога
+/// 115 000 000 ֏. На главном — строка о пороге на карточке налога, на
+/// экране налога — предупреждение со словами о том, что за порогом, вместо
+/// спокойной доли порога.
+#[wasm_bindgen_test]
+async fn a_turnover_near_the_threshold_is_warned() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&operation(
+        Flow::Income,
+        today.quarter().first_day(),
+        95_000_000,
+    ));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/");
+    let mut wrong = Vec::new();
+    let (share, threshold) = (i18n::percent(lang, 8_200), drams(lang, 115_000_000));
+    let short = fill(t(lang, Key::TaxThresholdNearShort), &[&share, &threshold]);
+    if !wait_for(&host, &short).await {
+        wrong.push(format!(
+            "на карточке главного нет «{short}»: {:?}",
+            card(&host)
+        ));
+    }
+
+    set_hash("#/tax");
+    let year = today.year().to_string();
+    let turnover = drams(lang, 95_000_000);
+    let long = fill(
+        t(lang, Key::TaxThresholdNear),
+        &[&year, &turnover, &share, &threshold],
+    );
+    if !wait_for(&host, &long).await {
+        wrong.push(format!("на экране налога нет «{long}»"));
+    }
+    let warning = text(&host, "#tax p.warning");
+    if warning != long {
+        wrong.push(format!("предупреждение не то: «{warning}»"));
+    }
+    let calm = fill(
+        t(lang, Key::TaxThreshold),
+        &[&year, &turnover, &share, &threshold],
+    );
+    if text(&host, "#tax").contains(&calm) {
+        wrong.push("рядом с предупреждением — и спокойная доля порога".to_owned());
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "оборот у порога: {wrong:#?}");
+}
+
 /// Забытый доход в закрытом квартале. Позапрошлый закрыт с налогом
 /// 1 000 000 × 10 % = 100 000, потом внесли ещё 200 000: сейчас 120 000.
 /// Прошлый не закрыт: 500 000 × 10 % = 50 000 к уплате. Экран налога сразу на

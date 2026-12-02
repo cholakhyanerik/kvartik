@@ -36,7 +36,7 @@ use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::tax::annual::{self, Annual};
 use kvartik_core::tax::closing::Closing;
-use kvartik_core::tax::deadlines;
+use kvartik_core::tax::deadlines::{self, Kind, Reminder, When};
 use kvartik_core::tax::opening::Opening;
 use kvartik_core::tax::report;
 use kvartik_core::tax::rules::{self, Percent};
@@ -367,24 +367,199 @@ fn has_news(tax: &QuarterTax) -> bool {
         && (!tax.lines.is_empty() || !tax.gaps.is_empty() || tax.regime != Regime::Turnover)
 }
 
+/// Квартал на карточке налога главного экрана.
+#[derive(Clone, PartialEq, Debug)]
+struct Shown {
+    tax: QuarterTax,
+    /// Прошлый квартал к уплате.
+    due: bool,
+    /// Оборот этого года у порога (задача 141) — по текущему кварталу,
+    /// и когда на карточке прошлый: порог — о годе, который идёт.
+    near: Option<Near>,
+}
+
 /// Какой квартал показать сразу и к уплате ли он: прошлый — пока он не
 /// закрыт и о нём есть что сказать (его расчёт подают в этом месяце),
 /// иначе — текущий. `None` — данные читаются или сказать нечего. Квартал
 /// микропредприятия к уплате не бывает: расчёта за него не подают, налога
 /// нет, и закрывать его не нужно (задача 100); а ушедшему с режима — как
 /// ушедшему с налога с оборота: «с бухгалтером».
-fn shown_quarter(sources: Sources, today: Date) -> Option<(QuarterTax, bool)> {
+fn shown_quarter(sources: Sources, today: Date) -> Option<Shown> {
     let current = today.quarter();
+    let now = sources.quarter(current)?;
+    let near = Near::of(&now);
     if let Some(previous) = current.previous()
         && sources.closing(previous).is_none()
     {
         let tax = sources.quarter(previous)?;
         if has_news(&tax) && tax.regime != Regime::Micro {
-            return Some((tax, true));
+            return Some(Shown {
+                tax,
+                due: true,
+                near,
+            });
         }
     }
-    let tax = sources.quarter(current)?;
-    has_news(&tax).then_some((tax, false))
+    has_news(&now).then_some(Shown {
+        tax: now,
+        due: false,
+        near,
+    })
+}
+
+/// Главный экран: квартал карточки налога и напоминания о сроках — одним
+/// расчётом на обе карточки. Срок квартала к уплате говорит карточка налога
+/// («к уплате до …» и насколько он близок), а напоминание его не повторяет
+/// (задача 141, решение человека 2026-12-02): иначе в последние дни до срока
+/// и после него об одном сроке говорили бы две карточки подряд.
+#[derive(Clone, Copy)]
+pub(super) struct Home {
+    shown: Memo<Option<Shown>>,
+    /// Напоминания дня; `None` — данные читаются или часы без даты.
+    reminders: Memo<Option<Vec<Reminder>>>,
+}
+
+impl Home {
+    fn new(ctx: Ctx) -> Self {
+        let Ctx {
+            sources,
+            base,
+            today,
+            ..
+        } = ctx;
+        sources.watch(base);
+        Self {
+            shown: Memo::new(move |_| today.and_then(|today| shown_quarter(sources, today))),
+            reminders: Memo::new(move |_| {
+                let today = today?;
+                sources.with_books(|books| deadlines::reminders(books, today))
+            }),
+        }
+    }
+
+    /// Напоминания, кроме срока квартала, который к уплате на карточке
+    /// налога, — отслеживаемое; `None` — данные читаются.
+    pub(super) fn reminders(&self) -> Option<Vec<Reminder>> {
+        let card = self.shown.with(|shown| {
+            shown
+                .as_ref()
+                .filter(|shown| shown.due)
+                .map(|shown| shown.tax.quarter)
+        });
+        self.reminders.with(|reminders| {
+            reminders.as_ref().map(|reminders| {
+                reminders
+                    .iter()
+                    .filter(|reminder| !on_card(reminder, card))
+                    .copied()
+                    .collect()
+            })
+        })
+    }
+
+    /// Насколько близок срок квартала `quarter` к уплате на карточке, если
+    /// о нём пора напомнить, — отслеживаемое.
+    fn when(&self, quarter: Quarter) -> Option<When> {
+        self.reminders.with(|reminders| {
+            reminders
+                .iter()
+                .flatten()
+                .find(|reminder| on_card(reminder, Some(quarter)))
+                .map(|reminder| reminder.when)
+        })
+    }
+}
+
+/// Срок ли это квартала `card`, к уплате на карточке налога.
+fn on_card(reminder: &Reminder, card: Option<Quarter>) -> bool {
+    matches!(reminder.deadline.kind, Kind::Turnover(quarter) if Some(quarter) == card)
+}
+
+/// Оборот года у порога (`QuarterTax::near_threshold`, задача 141).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Near {
+    year: u16,
+    turnover: i64,
+    threshold: i64,
+    /// Порог микропредпринимательства (задача 100).
+    micro: bool,
+}
+
+impl Near {
+    fn of(tax: &QuarterTax) -> Option<Self> {
+        let threshold = tax.threshold.filter(|_| tax.near_threshold())?;
+        Some(Self {
+            year: tax.quarter.year(),
+            turnover: tax.year_turnover,
+            threshold,
+            micro: tax.regime == Regime::Micro,
+        })
+    }
+
+    /// На экране налога — с тем, что будет за порогом, словами
+    /// предупреждения об уходе с режима (`Alert::Left`).
+    fn text(self, lang: Lang) -> String {
+        let key = if self.micro {
+            Key::TaxMicroThresholdNear
+        } else {
+            Key::TaxThresholdNear
+        };
+        fill(
+            t(lang, key),
+            &[
+                &self.year.to_string(),
+                &drams(lang, self.turnover),
+                &share(lang, self.turnover, self.threshold),
+                &drams(lang, self.threshold),
+            ],
+        )
+    }
+
+    /// Строкой на карточке главного.
+    fn short(self, lang: Lang) -> String {
+        fill(
+            t(lang, Key::TaxThresholdNearShort),
+            &[
+                &share(lang, self.turnover, self.threshold),
+                &drams(lang, self.threshold),
+            ],
+        )
+    }
+}
+
+/// Доля порога целыми процентами, с отбросом: «99 %» у 114,9 млн не обещает
+/// лишнего.
+fn share_percent(turnover: i64, threshold: i64) -> i64 {
+    let share = i128::from(turnover) * 100 / i128::from(threshold.max(1));
+    i64::try_from(share).unwrap_or(i64::MAX)
+}
+
+/// Доля порога словами языка.
+fn share(lang: Lang, turnover: i64, threshold: i64) -> String {
+    i18n::percent(lang, share_percent(turnover, threshold).saturating_mul(100))
+}
+
+/// Насколько близок срок квартала на карточке, где день уже сказан
+/// «к уплате до …».
+fn due_words(lang: Lang, when: When) -> String {
+    match when {
+        When::Overdue => t(lang, Key::TaxDueOverdue).to_owned(),
+        When::Today => t(lang, Key::RemindToday).to_owned(),
+        When::Tomorrow => t(lang, Key::RemindTomorrow).to_owned(),
+        When::In(days) => {
+            let count = fill(
+                i18n::plural(
+                    lang,
+                    u64::from(days.unsigned_abs()),
+                    Key::DaysOne,
+                    Key::DaysFew,
+                    Key::DaysMany,
+                ),
+                &[&i18n::integer(lang, i64::from(days))],
+            );
+            fill(t(lang, Key::TaxDueIn), &[&count])
+        }
+    }
 }
 
 /// Что сказать под суммой на карточке.
@@ -449,20 +624,14 @@ pub fn TaxCard(ctx: Ctx) -> impl IntoView {
 /// так. Вся карточка — ссылка на экран налога, а под ней, когда числа для
 /// расчёта есть, — ссылка на них (задача 132): ссылка в ссылке — неверный
 /// HTML. Пока данные читаются или сказать нечего — карточки нет: ноль без
-/// дохода выглядел бы расчётом.
+/// дохода выглядел бы расчётом. У квартала к уплате, когда о сроке пора
+/// напомнить, — насколько он близок, вместо строки напоминания (`Home`), а
+/// у оборота года у порога — строка о нём (задача 141).
 #[component]
-fn Card(ctx: Ctx) -> impl IntoView {
-    let Ctx {
-        lang,
-        sources,
-        base,
-        today,
-        ..
-    } = ctx;
-    sources.watch(base);
-    let shown = Memo::new(move |_| today.and_then(|today| shown_quarter(sources, today)));
+fn Card(ctx: Ctx, home: Home) -> impl IntoView {
+    let Ctx { lang, sources, .. } = ctx;
     move || {
-        shown.get().map(|(tax, due)| {
+        home.shown.get().map(|Shown { tax, due, near }| {
             let quarter = tax.quarter;
             // Год микропредпринимательства (задача 100): налога нет, и на
             // карточке — оборот года, по которому кончается режим.
@@ -486,6 +655,9 @@ fn Card(ctx: Ctx) -> impl IntoView {
             let deadline = sources
                 .with_books(|books| deadlines::quarter_deadline(books, quarter))
                 .flatten();
+            // Срок близко или прошёл — словами напоминания, но без дня: он
+            // уже в подписи над суммой.
+            let when = if due { home.when(quarter) } else { None };
             // Числа для расчёта — то же условие, что у кнопки на экране налога.
             let numbers = report::report(&tax, sources.closing(quarter).as_ref()).is_ok();
             view! {
@@ -499,6 +671,7 @@ fn Card(ctx: Ctx) -> impl IntoView {
                         }
                     }}</span>
                     <span class="hero-sum">{move || drams(lang.get(), sum)}</span>
+                    {when.map(|when| view! { <span class="hero-note reminder">{move || due_words(lang.get(), when)}</span> })}
                     {deadline.filter(|_| !due).map(|deadline| view! {
                         <span class="hero-note">{move || {
                             let lang = lang.get();
@@ -510,6 +683,7 @@ fn Card(ctx: Ctx) -> impl IntoView {
                     }))}
                     {(tax.regime == Regime::Micro && note.is_none()).then(|| view! { <span class="hero-note">{tr(lang, Key::TaxMicroNone)}</span> })}
                     {note.map(|note| view! { <span class="hero-note">{move || note.text(lang.get())}</span> })}
+                    {near.map(|near| view! { <span class="hero-note reminder">{move || near.short(lang.get())}</span> })}
                 </a>
                 {numbers.then(|| view! {
                     <a class="button link hero-numbers" href=Screen::Report.href() on:click=move |_| chosen.set(Some(quarter))>
@@ -618,7 +792,7 @@ pub(super) fn shown(ctx: Ctx) -> Memo<Quarter> {
         let first = drifted.or_else(|| {
             ctx.today
                 .and_then(|today| shown_quarter(ctx.sources, today))
-                .map(|(tax, _)| tax)
+                .map(|shown| shown.tax)
         });
         if let Some(tax) = first {
             chosen.set(Some(tax.quarter));
@@ -711,19 +885,22 @@ pub(super) fn content(ctx: Ctx, part: Part) -> AnyView {
     match part {
         // Перенос данных вкладки в установленную программу (задача 124) —
         // первым: без него в программе с экрана «Домой» их не будет.
-        Part::Card => view! {
-            <CarryCard lang=ctx.lang browser=Browser::detect() />
-            <AutoCards lang=ctx.lang backups=ctx.backups />
-            <LicenseCard ctx />
-            <RenewDialog ctx />
-            <ApplicationCard ctx />
-            <DeadlineReminder ctx />
-            <SettlementReminder lang=ctx.lang documents=ctx.sources.documents today=ctx.today />
-            <DriftCard ctx />
-            <Card ctx />
-            <AnnualCard ctx />
+        Part::Card => {
+            let home = Home::new(ctx);
+            view! {
+                <CarryCard lang=ctx.lang browser=Browser::detect() />
+                <AutoCards lang=ctx.lang backups=ctx.backups />
+                <LicenseCard ctx />
+                <RenewDialog ctx />
+                <ApplicationCard ctx />
+                <DeadlineReminder ctx home />
+                <SettlementReminder lang=ctx.lang documents=ctx.sources.documents today=ctx.today />
+                <DriftCard ctx />
+                <Card ctx home />
+                <AnnualCard ctx />
+            }
+            .into_any()
         }
-        .into_any(),
         Part::Screen(router) => view! { <TaxBody ctx router /> }.into_any(),
         Part::Annual => view! { <AnnualPage ctx /> }.into_any(),
         Part::Deadlines => view! { <DeadlinesPage ctx /> }.into_any(),
@@ -1020,8 +1197,8 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
         // закрытый человеком раньше — как любой закрытый: это его снимок.
         {move || tax.get().map(|tax| match (tax.not_yet, closing.get()) {
             (Some(not_yet), None) => view! { <NotYetNotice lang not_yet /> }.into_any(),
-            (None, None) if tax.micro() => view! { <MicroQuarter lang tax /> }.into_any(),
-            (_, closing) => view! { <Quarterly lang tax closing /> }.into_any(),
+            (None, None) if tax.micro() => view! { <MicroQuarter lang tax today=ctx.today /> }.into_any(),
+            (_, closing) => view! { <Quarterly lang tax closing today=ctx.today /> }.into_any(),
         })}
         <OpeningEntry ctx quarter tax />
         // Числа для расчёта — кнопкой, как в дизайне (экран 10); у квартала
@@ -1378,9 +1555,10 @@ fn NotYetNotice(lang: ReadSignal<Lang>, not_yet: NotYet) -> impl IntoView {
 /// нет — на карточке оборот года, по которому режим кончается, — что не так
 /// с порогом и уходом с режима, и что программа по записям не узнаёт.
 #[component]
-fn MicroQuarter(lang: ReadSignal<Lang>, tax: QuarterTax) -> impl IntoView {
+fn MicroQuarter(lang: ReadSignal<Lang>, tax: QuarterTax, today: Option<Date>) -> impl IntoView {
     let alerts = alerts(&tax);
-    let hints = hints(&tax);
+    let near = near(&tax, today);
+    let hints = hints(&tax, near.is_some());
     let turnover = tax.year_turnover;
     let left = match tax.regime {
         Regime::Left { from, .. } => Some(from),
@@ -1403,6 +1581,7 @@ fn MicroQuarter(lang: ReadSignal<Lang>, tax: QuarterTax) -> impl IntoView {
         {alerts.into_iter().map(|alert| view! {
             <p role="alert">{move || alert.text(lang.get())}</p>
         }).collect_view()}
+        {near.map(|near| view! { <p class="warning">{move || near.text(lang.get())}</p> })}
         {hints.into_iter().map(|hint| view! {
             <p class="hint">{move || hint.text(lang.get())}</p>
         }).collect_view()}
@@ -1417,7 +1596,12 @@ fn MicroQuarter(lang: ReadSignal<Lang>, tax: QuarterTax) -> impl IntoView {
 /// они и говорят, отчего расчёт разошёлся или чего ему не хватает, — и окно
 /// отделяет их словами от числа снимка.
 #[component]
-fn Quarterly(lang: ReadSignal<Lang>, tax: QuarterTax, closing: Option<Closing>) -> impl IntoView {
+fn Quarterly(
+    lang: ReadSignal<Lang>,
+    tax: QuarterTax,
+    closing: Option<Closing>,
+    today: Option<Date>,
+) -> impl IntoView {
     let snapshot = closing.as_ref().map(Closing::data);
     let sum = snapshot.map_or(tax.tax, |data| data.tax);
     let lines = snapshot.map_or_else(|| tax.lines.clone(), |data| data.lines.clone());
@@ -1431,7 +1615,8 @@ fn Quarterly(lang: ReadSignal<Lang>, tax: QuarterTax, closing: Option<Closing>) 
         _ => Subtitle::Several,
     };
     let alerts = alerts(&tax);
-    let hints = hints(&tax);
+    let near = near(&tax, today);
+    let hints = hints(&tax, near.is_some());
     let changed = closing
         .as_ref()
         .is_some_and(|closing| tax.differs_from(closing));
@@ -1464,6 +1649,7 @@ fn Quarterly(lang: ReadSignal<Lang>, tax: QuarterTax, closing: Option<Closing>) 
         {alerts.into_iter().map(|alert| view! {
             <p role="alert">{move || alert.text(lang.get())}</p>
         }).collect_view()}
+        {near.map(|near| view! { <p class="warning">{move || near.text(lang.get())}</p> })}
         {hints.into_iter().map(|hint| view! {
             <p class="hint">{move || hint.text(lang.get())}</p>
         }).collect_view()}
@@ -1791,12 +1977,12 @@ impl Hint {
                 turnover,
                 threshold,
             } => {
-                // Доля порога — целыми процентами, с отбросом: «99 %»
-                // у 114,9 млн не обещает лишнего. Меньше процента у
-                // ненулевого оборота — «меньше 1 %», а не «0 %»: ноль читался
-                // бы «оборота нет» (полный прогон 2026-11-10, п. 20).
-                let share = i128::from(*turnover) * 100 / i128::from((*threshold).max(1));
-                let tiny = share == 0 && *turnover > 0;
+                // Доля порога — целыми процентами, с отбросом ([`share`]).
+                // Меньше процента у ненулевого оборота — «меньше 1 %», а не
+                // «0 %»: ноль читался бы «оборота нет» (полный прогон
+                // 2026-11-10, п. 20).
+                let tiny = share_percent(*turnover, *threshold) == 0 && *turnover > 0;
+                let percent = share(lang, *turnover, *threshold);
                 let (year, turnover, threshold) = (
                     year.to_string(),
                     drams(lang, *turnover),
@@ -1811,17 +1997,29 @@ impl Hint {
                     };
                     return fill(t(lang, Key::TaxThresholdUnderOne), &args);
                 }
-                let share = i64::try_from(share).unwrap_or(i64::MAX).saturating_mul(100);
                 fill(
                     t(lang, Key::TaxThreshold),
-                    &[&year, &turnover, &i18n::percent(lang, share), &threshold],
+                    &[&year, &turnover, &percent, &threshold],
                 )
             }
         }
     }
 }
 
-fn hints(tax: &QuarterTax) -> Vec<Hint> {
+/// Оборот года квартала у порога — предупреждением на экране налога вместо
+/// спокойной доли (`Hint::Threshold`), пока год идёт (задача 141): у года,
+/// который кончился, порог уже не перейти, и доля — просто число. Часы без
+/// даты — год считается идущим: лишнее предупреждение безопаснее пропущенного.
+fn near(tax: &QuarterTax, today: Option<Date>) -> Option<Near> {
+    let near = Near::of(tax)?;
+    today
+        .is_none_or(|today| today.year() <= near.year)
+        .then_some(near)
+}
+
+/// Подсказки квартала; `near` — об обороте у порога уже говорит
+/// предупреждение ([`near`]), и доли порога среди них нет.
+fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
     let mut hints = Vec::new();
     if tax.carry_unknown.is_some() {
         hints.push(Hint::CarryUnknown);
@@ -1852,6 +2050,7 @@ fn hints(tax: &QuarterTax) -> Vec<Hint> {
         hints.push(Hint::CateringDeclared);
     }
     if let Some(threshold) = tax.threshold
+        && !near
         && matches!(tax.regime, Regime::Turnover | Regime::Micro)
         && tax.year_turnover > 0
     {
@@ -1867,6 +2066,76 @@ fn hints(tax: &QuarterTax) -> Vec<Hint> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Срок квартала на карточке главного (задача 141): день уже в подписи
+    /// «к уплате до …», и слова о близости — без него: сколько дней,
+    /// сегодня, завтра, прошёл.
+    #[test]
+    fn the_card_says_how_near_the_deadline_is_without_the_day() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let three = fill(
+                i18n::plural(lang, 3, Key::DaysOne, Key::DaysFew, Key::DaysMany),
+                &[&i18n::integer(lang, 3)],
+            );
+            let cases = [
+                (When::In(3), fill(t(lang, Key::TaxDueIn), &[&three])),
+                (When::Tomorrow, t(lang, Key::RemindTomorrow).to_owned()),
+                (When::Today, t(lang, Key::RemindToday).to_owned()),
+                (When::Overdue, t(lang, Key::TaxDueOverdue).to_owned()),
+            ];
+            for (when, expected) in cases {
+                let got = due_words(lang, when);
+                if got != expected {
+                    wrong.push(format!("{lang:?} {when:?}: «{got}», а не «{expected}»"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "близость срока: {wrong:#?}");
+    }
+
+    /// Оборот у порога (задача 141): у налога с оборота и у
+    /// микропредпринимательства — свои слова о том, что за порогом, а доля —
+    /// целыми процентами с отбросом: 19 199 999 из 24 000 000 — 79 %, не 80.
+    #[test]
+    fn near_the_threshold_speaks_of_its_own_regime() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            for (micro, key, turnover, threshold, share) in [
+                (false, Key::TaxThresholdNear, 92_000_000, 115_000_000, 8_000),
+                (
+                    true,
+                    Key::TaxMicroThresholdNear,
+                    19_199_999,
+                    24_000_000,
+                    7_900,
+                ),
+            ] {
+                let near = Near {
+                    year: 2026,
+                    turnover,
+                    threshold,
+                    micro,
+                };
+                let expected = fill(
+                    t(lang, key),
+                    &[
+                        "2026",
+                        &drams(lang, turnover),
+                        &i18n::percent(lang, share),
+                        &drams(lang, threshold),
+                    ],
+                );
+                if near.text(lang) != expected {
+                    wrong.push(format!(
+                        "{lang:?}: «{}», а не «{expected}»",
+                        near.text(lang)
+                    ));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "оборот у порога: {wrong:#?}");
+    }
 
     /// Доля порога (полный прогон 2026-11-10, п. 20): у оборота меньше процента
     /// порога — «меньше 1 %», а не «0 %», по-армянски — порог перед процентом;

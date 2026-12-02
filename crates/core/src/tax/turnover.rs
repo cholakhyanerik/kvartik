@@ -162,6 +162,15 @@ use crate::model::money::{Lumas, MoneyError};
 use crate::model::profile::ProfileData;
 use crate::model::record::RecordId;
 
+/// С какой доли порога оборота года окно предупреждает, что он близко,
+/// процентов ([`QuarterTax::near_threshold`]): у порога налога с оборота
+/// 115 млн ֏ — с 92 млн, квартал дохода в запасе у растущего ИП (решение
+/// человека 2026-12-02, задача 141). Это выбор программы, а не закон: в законе
+/// такой доли нет, и записью файла правил с источником-законом она была бы
+/// неправдой — порог берётся из файла правил, а доля — отсюда. У порога
+/// микропредпринимательства — та же доля (решение агента там же).
+pub const NEAR_THRESHOLD_PERCENT: i64 = 80;
+
 /// Закрывает ли код налог с оборота в день `on`: правило, по которому
 /// закрывает, или `None`.
 ///
@@ -579,6 +588,21 @@ impl QuarterTax {
             Regime::Left { why, .. } => why.micro(),
             Regime::Turnover => false,
         }
+    }
+
+    /// Подошёл ли оборот года к порогу (задача 141): не меньше
+    /// [`NEAR_THRESHOLD_PERCENT`] процентов порога года — налога с оборота
+    /// или, в году микропредпринимательства, его, — а режим ещё не кончился:
+    /// больше порога ИП уже ушёл с режима ([`Regime::Left`]), и об этом
+    /// говорит своё предупреждение. Оборот без курса в [`Self::year_turnover`]
+    /// не вошёл — доля тогда не больше настоящей, и предупреждение не лишнее.
+    pub fn near_threshold(&self) -> bool {
+        let Some(threshold) = self.threshold.filter(|threshold| *threshold > 0) else {
+            return false;
+        };
+        matches!(self.regime, Regime::Turnover | Regime::Micro)
+            && i128::from(self.year_turnover) * 100
+                >= i128::from(threshold) * i128::from(NEAR_THRESHOLD_PERCENT)
     }
 
     /// Посчитан ли налог целиком: у всего дохода и расхода есть курс,

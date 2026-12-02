@@ -89,16 +89,13 @@ const fn place(kind: Kind) -> Screen {
 
 /// Напоминания на главном экране (задача 21): незакрытый квартал, срок
 /// которого прошёл, и сроки ближайших дней — словами, когда и что. Нет
-/// таких — карточки нет. Каждая строка ведёт туда, где дело делается.
+/// таких — карточки нет. Каждая строка ведёт туда, где дело делается. Срока
+/// квартала, который к уплате на карточке налога под ней, здесь нет: о нём
+/// говорит она (`tax::Home`, задача 141).
 #[component]
-pub fn DeadlineReminder(ctx: tax::Ctx) -> impl IntoView {
+pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
     let lang = ctx.lang;
-    let found = Memo::new(move |_| {
-        let today = ctx.today?;
-        ctx.sources
-            .with_books(|books| deadlines::reminders(books, today))
-            .filter(|reminders| !reminders.is_empty())
-    });
+    let found = Memo::new(move |_| home.reminders().filter(|reminders| !reminders.is_empty()));
     move || {
         found.get().map(|reminders| {
             let rows = reminders

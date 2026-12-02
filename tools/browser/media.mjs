@@ -4,7 +4,7 @@
 //
 //   node tools/browser/media.mjs [--dist crates/app/dist] [--work C:/tmp/k119]
 //                                 [--out crates/app/site/media] [--langs hy,ru,en]
-//                                 [--key [файл]]
+//                                 [--key [файл]] [--only tax]
 //
 // Данные — пример: ИП «Ани Оринакян» с учебным ИНН 12345678, клиенты
 // «Example Studio Ltd», «Օրինակ» ՍՊԸ и ООО «Пример», банк «Example Bank»
@@ -12,7 +12,8 @@
 // CLAUDE.md, Правило 2, «Образец назван образцом»: лендинг подписывает их
 // примером). Записи кладутся прямо в базу программы (`records`, ключ
 // `[вид, id]`, значение — JSON с `format_version`), как их пишет окно;
-// закрывает III квартал само окно — кнопкой на экране налога.
+// закрывает III квартал само окно — кнопкой на экране налога, после снимка
+// налога: на нём — карточка «Как закрыть квартал» (с 0.0.231).
 //
 // Выпуск без ключа открыт пробным периодом, начатым до `LAST_TRIAL_START`
 // (`kvartik.trial` = 2026-11-21, `license::trial_last`): он идёт до
@@ -50,6 +51,10 @@ const DIST = path.resolve(REPO, opt("dist", "crates/app/dist"));
 const WORK = opt("work", "C:/tmp/k119");
 const OUT = path.resolve(REPO, opt("out", "crates/app/site/media"));
 const LANGS = opt("langs", "hy,ru,en").split(",");
+// `--only tax` — только снимки налога: остальные файлы и ролик остаются
+// прежними байтами, а не переснятыми без изменений в окне.
+const ONLY = opt("only", null);
+if (ONLY !== null && ONLY !== "tax") throw new Error(`--only: знаю только tax, а не ${ONLY}`);
 // Последний день пробного периода demo-данных (`kvartik.trial` ниже).
 const TRIAL_LAST = "2026-12-04";
 // Файлы demo-ключа по порядку: основной — в папке писем продавца в OneDrive,
@@ -294,10 +299,17 @@ async function emulate(page, width) {
 }
 
 /// Снимок окна — того, что видно, как его увидел бы человек, а не всей
-/// страницы: на лендинге он стоит рамкой экрана.
-async function shot(page, file) {
+/// страницы: на лендинге он стоит рамкой экрана. С `selector` — окно,
+/// прокрученное так, что этот элемент стоит у верха, иначе — верх страницы.
+async function shot(page, file, selector) {
   await page.send("Page.bringToFront");
-  await page.eval(`await document.fonts.ready; window.scrollTo(0, 0); return true;`);
+  const place = selector
+    ? `const el = document.querySelector(${JSON.stringify(selector)});
+       if (!el || el.getClientRects().length === 0) return { error: "нет видимого ${selector}" };
+       window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16);`
+    : "window.scrollTo(0, 0);";
+  const placed = await page.eval(`await document.fonts.ready; ${place} return true;`);
+  if (placed !== true) throw new Error(`снимок ${path.basename(file)}: ${placed?.error ?? JSON.stringify(placed)}`);
   await sleep(600);
   const { data } = await page.send("Page.captureScreenshot", { format: "webp", quality: 82 });
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -334,9 +346,20 @@ async function shots(page, lang) {
     await go(page, "#/ledger");
     await sleep(1500);
     await shot(page, path.join(OUT, `ledger-${lang}-${width}.webp`));
-    await go(page, "#/tax");
+  }
+}
+
+/// Налог — карточкой «Как закрыть квартал» III квартала, а не верхом экрана
+/// (решение человека 2026-12-02): шаги закрытия — то, что лендинг обещает
+/// показать, поэтому снимок — до того, как окно закроет квартал. Экран
+/// налога открывается сразу на нём: он к уплате на карточке главного.
+async function taxShots(page, lang) {
+  const steps = t("TaxStepsTitle", lang);
+  for (const width of [360, 1280]) {
+    await emulate(page, width);
+    await go(page, "#/tax", hasText(steps));
     await sleep(1500);
-    await shot(page, path.join(OUT, `tax-${lang}-${width}.webp`));
+    await shot(page, path.join(OUT, `tax-${lang}-${width}.webp`), "section.quarter-steps");
   }
 }
 
@@ -453,11 +476,15 @@ try {
     await page.send("Emulation.setLocaleOverride", { locale: LOCALE[lang] });
     await emulate(page, 1280);
     if (KEY) await enterKey(page, lang, KEY);
-    await closeQuarter(page, lang);
-    await shots(page, lang);
-    const { frames, dir, poster } = await video(page, lang);
-    console.log("  кадров", frames.length);
-    if (frames.length > 1) encode(lang, frames, dir, poster);
+    await taxShots(page, lang);
+    if (ONLY !== "tax") {
+      await emulate(page, 1280);
+      await closeQuarter(page, lang);
+      await shots(page, lang);
+      const { frames, dir, poster } = await video(page, lang);
+      console.log("  кадров", frames.length);
+      if (frames.length > 1) encode(lang, frames, dir, poster);
+    }
     const errors = [...new Set(page.errors)];
     if (errors.length) console.log("  ошибки страницы:", errors.slice(0, 5).join(" | "));
     await page.close();

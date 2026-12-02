@@ -834,6 +834,9 @@ macro_rules! en {
     (TaxMicroAbout) => { "The regime also ends without the threshold: for anyone receiving royalties, rent or interest under a current contract (except interest on a current account balance) and for the services it's closed to (Tax Code, Art.\u{A0}267(5))\u{A0}— the app can't tell this from your records and only warns about codes that look like such services or trade, so check with an accountant. Anyone who is a micro-entrepreneurship entity only for activities in Annex 3 to the Code doesn't file the annual turnover report (Art.\u{A0}270(1))." };
     (TaxThreshold) => { "Turnover for {}: {}\u{A0}— {} of the {} threshold." };
     (TaxThresholdUnderOne) => { "Turnover for {}: {}\u{A0}— less than {} of the {} threshold." };
+    (TaxThresholdNear) => { "Turnover for {}: {}\u{A0}— already {} of the {} threshold. From the day the year's turnover goes over it, it's the general regime and VAT on the part above the threshold (Tax Code, Art.\u{A0}255 and\u{A0}59): talk to your accountant about what comes next in advance." };
+    (TaxMicroThresholdNear) => { "Turnover for {}: {}\u{A0}— already {} of the {} micro-entrepreneurship threshold. From the day the year's turnover goes over it until the end of the year, you're not a micro-entrepreneurship entity (Tax Code, Art.\u{A0}268(1)(2)), and the turnover tax application is due within 20 days: talk to your accountant about what comes next in advance." };
+    (TaxThresholdNearShort) => { "The year's turnover is already {} of the {} threshold\u{A0}— see the Tax screen." };
     (TaxRefusedNoDocument) => { "Expenses without a seller's document: {}\u{A0}— not deducted." };
     (TaxRefusedPayment) => { "Expenses with a bank payment only: {}\u{A0}— not deducted: a payment is enough only for salaries and bank services (Tax Code, Art.\u{A0}55(12))." };
     (TaxRefusedExcluded) => { "Fixed assets, secondment and representation expenses: {}\u{A0}— not deductible (Tax Code, Art.\u{A0}258(6))." };
@@ -1207,6 +1210,8 @@ macro_rules! en {
     (RemindTomorrow) => { "Tomorrow is the last day" };
     (RemindIn) => { "In {}, on {}" };
     (RemindOverdue) => { "The deadline was {}" };
+    (TaxDueIn) => { "{} left" };
+    (TaxDueOverdue) => { "The deadline has passed" };
     (DeadlinesAll) => { "All deadlines" };
     (DeadlinesNext) => { "Next: {}" };
     (DeadlinesNone) => { "No deadlines for the year ahead." };
@@ -1389,7 +1394,7 @@ macro_rules! en {
     (LandingShotHomeAlt) => { "Kvartik's home screen: the quarter's tax, upcoming deadlines and invoices awaiting payment. The data is an example." };
     (LandingShotInvoiceAlt) => { "An issued invoice: the client, services, the amount and payment. The data is an example." };
     (LandingShotLedgerAlt) => { "The ledger: the quarter's income and expenses by month, with amounts in drams. The data is an example." };
-    (LandingShotTaxAlt) => { "The tax screen: turnover tax for the quarter and the payment deadline. The data is an example." };
+    (LandingShotTaxAlt) => { "The tax screen: closing the quarter step by step\u{A0}— invoices and acts, numbers for the return, filing the return. The data is an example." };
 
     (BuyLink) => { "Buy" };
     (BuyTitle) => { "Buy Kvartik" };

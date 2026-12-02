@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.231",
+      "date": "2026-12-02",
+      "hy": [
+        "Երբ տարվա շրջանառությունը հասնում է շեմի 80 %-ին, հարկի էկրանը զգուշացնում է, թե ինչ կլինի շեմից հետո, և խորհուրդ է տալիս նախապես խոսել հաշվապահի հետ, իսկ գլխավոր էկրանի հարկի քարտը ցույց է տալիս, թե շեմի քանի տոկոսն է արդեն հավաքվել։",
+        "Վճարման ենթակա եռամսյակի ժամկետը գլխավոր էկրանին ասվում է մեկ անգամ՝ հարկի քարտում. «Մինչև ժամկետը՝ 3 օր», «Այսօր վերջին օրն է» կամ «Ժամկետն անցել է», առանց երկրորդ հիշեցման նույն մասին։"
+      ],
+      "ru": [
+        "Когда оборот года доходит до 80 % порога, экран налога предупреждает, что будет за порогом, и советует заранее поговорить с бухгалтером, а карточка налога на главном показывает, сколько процентов порога уже набрано.",
+        "Срок квартала к уплате на главном говорится один раз — на карточке налога: «До срока — 3 дня», «Сегодня последний день» или «Срок прошёл», без второго напоминания о том же."
+      ],
+      "en": [
+        "When the year’s turnover reaches 80 % of the threshold, the Tax screen warns what happens above it and suggests talking to your accountant in advance, and the tax card on the home screen shows how much of the threshold is already reached.",
+        "The deadline of the quarter to pay is now said once on the home screen — on the tax card: “3 days left”, “Today is the last day” or “The deadline has passed”, with no second reminder of the same thing."
+      ]
+    },
+    {
       "version": "0.0.230",
       "date": "2026-12-02",
       "hy": [
@@ -302,19 +318,6 @@
       ],
       "en": [
         "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.211",
-      "date": "2026-11-26",
-      "hy": [
-        "«Գնել Kvartik-ը» էջում հայտնվել է «Վճարում քարտով» բաժինը՝ ArCa, Visa և Mastercard լոգոներով. քարտով վճարումը կաշխատի, երբ բանկը ստուգի կայքը, իսկ առայժմ բանալին գնում են փոխանցումով։ «Ծրագրի մասին»-ում և կայքի յուրաքանչյուր էջի ներքևում՝ վաճառողի հեռախոսն ու հասցեն։"
-      ],
-      "ru": [
-        "На странице «Купить Kvartik» появился раздел «Оплата картой» с логотипами ArCa, Visa и Mastercard: оплата картой заработает, когда банк проверит сайт, а пока ключ покупают переводом. В «О программе» и внизу каждой страницы сайта — телефон и адрес продавца."
-      ],
-      "en": [
-        "The “Buy Kvartik” page now has a “Card payment” section with ArCa, Visa and Mastercard logos: card payment will start working once the bank has checked the site, and until then the key is bought by bank transfer. About and the bottom of every site page show the seller’s phone and address."
       ]
     }
   ]

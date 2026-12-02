@@ -3227,6 +3227,98 @@ fn the_micro_regime_ends_over_its_threshold() {
     );
 }
 
+/// Оборот года у порога (задача 141): с 80 % порога — у налога с оборота
+/// с 92 000 000 ֏ из 115 000 000, у микропредпринимательства с 19 200 000
+/// из 24 000 000 — предупреждение, на драм меньше — нет. Ровно порог — ещё
+/// режим (ст. 254, ч. 2), и предупреждение есть; на драм больше — уход
+/// с режима, о нём своё предупреждение, а не это. Оборот копится с начала
+/// года, а новый год начинает с нуля. Доля — решение человека 2026-12-02,
+/// порог — закон; числа — вручную, не из этого кода.
+#[test]
+fn the_threshold_is_near_from_eighty_percent() {
+    let turnover = profile(&["74.10.0"]);
+    let small = micro(&["90.01.0"], &[2026]);
+    let one = |drams| vec![income(day(2026, 2, 10), drams, None)];
+    let two = vec![
+        income(day(2026, 2, 10), 60_000_000, None),
+        income(day(2026, 5, 10), 33_000_000, None),
+    ];
+    let cases = [
+        (
+            "на драм меньше 92 млн",
+            &turnover,
+            one(91_999_999),
+            quarter(2026, 1),
+            false,
+        ),
+        ("92 млн", &turnover, one(92_000_000), quarter(2026, 1), true),
+        (
+            "ровно порог",
+            &turnover,
+            one(115_000_000),
+            quarter(2026, 1),
+            true,
+        ),
+        (
+            "на драм больше порога",
+            &turnover,
+            one(115_000_001),
+            quarter(2026, 1),
+            false,
+        ),
+        (
+            "60 млн к концу I квартала",
+            &turnover,
+            two.clone(),
+            quarter(2026, 1),
+            false,
+        ),
+        (
+            "93 млн к концу II квартала",
+            &turnover,
+            two.clone(),
+            quarter(2026, 2),
+            true,
+        ),
+        ("новый год", &turnover, two, quarter(2027, 1), false),
+        (
+            "микро: на драм меньше 19,2 млн",
+            &small,
+            one(19_199_999),
+            quarter(2026, 1),
+            false,
+        ),
+        (
+            "микро: 19,2 млн",
+            &small,
+            one(19_200_000),
+            quarter(2026, 1),
+            true,
+        ),
+        (
+            "микро: больше порога",
+            &small,
+            one(24_000_001),
+            quarter(2026, 1),
+            false,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (case, profile, books, q, expected) in cases {
+        let got = tax(Some(profile), &books, &[], q);
+        if got.near_threshold() != expected {
+            wrong.push(format!(
+                "{case}: {} при обороте {} и пороге {:?}, режим {:?}",
+                got.near_threshold(),
+                got.year_turnover,
+                got.threshold,
+                got.regime
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "оборот у порога: {wrong:#?}");
+}
+
 /// Доход по коду, закрывающему микропредпринимательство (70 — ст. 267, ч. 5,
 /// п. 2.1, с 2025-07-01), — со дня этой услуги режима нет (ст. 268, ч. 1,
 /// п. 3), и код назван своей причиной, а не закрывающим налог с оборота.
