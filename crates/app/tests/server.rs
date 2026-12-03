@@ -186,6 +186,130 @@ fn the_function_serves_only_the_wasm_and_the_orders() {
     );
 }
 
+/// Пары «раздел, ключ» → значение из файла настроек wrangler
+/// `tools/deploy/<file>`: `[раздел]` и `[[раздел]]` — заголовки, значение —
+/// строкой без кавычек, как записано. Хватает файлов выкладки: в них только
+/// плоские разделы и строки, числа и `true`/`false`.
+fn wrangler(file: &str) -> Vec<(String, String, String)> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tools/deploy")
+        .join(file);
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("{} не читается: {error}", path.display()));
+    let mut section = String::new();
+    let mut pairs = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(header) = line.strip_prefix('[') {
+            section = header.trim_matches(['[', ']']).to_owned();
+            continue;
+        }
+        let (key, value) = line
+            .split_once('=')
+            .unwrap_or_else(|| panic!("{file}: строка «{line}» — не «ключ = значение»"));
+        pairs.push((
+            section.clone(),
+            key.trim().to_owned(),
+            value.trim().trim_matches('"').to_owned(),
+        ));
+    }
+    pairs
+}
+
+/// Значение ключа `key` раздела `section` — ровно одно.
+fn setting<'a>(pairs: &'a [(String, String, String)], section: &str, key: &str) -> &'a str {
+    let found: Vec<&str> = pairs
+        .iter()
+        .filter(|(s, k, _)| s == section && k == key)
+        .map(|(_, _, value)| value.as_str())
+        .collect();
+    match found.as_slice() {
+        [one] => one,
+        _ => panic!("«{key}» в разделе «{section}»: {found:?}, а ждали одно значение"),
+    }
+}
+
+/// База заказов у выкладки всем сайта — та же, что у Worker'а сверки
+/// `kvartik-orders` (задача 90, 0.0.238): разойдись номер, сверка искала бы
+/// зависшие заказы не в той базе, оплатившему без возврата на сайт ключ так
+/// и не выдался бы, а сроки хранения не исполнялись. Шлюз — тот же: заказы
+/// другого шлюза сверка сочла бы чужими (`stale`). У предпросмотров — своя
+/// база: тестовая оплата не ложится в базу сайта. Привязка — `ORDERS`, её
+/// читает функция; миграции — одна папка; дата рантайма — одна: код один.
+#[test]
+fn the_site_and_the_reconciler_share_one_orders_base() {
+    let site = wrangler("wrangler.toml");
+    let reconciler = wrangler("orders/wrangler.toml");
+    let deploy = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/deploy");
+    let mut failures = Vec::new();
+    let mut same = |what: &str, left: &str, right: &str| {
+        if left != right {
+            failures.push(format!("{what}: «{left}» и «{right}»"));
+        }
+    };
+    let production = "env.production.d1_databases";
+    for key in ["binding", "database_name", "database_id"] {
+        same(
+            &format!("{key} выкладки всем и Worker'а"),
+            setting(&site, production, key),
+            setting(&reconciler, "d1_databases", key),
+        );
+    }
+    same(
+        "EPG_URL выкладки всем и Worker'а",
+        setting(&site, "env.production.vars", "EPG_URL"),
+        setting(&reconciler, "vars", "EPG_URL"),
+    );
+    same(
+        "дата рантайма сайта и Worker'а",
+        setting(&site, "", "compatibility_date"),
+        setting(&reconciler, "", "compatibility_date"),
+    );
+    same(
+        "Worker'у — без адресов (workers_dev)",
+        setting(&reconciler, "", "workers_dev"),
+        "false",
+    );
+    same(
+        "Worker'у — без адресов (preview_urls)",
+        setting(&reconciler, "", "preview_urls"),
+        "false",
+    );
+    let folder = |path: PathBuf| {
+        path.canonicalize().map_or_else(
+            |error| format!("нет папки {}: {error}", path.display()),
+            |path| path.display().to_string(),
+        )
+    };
+    let migrations = folder(deploy.join("orders").join(setting(
+        &reconciler,
+        "d1_databases",
+        "migrations_dir",
+    )));
+    for env in ["preview", "production"] {
+        let base = format!("env.{env}.d1_databases");
+        same(
+            &format!("привязка {env}"),
+            setting(&site, &base, "binding"),
+            "ORDERS",
+        );
+        same(
+            &format!("миграции {env} и Worker'а"),
+            &folder(deploy.join(setting(&site, &base, "migrations_dir"))),
+            &migrations,
+        );
+    }
+    let preview = setting(&site, "env.preview.d1_databases", "database_id");
+    if preview == setting(&site, production, "database_id") {
+        failures.push(format!(
+            "у предпросмотров та же база, что у сайта: {preview}"
+        ));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// Открытый ключ записью `_worker.js`: 64 шестнадцатеричных знака.
 fn hex(key: &[u8; PUBLIC_KEY_BYTES]) -> String {
     key.iter().map(|byte| format!("{byte:02x}")).collect()

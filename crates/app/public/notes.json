@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.238",
+      "date": "2026-12-03",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.237",
       "date": "2026-12-03",
       "hy": [
@@ -296,19 +309,6 @@
       "en": [
         "The first 3 documents of each IE, invoices or acts, can be issued without a license key: you no longer wait for the seller's reply before your first PDF. A label says how many are left, “Without a key: 2 of 3 documents left”: in the menu on a computer, on the phone's home screen and in the form above “Issue”.",
         "In the first steps, “Trial key” now comes after the first invoice's PDF instead of right after the requisites. The license terms are in the edition of December 1, 2026 (sections 3 and 4.4)."
-      ]
-    },
-    {
-      "version": "0.0.218",
-      "date": "2026-11-30",
-      "hy": [
-        "Թարմացվել է այն գրադարանը, որով ծրագիրը ստուգում է լիցենզիայի բանալու ստորագրությունը. նրա նախորդ տարբերակում սխալ էր հայտնաբերվել։ Kvartik-ի վրա այն չէր ազդում, և ձեզ համար նկատելի ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "Обновлена библиотека, которой программа проверяет подпись ключа лицензии: в прежней её версии нашли ошибку. Kvartik она не задевала, и заметного для вас ничего не изменилось."
-      ],
-      "en": [
-        "The library the app uses to check the license key signature has been updated: an error was found in its previous version. It did not affect Kvartik, and nothing you can notice has changed."
       ]
     }
   ]

@@ -20,3 +20,42 @@ pages_build_output_dir = "../../crates/app/dist"
 # Дата не новее рантайма wrangler из замка (workerd 1.20261006.1): иначе
 # `wrangler pages dev` взял бы другую, а выкладка — эту.
 compatibility_date = "2026-10-06"
+
+# База заказов ключей `ORDERS` (задача 90; базы человек завёл 2026-12-03,
+# регион EEUR) — у выкладки всем своя, у предпросмотров своя: оплата тестовой
+# картой на предпросмотре не ложится в базу сайта. Выкладку всем от
+# предпросмотра wrangler отличает по ветке (`--branch`: ветка производства
+# проекта — `main`) и берёт `[env.production]` или `[env.preview]` (по
+# исходникам wrangler 4.149.0, `pages deploy`). Привязки и `vars` не
+# наследуются: окружение берёт только свои (docs Cloudflare, Pages,
+# «Wrangler configuration», «Non-inheritable keys», сверено 2026-12-03) —
+# новая привязка ложится в оба окружения. Привязка верхнего уровня до
+# выкладки не дошла бы, а wrangler сказал бы об этом лишь предупреждением
+# (`notInheritable`, по исходникам 4.149.0) — поэтому их там нет.
+#
+# Схема — миграции `orders/migrations/`, их применяет CI до выкладки
+# (`wrangler d1 migrations apply ORDERS --remote --env <окружение>` из этой
+# папки); применённые D1 помнит сама. Шлюз — тестовый у обоих: боевой адрес
+# встанет у выкладки всем на этапе 3 вместе с `LIVE_GATEWAYS` функции и
+# `EPG_URL` Worker'а сверки (`orders/wrangler.toml`), а пока kvartik.com
+# заказов не принимает (`accepting`). Номер базы выкладки всем, её имя
+# и `EPG_URL` — те же, что у Worker'а сверки: держит тест
+# `crates/app/tests/server.rs`. Логин и пароль шлюза и ключ кассы — секретами
+# Cloudflare у каждого окружения (кладёт человек), не здесь.
+[[env.preview.d1_databases]]
+binding = "ORDERS"
+database_name = "kvartik-orders-preview"
+database_id = "12bbe0da-720b-4335-b457-194cd4b2030a"
+migrations_dir = "orders/migrations"
+
+[env.preview.vars]
+EPG_URL = "https://testepg.arca.am/payment/rest/"
+
+[[env.production.d1_databases]]
+binding = "ORDERS"
+database_name = "kvartik-orders"
+database_id = "62bada99-1e21-4f0b-9eff-0bba2441841e"
+migrations_dir = "orders/migrations"
+
+[env.production.vars]
+EPG_URL = "https://testepg.arca.am/payment/rest/"

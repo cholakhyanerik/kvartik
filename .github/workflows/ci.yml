@@ -326,6 +326,22 @@ jobs:
       # у pull request — его ветка, и `main` ей быть нельзя: такая выкладка
       # стала бы сайтом всем мимо push в main. Вторая заливка почти
       # бесплатна: файлы, которые уже есть, Pages не принимает заново.
+      #
+      # До выкладки — схема базы заказов, к которой она привяжется (задача 90;
+      # `[env.preview]` и `[env.production]` в `tools/deploy/wrangler.toml`):
+      # миграции `tools/deploy/orders/migrations/`. Применённые D1 помнит сама,
+      # и повтор ничего не меняет; подтверждения в CI wrangler не спрашивает
+      # (по исходникам 4.149.0, `d1 migrations apply`). Токену — право
+      # D1 · Edit (человек, 2026-12-03).
+      - name: Миграции базы заказов предпросмотров
+        working-directory: tools/deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_SEND_ERROR_REPORTS: "false"
+        run: node_modules/.bin/wrangler d1 migrations apply ORDERS --remote --env preview
+
       - name: Выкладка предпросмотра
         id: preview
         env:
@@ -428,6 +444,18 @@ jobs:
         continue-on-error: true
         run: node tools/deploy/indexnow.mjs changed dist "$SITE_URL" "$RUNNER_TEMP/indexnow.txt"
 
+      # Схема базы заказов сайта — до выкладки всем (шапка миграций
+      # предпросмотров выше): её же читает Worker сверки.
+      - name: Миграции базы заказов
+        if: github.event_name == 'push'
+        working-directory: tools/deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_SEND_ERROR_REPORTS: "false"
+        run: node_modules/.bin/wrangler d1 migrations apply ORDERS --remote --env production
+
       - name: Выкладка всем
         id: site
         if: github.event_name == 'push'
@@ -447,6 +475,22 @@ jobs:
         env:
           URL: ${{ steps.site.outputs.url }}
         run: bash tools/deploy/check.sh "$URL" dist
+
+      # Worker сверки заказов `kvartik-orders` (задача 90) — после проверки
+      # сайта и тем же `_worker.js`, что ушёл сайтом: код у них один, база
+      # одна. Файл настроек — явно: с путём к скрипту wrangler ищет его от
+      # папки скрипта, а не от папки запуска (по исходникам 4.149.0,
+      # `resolveWranglerConfigPath`). Токену — право Workers Scripts · Edit
+      # (человек, 2026-12-03); секреты Worker'а wrangler не трогает.
+      - name: Выкладка сверки заказов
+        if: github.event_name == 'push'
+        working-directory: tools/deploy/orders
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_SEND_ERROR_REPORTS: "false"
+        run: ../node_modules/.bin/wrangler deploy "$GITHUB_WORKSPACE/dist/_worker.js" --config wrangler.toml
 
       # И на своём домене: его зона Cloudflare стоит перед Pages и меняет
       # ответы, а настройку зоны в панели правят без сборки и без CI. Адрес
