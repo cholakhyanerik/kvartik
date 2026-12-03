@@ -234,15 +234,16 @@ impl Office {
     }
 
     /// Базы живых ИП списка, у которых свой действующий в день `today` ключ —
-    /// с верной подписью `public` и на ՀՎՀՀ ИП из списка (задача 103): места
-    /// в ключе «Pro» они не занимают (`office::place`). Базы — по одной, как
-    /// у сводки, и каждая открыта на время чтения, а открытая окном — `open`.
+    /// с верной подписью одного из `signers` и на ՀՎՀՀ ИП из списка (задача
+    /// 103): места в ключе «Pro» они не занимают (`office::place`). Базы — по
+    /// одной, как у сводки, и каждая открыта на время чтения, а открытая окном
+    /// — `open`.
     /// База, которая не открылась или не прочиталась, — без своего ключа: место
     /// она займёт, но лишнего не откроет никому.
     pub(super) async fn own_keys(
         self,
         open: &Store,
-        public: &[u8; PUBLIC_KEY_BYTES],
+        signers: &[[u8; PUBLIC_KEY_BYTES]],
         today: Date,
     ) -> Vec<String> {
         let current = self.current.get_untracked();
@@ -271,7 +272,7 @@ impl Office {
             let Ok(licenses) = read.await else {
                 continue;
             };
-            let key = Access::new(public, License::keys(&licenses), tin.as_ref(), None).key();
+            let key = Access::new(signers, License::keys(&licenses), tin.as_ref(), None).key();
             if key.is_some_and(|(_, last)| today <= last) {
                 own.push(name);
             }
@@ -685,10 +686,10 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
         office.track();
         spawn_local(async move {
             if let Ok(keys) = office.pro_keys().await {
-                let author = super::license::author();
-                let found = license::pro_seats(&author, OfficeLicense::keys(&keys.records));
+                let signers = super::license::signers();
+                let found = license::pro_seats(signers, OfficeLicense::keys(&keys.records));
                 if let (false, Some(today), Some(store)) = (found.is_empty(), today, base.get()) {
-                    own.set(office.own_keys(&store, &author, today).await);
+                    own.set(office.own_keys(&store, signers, today).await);
                 }
                 seats.set(found);
             }

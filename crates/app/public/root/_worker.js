@@ -46,22 +46,24 @@
 // Pages расписания нет (docs Cloudflare, «Migrate from Pages to Workers»,
 // 2026-11-12).
 //
-// Чего пока нет (решение человека 2026-12-02 — этап 2 четырьмя сессиями):
-// ключа и его подписи ключом сервера — сессия 2; чека VCR (модель заказа под
-// него — ниже, `receiptPlan`, а сам вызов — сессия 3), формы «Купить»
-// и страницы после оплаты — сессия 3: до неё кнопка оплаты выключена,
-// а возврат покупателя отвечает состоянием заказа. Без базы и секретов шлюза
-// (`EPG_URL`, `EPG_USER`, `EPG_PASSWORD`) — 503 «not configured»: их заводит
-// человек (отчёт сессии 1); проверка тела — раньше, и неверный заказ — 400
-// и без них.
+// Оплаченному заказу сервер выдаёт ключ сам, подписав его ключом сервера
+// (сессия 2 — ниже, «Ключ лицензии»). Чего пока нет (решение человека
+// 2026-12-02 — этап 2 четырьмя сессиями): чека VCR (модель заказа под него —
+// ниже, `receiptPlan`, а сам вызов — сессия 3), формы «Купить» и страницы
+// после оплаты — сессия 3: до неё кнопка оплаты выключена, а возврат
+// покупателя отвечает состоянием заказа и ключом JSON. Без базы и секретов
+// шлюза (`EPG_URL`, `EPG_USER`, `EPG_PASSWORD`) — 503 «not configured»: их
+// заводит человек (отчёт сессии 1); проверка тела — раньше, и неверный заказ —
+// 400 и без них.
 //
-// О покупателе — только то, без чего не выдать ключ и чек (решение человека
-// 2026-12-02; список полей и срок хранения — его решение до сессии 4):
-// ՀՎՀՀ — ключ выдаётся на него (условия, п. 4.1, `license::Key`), тариф,
-// число мест, сумма, язык страницы оплаты и редакция условий, с которой он
-// согласился. Ни имени, ни почты, ни телефона, ни IP, ни данных карты —
-// карту вводят на странице шлюза. Неоплаченный заказ удаляется через
-// `KEEP_UNPAID_MS` после последнего изменения.
+// О покупателе — только ՀՎՀՀ — ключ выдаётся на него (условия, п. 4.1,
+// `license::Key`), — тариф, число мест, сумма, язык страницы оплаты и редакция
+// условий, с которой он согласился (предложение агента; решение человека
+// 2026-12-03), а кроме них — ответы шлюза, выданный ключ и последний день
+// ключа, который покупатель продлевает. Ни имени, ни почты, ни телефона, ни
+// IP, ни данных карты — карту вводят на странице шлюза. Неоплаченный заказ
+// удаляется через `KEEP_UNPAID_MS` после последнего изменения, оплаченный —
+// через `KEEP_PAID_YEARS` лет после конца года оплаты (`keptPaidSince`).
 
 /// Wasm программы — адрес, ответ на который функция берёт из копии `.br`.
 const WASM = /^\/app\/[^/]+\.wasm$/;
@@ -154,14 +156,26 @@ const CHECK_EVERY_MS = 5_000;
 /// Заказов за одну сверку по расписанию. На Workers Free у вызова 50
 /// подзапросов, и запросы к D1 — тоже они: «Queries per Worker invocation …
 /// 50 (Free)» (docs Cloudflare, D1 и Workers «Limits», 2026-12-03). Заказ —
-/// вопрос шлюзу и запись, плюс выбор и удаление: 2 + 20 × 2 = 42.
+/// вопрос шлюзу и запись, плюс выбор и два удаления: 3 + 20 × 2 = 43.
 const BATCH = 20;
 /// Шлюз не дал окончательного ответа за столько — заказ «stale»: человек
 /// смотрит его в кабинете шлюза, а сверка больше не спрашивает.
 const STALE_MS = 3 * 24 * 60 * 60_000;
 /// Неоплаченный заказ — с ՀՎՀՀ, но без продажи — удаляется через столько
-/// после последнего изменения (предложение агента; срок — решение человека).
+/// после последнего изменения (предложение агента; решение человека
+/// 2026-12-03).
 const KEEP_UNPAID_MS = 30 * 24 * 60 * 60_000;
+/// Оплаченный заказ — запись о продаже — хранится столько лет после конца
+/// года оплаты, а потом удаляется (решение человека 2026-12-03). Закон
+/// велит хранить документы о доходах «ոչ պակաս, քան հինգ տարի ժամկետում`
+/// սկսած այն հաշվետու ժամանակաշրջանից, որին այդ փաստաթղթերը վերաբերում են»
+/// (НК, ՀՕ-165-Ն, ст. 33, ч. 1, п. 5; отчётный период налога с оборота —
+/// квартал, ст. 259, ч. 1; arlis 230455, сверено 2026-12-03): пять лет после
+/// конца года — не короче ни одного прочтения. То же — у заказов, которые не
+/// неоплаченные и не открытые: `mismatch`, `stale` и `refunded` — за ними
+/// могли быть деньги. Год — по Еревану, по моменту оплаты, а без него — по
+/// дню заказа.
+const KEEP_PAID_YEARS = 5;
 
 /// Состояния оплаты. Открытые — ждут ответа шлюза; остальные он не меняет.
 /// `new` — записан, `register.do` не ответил; `registered` — у шлюза,
@@ -182,7 +196,10 @@ function reply(status, body, extra = {}) {
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
       "Cross-Origin-Resource-Policy": "same-origin",
+      // Адрес заказа — доступ к его ключу: ни в `Referer` ссылки со страницы
+      // после оплаты (на чек VCR — сессия 3), ни в поиске.
       "Referrer-Policy": "no-referrer",
+      "X-Robots-Tag": "noindex",
       ...extra,
     },
   });
@@ -248,10 +265,13 @@ export function price(plan, seats) {
 
 /// Заказ из тела запроса страницы «Купить» — или слово, почему его нет.
 /// Тело: `{"tin":"<8 цифр>","plan":"standard"|"pro","seats":<10–100, у
-/// «Pro»>,"lang":"hy"|"ru"|"en","terms":"<редакция условий>"}`.
+/// «Pro»>,"lang":"hy"|"ru"|"en","terms":"<редакция условий>","renew":"<ключ>"}`;
+/// `renew` — по желанию: действующий ключ того же тарифа на тот же ՀՎՀՀ,
+/// который покупатель продлевает (условия, п. 4.1), — его подпись проверяет
+/// `create`. Ключ сверх него не нужен: срок сервер считает сам.
 export function orderFrom(input) {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return "json";
-  const { tin, plan, seats = null, lang, terms } = input;
+  const { tin, plan, seats = null, lang, terms, renew = null } = input;
   if (typeof tin !== "string" || !/^\d{8}$/.test(tin) || tin === NO_TIN) return "tin";
   if (plan !== "standard" && plan !== "pro") return "plan";
   const seated = plan === "pro"
@@ -260,7 +280,9 @@ export function orderFrom(input) {
   if (!seated) return "seats";
   if (!LANGS.includes(lang)) return "lang";
   if (terms !== TERMS) return "terms";
-  return { tin, plan, seats, lang, terms, amount: price(plan, seats) };
+  const renewed = renew === null ? null : parseKey(renew);
+  if (renew !== null && (renewed === null || renewed.tin !== tin || renewed.plan !== plan)) return "renew";
+  return { tin, plan, seats, lang, terms, amount: price(plan, seats), renew: renewed };
 }
 
 /// Вопрос шлюзу: POST `application/x-www-form-urlencoded` с `userName`
@@ -349,8 +371,8 @@ export function paymentStep(order, answer, now) {
 }
 
 const READ = "SELECT * FROM orders WHERE id = ?1";
-const INSERT = `INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, state)
-  VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'new')`;
+const INSERT = `INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, renews, state)
+  VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new')`;
 const REGISTERED = "UPDATE orders SET state = 'registered', bank_id = ?2, changed = ?3 WHERE id = ?1 AND state = 'new'";
 const REFUSED = "UPDATE orders SET state = 'failed', bank_error = ?2, changed = ?3 WHERE id = ?1 AND state = 'new'";
 // Сравнение с прежним состоянием: проверку заказа ведут разом возврат
@@ -376,6 +398,16 @@ const DUE = `SELECT * FROM orders WHERE state IN ('new', 'registered') AND creat
   ORDER BY coalesce(checked, created) LIMIT ?2`;
 const STALE = "UPDATE orders SET state = 'stale', changed = ?2 WHERE id = ?1 AND state = ?3";
 const FORGET = `DELETE FROM orders WHERE state IN (${UNPAID.map((state) => `'${state}'`).join(", ")}) AND changed < ?1`;
+const FORGET_PAID = `DELETE FROM orders WHERE state NOT IN (${[...OPEN, ...UNPAID].map((state) => `'${state}'`).join(", ")})
+  AND coalesce(paid, created) < ?1`;
+
+/// С какого момента оплаченные заказы ещё хранятся в момент `now`: начало
+/// года по Еревану, `KEEP_PAID_YEARS` лет назад. Оплаченный в 2026 году
+/// хранится до конца 2031-го и удаляется 1 января 2032-го.
+export function keptPaidSince(now) {
+  const year = Number(yerevanDay(now).slice(0, 4));
+  return Date.UTC(year - KEEP_PAID_YEARS, 0, 1) - YEREVAN_MS;
+}
 
 async function read(env, id) {
   return env.ORDERS.prepare(READ).bind(id).first();
@@ -410,10 +442,16 @@ async function check(env, order, now) {
   return (await read(env, order.id)) ?? order;
 }
 
-/// Что видит страница о заказе. Ключ (сессия 2) и ссылка на чек (сессия 3)
-/// лягут сюда же.
+/// Что видит страница о заказе: состояние, а у оплаченного — ключ, когда он
+/// выдан, и `test`, если он подписан парой проб (программа его не примет).
+/// Ссылка на чек (сессия 3) ляжет сюда же.
 function shown(order) {
-  return { state: order.state };
+  const out = { state: order.state };
+  if (order.state === "paid" && typeof order.license === "string") {
+    out.key = order.license;
+    if (order.key_by === "test") out.test = true;
+  }
+  return out;
 }
 
 async function create(request, env, url) {
@@ -432,11 +470,19 @@ async function create(request, env, url) {
   if (order === "terms") return reply(409, { error: "terms" });
   if (typeof order === "string") return reply(400, { error: order });
   if (!configured(env)) return reply(503, { error: "not configured" });
+  // Продлеваемый ключ — с подписью того, кому верит программа (а у заказа
+  // тестового шлюза — и пары проб). Кончился он уже — не отказ: новый ключ
+  // просто считается со дня выдачи (`keyTerm`). В заказ — его запись: при
+  // выдаче подпись проверяется снова (`renewedUntil`).
+  if (order.renew !== null && !(await signedBy(order.renew, trusted(keyClass(gateway(env)))))) {
+    return reply(400, { error: "renew" });
+  }
   const id = crypto.randomUUID().replaceAll("-", "");
   const now = Date.now();
   try {
     await env.ORDERS.prepare(INSERT)
-      .bind(id, now, order.tin, order.plan, order.seats, order.amount, order.lang, order.terms, gateway(env))
+      .bind(id, now, order.tin, order.plan, order.seats, order.amount, order.lang, order.terms, gateway(env),
+        order.renew === null ? null : keyText(order.renew.fields, order.renew.signature))
       .run();
   } catch {
     return reply(503, { error: "storage" });
@@ -480,8 +526,8 @@ async function create(request, env, url) {
 
 /// Состояние заказа — и на вопрос страницы, и на возврат покупателя
 /// (`/back`): страница после оплаты — сессия 3, а до неё возврат отвечает
-/// так же.
-async function look(request, env, id) {
+/// так же. Оплаченному — ключ: выдаётся при первом таком вопросе (`issue`).
+async function look(request, env, id, url) {
   if (request.method !== "GET" && request.method !== "HEAD") return reply(405, { error: "method" }, { Allow: "GET, HEAD" });
   if (!configured(env)) return reply(503, { error: "not configured" });
   try {
@@ -491,6 +537,7 @@ async function look(request, env, id) {
     if (OPEN.includes(order.state) && now - (order.checked ?? 0) >= CHECK_EVERY_MS) {
       order = await check(env, order, now);
     }
+    if (order.state === "paid" && order.license === null) order = await issue(env, order, url, now);
     return reply(200, shown(order));
   } catch {
     return reply(503, { error: "storage" });
@@ -501,22 +548,27 @@ async function api(request, env, url) {
   const match = ORDER.exec(url.pathname);
   if (match === null) return reply(404, { error: "not found" });
   const [, id] = match;
-  return id === undefined ? create(request, env, url) : look(request, env, id);
+  return id === undefined ? create(request, env, url) : look(request, env, id, url);
 }
 
 /// Сверка зависших заказов — по расписанию (Worker `kvartik-orders`): открытые
 /// старше `SETTLE_MS`, давно не спрошенные — первыми, не больше `BATCH`; без
 /// окончательного ответа за `STALE_MS` и заказы другого шлюза — `stale`;
-/// неоплаченные старше `KEEP_UNPAID_MS` — удаляются, первым и отдельно: сбой
-/// сверки не держит срок хранения ՀՎՀՀ. Возвращает, сколько спрошено, ушло
-/// в `stale` и удалено.
+/// неоплаченные старше `KEEP_UNPAID_MS` и оплаченные старше `keptPaidSince`
+/// — удаляются, первыми и отдельно: сбой сверки не держит срок хранения ՀՎՀՀ.
+/// Возвращает, сколько спрошено, ушло в `stale` и удалено.
 export async function reconcile(env, now) {
   const done = { checked: 0, stale: 0, forgotten: 0 };
   if (!configured(env)) return done;
-  try {
-    done.forgotten = (await env.ORDERS.prepare(FORGET).bind(now - KEEP_UNPAID_MS).run()).meta.changes;
-  } catch (error) {
-    console.error(`сверка: удаление неоплаченных — ${error}`);
+  for (const [sql, since, what] of [
+    [FORGET, now - KEEP_UNPAID_MS, "неоплаченных"],
+    [FORGET_PAID, keptPaidSince(now), "оплаченных старше срока хранения"],
+  ]) {
+    try {
+      done.forgotten += (await env.ORDERS.prepare(sql).bind(since).run()).meta.changes;
+    } catch (error) {
+      console.error(`сверка: удаление ${what} — ${error}`);
+    }
   }
   const { results } = await env.ORDERS.prepare(DUE).bind(now - SETTLE_MS, BATCH).all();
   const here = gateway(env);
@@ -534,6 +586,376 @@ export async function reconcile(env, now) {
     }
   }
   return done;
+}
+
+// --- Ключ лицензии (задача 90, этап 2, сессия 2 — 2026-12-03) ---
+//
+// Ключ, оплаченный картой, сервер выдаёт сам — только по оплате, которую
+// подтвердил шлюз (`paid`: статус 2, сумма, валюта и номер заказа), — и
+// подписывает его ключом сервера: отдельной парой Ed25519, а не парой автора
+// (`license::SERVER_KEY`, решение человека 2026-11-23). Закрытый ключ —
+// секретом Cloudflare `LICENSE_KEY` только у выкладки всем (64 шестнадцатеричных
+// знака семени, как его пишет `kvartik-keygen pair`); кладёт его человек
+// (Правила 9 и 13). Ключ — запись ядра (`license::Key`): поля, подписанные
+// байты и base32 здесь — копия ядра, и что они пишут то же, держит тест
+// `crates/app/tests/server.rs` по образцам `tools/deploy/orders/keys.json`.
+//
+// Настоящий ключ — только по заказу боевого шлюза (`LIVE_GATEWAYS`), на своём
+// сайте (`SITE`) и только ключом, открытый ключ которого знает программа
+// (`SERVER_PUBLIC`): подписанный проверяется им до записи. Заказ тестового
+// шлюза — ключом пары проб (`TEST_SEED`): её закрытый ключ лежит в репозитории,
+// а программа ей не верит (`license::TRUSTED`) — оплата тестовой картой на
+// предпросмотре, открытом всем, настоящего ключа не даёт.
+//
+// Срок — как у `kvartik-keygen issue --renew` (условия, п. 4.1): день выдачи —
+// день оплаты в Ереване; был в тот день действующий ключ того же тарифа на тот
+// же ՀՎՀՀ — последний день «его последний плюс год», иначе — год со дня выдачи
+// (`license::renewal_last`, `term_last`). Действующий — самый долгий из ключей,
+// выданных сервером тем же ключом (база — его журнал), и ключа, который
+// покупатель назвал в заказе (`renew`: ручные ключи продавца серверу иначе не
+// видны; его подпись проверяется при заказе и снова при выдаче — подписью
+// класса выдачи). Два заказа на один ՀՎՀՀ разом не продлевают одно и то же:
+// запись ключа сверяет, что самый поздний ключ ՀՎՀՀ тот же, что при
+// подсчёте, и опоздавший считает заново.
+//
+// Ключ подписывается, когда заказ открывают (`look`), а заказу, о котором
+// шлюз давно не спрашивали, — только после нового вопроса (`stillPaid`):
+// оплату мог отменить возврат. Адрес заказа — его номер, UUID v4, — и есть
+// доступ к ключу, как ссылка на чек у VCR. Ответ — мимо кэша и без `Referer`
+// (`reply`). Сверке по расписанию закрытый ключ не нужен — он только
+// у функции сайта.
+
+/// Начало подписанных байтов (`license::DOMAIN`).
+const DOMAIN = "Kvartik license key\n";
+/// Открытый ключ автора (`license::PUBLIC_KEY`): им подписаны ключи, которые
+/// продавец выдаёт вручную, — продление и по ним.
+const AUTHOR_PUBLIC = "5a4b379e0c5baf3986f54e8d5d3afa266109330846e42cfe6788b29a6ea396c1";
+/// Открытый ключ сервера (`license::SERVER_KEY`); `null` — пары ещё нет: её
+/// создаёт человек, и до тех пор настоящих ключей сервер не выдаёт.
+const SERVER_PUBLIC = null;
+/// Закрытый ключ пары проб — тот же, что у тестов ядра (`license/tests.rs`,
+/// семь в каждом байте): им подписываются ключи заказов тестового шлюза.
+/// Не секрет и не авторский: программа его открытому ключу не верит.
+const TEST_SEED = "0707070707070707070707070707070707070707070707070707070707070707";
+/// Открытый ключ пары проб.
+const TEST_PUBLIC = "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c";
+/// Шлюзы, оплата у которых — настоящие деньги: адрес без пути, как `gateway`
+/// заказа. Боевой адрес банк даст после одобрения сайта (этап 3), а тестовому
+/// здесь не бывать — это держит тест `crates/app/tests/server.rs`.
+const LIVE_GATEWAYS = [];
+/// Сайт, на котором выдаются настоящие ключи: адреса выкладок
+/// `<хэш>.kvartik.pages.dev` открыты всем.
+const SITE = "kvartik.com";
+/// Срок тарифа, месяцев (`license::TERM_MONTHS`).
+const TERM_MONTHS = 12;
+/// Ереван — UTC+4: день выдачи — по нему, как у `kvartik-keygen` (`today`).
+const YEREVAN_MS = 4 * 3600_000;
+/// Записи ключа — не длиннее: у ключа 149 знаков с дефисами.
+const MAX_KEY_TEXT = 200;
+/// Попыток записать ключ, когда разом выдавался другой ключ того же ՀՎՀՀ.
+const ISSUE_TRIES = 3;
+/// PrivateKeyInfo PKCS #8 ключа Ed25519 без семени (RFC 8410, раздел 7):
+/// закрытый ключ WebCrypto берёт только так или JWK, а сырым — нет.
+const PKCS8_ED25519 = "302e020100300506032b657004220420";
+/// Знаки base32 по RFC 4648 (`license::ALPHABET`).
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+/// Тариф байтом ключа (`license::Plan::byte`).
+const PLAN_BYTE = { standard: 1, pro: 2 };
+
+function hexBytes(hex) {
+  return Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+}
+
+function joined(...parts) {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+function two(number) {
+  return String(number).padStart(2, "0");
+}
+
+/// Дней в месяце `month` (с 1) года `year` — счётом, а не `Date`: тот
+/// считает годы до 100 годами 19xx.
+function daysIn(year, month) {
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
+/// День `ГГГГ-ММ-ДД` — или `null`, если такого нет в календаре ядра
+/// (`Date::new`: годы 1–9999).
+function isoDay(year, month, day) {
+  if (!(year >= 1 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= daysIn(year, month))) return null;
+  return `${String(year).padStart(4, "0")}-${two(month)}-${two(day)}`;
+}
+
+function parts(iso) {
+  return iso.split("-").map(Number);
+}
+
+/// `Date::add_days`. `setUTCFullYear` берёт год как есть, а лишние дни
+/// переносит в следующие месяцы сам.
+function addDays(iso, days) {
+  const [year, month, day] = parts(iso);
+  const at = new Date(0);
+  at.setUTCFullYear(year, month - 1, day + days);
+  return isoDay(at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate());
+}
+
+/// `Date::add_months`: последний день месяца остаётся последним днём,
+/// а дня, которого в месяце нет, — тоже последний: 2027-02-28 плюс год —
+/// 2028-02-29.
+export function addMonths(iso, months) {
+  const [year, month, day] = parts(iso);
+  const index = year * 12 + (month - 1) + months;
+  const [toYear, toMonth] = [Math.floor(index / 12), (index % 12) + 1];
+  if (toYear > 9999) return null;
+  const last = daysIn(toYear, toMonth);
+  return isoDay(toYear, toMonth, day === daysIn(year, month) || day > last ? last : day);
+}
+
+/// Последний день ключа, продлевающего ключ с последним днём `last`
+/// (`license::renewal_last`).
+export function renewalLast(last) {
+  return addMonths(last, TERM_MONTHS);
+}
+
+/// Последний день ключа без действующего — день перед годовщиной выдачи
+/// (`license::term_last`).
+export function termLast(issued) {
+  const eve = addDays(issued, -1);
+  return eve === null ? null : renewalLast(eve);
+}
+
+/// День момента `ms` в Ереване.
+export function yerevanDay(ms) {
+  return new Date(ms + YEREVAN_MS).toISOString().slice(0, 10);
+}
+
+/// Срок ключа, оплаченного в момент `paid`: день выдачи и последний день.
+/// `base` — последний день самого долгого действующего ключа того же тарифа
+/// на тот же ՀՎՀՀ (`null` — нет): шёл он в день оплаты — продление.
+export function keyTerm(paid, base) {
+  const issued = yerevanDay(paid);
+  const until = base !== null && base >= issued ? renewalLast(base) : termLast(issued);
+  return { issued, until };
+}
+
+/// Поля ключа в байтах — таблица шапки `license.rs`: с местами — версия 2.
+export function keyFields({ tin, plan, issued, until, seats }) {
+  const number = Number(tin);
+  const bytes = [seats === null ? 1 : 2, (number >>> 24) & 255, (number >>> 16) & 255, (number >>> 8) & 255, number & 255];
+  bytes.push(PLAN_BYTE[plan]);
+  for (const day of [issued, until]) {
+    const [year, month, date] = parts(day);
+    bytes.push(year >> 8, year & 255, month, date);
+  }
+  if (seats !== null) bytes.push(seats);
+  return Uint8Array.from(bytes);
+}
+
+/// Подписанные байты ключа: `DOMAIN` и поля (`license::Key::message`).
+export function signedBytes(fields) {
+  return joined(new TextEncoder().encode(DOMAIN), fields);
+}
+
+/// Запись ключа: base32 без `=` группами по пять через дефис (`Key::text`).
+export function keyText(fields, signature) {
+  let plain = "";
+  let [buffer, bits] = [0, 0];
+  for (const byte of joined(fields, signature)) {
+    buffer = (buffer << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      plain += BASE32[(buffer >> bits) & 31];
+    }
+    buffer &= (1 << bits) - 1;
+  }
+  if (bits > 0) plain += BASE32[(buffer << (5 - bits)) & 31];
+  return plain.match(/.{1,5}/g).join("-");
+}
+
+/// Ключ из записи — поля и подпись — или `null`: не ключ, новее или не так,
+/// как пишет ядро (`Key::parse`). Регистр, пробелы и дефисы не важны.
+export function parseKey(text) {
+  if (typeof text !== "string" || text.length > MAX_KEY_TEXT) return null;
+  const bytes = [];
+  let [buffer, bits] = [0, 0];
+  for (const letter of text.replace(/[\s\-‐‑–—]/g, "").toUpperCase()) {
+    const value = BASE32.indexOf(letter);
+    if (value < 0) return null;
+    buffer = (buffer << 5) | value;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 255);
+      buffer &= (1 << bits) - 1;
+    }
+  }
+  if (bits >= 5 || buffer !== 0) return null;
+  const size = bytes[0] === 1 ? 14 : bytes[0] === 2 ? 15 : 0;
+  if (size === 0 || bytes.length !== size + 64) return null;
+  const number = bytes[1] * 2 ** 24 + bytes[2] * 2 ** 16 + bytes[3] * 2 ** 8 + bytes[4];
+  const plan = bytes[5] === 1 ? "standard" : bytes[5] === 2 ? "pro" : null;
+  const day = (at) => isoDay(bytes[at] * 256 + bytes[at + 1], bytes[at + 2], bytes[at + 3]);
+  const [issued, until] = [day(6), day(10)];
+  const seats = size === 15 ? bytes[14] : null;
+  const seated = seats === null || (plan === "pro" && seats > 0);
+  if (number > 99_999_999 || plan === null || issued === null || until === null || issued > until || !seated) return null;
+  return {
+    tin: String(number).padStart(8, "0"), plan, issued, until, seats,
+    fields: Uint8Array.from(bytes.slice(0, size)), signature: Uint8Array.from(bytes.slice(size)),
+  };
+}
+
+/// Сходится ли подпись `signature` над `message` с открытым ключом `publicHex`.
+async function verified(publicHex, signature, message) {
+  try {
+    const key = await crypto.subtle.importKey("raw", hexBytes(publicHex), { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, signature, message);
+  } catch {
+    return false;
+  }
+}
+
+/// Подписан ли ключ `key` ([`parseKey`]) одним из открытых ключей `signers`.
+export async function signedBy(key, signers) {
+  for (const signer of signers) {
+    if (await verified(signer, key.signature, signedBytes(key.fields))) return true;
+  }
+  return false;
+}
+
+/// Подпись `message` семенем `seedHex` — и только если она сходится
+/// с открытым ключом `publicHex`: семя, положенное не той пары, ключа не даёт
+/// (как `kvartik-keygen`: «закрытый ключ не от этой сборки»). `null` — нет.
+export async function signed(seedHex, publicHex, message) {
+  const seed = typeof seedHex === "string" ? seedHex.trim().toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(seed)) return null;
+  try {
+    const key = await crypto.subtle.importKey("pkcs8", hexBytes(PKCS8_ED25519 + seed), { name: "Ed25519" }, false, ["sign"]);
+    const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, message));
+    return (await verified(publicHex, signature, message)) ? signature : null;
+  } catch {
+    return null;
+  }
+}
+
+/// Чьим ключом подписываются ключи заказов шлюза `gateway`: `server` — боевого,
+/// `test` — остальных.
+function keyClass(gateway) {
+  return LIVE_GATEWAYS.includes(gateway) ? "server" : "test";
+}
+
+/// Открытые ключи, которыми проверяется ключ, названный в заказе для
+/// продления: по заказу боевого шлюза — те, которым верит программа, а по
+/// тестовому — и пара проб.
+function trusted(cls) {
+  const real = [AUTHOR_PUBLIC, SERVER_PUBLIC].filter((key) => key !== null);
+  return cls === "server" ? real : [...real, TEST_PUBLIC];
+}
+
+/// Чем подписать ключ заказа `order` на сайте `url`: настоящий ключ — только
+/// на своём сайте, с секретом и известным программе открытым ключом; `null` —
+/// ключа здесь не выдать (заказ ждёт).
+function keySigner(order, url, env) {
+  if (keyClass(order.gateway) === "test") return { cls: "test", seed: TEST_SEED, public: TEST_PUBLIC };
+  if (url.hostname !== SITE || SERVER_PUBLIC === null || typeof env.LICENSE_KEY !== "string") return null;
+  return { cls: "server", seed: env.LICENSE_KEY, public: SERVER_PUBLIC };
+}
+
+const KEYS_OF = `SELECT max(key_until) AS last FROM orders
+  WHERE tin = ?1 AND plan = ?2 AND key_by = ?3 AND license IS NOT NULL`;
+// Ключ записывается, только если самый поздний последний день ключей того же
+// ՀՎՀՀ, тарифа и подписи — тот же, что при подсчёте: подзапрос и запись —
+// одна инструкция SQLite, а D1 исполняет их по одной. Каждая выдача сдвигает
+// его вперёд — новый ключ кончается позже основы, от которой посчитан, —
+// и двое разом не продлят одно и то же: опоздавший считает заново. Число
+// ключей так не сверить: сверка удаляет оплаченные заказы старше срока
+// хранения, и удалённый старый с выданным разом новым вернули бы число
+// прежним (ревью сессии 2).
+const KEYED = `UPDATE orders SET key_by = ?2, key_issued = ?3, key_until = ?4, license = ?5
+  WHERE id = ?1 AND state = 'paid' AND license IS NULL
+    AND (SELECT max(key_until) FROM orders WHERE tin = ?6 AND plan = ?7 AND key_by = ?2 AND license IS NOT NULL) IS ?8`;
+const RECHECKED = "UPDATE orders SET checked = ?2 WHERE id = ?1 AND state = 'paid'";
+const UNDONE = `UPDATE orders SET state = ?2, bank_status = ?3, checked = ?4, changed = ?4
+  WHERE id = ?1 AND state = 'paid' AND license IS NULL`;
+
+/// Последний день ключа, который покупатель назвал в заказе (`renews` —
+/// запись ключа), если его подпись — одного из тех, кому верит выдача класса
+/// `cls`, а ՀՎՀՀ и тариф — заказа; иначе `null`. Подпись проверена и при
+/// заказе, но классом того дня: шлюз заказа мог стать боевым между заказом
+/// и выдачей, и ключ пары проб дал бы основу настоящему ключу (ревью
+/// сессии 2).
+async function renewedUntil(order, cls) {
+  if (typeof order.renews !== "string") return null;
+  const key = parseKey(order.renews);
+  if (key !== null && key.tin === order.tin && key.plan === order.plan && (await signedBy(key, trusted(cls)))) return key.until;
+  console.error(`заказ ${order.id}: ключ продления не подписан тем, кому верит выдача, — срок со дня выдачи`);
+  return null;
+}
+
+/// Оплачен ли заказ и сейчас — перед выдачей ключа заказу, о котором шлюз
+/// не спрашивали дольше `CHECK_EVERY_MS`: `paid` — состояние конечное, сверка
+/// его больше не спрашивает, а оплату после неё мог отменить возврат (4) или
+/// отмена (3), и ключ получил бы тот, кому деньги вернули (ревью сессии 2).
+/// Возвращает заказ, каким он стал, и можно ли выдавать: шлюз молчит или
+/// ответил не о нём — нельзя, заказ ждёт; заказ другого шлюза не спросить —
+/// тоже ждёт.
+async function stillPaid(env, order, now) {
+  if (now - (order.checked ?? 0) < CHECK_EVERY_MS) return { order, ok: true };
+  if (order.gateway !== gateway(env)) return { order, ok: false };
+  const by = order.bank_id === null ? { orderNumber: order.id } : { orderId: order.bank_id };
+  const answer = await bank(env, "getOrderStatusExtended.do", { ...by, language: "en" });
+  if (answer === null || bankError(answer) !== 0 || answer.orderNumber !== order.id) return { order, ok: false };
+  if (answer.orderStatus === 2 && answer.amount === order.amount && answer.currency === DRAM) {
+    await env.ORDERS.prepare(RECHECKED).bind(order.id, now).run();
+    return { order: { ...order, checked: now }, ok: true };
+  }
+  const state = answer.orderStatus === 4 ? "refunded" : answer.orderStatus === 3 ? "cancelled" : null;
+  if (state === null) return { order, ok: false };
+  const { meta } = await env.ORDERS.prepare(UNDONE).bind(order.id, state, answer.orderStatus, now).run();
+  if (meta.changes === 1) return { order: { ...order, state, bank_status: answer.orderStatus, checked: now, changed: now }, ok: false };
+  return { order: (await read(env, order.id)) ?? order, ok: false };
+}
+
+/// Выдать ключ оплаченному заказу `order` на сайте `url`. Возвращает заказ,
+/// каким он стал; ключа не вышло — заказ прежний, и его выдаст следующий
+/// вопрос.
+async function issue(env, order, url, now) {
+  const by = keySigner(order, url, env);
+  if (by === null) return order;
+  const paid = await stillPaid(env, order, now);
+  if (!paid.ok) return paid.order;
+  order = paid.order;
+  const named = await renewedUntil(order, by.cls);
+  for (let attempt = 0; attempt < ISSUE_TRIES; attempt += 1) {
+    const counted = await env.ORDERS.prepare(KEYS_OF).bind(order.tin, order.plan, by.cls).first();
+    const base = [counted?.last ?? null, named].filter((day) => day !== null).sort().at(-1) ?? null;
+    const { issued, until } = keyTerm(order.paid, base);
+    if (until === null) return order;
+    const fields = keyFields({ tin: order.tin, plan: order.plan, issued, until, seats: order.plan === "pro" ? order.seats : null });
+    const signature = await signed(by.seed, by.public, signedBytes(fields));
+    if (signature === null) {
+      console.error(`заказ ${order.id}: ключ не подписан — секрет не той пары или не семя`);
+      return order;
+    }
+    const text = keyText(fields, signature);
+    const { meta } = await env.ORDERS.prepare(KEYED)
+      .bind(order.id, by.cls, issued, until, text, order.tin, order.plan, counted?.last ?? null)
+      .run();
+    if (meta.changes === 1) return { ...order, key_by: by.cls, key_issued: issued, key_until: until, license: text };
+    const fresh = await read(env, order.id);
+    if (fresh === null || fresh.license !== null || fresh.state !== "paid") return fresh ?? order;
+    order = fresh;
+  }
+  return order;
 }
 
 // --- Чек за оплату картой: модель под VCR (задача 90; вызов — сессия 3) ---

@@ -14,6 +14,11 @@ fn public() -> [u8; PUBLIC_KEY_BYTES] {
     signer().verifying_key().to_bytes()
 }
 
+/// Ключи, которым верят тесты: одна пара проб — как у программы ключ автора.
+fn signers() -> [[u8; PUBLIC_KEY_BYTES]; 1] {
+    [public()]
+}
+
 fn day(year: u16, month: u8, day: u8) -> Date {
     Date::new(year, month, day).expect("в тесте — существующая дата")
 }
@@ -53,14 +58,112 @@ fn standard() -> Key {
 /// чужие байты не проверили бы ни одной подписи, и окно отказало бы
 /// каждому купленному ключу. И не ключ пары проб: её закрытый ключ лежит
 /// в репозитории, и подписать ключ смог бы любой.
+///
+/// То же у каждого из ключей, которым верит программа (задача 90): ключ
+/// сервера — тоже не пара проб, ею сервер подписывает заказы тестового шлюза,
+/// и не ключ автора — иначе он не отдельный. Первым — ключ автора: им
+/// подписано почти всё, и поддельный ключ стоит лишнюю проверку, а настоящий —
+/// нет.
 #[test]
-fn the_author_key_is_a_real_point() {
-    let public = VerifyingKey::from_bytes(&PUBLIC_KEY);
-    assert!(
-        public.is_ok_and(|public| !public.is_weak()),
-        "PUBLIC_KEY — не открытый ключ Ed25519"
+fn the_trusted_keys_are_real_points() {
+    let mut failures = Vec::new();
+    for (at, key) in TRUSTED.iter().enumerate() {
+        if !VerifyingKey::from_bytes(key).is_ok_and(|public| !public.is_weak()) {
+            failures.push(format!("{at}: не открытый ключ Ed25519"));
+        }
+        if *key == self::public() {
+            failures.push(format!("{at}: ключ пары проб"));
+        }
+        if TRUSTED[..at].contains(key) {
+            failures.push(format!("{at}: повтор"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+    assert_eq!(TRUSTED.first(), Some(&PUBLIC_KEY), "первым — ключ автора");
+    assert_eq!(TRUSTED.len(), 1 + usize::from(SERVER_KEY.is_some()));
+    if let Some(server) = SERVER_KEY {
+        assert!(
+            TRUSTED.contains(&server),
+            "ключа сервера нет среди доверенных"
+        );
+    }
+}
+
+/// Ключ, подписанный парой сервера, читается и открывает срок так же, как
+/// ключ автора (задача 90): формат один, пометки, кто подписал, нет. Не тем
+/// ключом — подделка: доверенных ровно столько, сколько названо.
+#[test]
+fn a_key_of_any_trusted_signer_opens_the_term() {
+    let server = SigningKey::from_bytes(&[8; 32]);
+    let both = [public(), server.verifying_key().to_bytes()];
+    let on = tin("00054321");
+    let (issued, until) = (day(2026, 12, 3), day(2027, 12, 2));
+    let signed = |by: &SigningKey, seats: Option<u8>, plan: Plan| {
+        let signature = by
+            .sign(&Key::message(&on, plan, issued, until, seats))
+            .to_bytes();
+        Key::signed(on.clone(), plan, issued, until, seats, signature).expect("годный ключ")
+    };
+    let by_server = signed(&server, None, Plan::Standard);
+    let text = by_server.text();
+    assert_eq!(Key::read(&text, &both), Ok(by_server.clone()));
+    assert_eq!(Key::read(&text, &signers()), Err(KeyError::Forged));
+    let stranger = signed(&SigningKey::from_bytes(&[9; 32]), None, Plan::Standard);
+    assert_eq!(Key::read(&stranger.text(), &both), Err(KeyError::Forged));
+    // Автора список тоже принимает — порядок не важен.
+    assert!(standard().signed_by(&both) && standard().signed_by(&[both[1], both[0]]));
+
+    let today = day(2026, 12, 10);
+    let access = Access::new(&both, [&by_server], Some(&on), None);
+    assert_eq!(
+        access.term(),
+        Some(Term::Key {
+            plan: Plan::Standard,
+            last: until
+        })
     );
-    assert_ne!(PUBLIC_KEY, self::public(), "PUBLIC_KEY — ключ пары проб");
+    assert!(access.runs(today));
+    assert!(!Access::new(&signers(), [&by_server], Some(&on), None).runs(today));
+
+    let pro_by_server = signed(&server, Some(25), Plan::Pro);
+    assert_eq!(pro_seats(&both, [&pro_by_server]), vec![(25, until)]);
+    assert!(pro_seats(&signers(), [&pro_by_server]).is_empty());
+}
+
+/// Срок года — днями, выписанными человеком (условия, п. 4.1): продление —
+/// последний день плюс год, конец месяца — концом месяца; ключ без
+/// действующего — день перед годовщиной выдачи (задача 90). Те же пары лежат
+/// в `tools/deploy/orders/keys.json` — по ним считает и сервер сайта.
+#[test]
+fn a_year_is_counted_in_days_written_by_hand() {
+    let iso = |text: &str| Date::from_iso(text).expect("в тесте — существующая дата");
+    let mut failures = Vec::new();
+    for (last, after) in [
+        ("2027-11-08", "2028-11-08"),
+        ("2027-02-28", "2028-02-29"),
+        ("2028-02-29", "2029-02-28"),
+        ("2027-02-27", "2028-02-27"),
+        ("2026-12-31", "2027-12-31"),
+        ("2027-04-30", "2028-04-30"),
+    ] {
+        if renewal_last(iso(last)) != Some(iso(after)) {
+            failures.push(format!("продление {last}: {:?}", renewal_last(iso(last))));
+        }
+    }
+    for (issued, until) in [
+        ("2026-12-03", "2027-12-02"),
+        ("2027-01-01", "2027-12-31"),
+        ("2027-03-01", "2028-02-29"),
+        ("2028-03-01", "2029-02-28"),
+        ("2028-02-29", "2029-02-28"),
+        ("2027-05-01", "2028-04-30"),
+    ] {
+        if term_last(iso(issued)) != Some(iso(until)) {
+            failures.push(format!("выдача {issued}: {:?}", term_last(iso(issued))));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+    assert_eq!(renewal_last(iso("9999-06-30")), None);
 }
 
 /// Поля лежат так, как написано в шапке модуля: таблица выписана
@@ -152,7 +255,7 @@ fn a_key_round_trips_through_its_text() {
             .iter()
             .all(|group| group.len() == 5 && group.bytes().all(|b| ALPHABET.contains(&b)))
     );
-    assert_eq!(Key::read(&text, &public()), Ok(key.clone()));
+    assert_eq!(Key::read(&text, &signers()), Ok(key.clone()));
     assert_eq!(key.tin().as_str(), "00054321");
     assert_eq!(key.plan(), Plan::Standard);
     assert_eq!(key.issued(), day(2026, 10, 27));
@@ -173,15 +276,15 @@ fn a_pro_key_carries_its_seats() {
         (groups.len(), groups.last().map(|group| group.len())),
         (26, Some(2))
     );
-    assert_eq!(Key::read(&text, &public()), Ok(key.clone()));
+    assert_eq!(Key::read(&text, &signers()), Ok(key.clone()));
     assert_eq!((key.plan(), key.seats()), (Plan::Pro, Some(12)));
     let old = self::key("00054321", Plan::Pro, day(2026, 10, 27), day(2027, 10, 31));
     assert_eq!((old.text().len(), old.seats()), (149, Some(V1_PRO_SEATS)));
-    assert_eq!(Key::read(&old.text(), &public()), Ok(old));
+    assert_eq!(Key::read(&old.text(), &signers()), Ok(old));
     // Тот же ключ на другое число мест — другие байты, и подпись не сходится.
     let mut more = key.clone();
     more.seats = Some(99);
-    assert_eq!(Key::read(&more.text(), &public()), Err(KeyError::Forged));
+    assert_eq!(Key::read(&more.text(), &signers()), Err(KeyError::Forged));
 }
 
 /// Ключ из мессенджера или письма: строчными, без дефисов, с пробелами,
@@ -201,7 +304,7 @@ fn a_pasted_key_is_read_however_it_came() {
         text.replace('-', "\u{2011}"),
         format!("{}\r\n", text),
     ] {
-        if Key::read(&pasted, &public()).as_ref() != Ok(&key) {
+        if Key::read(&pasted, &signers()).as_ref() != Ok(&key) {
             wrong.push(pasted);
         }
     }
@@ -223,7 +326,7 @@ fn a_typo_anywhere_is_refused() {
             .expect("знак base32");
         let typo = char::from(ALPHABET[(index + 1) % ALPHABET.len()]);
         let text = format!("{}{typo}{}", &plain[..at], &plain[at + 1..]);
-        if let Ok(key) = Key::read(&text, &public()) {
+        if let Ok(key) = Key::read(&text, &signers()) {
             accepted.push(format!("{at}: {typo} → {key:?}"));
         }
     }
@@ -236,15 +339,15 @@ fn a_typo_anywhere_is_refused() {
 fn a_foreign_signature_is_forged() {
     let text = standard().text();
     let other = SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes();
-    assert_eq!(Key::read(&text, &other), Err(KeyError::Forged));
+    assert_eq!(Key::read(&text, &[other]), Err(KeyError::Forged));
     assert_eq!(
-        Key::read(&text, &[0; PUBLIC_KEY_BYTES]),
+        Key::read(&text, &[[0; PUBLIC_KEY_BYTES]]),
         Err(KeyError::Forged)
     );
     let mut forged = standard();
     forged.until = day(2099, 12, 31);
     assert!(!forged.verify(&public()), "продлённый руками ключ прошёл");
-    assert_eq!(Key::read(&forged.text(), &public()), Err(KeyError::Forged));
+    assert_eq!(Key::read(&forged.text(), &signers()), Err(KeyError::Forged));
 }
 
 /// Байты, которых автор не пишет, — не ключ; ключ новой версии — «новее»,
@@ -373,7 +476,7 @@ fn malformed_keys_are_refused() {
 fn the_trial_lasts_fourteen_days() {
     let start = day(2026, 10, 27);
     assert_eq!(trial_last(start), Some(day(2026, 11, 9)));
-    let access = Access::new(&public(), [], None, Some(start));
+    let access = Access::new(&signers(), [], None, Some(start));
     assert_eq!(
         access.term(),
         Some(Term::Trial {
@@ -387,7 +490,7 @@ fn the_trial_lasts_fourteen_days() {
     assert!(!access.runs(day(2026, 11, 10)));
     // Часы, переведённые назад, — срок идёт: принято как есть.
     assert!(access.runs(day(2026, 10, 1)));
-    let nothing = Access::new(&public(), [], None, None);
+    let nothing = Access::new(&signers(), [], None, None);
     assert_eq!(nothing.term(), None);
     assert!(!nothing.runs(start));
     assert!(!nothing.report(Quarter::new(2026, 3).expect("квартал"), start));
@@ -514,8 +617,8 @@ fn the_trial_starts_with_the_earlier_day() {
     assert_eq!(trial_start(None, Some(data)), Some(data));
     assert_eq!(trial_start(None, None), None);
     let today = day(2026, 11, 15);
-    assert!(Access::new(&public(), [], None, Some(device)).runs(today));
-    assert!(!Access::new(&public(), [], None, trial_start(Some(device), Some(data))).runs(today));
+    assert!(Access::new(&signers(), [], None, Some(device)).runs(today));
+    assert!(!Access::new(&signers(), [], None, trial_start(Some(device), Some(data))).runs(today));
 }
 
 /// Пробный период без ключа (задача 113) — только начатый не позже дня
@@ -541,7 +644,7 @@ fn no_trial_starts_after_the_edition() {
                 trial_last(start)
             ));
         }
-        let access = Access::new(&public(), [], None, Some(start));
+        let access = Access::new(&signers(), [], None, Some(start));
         let open = access.runs(start);
         if open != last.is_some() {
             wrong.push(format!("начат {start:?}: выпуск в первый день — {open}"));
@@ -549,7 +652,7 @@ fn no_trial_starts_after_the_edition() {
     }
     // Новый человек после редакции: устройство дня не помнит, данные — свежие.
     let later = edge.add_days(5).expect("дата");
-    let fresh = Access::new(&public(), [], None, trial_start(None, Some(later)));
+    let fresh = Access::new(&signers(), [], None, trial_start(None, Some(later)));
     if fresh.term().is_some()
         || fresh.runs(later)
         || fresh.report(Quarter::new(2026, 3).expect("квартал"), later)
@@ -559,7 +662,7 @@ fn no_trial_starts_after_the_edition() {
     // Копия данных с 10 ноября в браузере, открытом после редакции, — тот же
     // период, и 30 ноября он уже кончился.
     let restored = Access::new(
-        &public(),
+        &signers(),
         [],
         None,
         trial_start(Some(later), Some(day(2026, 11, 10))),
@@ -589,7 +692,7 @@ fn the_server_day_of_the_tin_counts_too() {
     let server = day(2026, 10, 20);
     let start = trial_start(trial_start(Some(device), None), Some(server));
     assert_eq!(start, Some(server));
-    assert!(!Access::new(&public(), [], None, start).runs(day(2026, 11, 15)));
+    assert!(!Access::new(&signers(), [], None, start).runs(day(2026, 11, 15)));
     let later = trial_start(
         trial_start(Some(device), Some(day(2026, 11, 1))),
         Some(day(2026, 11, 16)),
@@ -602,7 +705,7 @@ fn the_server_day_of_the_tin_counts_too() {
 #[test]
 fn quarters_ended_within_the_term_stay_open() {
     let quarter = |year, number| Quarter::new(year, number).expect("квартал");
-    let trial = Access::new(&public(), [], None, Some(day(2026, 10, 27)));
+    let trial = Access::new(&signers(), [], None, Some(day(2026, 10, 27)));
     let after = day(2026, 12, 1);
     assert!(trial.report(quarter(2026, 3), after));
     assert!(!trial.report(quarter(2026, 4), after));
@@ -611,7 +714,7 @@ fn quarters_ended_within_the_term_stay_open() {
 
     let key = standard();
     let licensed = Access::new(
-        &public(),
+        &signers(),
         [&key],
         Some(&tin("00054321")),
         Some(day(2026, 10, 27)),
@@ -641,13 +744,13 @@ fn only_a_signed_key_for_the_profile_tin_counts() {
     let mut wrong = Vec::new();
     for (case, tin) in [("другой ՀՎՀՀ", Some(tin("07654321"))), ("ՀՎՀՀ нет", None)]
     {
-        let access = Access::new(&public(), [&key], tin.as_ref(), None);
+        let access = Access::new(&signers(), [&key], tin.as_ref(), None);
         if access.runs(today) {
             wrong.push(case);
         }
     }
     let other = SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes();
-    if Access::new(&other, [&key], Some(&tin("00054321")), None).runs(today) {
+    if Access::new(&[other], [&key], Some(&tin("00054321")), None).runs(today) {
         wrong.push("чужая подпись");
     }
     assert!(wrong.is_empty(), "открыли: {wrong:?}");
@@ -664,14 +767,14 @@ fn the_longest_term_wins() {
         day(2026, 9, 30),
     );
     let pro = key("00054321", Plan::Pro, day(2026, 10, 1), day(2026, 11, 9));
-    let access = Access::new(&public(), [&old], Some(&on), Some(day(2026, 10, 27)));
+    let access = Access::new(&signers(), [&old], Some(&on), Some(day(2026, 10, 27)));
     assert_eq!(
         access.term(),
         Some(Term::Trial {
             last: day(2026, 11, 9)
         })
     );
-    let access = Access::new(&public(), [&old, &pro], Some(&on), Some(day(2026, 10, 27)));
+    let access = Access::new(&signers(), [&old, &pro], Some(&on), Some(day(2026, 10, 27)));
     assert_eq!(
         access.term(),
         Some(Term::Key {
@@ -679,7 +782,7 @@ fn the_longest_term_wins() {
             last: day(2026, 11, 9)
         })
     );
-    let access = Access::new(&public(), [&pro, &standard(), &old], Some(&on), None);
+    let access = Access::new(&signers(), [&pro, &standard(), &old], Some(&on), None);
     assert_eq!(access.term().map(Term::last), Some(day(2027, 10, 31)));
 }
 
@@ -705,7 +808,7 @@ fn a_known_term_matches_the_checked_one() {
         ("кончившийся", vec![&old]),
         ("годовой", vec![&old, &year]),
     ] {
-        let checked = Access::new(&public(), keys, Some(&on), Some(start));
+        let checked = Access::new(&signers(), keys, Some(&on), Some(start));
         let known = Access::known(trial_last(start), checked.key());
         for today in [
             start,
@@ -725,7 +828,7 @@ fn a_known_term_matches_the_checked_one() {
             }
         }
     }
-    let expired = Access::new(&public(), [&old], Some(&on), Some(start));
+    let expired = Access::new(&signers(), [&old], Some(&on), Some(start));
     assert_eq!(expired.key(), Some((Plan::Standard, day(2026, 9, 30))));
     assert_eq!(
         expired.term(),
@@ -875,7 +978,7 @@ fn a_key_is_entered_once() {
 fn a_pro_key_opens_its_first_places() {
     let (issued, last) = (day(2026, 11, 1), day(2027, 10, 31));
     let two = pro("07654321", issued, last, 2);
-    let seats = pro_seats(&public(), [&two]);
+    let seats = pro_seats(&signers(), [&two]);
     let mut wrong = Vec::new();
     for (place, expected) in [
         (Some(0), Some((Plan::Pro, last))),
@@ -889,14 +992,14 @@ fn a_pro_key_opens_its_first_places() {
         }
     }
     let other = SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes();
-    if !pro_seats(&other, [&two]).is_empty() {
+    if !pro_seats(&[other], [&two]).is_empty() {
         wrong.push("чужая подпись дала места".to_owned());
     }
-    if !pro_seats(&public(), [&standard()]).is_empty() {
+    if !pro_seats(&signers(), [&standard()]).is_empty() {
         wrong.push("«Стандарт» дал места".to_owned());
     }
     let old = key("07654321", Plan::Pro, issued, day(2027, 1, 31));
-    let old_seats = pro_seats(&public(), [&old]);
+    let old_seats = pro_seats(&signers(), [&old]);
     if seat(&old_seats, Some(29)) != Some((Plan::Pro, day(2027, 1, 31)))
         || seat(&old_seats, Some(30)).is_some()
     {
@@ -914,11 +1017,11 @@ fn the_longest_pro_key_with_a_place_counts() {
     let wide = pro("07654321", issued, day(2027, 3, 31), 50);
     let long = pro("07654321", issued, day(2027, 10, 31), 30);
     let ended = pro("07654321", day(2025, 11, 1), day(2026, 10, 31), 30);
-    let all = pro_seats(&public(), [&wide, &long, &ended]);
+    let all = pro_seats(&signers(), [&wide, &long, &ended]);
     assert_eq!(seat(&all, Some(0)), Some((Plan::Pro, day(2027, 10, 31))));
     assert_eq!(seat(&all, Some(40)), Some((Plan::Pro, day(2027, 3, 31))));
     assert_eq!(
-        seat(&pro_seats(&public(), [&ended]), Some(0)),
+        seat(&pro_seats(&signers(), [&ended]), Some(0)),
         Some((Plan::Pro, day(2026, 10, 31)))
     );
 }
@@ -938,7 +1041,7 @@ fn the_same_pro_key_counts_once() {
         one.clone(),
     ];
     assert_eq!(
-        pro_seats(&public(), copies.iter()),
+        pro_seats(&signers(), copies.iter()),
         [(30, day(2027, 10, 31)), (30, day(2027, 6, 30))]
     );
 }
@@ -949,7 +1052,7 @@ fn the_same_pro_key_counts_once() {
 fn a_seat_joins_the_own_key() {
     let on = tin("00054321");
     let start = day(2026, 10, 27);
-    let own = Access::new(&public(), [&standard()], Some(&on), Some(start));
+    let own = Access::new(&signers(), [&standard()], Some(&on), Some(start));
     let mut wrong = Vec::new();
     for (seat, expected) in [
         (None, Some((Plan::Standard, day(2027, 10, 31)))),
@@ -970,7 +1073,7 @@ fn a_seat_joins_the_own_key() {
             wrong.push(format!("{seat:?}: {:?}", own.with_seat(seat).key()));
         }
     }
-    let trial = Access::new(&public(), [], None, Some(start));
+    let trial = Access::new(&signers(), [], None, Some(start));
     let seated = trial.with_seat(Some((Plan::Pro, day(2027, 10, 31))));
     if seated.term()
         != Some(Term::Key {
@@ -1028,11 +1131,11 @@ fn the_first_documents_need_no_key() {
         day(2026, 9, 30),
     );
     let year = standard();
-    let none = Access::new(&public(), [], Some(&on), None);
-    let expired = Access::new(&public(), [&ended], Some(&on), None);
-    let trial_over = Access::new(&public(), [], Some(&on), Some(day(2026, 11, 8)));
-    let trial_runs = Access::new(&public(), [], Some(&on), Some(LAST_TRIAL_START));
-    let keyed = Access::new(&public(), [&year], Some(&on), None);
+    let none = Access::new(&signers(), [], Some(&on), None);
+    let expired = Access::new(&signers(), [&ended], Some(&on), None);
+    let trial_over = Access::new(&signers(), [], Some(&on), Some(day(2026, 11, 8)));
+    let trial_runs = Access::new(&signers(), [], Some(&on), Some(LAST_TRIAL_START));
+    let keyed = Access::new(&signers(), [&year], Some(&on), None);
     let mut wrong = Vec::new();
     for (case, access, when, running) in [
         ("без ключа", none, today, false),

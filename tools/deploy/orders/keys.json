@@ -1,0 +1,27 @@
+{
+  "about": "Образцы ключа лицензии и счёта срока (задача 90, этап 2, сессия 2). Ключи подписало ядро (`license::Key`, ed25519-dalek) парой проб тестов — семя 07 в каждом байте, её закрытый ключ не секрет, а программа ей не верит. Сервер сайта (`_worker.js`) обязан выдать те же ключи байт в байт и посчитать те же дни (`tools/deploy/orders/test.mjs`), а что это ключи ядра и дни ядра, сверяет `crates/app/tests/server.rs`.",
+  "public": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+  "keys": [
+    { "tin": "00054321", "plan": "standard", "issued": "2026-10-27", "until": "2027-10-31", "seats": null, "text": "AEAAB-VBRAE-D6UCQ-3A7VQ-UH7MN-R54DQ-MFJ5S-HLNDS-2YA6Z-JEPGU-J4ZQ7-RNYDV-KKNMJ-WIUFW-RVCLO-PTHFL-YRRTL-HCZ4S-K53JS-XXJER-7PV56-5BFAP-ALZPA-5HHOZ-HVXQG" },
+    { "tin": "07654321", "plan": "pro", "issued": "2026-12-03", "until": "2027-12-02", "seats": 25, "text": "AIAHJ-S5RAI-D6UDA-DA7VQ-YAQZB-QTUFZ-SVSVD-JFKQG-3PACY-Q272J-LG5LM-CACHV-7VCS6-RP7XJ-GH6MY-PTJIK-74YR7-EWFPY-KINFA-WIGBA-35DQ7-LXD65-LCSB7-KM7UU-NKVOA-DQ" },
+    { "tin": "12345678", "plan": "pro", "issued": "2028-02-29", "until": "2029-02-28", "seats": 100, "text": "AIALY-YKOAI-D6YAQ-5A7WQ-EHDE4-VLSOE-3W3OO-2QRE2-HBQ66-ZK7TY-U6HHG-DHP4D-OZLZV-3E72J-BKNUY-2LMGB-PHNNF-NAMSG-HUVLH-WTJZD-CPLD3-MMFWO-DVTHB-X4FBP-PXCMU-AA" },
+    { "tin": "00000001", "plan": "standard", "issued": "2026-12-31", "until": "2027-12-30", "seats": null, "text": "AEAAA-AABAE-D6UDA-7A7VQ-YHWSU-KBVGI-5X3VQ-CBTGS-WTFTM-MQ5UQ-7UCY3-PB52W-TW7U4-GOHLJ-S3STZ-VPHOM-XFWF3-MY2AS-PSZI7-SC3WR-53TIY-KZLYU-ATVBP-SBBVZ-DZPQW" },
+    { "tin": "99999999", "plan": "pro", "issued": "2026-01-01", "until": "2026-12-31", "seats": 10, "text": "AIC7L-YH7AI-D6UAI-BA7VA-YHYK5-5RH3R-BTX2K-I3VFZ-N4F4K-AQJAK-ILPS3-5RCD4-JC73E-QTKNS-PXRYZ-ZOMQG-JPAVR-UV2GT-EF4SS-HFMGJ-5CEKO-O4PJJ-FYZUH-UTU63-U5HH4-BA" }
+  ],
+  "renewal": [
+    ["2027-11-08", "2028-11-08"],
+    ["2027-02-28", "2028-02-29"],
+    ["2028-02-29", "2029-02-28"],
+    ["2027-02-27", "2028-02-27"],
+    ["2026-12-31", "2027-12-31"],
+    ["2027-04-30", "2028-04-30"]
+  ],
+  "first": [
+    ["2026-12-03", "2027-12-02"],
+    ["2027-01-01", "2027-12-31"],
+    ["2027-03-01", "2028-02-29"],
+    ["2028-03-01", "2029-02-28"],
+    ["2028-02-29", "2029-02-28"],
+    ["2027-05-01", "2028-04-30"]
+  ]
+}

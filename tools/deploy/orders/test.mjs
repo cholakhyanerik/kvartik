@@ -185,7 +185,7 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
     checks.check("заказы: в базе — только утверждённые столбцы, о покупателе — только ՀՎՀՀ",
       columns === "id,created,changed,tin,plan,seats,amount,lang,terms,gateway,state,bank_id,bank_status,action_code,"
         + "bank_error,checked,paid,receipt,receipt_key,receipt_tries,receipt_sent,sale_id,receipt_url,receipt_error,"
-        + "receipt_checked", columns);
+        + "receipt_checked,renews,key_by,key_issued,key_until,license", columns);
 
     // Отказы — до базы и до шлюза.
     const asked = bank.state.asked.length;
@@ -260,17 +260,19 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
     bank.state.status = (params) => status({ ...first, bank_id: params.orderId }, 2);
     const before = bank.state.asked.length;
     const returned = await get(`/api/order/${first.id}/back?lang=hy&orderId=${first.bank_id}`);
+    const returnedBody = await returned.json();
     const paid = row(first.id);
     const statusAsk = bank.state.asked.at(-1);
     checks.check("заказы: возврат покупателя — сервер спрашивает шлюз по orderId и видит оплату",
-      returned.status === 200 && (await returned.text()) === `{"state":"paid"}` && paid.state === "paid"
+      returned.status === 200 && returnedBody.state === "paid" && paid.state === "paid"
         && typeof paid.paid === "number" && paid.bank_status === 2 && bank.state.asked.length === before + 1
         && statusAsk.address === `${EPG}getOrderStatusExtended.do` && statusAsk.params.orderId === first.bank_id
         && statusAsk.params.password === env.EPG_PASSWORD, JSON.stringify(paid));
     const again = bank.state.asked.length;
-    const once = await get(`/api/order/${first.id}/back`);
-    checks.check("заказы: оплаченный — шлюз больше не спрашивается, момент оплаты прежний",
-      (await once.text()) === `{"state":"paid"}` && bank.state.asked.length === again && row(first.id).paid === paid.paid);
+    const once = await (await get(`/api/order/${first.id}/back`)).json();
+    checks.check("заказы: оплаченный — шлюз больше не спрашивается, момент оплаты прежний, ключ тот же",
+      once.state === "paid" && once.key === returnedBody.key && bank.state.asked.length === again && row(first.id).paid === paid.paid,
+      JSON.stringify(once));
 
     // Оплата не та, отказ, срок, отмена.
     const fresh = async () => {
@@ -454,6 +456,284 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
       console.log = log;
     }
     checks.check("сверка: обработчик расписания зовёт её", logged.includes("сверка заказов"), logged);
+
+    // Ключ лицензии (сессия 2): запись — как у ядра, выдача — только по
+    // оплате, срок — как `kvartik-keygen issue --renew`, настоящий ключ —
+    // только боевым шлюзом на своём сайте.
+    raw.exec("DELETE FROM orders");
+    const SEED = "07".repeat(32);
+    const samples = JSON.parse(fs.readFileSync(path.join(HERE, "keys.json"), "utf8"));
+    const sampleMiss = [];
+    for (const sample of samples.keys) {
+      const fields = site.keyFields(sample);
+      const signature = await site.signed(SEED, samples.public, site.signedBytes(fields));
+      const text = signature === null ? null : site.keyText(fields, signature);
+      if (text !== sample.text) sampleMiss.push(`${sample.tin}: записал ${text}`);
+      const parsed = site.parseKey(sample.text.toLowerCase().replaceAll("-", " "));
+      if (parsed?.tin !== sample.tin || parsed.plan !== sample.plan || parsed.issued !== sample.issued
+        || parsed.until !== sample.until || parsed.seats !== sample.seats) {
+        sampleMiss.push(`${sample.tin}: прочёл ${JSON.stringify(parsed)}`);
+      } else if (!(await site.signedBy(parsed, [samples.public]))) {
+        sampleMiss.push(`${sample.tin}: подпись не сошлась`);
+      }
+    }
+    checks.check("ключ: сервер пишет ключ, как ядро, — образцы keys.json байт в байт — и читает их обратно",
+      sampleMiss.length === 0 && samples.keys.length >= 4, sampleMiss.join("; "));
+    const dayMiss = [
+      ...samples.renewal.map(([from, want]) => ["продление", from, want, site.renewalLast(from)]),
+      ...samples.first.map(([from, want]) => ["выдача", from, want, site.termLast(from)]),
+    ].filter(([, , want, got]) => got !== want).map(([what, from, want, got]) => `${what} ${from}: ${got}, а не ${want}`);
+    checks.check("ключ: срок — дни ядра: продление и год со дня выдачи", dayMiss.length === 0, dayMiss.join("; "));
+    const sampleFields = site.keyFields(samples.keys[0]);
+    const sampleSignature = await site.signed(SEED, samples.public, site.signedBytes(sampleFields));
+    const notKeys = [
+      "", "AEAAB", null, 42, "Я".repeat(10), "A".repeat(300), `${samples.keys[0].text}A`,
+      site.keyText(Uint8Array.from([3, ...sampleFields.slice(1)]), sampleSignature),
+      site.keyText(site.keyFields({ ...samples.keys[0], issued: "2027-10-31", until: "2026-10-27" }), sampleSignature),
+      site.keyText(site.keyFields({ ...samples.keys[0], seats: 5 }), sampleSignature),
+    ].filter((text) => site.parseKey(text) !== null);
+    checks.check("ключ: не ключ, ключ новее, срок раньше выпуска и «Стандарт» с местами — не ключ", notKeys.length === 0,
+      notKeys.map(String).join("; "));
+    checks.check("ключ: семя не той пары и не семя — подписи нет",
+      (await site.signed("09".repeat(32), samples.public, site.signedBytes(sampleFields))) === null
+        && (await site.signed("не семя", samples.public, site.signedBytes(sampleFields))) === null);
+
+    // Выдача: оплачен в 21:30 UTC — в Ереване уже следующий день.
+    const paidAt = Date.parse("2026-12-03T21:30:00Z");
+    // Шлюз подтверждает оплату каждого заказа: выдача заказу, о котором его
+    // давно не спрашивали, спрашивает снова (`stillPaid`).
+    const paidStatus = (params) => {
+      const o = raw.prepare("SELECT * FROM orders WHERE bank_id = ?1 OR id = ?2").get(params.orderId ?? "", params.orderNumber ?? "");
+      return o ? status(o, 2) : { errorCode: "6", errorMessage: "Order not found" };
+    };
+    bank.state.status = paidStatus;
+    const renewSample = samples.keys.find((sample) => sample.tin === "00054321");
+    const signedText = async (fields) => {
+      const bytes = site.keyFields(fields);
+      return site.keyText(bytes, await site.signed(SEED, samples.public, site.signedBytes(bytes)));
+    };
+    const keyed = (id, fields = {}) => {
+      put(id, { state: "paid", bank_id: crypto.randomUUID(), ...fields });
+      raw.prepare("UPDATE orders SET paid = ?2, renews = ?3 WHERE id = ?1").run(id, fields.paid ?? paidAt, fields.renews ?? null);
+      return row(id);
+    };
+    const keyOf = async (answer) => site.parseKey((await answer.json()).key ?? "");
+    const firstPaid = keyed("a".repeat(32));
+    const oneAnswer = await get(`/api/order/${firstPaid.id}/back`);
+    const oneBody = await oneAnswer.clone().json();
+    const oneKey = await keyOf(oneAnswer);
+    checks.check("ключ: оплаченному — ключ пары проб с пометкой test: выдан в день оплаты по Еревану, срок — год",
+      oneBody.state === "paid" && oneBody.test === true && oneKey?.tin === TIN && oneKey.plan === "standard"
+        && oneKey.seats === null && oneKey.issued === "2026-12-04" && oneKey.until === "2027-12-03"
+        && (await site.signedBy(oneKey, [samples.public])), JSON.stringify(oneBody));
+    checks.check("ключ: ответ с ключом — мимо кэша, без Referer и не для поиска",
+      oneAnswer.headers.get("Cache-Control") === "no-store" && oneAnswer.headers.get("Referrer-Policy") === "no-referrer"
+        && oneAnswer.headers.get("X-Robots-Tag") === "noindex");
+    checks.check("ключ: в заказе — чьей подписью, дни и запись ключа",
+      row(firstPaid.id).key_by === "test" && row(firstPaid.id).key_issued === "2026-12-04" && row(firstPaid.id).key_until === "2027-12-03"
+        && row(firstPaid.id).license === oneBody.key, JSON.stringify(row(firstPaid.id)));
+    const second = keyed("b".repeat(32), { paid: paidAt + 3600_000 });
+    const secondKey = await keyOf(await get(`/api/order/${second.id}`));
+    checks.check("ключ: второй на тот же ՀՎՀՀ и тариф, пока первый идёт, — со дня после него, как --renew",
+      secondKey?.until === "2028-12-03" && secondKey.issued === "2026-12-04", JSON.stringify(secondKey));
+    const proPaid = keyed("c".repeat(32), { plan: "pro", seats: 25, amount: 30_000_000 });
+    const proKey = await keyOf(await get(`/api/order/${proPaid.id}`));
+    checks.check("ключ: «Pro» — версии 2 с местами заказа, и «Стандарт» того же ՀՎՀՀ его не продлевает",
+      proKey?.plan === "pro" && proKey.seats === 25 && proKey.until === "2027-12-03", JSON.stringify(proKey));
+    const named = keyed("d".repeat(32), { tin: "00054321", renews: renewSample.text });
+    const lapsed = keyed("e".repeat(32), {
+      tin: "00000002",
+      renews: await signedText({ tin: "00000002", plan: "standard", issued: "2025-07-01", until: "2026-06-30", seats: null }),
+    });
+    const namedKey = await keyOf(await get(`/api/order/${named.id}`));
+    const lapsedKey = await keyOf(await get(`/api/order/${lapsed.id}`));
+    checks.check("ключ: названный в заказе ключ идёт в день оплаты — продление от него; кончился — год со дня выдачи",
+      namedKey?.until === "2028-10-31" && lapsedKey?.until === "2027-12-03", `${namedKey?.until} ${lapsedKey?.until}`);
+    put("f".repeat(32), { state: "registered", bank_id: crypto.randomUUID(), checked: Date.now() });
+    put("0".repeat(32), { state: "mismatch", bank_id: crypto.randomUUID() });
+    // Возврат денег после выдачи человек отмечает в базе сам: ключ остаётся
+    // в заказе (список выданного), но адрес заказа его больше не показывает.
+    put("9".repeat(32), { state: "refunded", bank_id: crypto.randomUUID() });
+    raw.prepare("UPDATE orders SET license = ?2, key_by = 'test' WHERE id = ?1").run("9".repeat(32), oneBody.key);
+    const unpaidBody = await (await get(`/api/order/${"f".repeat(32)}`)).json();
+    const mismatchBody = await (await get(`/api/order/${"0".repeat(32)}`)).json();
+    const refundedBody = await (await get(`/api/order/${"9".repeat(32)}`)).json();
+    // Возврат после оплаты, которую сервер записал, а ключа ещё не выдал: при
+    // выдаче шлюз спрашивается снова.
+    const undone = keyed("1".repeat(32), { tin: "00000006" });
+    bank.state.status = (params) => (params.orderId === undone.bank_id ? status(undone, 4) : paidStatus(params));
+    const undoneBody = await (await get(`/api/order/${undone.id}`)).json();
+    bank.state.status = paidStatus;
+    const quietPaid = keyed("2".repeat(32), { tin: "00000006" });
+    bank.state.down = true;
+    const quietBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+    bank.state.down = false;
+    const askedBefore = bank.state.asked.length;
+    const laterBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+    const againBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+    checks.check("ключ: давно записанную оплату шлюз подтверждает снова — возврат: refunded без ключа, молчит — ждать, подтвердил — ключ",
+      undoneBody.state === "refunded" && !("key" in undoneBody) && row(undone.id).state === "refunded"
+        && row(undone.id).license === null && quietBody.state === "paid" && !("key" in quietBody)
+        && typeof laterBody.key === "string" && againBody.key === laterBody.key && bank.state.asked.length === askedBefore + 1,
+      `${JSON.stringify(undoneBody)} ${JSON.stringify(quietBody)} ${JSON.stringify(laterBody)} ${bank.state.asked.length - askedBefore}`);
+    checks.check("ключ: неоплаченному и mismatch — ключа нет, а возвращённому — не показывается",
+      !("key" in unpaidBody) && !("key" in mismatchBody) && !("key" in refundedBody) && row("0".repeat(32)).license === null,
+      `${JSON.stringify(unpaidBody)} ${JSON.stringify(mismatchBody)} ${JSON.stringify(refundedBody)}`);
+
+    // Двое на один ՀՎՀՀ разом: оба сосчитали ключи, прежде чем кто-то
+    // записал, — записывает первый, второй считает заново и продлевает.
+    const racer1 = keyed("5".repeat(32), { tin: "00000004" });
+    const racer2 = keyed("6".repeat(32), { tin: "00000004", paid: paidAt + 1000 });
+    let countedKeys = 0;
+    let bothCounted;
+    const gate = new Promise((resolve) => { bothCounted = resolve; });
+    const plainPrepare = db.prepare;
+    db.prepare = (sql) => {
+      const statement = plainPrepare(sql);
+      if (sql.startsWith("SELECT max(key_until) AS last")) {
+        return { bind: (...args) => ({ first: async () => {
+          const out = await statement.bind(...args).first();
+          countedKeys += 1;
+          if (countedKeys === 2) bothCounted();
+          return out;
+        } }) };
+      }
+      if (sql.startsWith("UPDATE orders SET key_by")) {
+        return { bind: (...args) => ({ run: async () => { await gate; return statement.bind(...args).run(); } }) };
+      }
+      return statement;
+    };
+    const raced = await Promise.all([get(`/api/order/${racer1.id}`), get(`/api/order/${racer2.id}`)].map(async (answer) => keyOf(await answer)));
+    db.prepare = plainPrepare;
+    const racedUntil = raced.map((key) => key?.until).sort().join();
+    checks.check("ключ: два заказа на один ՀՎՀՀ разом — два года подряд, а не один дважды",
+      racedUntil === "2027-12-03,2028-12-03" && countedKeys >= 3, `${racedUntil}, сосчитано ${countedKeys}`);
+    // Между подсчётом и записью сверка удалила старый ключ, а другой заказ
+    // выдал новый: число ключей то же, последний день — нет.
+    const ancient = keyed("31".repeat(16), { tin: "00000005", paid: Date.parse("2020-01-10T10:00:00Z") });
+    await get(`/api/order/${ancient.id}`);
+    const target = keyed("32".repeat(16), { tin: "00000005" });
+    let swapped = false;
+    const casPrepare = db.prepare;
+    db.prepare = (sql) => {
+      const statement = casPrepare(sql);
+      if (!sql.startsWith("UPDATE orders SET key_by") || swapped) return statement;
+      return { bind: (...args) => ({ run: async () => {
+        swapped = true;
+        raw.prepare("DELETE FROM orders WHERE id = ?1").run(ancient.id);
+        raw.prepare(`INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, state, paid,
+            key_by, key_issued, key_until, license)
+          VALUES (?1, 1, 1, '00000005', 'standard', NULL, 2400000, 'hy', ?2, 'epg.example', 'paid', 1,
+            'test', '2027-05-06', '2028-05-05', 'X')`).run("33".repeat(16), TERMS);
+        return statement.bind(...args).run();
+      } }) };
+    };
+    const targetKey = await keyOf(await get(`/api/order/${target.id}`));
+    db.prepare = casPrepare;
+    checks.check("ключ: старый ключ удалён и новый выдан между подсчётом и записью — продление от нового, а не по прежнему числу",
+      swapped && targetKey?.until === "2029-05-05", JSON.stringify(targetKey));
+
+    // Заказ с ключом для продления.
+    bank.state.register = () => ({ errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/epg/pay" });
+    const withRenew = await ask({ ...standard, tin: "00054321", renew: renewSample.text });
+    const withRenewBody = await withRenew.json();
+    checks.check("заказ: с ключом для продления — 200, в заказе — его запись: подпись проверится и при выдаче",
+      withRenew.status === 200 && row(withRenewBody.order)?.renews === renewSample.text, `${withRenew.status} ${JSON.stringify(withRenewBody)}`);
+    const otherSeed = "09".repeat(32);
+    const otherKey = await crypto.subtle.importKey("pkcs8", Buffer.from(`302e020100300506032b657004220420${otherSeed}`, "hex"),
+      { name: "Ed25519" }, false, ["sign"]);
+    const forgedFields = site.keyFields(renewSample);
+    const forged = site.keyText(forgedFields,
+      new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, otherKey, site.signedBytes(forgedFields))));
+    const rowsBefore = rows().length;
+    const renewRefused = [];
+    for (const [name, body] of [
+      ["ключ на другой ՀՎՀՀ", { ...standard, renew: renewSample.text }],
+      ["ключ другого тарифа", { ...standard, tin: "00054321", plan: "pro", seats: 10, renew: renewSample.text }],
+      ["не ключ", { ...standard, tin: "00054321", renew: "не ключ" }],
+      ["чужая подпись", { ...standard, tin: "00054321", renew: forged }],
+    ]) {
+      const answer = await ask(body);
+      const text = await answer.text();
+      if (answer.status !== 400 || text !== `{"error":"renew"}`) renewRefused.push(`${name}: ${answer.status} ${text}`);
+    }
+    checks.check("заказ: ключ для продления на другой ՀՎՀՀ, другого тарифа, не ключ и с чужой подписью — 400 «renew», без записи",
+      renewRefused.length === 0 && rows().length === rowsBefore, renewRefused.join("; "));
+
+    // Боевой шлюз — тот же файл с боевыми постоянными: шлюз заказа боевой,
+    // открытый ключ сервера известен, сайт — свой.
+    const serverSeed = "08".repeat(32);
+    const serverPrivate = await crypto.subtle.importKey("pkcs8",
+      Buffer.from(`302e020100300506032b657004220420${serverSeed}`, "hex"), { name: "Ed25519" }, true, ["sign"]);
+    const serverPublic = Buffer.from((await crypto.subtle.exportKey("jwk", serverPrivate)).x, "base64url").toString("hex");
+    let liveText = fs.readFileSync(copy, "utf8");
+    for (const [from, to] of [
+      ["const LIVE_GATEWAYS = [];", `const LIVE_GATEWAYS = ["epg.example"];`],
+      ["const SERVER_PUBLIC = null;", `const SERVER_PUBLIC = "${serverPublic}";`],
+      [`const SITE = "kvartik.com";`, `const SITE = "kvartik.example";`],
+    ]) {
+      if (liveText.split(from).length !== 2) throw new Error(`в _worker.js нет «${from}» ровно один раз`);
+      liveText = liveText.replace(from, to);
+    }
+    const liveFile = path.join(work, "live.mjs");
+    fs.writeFileSync(liveFile, liveText);
+    const live = (await import(pathToFileURL(liveFile).href)).default;
+    const liveGet = (address, to, origin = ORIGIN) => live.fetch(new Request(`${origin}${address}`), to);
+    const liveEnv = { ...env, LICENSE_KEY: `${serverSeed.toUpperCase()}\n` };
+    const before3 = keyed("7".repeat(32), { tin: "00000003" });
+    await get(`/api/order/${before3.id}`);
+    const real = keyed("8".repeat(32), { tin: "00000003", paid: paidAt + 1000 });
+    const errors = [];
+    const logError = console.error;
+    console.error = (line) => { errors.push(String(line)); };
+    const noSecret = await (await liveGet(`/api/order/${real.id}`, env)).json();
+    const preview = await (await liveGet(`/api/order/${real.id}`, liveEnv, "https://3f2a.kvartik.pages.dev")).json();
+    const wrongPair = await (await liveGet(`/api/order/${real.id}`, { ...env, LICENSE_KEY: SEED })).json();
+    console.error = logError;
+    checks.check("ключ: настоящий — не без секрета, не на предпросмотре и не семенем другой пары: заказ ждёт",
+      noSecret.state === "paid" && !("key" in noSecret) && !("key" in preview) && !("key" in wrongPair)
+        && row(real.id).license === null && errors.some((line) => line.includes("не той пары")),
+      `${JSON.stringify(noSecret)} ${JSON.stringify(preview)} ${JSON.stringify(wrongPair)}`);
+    const realAnswer = await (await liveGet(`/api/order/${real.id}`, liveEnv)).json();
+    const realKey = site.parseKey(realAnswer.key ?? "");
+    checks.check("ключ: по боевому шлюзу на своём сайте — ключом сервера, без пометки test; ключ пары проб того же ՀՎՀՀ его не продлевает",
+      realKey !== null && !("test" in realAnswer) && (await site.signedBy(realKey, [serverPublic]))
+        && !(await site.signedBy(realKey, [samples.public])) && realKey.until === "2027-12-03" && row(real.id).key_by === "server",
+      JSON.stringify(realAnswer));
+    // Шлюз заказа стал боевым между заказом и выдачей: ключ пары проб,
+    // принятый при заказе, основой настоящего ключа не станет.
+    const switched = keyed("ab".repeat(16), { tin: "00054321", renews: renewSample.text, paid: paidAt + 2000 });
+    const switchErrors = [];
+    console.error = (line) => { switchErrors.push(String(line)); };
+    const switchedBody = await (await liveGet(`/api/order/${switched.id}`, liveEnv)).json();
+    console.error = logError;
+    const switchedKey = site.parseKey(switchedBody.key ?? "");
+    checks.check("ключ: шлюз заказа стал боевым после заказа — ключ пары проб, названный тогда, настоящий ключ не продлевает",
+      switchedKey?.until === "2027-12-03" && row(switched.id).key_by === "server"
+        && switchErrors.some((line) => line.includes("ключ продления")), JSON.stringify(switchedBody));
+    const liveRenew = await live.fetch(new Request(`${ORIGIN}/api/order`, {
+      method: "POST", body: JSON.stringify({ ...standard, tin: "00054321", renew: renewSample.text }),
+      headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json" },
+    }), env);
+    checks.check("заказ боевого шлюза: ключ пары проб для продления — 400 «renew»: программа ему не верит",
+      liveRenew.status === 400 && (await liveRenew.text()) === `{"error":"renew"}`);
+
+    // Срок хранения оплаченных — пять лет после конца года оплаты по Еревану.
+    raw.exec("DELETE FROM orders");
+    const lastOf2026 = put("1".repeat(32), { state: "paid" });
+    raw.prepare("UPDATE orders SET paid = ?2 WHERE id = ?1").run(lastOf2026.id, Date.parse("2026-12-31T19:59:00Z"));
+    const firstOf2027 = put("2".repeat(32), { state: "paid" });
+    raw.prepare("UPDATE orders SET paid = ?2 WHERE id = ?1").run(firstOf2027.id, Date.parse("2026-12-31T20:00:00Z"));
+    put("3".repeat(32), { state: "mismatch", created: Date.parse("2026-06-01T00:00:00Z") });
+    put("4".repeat(32), { state: "refunded", created: Date.parse("2026-06-01T00:00:00Z") });
+    const kept = await site.reconcile(env, Date.parse("2031-12-31T19:59:00Z"));
+    const keptRows = rows().length;
+    const dropped = await site.reconcile(env, Date.parse("2031-12-31T20:00:00Z"));
+    const left = rows().map((o) => o.id[0]).join();
+    checks.check("сверка: оплаченный хранится пять лет после конца года оплаты по Еревану — и mismatch с refunded так же",
+      kept.forgotten === 0 && keptRows === 4 && dropped.forgotten === 3 && left === "2", `${JSON.stringify(kept)} ${JSON.stringify(dropped)} ${left}`);
+    checks.check("сверка: с какого момента хранятся оплаченные — 1 января по Еревану пять лет назад",
+      site.keptPaidSince(Date.parse("2032-06-01T00:00:00Z")) === Date.parse("2026-12-31T20:00:00Z"));
 
     // Чек VCR: модель (вызов — сессия 3).
     raw.exec("DELETE FROM orders");

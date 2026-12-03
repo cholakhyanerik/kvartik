@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.234",
+      "date": "2026-12-03",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.233",
       "date": "2026-12-03",
       "hy": [
@@ -302,22 +315,6 @@
       ],
       "en": [
         "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.214",
-      "date": "2026-11-27",
-      "hy": [
-        "Եթե բոլոր ԱՁ-ների պատճենը չհավաքվեց, որովհետև տվյալներն անընդհատ փոխվում էին (հավանաբար մեկ այլ ներդիրում), ծրագիրն այժմ ասում է դա և խորհուրդ է տալիս փակել Kvartik-ի մյուս ներդիրները, այլ ոչ թե գրում, որ դիտարկիչը սխալ տվեց։",
-        "Ուղղում՝ նախորդ տարբերակի մասին. մեծ պատճենի մասերը չեն պահպանվում անմիջապես, երբ պատրաստ են. դրանց հղումները հայտնվում են, երբ պատրաստ են բոլորը, իսկ ավտոմատ պատճենը թղթապանակում դնում է միայն ամբողջական պատճեն։"
-      ],
-      "ru": [
-        "Если копия всех ИП не собралась, потому что данные всё время менялись (наверное, в другой вкладке), программа говорит теперь это словами и советует закрыть другие вкладки Kvartik, а не пишет, что браузер ответил ошибкой.",
-        "Поправка к заметке о прошлой версии: части большой копии не сохраняются сразу, как готовы, — ссылки на них появляются, когда готовы все, а автокопия кладёт в папку только целую копию."
-      ],
-      "en": [
-        "If a backup of all IEs couldn’t be put together because the data kept changing (probably in another tab), the app now says so and suggests closing other Kvartik tabs, instead of saying the browser returned an error.",
-        "A correction to the previous version’s note: the parts of a large backup aren’t saved as soon as each is ready; the links appear once all of them are, and the automatic backup puts only a whole backup in the folder."
       ]
     }
   ]

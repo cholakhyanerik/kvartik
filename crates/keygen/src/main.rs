@@ -16,7 +16,11 @@
 //! Продление заранее (условия, п. 4.1, редакция от 13.11.2026; задача 97) —
 //! [`RENEW`] вместо `--until`: последний день нового ключа программа берёт из
 //! того же журнала сама ([`renewal`]). Глазами по журналу ошибка на день —
-//! подарок покупателю или его потерянный день.
+//! подарок покупателю или его потерянный день. Ключи, которые выдал сервер
+//! сайта при оплате картой (задача 90, сессия 2), в журнал не попадают — они
+//! в его базе заказов, — поэтому ключ покупателя можно назвать флагом
+//! [`AFTER`]: его подпись — автора или сервера, ՀՎՀՀ и тариф — заказа, и
+//! продление считается от самого долгого из него и журнала.
 //!
 //! Ключ «Pro» (задача 38) — версии 2, с числом мест: столько ИП конторы он
 //! открывает. Число ставит автор флагом `--seats`, а без флага — у продления
@@ -47,6 +51,7 @@
 //! kvartik-keygen pair <путь закрытого ключа>
 //! kvartik-keygen issue --tin 00054321 --plan standard --until 2027-10-10 [--key <путь закрытого ключа>]
 //! kvartik-keygen issue --tin 00054321 --plan standard --renew [--key <путь закрытого ключа>]
+//! kvartik-keygen issue --tin 00054321 --plan standard --renew --after <ключ покупателя> [--key <путь закрытого ключа>]
 //! kvartik-keygen issue --tin 00054321 --plan pro --seats 10 --until 2027-10-10 [--key <путь закрытого ключа>]
 //! kvartik-keygen issue --plan pro --seats 100 --until 2027-11-18 [--key <путь закрытого ключа>]
 //! kvartik-keygen issue --tin 00054321 --plan standard --trial [--key <путь закрытого ключа>]
@@ -59,7 +64,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ed25519_dalek::{Signer, SigningKey};
-use kvartik_core::license::{self, Key, MAX_SEATS, PUBLIC_KEY_BYTES, Plan};
+use kvartik_core::license::{self, Key, KeyError, MAX_SEATS, PUBLIC_KEY_BYTES, Plan};
 use kvartik_core::model::date::Date;
 use kvartik_core::model::tin::Tin;
 use kvartik_core::release::PRO_SEATS;
@@ -73,7 +78,8 @@ const FOLDER: &str = "kvartik-license";
 const SECRET: &str = "license.key";
 
 /// Журнал выданных ключей — рядом с закрытым ключом: вне репозитория, как
-/// и он, а без сервера другого списка выданного нет. Поля — через
+/// и он. Это список ключей, выданных вручную; ключи сервера сайта (задача 90)
+/// — в базе его заказов, и продление от них — флагом [`AFTER`]. Поля — через
 /// табуляцию: в них её не бывает. Читать его текстовым редактором: Excel
 /// срезал бы нули в начале ՀՎՀՀ.
 const JOURNAL: &str = "issued.tsv";
@@ -83,7 +89,11 @@ const HEADER: &str = "выпущен\tՀՎՀՀ\tтариф\tпоследний �
 
 /// Флаги `issue` со значением — в этом порядке их раскладывает
 /// [`Order::parse`].
-const FLAGS: [&str; 5] = ["--tin", "--plan", "--until", "--key", "--seats"];
+const FLAGS: [&str; 6] = ["--tin", "--plan", "--until", "--key", "--seats", AFTER];
+
+/// Флаг `issue` со значением, только с [`RENEW`]: действующий ключ покупателя,
+/// который продлевают, — когда его нет в журнале (ключ сервера сайта).
+const AFTER: &str = "--after";
 
 /// Флаг `issue` без значения — продление по журналу вместо `--until`.
 const RENEW: &str = "--renew";
@@ -99,11 +109,6 @@ const AGAIN: &str = "--again";
 /// Пометка пробного ключа в столбце тарифа журнала ([`line_of`]).
 const TRIAL_MARK: &str = "пробный";
 
-/// Срок тарифа, месяцев, — год: на странице «Купить» продаётся только
-/// «Стандарт» на год (`release::PRICE`, решение человека 2026-11-09).
-/// Появится тариф с другим сроком (задача 90) — у продления срок его тарифа.
-const TERM_MONTHS: u32 = 12;
-
 /// Ереван — UTC+4 (шапка `model/date.rs` ядра), в секундах.
 const YEREVAN: u64 = 4 * 3600;
 
@@ -113,11 +118,12 @@ const EPOCH: Date = Date::new(1970, 1, 1).expect("1 января 1970 года �
 const USAGE: &str = "использование:
   kvartik-keygen pair <путь закрытого ключа вне репозитория>
   kvartik-keygen issue --tin <ՀՎՀՀ> --plan standard|pro [--seats <N>] --until <ГГГГ-ММ-ДД> [--key <путь закрытого ключа>]
-  kvartik-keygen issue --tin <ՀՎՀՀ> --plan standard|pro [--seats <N>] --renew [--key <путь закрытого ключа>]
+  kvartik-keygen issue --tin <ՀՎՀՀ> --plan standard|pro [--seats <N>] --renew [--after <ключ покупателя>] [--key <путь закрытого ключа>]
   kvartik-keygen issue --plan pro [--seats <N>] --until <ГГГГ-ММ-ДД> [--key <путь закрытого ключа>]
   kvartik-keygen issue [--tin <ՀՎՀՀ>] --plan standard|pro [--seats <N>] --trial [--until <ГГГГ-ММ-ДД>] [--again] [--key <путь закрытого ключа>]
 --tin — у pro можно не называть: ключ без ИНН, подарком на пробу; продать — только на ИНН покупателя, продлить --renew — только ключ с ИНН
 --renew — продление заранее (условия, п. 4.1): последний день — год после последнего дня самого долгого ключа того же тарифа на этот ՀՎՀՀ в журнале, пока тот ещё идёт
+--after — с --renew: действующий ключ покупателя, которого нет в журнале (выдан сервером сайта при оплате картой), — подпись автора или сервера, тот же ՀՎՀՀ и тариф
 --seats — только у pro: сколько ИП конторы открывает ключ, от 1 до 100; без него — сколько у продлённого ключа pro, иначе 10, как у тарифа на странице «Купить»
 --trial — пробный ключ (условия, п. 3): до 30 дней, считая день выдачи, --until — не дальше; в журнале — с пометкой «пробный»; второй пробный на тот же ՀՎՀՀ — только с --again
 закрытый ключ issue по умолчанию — license.key в папке kvartik-license домашнего каталога";
@@ -200,6 +206,9 @@ struct Order {
     trial: Trial,
     /// Закрытый ключ; `None` — [`SECRET`] в [`FOLDER`] домашнего каталога.
     key: Option<PathBuf>,
+    /// Запись ключа покупателя, названного [`AFTER`]: подпись проверяет
+    /// [`issue`] ([`named_key`]).
+    after: Option<String>,
 }
 
 /// Пробный ли ключ.
@@ -259,7 +268,7 @@ impl Order {
             }
         }
         let missing = || format!("нужны --tin, --plan и --until, {RENEW} или {TRIAL}\n{USAGE}");
-        let [tin, Some(plan), until, key, seats] = values else {
+        let [tin, Some(plan), until, key, seats, after] = values else {
             return Err(missing());
         };
         let plan = match plan {
@@ -318,6 +327,11 @@ impl Order {
                 ));
             }
         };
+        if after.is_some() && !renew {
+            return Err(format!(
+                "{AFTER} — только с {RENEW}: это ключ, который продлевают"
+            ));
+        }
         let until = match (until, renew, trial) {
             (_, true, Trial::First | Trial::Again) => {
                 return Err(format!(
@@ -343,6 +357,7 @@ impl Order {
             seats,
             trial,
             key: key.map(PathBuf::from),
+            after: after.map(str::to_owned),
         })
     }
 }
@@ -389,6 +404,14 @@ fn issue_command(flags: &[String]) -> Result<(), String> {
             key.until().iso(),
             key.until().days_since(renewed.until()),
         );
+        // Ключи сервера сайта журнал не видит (задача 90): если покупатель
+        // платил картой, его идущий ключ мог быть дольше найденного.
+        if order.after.is_none() {
+            println!(
+                "Ключи, выданные сервером сайта при оплате картой, журнал не видит: если у покупателя такой есть                  и он кончается позже {}, выпустите заново с {AFTER} <его ключ>.",
+                renewed.until().iso()
+            );
+        }
         println!();
     }
     let holder = if key.without_tin() {
@@ -444,7 +467,19 @@ fn issue(
     let (until, renewed) = match order.until {
         Until::Day(until) => (until, None),
         Until::Renew => {
-            let (renewed, until) = renewal(&journal, &order.tin, order.plan, public, today)?;
+            let after = order
+                .after
+                .as_deref()
+                .map(|text| named_key(text, &order.tin, order.plan, public))
+                .transpose()?;
+            let (renewed, until) = renewal(
+                &journal,
+                &order.tin,
+                order.plan,
+                public,
+                today,
+                after.as_ref(),
+            )?;
             (until, Some(renewed))
         }
         Until::Trial => (trial_last(today)?, None),
@@ -585,7 +620,7 @@ fn sign(
             )
         }
     })?;
-    match Key::read(&key.text(), public) {
+    match Key::read(&key.text(), &[*public]) {
         Ok(read) if read == key => Ok(key),
         _ => Err("выпущенный ключ не прошёл проверку окна — не отправляйте его".to_owned()),
     }
@@ -607,15 +642,22 @@ fn sign(
 /// закрытого ключа, которую `pair` велит хранить вне машины, журнала
 /// и не бывает, а «со дня выдачи» отняло бы у покупателя остаток
 /// действующего ключа (ревью задачи 97).
+///
+/// Ключ покупателя `after` ([`AFTER`], [`named_key`]) — ещё один кандидат
+/// рядом с журналом: ключи сервера сайта в журнал не попадают (задача 90),
+/// и без него ручное продление после покупки картой перекрыло бы идущий ключ
+/// сервера (ревью сессии 2). С ним и журнала может не быть.
 fn renewal(
     path: &Path,
     tin: &Tin,
     plan: Plan,
     public: &[u8; PUBLIC_KEY_BYTES],
     today: Date,
+    after: Option<&Key>,
 ) -> Result<(Key, Date), String> {
     let text = match fs::read_to_string(path) {
-        Ok(text) => text,
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == ErrorKind::NotFound && after.is_some() => None,
         Err(error) if error.kind() == ErrorKind::NotFound => {
             return Err(format!(
                 "журнала {} нет — тот ли закрытый ключ назван? --renew считает по журналу рядом с ключом, \
@@ -625,16 +667,24 @@ fn renewal(
         }
         Err(error) => return Err(format!("журнал {}: {error}", path.display())),
     };
-    let keys = journal(&text, public).map_err(|problem| {
-        format!(
-            "журнал {}: {problem} — поправьте её или назовите --until",
-            path.display()
-        )
-    })?;
-    let on_tin: Vec<Key> = keys.into_iter().filter(|key| key.tin() == tin).collect();
+    let keys = match text {
+        Some(text) => journal(&text, public).map_err(|problem| {
+            format!(
+                "журнал {}: {problem} — поправьте её или назовите --until",
+                path.display()
+            )
+        })?,
+        None => Vec::new(),
+    };
+    let on_tin: Vec<Key> = keys
+        .into_iter()
+        .filter(|key| key.tin() == tin)
+        .chain(after.cloned())
+        .collect();
     if on_tin.is_empty() {
         return Err(format!(
-            "в журнале {} ключей на ՀՎՀՀ {} нет: срок нового ключа — со дня выдачи, назовите --until",
+            "в журнале {} ключей на ՀՎՀՀ {} нет: срок нового ключа — со дня выдачи, назовите --until; \
+             ключ, выданный сервером сайта при оплате картой, журнал не видит — назовите его {AFTER}",
             path.display(),
             tin.as_str()
         ));
@@ -656,13 +706,46 @@ fn renewal(
     if last.until() < today {
         return Err(format!(
             "ключ на ՀՎՀՀ {} кончился {}: продлевается только идущий. Если новый оплачен до конца того дня, \
-             срок — со дня после него: --until {} (условия, п. 4.1), иначе — со дня выдачи: назовите --until",
+             срок — со дня после него: --until {} (условия, п. 4.1), иначе — со дня выдачи: назовите --until; \
+             если у покупателя идёт ключ, выданный сервером сайта, — назовите его {AFTER}",
             tin.as_str(),
             last.until().iso(),
             until.iso()
         ));
     }
     Ok((last, until))
+}
+
+/// Ключ покупателя `text`, названный [`AFTER`], — тот, который продлевают:
+/// подпись автора (`public`) или сервера сайта (`license::SERVER_KEY`), тот же
+/// ՀՎՀՀ `tin` и тариф `plan`, что у заказа. Ключ пары проб тестового шлюза
+/// сюда не пройдёт: её открытого ключа в программе нет.
+fn named_key(
+    text: &str,
+    tin: &Tin,
+    plan: Plan,
+    public: &[u8; PUBLIC_KEY_BYTES],
+) -> Result<Key, String> {
+    let mut signers = vec![*public];
+    signers.extend(license::SERVER_KEY);
+    let key = Key::read(text, &signers).map_err(|error| {
+        let why = match error {
+            KeyError::Malformed => "не ключ — скопируйте ключ целиком",
+            KeyError::Newer => "ключ для программы новее этой",
+            KeyError::Forged => "подпись не автора и не сервера сайта — или опечатка",
+        };
+        format!("{AFTER}: {why}")
+    })?;
+    if key.tin() != tin || key.plan() != plan {
+        return Err(format!(
+            "{AFTER}: ключ на ՀՎՀՀ {} тарифа {}, а продлевают ключ на {} тарифа {}",
+            key.tin().as_str(),
+            plan_word(key.plan()),
+            tin.as_str(),
+            plan_word(plan)
+        ));
+    }
+    Ok(key)
 }
 
 /// Ключи журнала `text` ([`rows`]) — пробные тоже: ключ, оплаченный до конца
@@ -702,7 +785,7 @@ fn rows(text: &str, public: &[u8; PUBLIC_KEY_BYTES]) -> Result<Vec<Row>, String>
         let read = row
             .rsplit('\t')
             .next()
-            .and_then(|text| Key::read(text, public).ok())
+            .and_then(|text| Key::read(text, &[*public]).ok())
             .and_then(|key| {
                 let trial = [false, true]
                     .into_iter()
@@ -715,21 +798,13 @@ fn rows(text: &str, public: &[u8; PUBLIC_KEY_BYTES]) -> Result<Vec<Row>, String>
     Ok(found)
 }
 
-/// Последний день ключа, продлевающего ключ с последним днём `last`: `last`
-/// плюс срок тарифа — «последний день действующего плюс срок тарифа»
-/// (условия, п. 4.1, и «Для проверки» там же), а конец февраля
-/// `Date::add_months` держит концом месяца: 2027-11-08 — 2028-11-08,
-/// 2027-02-28 — 2028-02-29. В году продления так 365 дней, а 366 — ровно
-/// когда в нём есть 29 февраля.
-///
-/// Счёт «год со дня после и минус день» расходится с этим в двух днях на
-/// четыре года, и выбран этот (задача 97): 28 февраля високосного года тот
-/// счёт продлил бы до 27 февраля — тем же днём, что ключ до 27-го, и
-/// покупатель потерял бы день, — а 27 февраля года перед високосным — до
-/// 28 февраля, на 366 дней без 29-го: день в подарок. Выдаче без рук
-/// (задача 90) — этот же счёт. `None` — за краем календаря.
+/// Последний день ключа, продлевающего ключ с последним днём `last`, —
+/// счётом ядра (`license::renewal_last`, условия, п. 4.1): тем же, что у
+/// сервера сайта (задача 90), — иначе ключи сервера и ручные продлевались бы
+/// по-разному. Почему «последний день плюс год», а не «год со дня после
+/// и минус день», — там же. `None` — за краем календаря.
 const fn year_after(last: Date) -> Option<Date> {
-    last.add_months(TERM_MONTHS)
+    license::renewal_last(last)
 }
 
 /// Строка ключа `key`, пробного ли (`trial`), — в конец журнала `path`;
@@ -912,6 +987,7 @@ mod tests {
                 seats: Some(12),
                 trial: Trial::No,
                 key: Some(PathBuf::from("D:/flash/seed.txt")),
+                after: None,
             })
         );
         assert_eq!(
@@ -923,6 +999,7 @@ mod tests {
                 seats: None,
                 trial: Trial::No,
                 key: None,
+                after: None,
             })
         );
         assert_eq!(
@@ -936,6 +1013,7 @@ mod tests {
                 seats: None,
                 trial: Trial::No,
                 key: Some(PathBuf::from("D:/flash/seed.txt")),
+                after: None,
             })
         );
         assert_eq!(
@@ -956,6 +1034,7 @@ mod tests {
                 seats: Some(100),
                 trial: Trial::No,
                 key: None,
+                after: None,
             })
         );
         assert!(
@@ -1017,7 +1096,7 @@ mod tests {
             None,
         )
         .expect("своя пара");
-        assert_eq!(Key::read(&key.text(), &public()), Ok(key.clone()));
+        assert_eq!(Key::read(&key.text(), &[public()]), Ok(key.clone()));
         assert_eq!(
             (
                 key.tin().as_str(),
@@ -1038,7 +1117,7 @@ mod tests {
             Some(12),
         )
         .expect("своя пара");
-        assert_eq!(Key::read(&pro.text(), &public()), Ok(pro.clone()));
+        assert_eq!(Key::read(&pro.text(), &[public()]), Ok(pro.clone()));
         assert_eq!(
             (pro.plan(), pro.seats(), pro.version()),
             (Plan::Pro, Some(12), 2)
@@ -1529,6 +1608,99 @@ mod tests {
             .map(|row| format!("{row}\n"))
             .collect();
         assert_eq!((journal.lines().count(), last), (7, rows), "{journal}");
+    }
+
+    /// Ключ сервера сайта (задача 90) в журнал не попадает, и продлевают его,
+    /// назвав ключ покупателя `--after`: продление — от самого долгого из него
+    /// и журнала, а журнала может не быть вовсе. Ключ другого ՀՎՀՀ или тарифа,
+    /// с подписью не автора и не сервера и `--after` без `--renew` — отказ,
+    /// и журнал не тронут (ревью сессии 2).
+    #[test]
+    fn renew_takes_the_buyer_key_the_journal_does_not_have() {
+        let (folder, secret) = folder("after");
+        let path = folder.join(JOURNAL);
+        let signed = |seed: [u8; 32], on: &str, plan: Plan, until: &str| {
+            let tin = tin(on);
+            let seats = (plan == Plan::Pro).then_some(10);
+            let message = Key::message(&tin, plan, day("2026-12-03"), day(until), seats);
+            let signature = SigningKey::from_bytes(&seed).sign(&message).to_bytes();
+            Key::signed(tin, plan, day("2026-12-03"), day(until), seats, signature)
+                .expect("годный ключ")
+                .text()
+        };
+        let after = |text: &str| {
+            Order::parse(&args(&format!(
+                "--tin 00054321 --plan standard --renew --after {text}"
+            )))
+        };
+        let server = signed(SEED, "00054321", Plan::Standard, "2028-03-01");
+        let without_journal = issue(
+            &after(&server).expect("заказ"),
+            &secret,
+            &public(),
+            day("2027-12-01"),
+        );
+        let created = path.exists();
+        let _ = fs::remove_file(&path);
+        let shorter = issue(&order("2027-06-30"), &secret, &public(), day("2026-07-01"));
+        let longer = issue(
+            &after(&server).expect("заказ"),
+            &secret,
+            &public(),
+            day("2027-06-01"),
+        );
+        let before = fs::read_to_string(&path).unwrap_or_default();
+        let refused: Vec<Result<Issued, String>> = [
+            signed(SEED, "07654321", Plan::Standard, "2028-03-01"),
+            signed(SEED, "00054321", Plan::Pro, "2028-03-01"),
+            signed([9; 32], "00054321", Plan::Standard, "2028-03-01"),
+            "не-ключ".to_owned(),
+        ]
+        .iter()
+        .map(|text| {
+            issue(
+                &after(text).expect("заказ"),
+                &secret,
+                &public(),
+                day("2027-06-01"),
+            )
+        })
+        .collect();
+        let left = fs::read_to_string(&path).unwrap_or_default();
+        let _ = fs::remove_dir_all(&folder);
+
+        let mut wrong = Vec::new();
+        for (what, result) in [
+            ("без журнала", without_journal),
+            ("длиннее журнала", longer),
+        ] {
+            match result {
+                Ok(Issued {
+                    key,
+                    renewed: Some(old),
+                }) if old.text() == server && key.until() == day("2029-03-01") => {}
+                other => wrong.push(format!("{what}: {other:?}")),
+            }
+        }
+        if !created || shorter.is_err() {
+            wrong.push(format!("журнал не завёлся: {created} {shorter:?}"));
+        }
+        for result in refused {
+            if !result.as_ref().is_err_and(|why| why.starts_with(AFTER)) {
+                wrong.push(format!("принят чужой ключ: {result:?}"));
+            }
+        }
+        if left != before {
+            wrong.push("отказ тронул журнал".to_owned());
+        }
+        if Order::parse(&args(&format!(
+            "--tin 00054321 --plan standard --until 2028-01-01 --after {server}"
+        )))
+        .is_ok()
+        {
+            wrong.push("--after без --renew принят".to_owned());
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// Продлевать нечего — отказ словами, и журнал не тронут: ключей на этот

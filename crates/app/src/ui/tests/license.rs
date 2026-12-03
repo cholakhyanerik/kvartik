@@ -48,6 +48,25 @@ pub(in crate::ui) fn signer() -> SigningKey {
     SigningKey::from_bytes(&SEED)
 }
 
+/// Закрытый ключ проб сервера сайта (задача 90) — не тот, что у пары автора:
+/// окно под тестом верит обеим, как программа — ключам автора и сервера
+/// (`license::TRUSTED`).
+const SERVER_SEED: [u8; 32] = [8; 32];
+
+/// Открытые ключи, которым верит окно под тестом (`ui/license.rs`,
+/// `signers`): пары проб автора и сервера.
+pub(in crate::ui) fn signers() -> &'static [[u8; 32]] {
+    static KEYS: std::sync::LazyLock<[[u8; 32]; 2]> = std::sync::LazyLock::new(|| {
+        [
+            signer().verifying_key().to_bytes(),
+            SigningKey::from_bytes(&SERVER_SEED)
+                .verifying_key()
+                .to_bytes(),
+        ]
+    });
+    &*KEYS
+}
+
 /// Ключ «Стандарт» на `tin` до `until`, выданный сегодня и подписанный парой
 /// `seed`, — так его записал бы `kvartik-keygen`.
 fn key_text(seed: [u8; 32], tin: &str, until: Date) -> String {
@@ -195,11 +214,8 @@ async fn store_key(until: Date) {
 /// Записать в базу ключ «Стандарт» на ՀՎՀՀ профиля, выданный `issued`, до
 /// `until`, подписанный парой проб.
 async fn store_key_from(issued: Date, until: Date) {
-    let key = license::Key::read(
-        &key_text_from(SEED, TIN, issued, until),
-        &signer().verifying_key().to_bytes(),
-    )
-    .expect("ключ пары проб");
+    let key = license::Key::read(&key_text_from(SEED, TIN, issued, until), signers())
+        .expect("ключ пары проб");
     // Момент записи — на два дня вперёд, как у `base_with_draft`: день данных
     // его не берёт, и пробного периода без ключа тест не получит ни в какой
     // день запуска.
@@ -980,7 +996,7 @@ async fn a_restored_key_is_read_after_the_form_that_read_keys_first() {
 /// Ключ вводится на экране лицензии: не ключ, чужая подпись и повтор —
 /// словами; годный ключ на ՀՎՀՀ профиля ложится одной записью, срок — его,
 /// и выпуск снова открыт; ключ на другой ՀՎՀՀ тоже ложится, но окно
-/// говорит, что он не тот. В профиле, пока ՀՎՀՀ правят, — предупреждение,
+/// говорит, что он не тот; ключ сервера сайта — как ключ автора. В профиле, пока ՀՎՀՀ правят, — предупреждение,
 /// что ключ выдан на прежний.
 #[wasm_bindgen_test]
 async fn a_key_opens_issuing_for_the_profile_tin() {
@@ -1120,6 +1136,16 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
     if !enter(&other) || !wait_for(&host, &mismatch).await {
         wrong.push("ключ на другой ՀՎՀՀ не назван чужим".to_owned());
     }
+    // Ключ, подписанный сервером сайта (задача 90), — пара проб сервера:
+    // ложится и продлевает срок, как ключ автора; чужая пара выше — подделка.
+    let later = until.add_days(365).expect("дата");
+    let from_server = key_text(SERVER_SEED, TIN, later);
+    if !enter(&from_server) || !wait_for(&host, t(lang, Key::LicenseEntered)).await {
+        wrong.push("ключ сервера не введён".to_owned());
+    }
+    if !wait_for(&host, &key_until(lang, later)).await {
+        wrong.push("срок ключа сервера не показан".to_owned());
+    }
     let store = Store::open(|_| {}).await.expect("база открыта");
     let stored = store
         .read()
@@ -1128,8 +1154,8 @@ async fn a_key_opens_issuing_for_the_profile_tin() {
         .await
         .expect("ключи читаются")
         .records;
-    if stored.len() != 2 {
-        wrong.push(format!("записей ключей {}, а не 2", stored.len()));
+    if stored.len() != 3 {
+        wrong.push(format!("записей ключей {}, а не 3", stored.len()));
     }
 
     if !open_draft(&host).await {
@@ -1748,11 +1774,8 @@ async fn a_pro_key_opens_only_its_seats() {
     let until = today.add_days(365).expect("дата");
     let earlier = Ip::new(today.add_days(-2).expect("дата"), now);
     let open = Ip::first(None, today, now);
-    let key = license::Key::read(
-        &pro_text("07654321", until, 1),
-        &signer().verifying_key().to_bytes(),
-    )
-    .expect("ключ пары проб");
+    let key =
+        license::Key::read(&pro_text("07654321", until, 1), signers()).expect("ключ пары проб");
     let pro = OfficeLicense::enter(key, &[], now).expect("ключ Pro");
     let office = Store::open_office(|_| {}).await.expect("контора открыта");
     let mut writes = Writes::default();
@@ -1849,11 +1872,8 @@ async fn an_own_key_leaves_its_seat_to_the_next() {
         .expect("новый");
     let mut earlier = Ip::new(today.add_days(-2).expect("дата"), now);
     earlier.copy_profile(&own_profile, now);
-    let key = license::Key::read(
-        &key_text(SEED, own_tin, until),
-        &signer().verifying_key().to_bytes(),
-    )
-    .expect("ключ пары проб");
+    let key =
+        license::Key::read(&key_text(SEED, own_tin, until), signers()).expect("ключ пары проб");
     let own_key = License::enter(key, &[], now).expect("новый ключ");
     let store = Store::open_base(earlier.base(), |_| {})
         .await
@@ -1921,8 +1941,7 @@ async fn an_own_key_leaves_its_seat_to_the_next() {
 /// Записать в контору список и ключ «Pro» в обход окна — так их оставила
 /// бы другая вкладка — и метку устройства.
 async fn office_with_pro(ips: &[&Ip], key: &str) {
-    let key =
-        license::Key::read(key, &signer().verifying_key().to_bytes()).expect("ключ пары проб");
+    let key = license::Key::read(key, signers()).expect("ключ пары проб");
     let pro = OfficeLicense::enter(key, &[], clock::now()).expect("ключ Pro");
     let office = Store::open_office(|_| {}).await.expect("контора открыта");
     let mut writes = Writes::default();

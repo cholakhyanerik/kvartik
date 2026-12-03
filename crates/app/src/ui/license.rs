@@ -97,17 +97,20 @@ use crate::store::{Store, StoreError, Writes};
 /// иначе пробный ключ с первого дня стоял бы под «продлите ключ».
 const RENEW_DAYS: i32 = 30;
 
-/// Открытый ключ, которым окно проверяет подпись: ключ автора.
+/// Открытые ключи, которыми окно проверяет подпись: автора и сервера сайта
+/// (`license::TRUSTED`, задача 90) — ссылкой: `Licenses` копируется с каждым
+/// `Ctx`, и ссылка в нём короче ключа.
 #[cfg(not(all(test, target_arch = "wasm32")))]
-pub(super) const fn author() -> [u8; PUBLIC_KEY_BYTES] {
-    license::PUBLIC_KEY
+pub(super) const fn signers() -> &'static [[u8; PUBLIC_KEY_BYTES]] {
+    license::TRUSTED
 }
 
-/// В браузерных тестах — ключ пары проб: подписать ключ закрытым ключом
-/// автора тест не может (Правило 9), а окно под тестом то же.
+/// В браузерных тестах — пары проб автора и сервера: подписать ключ закрытым
+/// ключом автора или сервера тест не может (Правило 9), а окно под тестом то
+/// же.
 #[cfg(all(test, target_arch = "wasm32"))]
-pub(super) fn author() -> [u8; PUBLIC_KEY_BYTES] {
-    super::tests::license::signer().verifying_key().to_bytes()
+pub(super) fn signers() -> &'static [[u8; PUBLIC_KEY_BYTES]] {
+    super::tests::license::signers()
 }
 
 #[cfg(all(test, target_arch = "wasm32"))]
@@ -186,9 +189,9 @@ pub struct Licenses {
     /// этом окне, части добавляют сами ([`Licenses::access`]); начатый позже
     /// `license::LAST_TRIAL_START` срока не даёт.
     trial: Option<Date>,
-    /// Открытый ключ, которым проверяется подпись: в программе —
-    /// [`PUBLIC_KEY`], в тестах — ключ проб.
-    public: [u8; PUBLIC_KEY_BYTES],
+    /// Открытые ключи, которыми проверяется подпись ([`signers`]): в программе —
+    /// автора и сервера, в тестах — пары проб.
+    signers: &'static [[u8; PUBLIC_KEY_BYTES]],
     /// Сегодня — один раз (Архитектура, «Время — параметр»).
     today: Option<Date>,
     /// Срок, который окно показывает, — метка, экран лицензии при запуске
@@ -281,7 +284,7 @@ impl Licenses {
             watched: StoredValue::new(false),
             root: StoredValue::new(Owner::current()),
             trial,
-            public: author(),
+            signers: signers(),
             today,
             shown: RwSignal::new(None),
             base_name: RwSignal::new(String::new()),
@@ -507,7 +510,7 @@ impl Licenses {
             Ok((base, keys)) => {
                 let own = match self.today {
                     Some(today) if !keys.records.is_empty() => {
-                        office.own_keys(store, &self.public, today).await
+                        office.own_keys(store, self.signers, today).await
                     }
                     _ => Vec::new(),
                 };
@@ -548,7 +551,7 @@ impl Licenses {
     /// отслеживаемое. Подпись каждого ключа — раз на расчёт (ревью задачи 38).
     pub(super) fn pro_seats(&self) -> Vec<(u8, Date)> {
         self.pro_signal()
-            .with(|office| license::pro_seats(&self.public, OfficeLicense::keys(&office.keys)))
+            .with(|office| license::pro_seats(self.signers, OfficeLicense::keys(&office.keys)))
     }
 
     /// Самый долгий ключ «Pro» конторы, который идёт в день `today`: число мест
@@ -609,7 +612,7 @@ impl Licenses {
                 State::Ready { licenses, .. } => licenses,
                 State::Loading | State::Failed(_) => &[],
             };
-            Access::new(&self.public, License::keys(licenses), tin.as_ref(), trial)
+            Access::new(self.signers, License::keys(licenses), tin.as_ref(), trial)
         });
         own.with_seat(self.seat(&seats, own.key()))
     }
@@ -1244,7 +1247,7 @@ pub(super) fn LicensePage(ctx: tax::Ctx) -> impl IntoView {
         if busy.get_untracked() {
             return;
         }
-        let key = match license::Key::read(&typed.get_untracked(), &licenses.public) {
+        let key = match license::Key::read(&typed.get_untracked(), licenses.signers) {
             Ok(key) => key,
             Err(error) => {
                 said.set(Some(Said::Refused(error)));
@@ -1605,7 +1608,7 @@ fn EnteredKeys(
             let rows = keys
                 .into_iter()
                 .map(|(key, in_office)| {
-                    let signed = key.verify(&licenses.public);
+                    let signed = key.signed_by(licenses.signers);
                     let tin = key.tin().as_str().to_owned();
                     // Ключ «Pro» без ИНН (подарок на пробу) — словами, а не
                     // номером из нулей (`license::NO_TIN`).
