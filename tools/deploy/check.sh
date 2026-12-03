@@ -275,10 +275,25 @@ check_orders() {
   # Принимает ли сайт заказы (сессия 3): `GET /api/order` — `open`. Пока
   # боевого шлюза в функции нет (`LIVE_GATEWAYS` пуст), kvartik.com заказов
   # не принимает: форма спрятана, кнопка выключена, а покупатель не попадёт
-  # на тестовую страницу оплаты. Предпросмотр — как заведено у него.
-  code="$(curl -sS -o "$work/open" -w '%{http_code}' "$site/api/order" || true)"
+  # на тестовую страницу оплаты. Предпросмотр — как заведено у него. Ждёт,
+  # как и вопрос выше: ответ POST с одного края сети не значит, что свежая
+  # функция дошла до другого, — у предпросмотра 0.0.236 следующий вопрос
+  # получил 404 страницей Pages (2026-12-03), а прежняя функция на
+  # kvartik.com отвечает на GET 405.
   local open
-  open="$(cat "$work/open" 2>/dev/null)"
+  errors=1
+  until=$(($(date +%s) + 180))
+  while :; do
+    code="$(curl -sS -o "$work/open" -w '%{http_code}' "$site/api/order" || true)"
+    open="$(cat "$work/open" 2>/dev/null)"
+    case "$open" in
+      '{"open":true}' | '{"open":false}') break ;;
+    esac
+    case "$code" in
+      000) [ "$errors" -lt 5 ] || break; errors=$((errors + 1)); sleep 3 ;;
+      *) [ "$(date +%s)" -lt "$until" ] || break; sleep 3 ;;
+    esac
+  done
   case "$open" in
     '{"open":true}' | '{"open":false}') ;;
     *) fail "GET /api/order: $code «$(head -c 200 "$work/open" 2>/dev/null)», а ждали {\"open\":true|false}" ;;

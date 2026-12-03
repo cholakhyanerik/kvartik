@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.237",
+      "date": "2026-12-03",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.236",
       "date": "2026-12-03",
       "hy": [
@@ -296,22 +309,6 @@
       ],
       "en": [
         "The library the app uses to check the license key signature has been updated: an error was found in its previous version. It did not affect Kvartik, and nothing you can notice has changed."
-      ]
-    },
-    {
-      "version": "0.0.217",
-      "date": "2026-11-29",
-      "hy": [
-        "Մասերով ավտոմատ պատճենն այլևս թղթապանակում չի թողնում երկու պատճենի խառնուրդ, եթե գրելու ընթացքում ներդիրը փակվել է կամ դիտարկիչը խափանվել է. քանի դեռ գրվում են նոր պատճենի մասերը, օրվա նախորդ պատճենը մնում է ամբողջական, և թղթապանակից վերականգնումը վերցնում է այն։",
-        "Նոր պատճենի մասերը սկզբում գրվում են .writing.json-ով ավարտվող ժամանակավոր անուններով և իրենց անունները ստանում են միայն, երբ գրված են բոլորը. ընդհատված գրելուց մնացած ժամանակավոր ֆայլերն ավտոմատ պատճենը հեռացնում է ինքը։"
-      ],
-      "ru": [
-        "Автокопия частями больше не оставляет в папке смесь двух копий, если вкладку закрыли или браузер упал посреди записи: пока пишутся части новой копии, прежняя копия дня цела, и восстановление из папки берёт её.",
-        "Части новой копии ложатся сначала под временными именами с .writing.json в конце и получают свои, только когда записаны все; временные файлы оборванной записи автокопия убирает сама."
-      ],
-      "en": [
-        "An automatic backup in parts no longer leaves a mix of two backups in the folder when the tab is closed or the browser crashes while it’s being written: as long as the new backup’s parts are being written, the day’s previous backup stays whole, and restoring from the folder takes it.",
-        "The new backup’s parts are first written under temporary names ending in .writing.json and get their own names only once all are written; the automatic backup removes the temporary files of an interrupted write by itself."
       ]
     }
   ]
