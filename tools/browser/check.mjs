@@ -13,11 +13,10 @@
 // обновления сборка прошла бы зелёной, а экраны перестали бы открываться.
 //
 // Что проверяется, по порядку:
-// 0. Сервер пробного периода (задача 106): функция сайта `_worker.js`
-//    отвечает первым днём на ՀՎՀՀ тем видом, что читает ядро, хранит отпечаток,
-//    а не номер, и отказывает не тем запросам — в Node, без браузера. Она же
-//    отдаёт wasm программы его копией уровнем brotli 11 (задача 109), а когда
-//    нельзя — самим wasm.
+// 0. Функция сайта `_worker.js` — в Node, без браузера: отдаёт wasm программы
+//    его копией уровнем brotli 11 (задача 109), а когда нельзя — самим wasm;
+//    принимает заказы ключей и сверяет их оплату у шлюза-подмены на базе
+//    SQLite с миграциями D1 (задача 90, `tools/deploy/orders/test.mjs`).
 // 1. Часть не загрузилась — окно говорит словами и даёт «Отмену», а снятая
 //    блокировка открывает экран (`.claude/rules/features/pwa.md`, «Формы и
 //    действия по нажатию — частями wasm»). Лендинг (задача 34): страница
@@ -75,6 +74,7 @@ import { REPO, newVersion, own } from "./serve.mjs";
 import { samples, t } from "./strings.mjs";
 import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
+import { orders } from "../deploy/orders/test.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -1917,31 +1917,33 @@ async function firstSteps(page) {
   checks.check("первые шаги: снова на главном экране", await page.waitFor(VISIBLE("#home .first-steps")));
 }
 
-// Функция сайта `_worker.js` сборки — здесь же, в Node. Сервера пробного
-// периода больше нет (задача 113): функцию зовут только адреса wasm
-// программы (задача 109), а `/api/trial`, который ещё спросит прежняя версия
-// из кэша, — не её: хостинг отдаёт его сам, отказом, и прежняя версия считает
-// срок по устройству, как без сети. А дошёл до неё другой адрес — она отдаёт
-// его файлом (`env.ASSETS`), а не своим 404: страница сайта не сломается.
-// Копией `.mjs`: модуль ли файл `.js` без `package.json`, Node решает по своей
-// версии.
+// Функция сайта `_worker.js` сборки — здесь же, в Node. Её зовут адреса wasm
+// программы (задача 109) и заказов ключей `/api/*` (задача 90), а дошёл до неё
+// другой адрес — она отдаёт его файлом (`env.ASSETS`), а не своим 404:
+// страница сайта не сломается. Сервера пробного периода нет (задача 113):
+// `/api/trial`, который ещё спросит прежняя версия из кэша, — 404, и прежняя
+// версия считает срок по устройству, как без сети. Заказы — состояния оплаты,
+// сверка по расписанию, модель чека — проверяет `tools/deploy/orders/test.mjs`
+// на той же функции сборки. Копией `.mjs`: модуль ли файл `.js` без
+// `package.json`, Node решает по своей версии.
 async function siteFunction() {
   const copy = path.join(WORK, "site-worker.mjs");
   fs.copyFileSync(path.join(DIST, "_worker.js"), copy);
   const worker = (await import(pathToFileURL(copy).href)).default;
-  checks.check("функция сайта: её зовут только адреса /app/*.wasm",
+  checks.check("функция сайта: её зовут только адреса /app/*.wasm и /api/*",
     fs.readFileSync(path.join(DIST, "_routes.json"), "utf8").trim()
-      === `{"version":1,"include":["/app/*.wasm"],"exclude":[]}`);
+      === `{"version":1,"include":["/app/*.wasm","/api/*"],"exclude":[]}`);
   const origin = "https://kvartik.example";
   const assets = { fetch: async (request) => new Response(`файл ${new URL(request.url).pathname}`, { status: 404 }) };
   const page = await worker.fetch(new Request(`${origin}/app/`), { ASSETS: assets });
-  checks.check("функция сайта: не wasm — файлом сайта", (await page.text()) === "файл /app/");
+  checks.check("функция сайта: не wasm и не /api — файлом сайта", (await page.text()) === "файл /app/");
   const trial = await worker.fetch(new Request(`${origin}/api/trial`, {
     method: "POST", body: `{"tin":"07654321","consent":"2026-11-18"}`,
   }), { ASSETS: assets });
   const text = await trial.text();
-  checks.check("функция сайта: вопрос о пробном периоде прежней версии — не её ответ, а отказ хостинга",
-    trial.status === 404 && text === "файл /api/trial", `${trial.status} ${text}`);
+  checks.check("функция сайта: вопрос о пробном периоде прежней версии — 404, а не день пробного периода",
+    trial.status === 404 && text === `{"error":"not found"}`, `${trial.status} ${text}`);
+  await orders(checks, path.join(DIST, "_worker.js"));
 }
 
 // Заранее сжатый wasm (задача 109) — та же функция сайта в Node, с хранилищем

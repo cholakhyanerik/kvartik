@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.233",
+      "date": "2026-12-03",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.232",
       "date": "2026-12-02",
       "hy": [
@@ -305,19 +318,6 @@
       "en": [
         "If a backup of all IEs couldn’t be put together because the data kept changing (probably in another tab), the app now says so and suggests closing other Kvartik tabs, instead of saying the browser returned an error.",
         "A correction to the previous version’s note: the parts of a large backup aren’t saved as soon as each is ready; the links appear once all of them are, and the automatic backup puts only a whole backup in the folder."
-      ]
-    },
-    {
-      "version": "0.0.213",
-      "date": "2026-11-27",
-      "hy": [
-        "Մեծ պահուստային պատճենին այժմ անհրաժեշտ է ծրագրի գրեթե երկու անգամ ավելի քիչ հիշողություն. պատճենի մասերը հավաքվում են մեկ առ մեկ, իսկ բոլոր ԱՁ-ների պատճենը՝ ԱՁ առ ԱՁ։"
-      ],
-      "ru": [
-        "Большой резервной копии теперь нужно почти вдвое меньше памяти программы: части копии собираются по одной, а копия всех ИП — по одному ИП."
-      ],
-      "en": [
-        "A large backup now needs almost half as much of the app's memory: its parts are put together one at a time, and a backup of all IEs one IE at a time."
       ]
     }
   ]
