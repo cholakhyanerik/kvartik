@@ -667,12 +667,14 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
       Buffer.from(`302e020100300506032b657004220420${serverSeed}`, "hex"), { name: "Ed25519" }, true, ["sign"]);
     const serverPublic = Buffer.from((await crypto.subtle.exportKey("jwk", serverPrivate)).x, "base64url").toString("hex");
     let liveText = fs.readFileSync(copy, "utf8");
+    // Открытый ключ сервера — настоящий (с 0.0.235) или `null`: подмена —
+    // ключом пары 08…08, закрытый которой у теста есть.
     for (const [from, to] of [
-      ["const LIVE_GATEWAYS = [];", `const LIVE_GATEWAYS = ["epg.example"];`],
-      ["const SERVER_PUBLIC = null;", `const SERVER_PUBLIC = "${serverPublic}";`],
-      [`const SITE = "kvartik.com";`, `const SITE = "kvartik.example";`],
+      [/const LIVE_GATEWAYS = \[\];/g, `const LIVE_GATEWAYS = ["epg.example"];`],
+      [/const SERVER_PUBLIC = (?:null|"[0-9a-f]{64}");/g, `const SERVER_PUBLIC = "${serverPublic}";`],
+      [/const SITE = "kvartik\.com";/g, `const SITE = "kvartik.example";`],
     ]) {
-      if (liveText.split(from).length !== 2) throw new Error(`в _worker.js нет «${from}» ровно один раз`);
+      if ((liveText.match(from) ?? []).length !== 1) throw new Error(`в _worker.js нет «${from.source}» ровно один раз`);
       liveText = liveText.replace(from, to);
     }
     const liveFile = path.join(work, "live.mjs");

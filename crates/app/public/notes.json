@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.235",
+      "date": "2026-12-03",
+      "hy": [
+        "Ծրագիրն այժմ ճանաչում է այն բանալիները, որոնք կայքը կտա ինքը՝ քարտով վճարելուց անմիջապես հետո։ Քարտով վճարումը դեռ միացված չէ, և բանալիները վաճառվում են ինչպես առաջ։"
+      ],
+      "ru": [
+        "Программа теперь узнаёт ключи, которые сайт будет выдавать сам сразу после оплаты картой. Оплата картой ещё не включена, и ключи продаются, как прежде."
+      ],
+      "en": [
+        "The app now recognises the keys the site will issue by itself right after a card payment. Card payment is not switched on yet, and keys are sold as before."
+      ]
+    },
+    {
       "version": "0.0.234",
       "date": "2026-12-03",
       "hy": [
@@ -302,19 +315,6 @@
       "en": [
         "A new edition of the license terms, of November 28, 2026: the seller may issue a key free of charge, for a longer term or with more seats than on the “Buy” page, for example to beta test participants. The words of consent in the email to the seller are those of the new edition.",
         "The app holds up to 300 entrepreneurs, counting those removed from the list, instead of 100: an accountant with a 100-seat “Pro” key can add the hundredth one even after removing those whose books they no longer keep."
-      ]
-    },
-    {
-      "version": "0.0.215",
-      "date": "2026-11-27",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]
