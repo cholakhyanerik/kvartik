@@ -47,14 +47,22 @@
 // 2026-11-12).
 //
 // Оплаченному заказу сервер выдаёт ключ сам, подписав его ключом сервера
-// (сессия 2 — ниже, «Ключ лицензии»). Чего пока нет (решение человека
-// 2026-12-02 — этап 2 четырьмя сессиями): чека VCR (модель заказа под него —
-// ниже, `receiptPlan`, а сам вызов — сессия 3), формы «Купить» и страницы
-// после оплаты — сессия 3: до неё кнопка оплаты выключена, а возврат
-// покупателя отвечает состоянием заказа и ключом JSON. Без базы и секретов
-// шлюза (`EPG_URL`, `EPG_USER`, `EPG_PASSWORD`) — 503 «not configured»: их
-// заводит человек (отчёт сессии 1); проверка тела — раньше, и неверный заказ —
-// 400 и без них.
+// (сессия 2 — ниже, «Ключ лицензии»), и выписывает чек через VCR (сессия 3 —
+// ниже, «Чек за оплату картой»). Заказ шлёт форма страницы «Купить», а
+// покупателя после шлюза адрес возврата ведёт на страницу заказа его языка
+// (`ORDER_PAGES`, номер — во фрагменте адреса): её пишет сборка из таблицы
+// строк, а ключ, состояние и ссылку на чек она берёт у `/api/order/<номер>`.
+// Без базы и секретов шлюза (`EPG_URL`, `EPG_USER`, `EPG_PASSWORD`) — 503
+// «not configured»: их заводит человек (отчёт сессии 1); проверка тела —
+// раньше, и неверный заказ — 400 и без них.
+//
+// Где заказы принимаются (`accepting`, сессия 3): на своём домене — только
+// боевым шлюзом, на адресах проверки — только тестовым. Иначе покупатель
+// kvartik.com попал бы на тестовую страницу оплаты, а оплата настоящей картой
+// на предпросмотре осталась бы без ключа (настоящий ключ — только на своём
+// домене). Пока боевого шлюза нет (`LIVE_GATEWAYS` пуст), kvartik.com заказов
+// не принимает, и кнопка оплаты на «Купить» остаётся выключенной: её
+// включает скрипт страницы, только когда `GET /api/order` ответил `open`.
 //
 // О покупателе — только ՀՎՀՀ — ключ выдаётся на него (условия, п. 4.1,
 // `license::Key`), — тариф, число мест, сумма, язык страницы оплаты и редакция
@@ -104,11 +112,17 @@ async function precompressed(request, env, url) {
 
 // --- Заказы ключей (задача 90) ---
 
-/// Адреса заказов: `/api/order` — новый заказ (POST), `/api/order/<номер>` —
-/// его состояние, `/api/order/<номер>/back` — возврат покупателя со шлюза
-/// (`returnUrl` и `failUrl`: шлюз дописывает к нему `?lang=…&orderId=…`, тест
-/// 2026-11-30, — сервер их не читает, а спрашивает шлюз сам).
+/// Адреса заказов: `/api/order` — новый заказ (POST) и принимает ли сайт
+/// заказы (GET), `/api/order/<номер>` — его состояние, `/api/order/<номер>/back`
+/// — возврат покупателя со шлюза (`returnUrl` и `failUrl`: шлюз дописывает
+/// к нему `?lang=…&orderId=…`, тест 2026-11-30, — сервер их не читает,
+/// а спрашивает шлюз сам) и переход на страницу заказа.
 const ORDER = /^\/api\/order(?:\/([0-9a-f]{32})(\/back)?)?$/;
+/// Страница заказа своего языка — `release::buy_path` и `order/` (сверяет
+/// тест `crates/app/tests/server.rs`). Номер заказа — во фрагменте адреса:
+/// ни в журнал запросов, ни в `Referer` он не уходит, а адрес заказа — доступ
+/// к его ключу.
+const ORDER_PAGES = { hy: "/buy/order/", ru: "/ru/buy/order/", en: "/en/buy/order/" };
 
 // Цены — в лумах, сотых драма: `amount` шлюза — в младших единицах валюты,
 // и 2 400 000 — «Վճարել 24000.00 AMD» (тест 2026-11-30). Числа — ядра
@@ -156,8 +170,10 @@ const CHECK_EVERY_MS = 5_000;
 /// Заказов за одну сверку по расписанию. На Workers Free у вызова 50
 /// подзапросов, и запросы к D1 — тоже они: «Queries per Worker invocation …
 /// 50 (Free)» (docs Cloudflare, D1 и Workers «Limits», 2026-12-03). Заказ —
-/// вопрос шлюзу и запись, плюс выбор и два удаления: 3 + 20 × 2 = 43.
-const BATCH = 20;
+/// вопрос шлюзу и запись, плюс выбор и два удаления: 3 + 15 × 2 = 33; чеки
+/// (`RECEIPT_BATCH`, сессия 3) — выбор, три вопроса о кассе при первом
+/// вызове и не больше трёх на чек: 33 + 1 + 3 + 3 × 3 = 46.
+const BATCH = 15;
 /// Шлюз не дал окончательного ответа за столько — заказ «stale»: человек
 /// смотрит его в кабинете шлюза, а сверка больше не спрашивает.
 const STALE_MS = 3 * 24 * 60 * 60_000;
@@ -176,6 +192,23 @@ const KEEP_UNPAID_MS = 30 * 24 * 60 * 60_000;
 /// могли быть деньги. Год — по Еревану, по моменту оплаты, а без него — по
 /// дню заказа.
 const KEEP_PAID_YEARS = 5;
+/// Предел частоты новых заказов (ревью сессии 1; сессия 3): каждый заказ —
+/// вопрос шлюзу паролем магазина и ՀՎՀՀ в базе на 30 дней, а адрес заказа
+/// открыт всем — и на `<хэш>.kvartik.pages.dev`, куда правило зоны
+/// `kvartik.com` не достаёт. Поэтому предел — в самой функции, в той же
+/// инструкции, что пишет заказ (`INSERT`): двое разом его не перешагнут.
+/// На один ՀՎՀՀ — не больше `TIN_ORDERS` за `TIN_WINDOW_MS`: покупатель,
+/// у которого не прошла карта, пробует снова два-три раза. Всего — не больше
+/// `ORDERS` за `WINDOW_MS`: Kvartik продаёт несколько ключей в день, и поток
+/// с выдуманными ՀՎՀՀ встанет на 30 заказах, а не на тысячах. Цена — поток
+/// остановит и настоящих покупателей на эти минуты: тогда ответ 429 говорит
+/// «попробуйте позже», а на kvartik.com к запуску — ещё правило зоны по IP
+/// (шаги человеку, этап 3). IP функция не хранит и не считает (о покупателе —
+/// только ՀՎՀՀ, решение человека 2026-12-03).
+const TIN_ORDERS = 5;
+const TIN_WINDOW_MS = 60 * 60_000;
+const ORDERS = 30;
+const WINDOW_MS = 10 * 60_000;
 
 /// Состояния оплаты. Открытые — ждут ответа шлюза; остальные он не меняет.
 /// `new` — записан, `register.do` не ответил; `registered` — у шлюза,
@@ -186,6 +219,10 @@ const KEEP_PAID_YEARS = 5;
 /// без окончательного ответа: их смотрит человек, ключ по ним не выдаётся.
 const OPEN = ["new", "registered"];
 const UNPAID = ["failed", "declined", "cancelled", "expired"];
+/// Все состояния оплаты, что видит страница заказа (`shown`): у каждого —
+/// свой блок там (`STATES` в `crates/app/site/landing.js`; держит тест
+/// `the_order_page_knows_every_state_of_the_server` в `crates/sw/src/landing.rs`).
+const STATES = [...OPEN, "paid", ...UNPAID, "refunded", "mismatch", "stale"];
 
 function reply(status, body, extra = {}) {
   return new Response(JSON.stringify(body), {
@@ -230,11 +267,19 @@ function gateway(env) {
   return new URL(env.EPG_URL).host;
 }
 
-/// Тело запроса текстом — не длиннее `max` байт, читая не дальше предела:
-/// `Content-Length` может не быть (поток частями), и `request.text()`
-/// прочёл бы в память всё, что пришлёт кто угодно (ревью сессии 1).
-/// Длиннее — `null`.
+/// Принимает ли сайт `url` заказы сейчас (сессия 3): на своём домене (`SITE`)
+/// — только боевым шлюзом, на адресах проверки — только тестовым (шапка
+/// файла). Без базы и шлюза — нет.
+export function accepting(env, url) {
+  return configured(env) && (url.hostname === SITE) === LIVE_GATEWAYS.includes(gateway(env));
+}
+
+/// Тело запроса или ответа текстом — не длиннее `max` байт, читая не дальше
+/// предела: `Content-Length` может не быть (поток частями), и `text()`
+/// прочёл бы в память всё, что пришлёт кто угодно (ревью сессии 1) — и тело
+/// ответа шлюза или VCR тоже (ревью сессии 3). Длиннее — `null`.
 async function capped(request, max) {
+  if (Number(request.headers.get("Content-Length") ?? 0) > max) return null;
   if (request.body === null) return "";
   const reader = request.body.getReader();
   const parts = [];
@@ -301,8 +346,8 @@ async function bank(env, method, params) {
       signal: AbortSignal.timeout(BANK_MS),
     });
     if (!response.ok) return null;
-    const text = await response.text();
-    if (text.length > MAX_ANSWER) return null;
+    const text = await capped(response, MAX_ANSWER);
+    if (text === null) return null;
     const answer = JSON.parse(text);
     return typeof answer === "object" && answer !== null && !Array.isArray(answer) ? answer : null;
   } catch {
@@ -371,8 +416,13 @@ export function paymentStep(order, answer, now) {
 }
 
 const READ = "SELECT * FROM orders WHERE id = ?1";
+// Заказ пишется, только если предел частоты (`TIN_ORDERS`, `ORDERS`) не
+// перешагнут: подсчёт и запись — одна инструкция SQLite, двое разом не
+// пройдут оба.
 const INSERT = `INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, renews, state)
-  VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new')`;
+  SELECT ?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new'
+  WHERE (SELECT count(*) FROM orders WHERE tin = ?3 AND created > ?2 - ?11) < ?12
+    AND (SELECT count(*) FROM orders WHERE created > ?2 - ?13) < ?14`;
 const REGISTERED = "UPDATE orders SET state = 'registered', bank_id = ?2, changed = ?3 WHERE id = ?1 AND state = 'new'";
 const REFUSED = "UPDATE orders SET state = 'failed', bank_error = ?2, changed = ?3 WHERE id = ?1 AND state = 'new'";
 // Сравнение с прежним состоянием: проверку заказа ведут разом возврат
@@ -442,20 +492,35 @@ async function check(env, order, now) {
   return (await read(env, order.id)) ?? order;
 }
 
-/// Что видит страница о заказе: состояние, а у оплаченного — ключ, когда он
-/// выдан, и `test`, если он подписан парой проб (программа его не примет).
-/// Ссылка на чек (сессия 3) ляжет сюда же.
+/// Что видит страница заказа: состояние, ՀՎՀՀ, тариф и места — «ключ „Pro“ на
+/// 25 ИП на ИНН …», — а у оплаченного — ключ, когда он выдан, `test`, если он
+/// подписан парой проб (программа его не примет), и ссылка на чек VCR, когда
+/// ՊԵԿ его принял (`receipt`; до того — `null`: «чек ждёт налоговую»). Всё это
+/// и так в ключе, а адрес заказа — доступ к нему (шапка «Ключ лицензии»).
 function shown(order) {
-  const out = { state: order.state };
-  if (order.state === "paid" && typeof order.license === "string") {
-    out.key = order.license;
-    if (order.key_by === "test") out.test = true;
+  const out = { state: order.state, tin: order.tin, plan: order.plan, seats: order.seats };
+  if (order.state === "paid") {
+    if (typeof order.license === "string") {
+      out.key = order.license;
+      if (order.key_by === "test") out.test = true;
+    }
+    out.receipt = order.receipt === "issued" && typeof order.receipt_url === "string" ? receiptLinks(order.receipt_url) : null;
   }
   return out;
 }
 
+/// `GET /api/order` — принимает ли сайт заказы (`accepting`): по нему скрипт
+/// страницы «Купить» включает форму и кнопку оплаты. Базы не трогает.
+function acceptance(request, env, url) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return reply(405, { error: "method" }, { Allow: "GET, HEAD, POST" });
+  }
+  return reply(200, { open: accepting(env, url) });
+}
+
 async function create(request, env, url) {
-  if (request.method !== "POST") return reply(405, { error: "method" }, { Allow: "POST" });
+  if (request.method === "GET" || request.method === "HEAD") return acceptance(request, env, url);
+  if (request.method !== "POST") return reply(405, { error: "method" }, { Allow: "GET, HEAD, POST" });
   if (!sameSite(request, url)) return reply(403, { error: "cross-site" });
   if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY) return reply(413, { error: "too large" });
   const text = await capped(request, MAX_BODY);
@@ -470,6 +535,7 @@ async function create(request, env, url) {
   if (order === "terms") return reply(409, { error: "terms" });
   if (typeof order === "string") return reply(400, { error: order });
   if (!configured(env)) return reply(503, { error: "not configured" });
+  if (!accepting(env, url)) return reply(503, { error: "closed" });
   // Продлеваемый ключ — с подписью того, кому верит программа (а у заказа
   // тестового шлюза — и пары проб). Кончился он уже — не отказ: новый ключ
   // просто считается со дня выдачи (`keyTerm`). В заказ — его запись: при
@@ -480,10 +546,12 @@ async function create(request, env, url) {
   const id = crypto.randomUUID().replaceAll("-", "");
   const now = Date.now();
   try {
-    await env.ORDERS.prepare(INSERT)
+    const { meta } = await env.ORDERS.prepare(INSERT)
       .bind(id, now, order.tin, order.plan, order.seats, order.amount, order.lang, order.terms, gateway(env),
-        order.renew === null ? null : keyText(order.renew.fields, order.renew.signature))
+        order.renew === null ? null : keyText(order.renew.fields, order.renew.signature),
+        TIN_WINDOW_MS, TIN_ORDERS, WINDOW_MS, ORDERS)
       .run();
+    if (meta.changes !== 1) return reply(429, { error: "busy" }, { "Retry-After": String(WINDOW_MS / 1000) });
   } catch {
     return reply(503, { error: "storage" });
   }
@@ -524,41 +592,80 @@ async function create(request, env, url) {
   return reply(200, { order: id, pay: pay.href });
 }
 
-/// Состояние заказа — и на вопрос страницы, и на возврат покупателя
-/// (`/back`): страница после оплаты — сессия 3, а до неё возврат отвечает
-/// так же. Оплаченному — ключ: выдаётся при первом таком вопросе (`issue`).
-async function look(request, env, id, url) {
+/// Заказ, каким его видит страница: открытый — после вопроса шлюзу (не чаще
+/// `CHECK_EVERY_MS`), оплаченный — с ключом (`issue`), а чек (`receipt`) идёт
+/// после ответа (`waitUntil`): VCR ждёт ՊԵԿ секунды, а ключ покупателю нужен
+/// сразу. `null` — заказа нет.
+async function settle(env, id, url, ctx) {
+  let order = await read(env, id);
+  if (order === null) return null;
+  const now = Date.now();
+  if (OPEN.includes(order.state) && now - (order.checked ?? 0) >= CHECK_EVERY_MS) {
+    order = await check(env, order, now);
+  }
+  if (order.state === "paid" && order.license === null) order = await issue(env, order, url, now);
+  if (order.state === "paid") later(ctx, receipt(env, order, now));
+  return order;
+}
+
+/// Работа после ответа: с `ctx.waitUntil` рантайм её дождётся (docs
+/// Cloudflare, Workers, «Context», сверено 2026-12-03), а сбой — только
+/// в журнал: покупатель свой ответ уже получил.
+function later(ctx, work) {
+  const safe = Promise.resolve(work).catch((error) => console.error(`после ответа: ${error}`));
+  if (typeof ctx?.waitUntil === "function") ctx.waitUntil(safe);
+  return safe;
+}
+
+/// Состояние заказа для страницы (`/api/order/<номер>`) — и переход на неё
+/// с возврата покупателя (`/back`): сначала тот же вопрос шлюзу и ключ, потом
+/// 303 на страницу заказа его языка с номером во фрагменте. Переходу ошибка
+/// базы не мешает: страница спросит заказ сама.
+async function look(request, env, id, url, ctx, back) {
   if (request.method !== "GET" && request.method !== "HEAD") return reply(405, { error: "method" }, { Allow: "GET, HEAD" });
+  if (back) {
+    let order = null;
+    try {
+      if (configured(env)) order = await settle(env, id, url, ctx);
+    } catch (error) {
+      console.error(`заказ ${id}: возврат — ${error}`);
+    }
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: `${url.origin}${ORDER_PAGES[order?.lang] ?? ORDER_PAGES.hy}#${id}`,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   if (!configured(env)) return reply(503, { error: "not configured" });
   try {
-    let order = await read(env, id);
-    if (order === null) return reply(404, { error: "not found" });
-    const now = Date.now();
-    if (OPEN.includes(order.state) && now - (order.checked ?? 0) >= CHECK_EVERY_MS) {
-      order = await check(env, order, now);
-    }
-    if (order.state === "paid" && order.license === null) order = await issue(env, order, url, now);
-    return reply(200, shown(order));
+    const order = await settle(env, id, url, ctx);
+    return order === null ? reply(404, { error: "not found" }) : reply(200, shown(order));
   } catch {
     return reply(503, { error: "storage" });
   }
 }
 
-async function api(request, env, url) {
+async function api(request, env, url, ctx) {
   const match = ORDER.exec(url.pathname);
   if (match === null) return reply(404, { error: "not found" });
-  const [, id] = match;
-  return id === undefined ? create(request, env, url) : look(request, env, id, url);
+  const [, id, back] = match;
+  return id === undefined ? create(request, env, url) : look(request, env, id, url, ctx, back !== undefined);
 }
 
 /// Сверка зависших заказов — по расписанию (Worker `kvartik-orders`): открытые
 /// старше `SETTLE_MS`, давно не спрошенные — первыми, не больше `BATCH`; без
 /// окончательного ответа за `STALE_MS` и заказы другого шлюза — `stale`;
 /// неоплаченные старше `KEEP_UNPAID_MS` и оплаченные старше `keptPaidSince`
-/// — удаляются, первыми и отдельно: сбой сверки не держит срок хранения ՀՎՀՀ.
-/// Возвращает, сколько спрошено, ушло в `stale` и удалено.
+/// — удаляются, первыми и отдельно: сбой сверки не держит срок хранения ՀՎՀՀ;
+/// потом — чеки оплаченных, не больше `RECEIPT_BATCH`. Возвращает, сколько
+/// спрошено, ушло в `stale`, удалено и записано ответов о чеках.
 export async function reconcile(env, now) {
-  const done = { checked: 0, stale: 0, forgotten: 0 };
+  const done = { checked: 0, stale: 0, forgotten: 0, receipts: 0 };
   if (!configured(env)) return done;
   for (const [sql, since, what] of [
     [FORGET, now - KEEP_UNPAID_MS, "неоплаченных"],
@@ -583,6 +690,18 @@ export async function reconcile(env, now) {
     } catch (error) {
       // Один заказ не держит остальные: его спросит следующая сверка.
       console.error(`заказ ${order.id}: сверка — ${error}`);
+    }
+  }
+  // Чеки оплаченных заказов (сессия 3): покупатель, не открывший страницу
+  // заказа, тоже получает чек — деньги списаны. Давно не спрошенные — первыми.
+  if (typeof env.VCR_KEY === "string" && env.VCR_KEY !== "") {
+    const due = await env.ORDERS.prepare(RECEIPTS_DUE).bind(RECEIPT_BATCH).all();
+    for (const order of due.results) {
+      try {
+        if (await receipt(env, order, now)) done.receipts += 1;
+      } catch (error) {
+        console.error(`заказ ${order.id}: чек — ${error}`);
+      }
     }
   }
   return done;
@@ -959,11 +1078,22 @@ async function issue(env, order, url, now) {
   return order;
 }
 
-// --- Чек за оплату картой: модель под VCR (задача 90; вызов — сессия 3) ---
+// --- Чек за оплату картой через VCR (задача 90; модель — сессия 1, вызов — сессия 3) ---
 //
 // Чек выписывает VCR (`https://vcr.am/api/v1/sales`, решение человека
-// 2026-11-30), за одним trait с запасным путём через ՊԵԿ. Здесь — его
-// состояния в заказе и правила по ответу VCR от 01.12 и его OpenAPI
+// 2026-11-30), за одним trait с запасным путём через ՊԵԿ: здесь он — функции
+// `receipt` (выдать чек — продажа, опрос, сверка списка) и `receiptPage`
+// (ссылка на чек и его PDF); возврат — задача 143. Чек — только кассой того же
+// класса, что заказ (`till`): заказ тестового шлюза — только тестовой кассой
+// VCR (Sandbox: чеки помечены TEST и в ՊԵԿ не уходят), боевого — только
+// боевой (`GET /api/v1/whoami`, `mode`), — иначе оплата тестовой картой стала
+// бы настоящим чеком (ревью сессии 1; решение человека 2026-12-03). Ключ API
+// кассы — секрет `VCR_KEY`: тестовой — у предпросмотров, боевой — у выкладки
+// всем к запуску; кладёт его человек. Без него чека нет, а заказ ждёт.
+// Покупателю — ссылка на чек на странице заказа, когда ՊԵԿ его принял;
+// почту и телефон покупателя VCR не получает (решение «Բ», 2026-11-30).
+//
+// Состояния чека в заказе и правила по ответу VCR от 01.12 и его OpenAPI
 // (`/api/v1/openapi.json`, сверено 2026-12-03):
 // - ключ повтора `Idempotency-Key` (UUID) записывается в заказ до вызова
 //   (`claimReceipt`) — одним сравнением с прежним состоянием и ключом:
@@ -986,11 +1116,72 @@ async function issue(env, order, url, now) {
 //   выключено), 400, 404 и 422 — ошибка запроса, `MAX_RECEIPT_TRIES`
 //   отправок без чека: «stuck» с причиной, решает человек;
 // - 500 — «unclear»: продажа могла сохраниться, и до новой отправки — сверить
-//   список продаж (сессия 3).
+//   список продаж (`listStep`): по комментарию продажи — в нём ключ повтора —
+//   найдена — опрос её; нет её и через `LIST_CLEAR_MS` — заново новым ключом.
 //
 // Состояния `receipt`: `none` — не начат, `sending` — ключ записан, ответа
 // не видели, `resubmit` — отправить снова с новым ключом, `tax_wait`,
 // `unclear`, `issued` — ссылка на чек есть, `stuck`.
+
+/// Позиция чека — ВРЕМЕННО, до ответа ՊԵԿ на заявление Կ/58834-2026 (код
+/// в чеке ՀԴՄ, ՀՎՀՀ покупателя; ответ — до 21.12.2026): код услуги, названия
+/// позиции и ՀՎՀՀ покупателя в чеке — одной этой настройкой (решение
+/// человека 2026-12-03). С 01.01.2027 название и код услуги в каждом чеке
+/// обязательны всем (решение правительства 1727-Ն от 26.11.2026, новый п. 16
+/// приложения 3 к 1976-Ն, arlis 234111, сверено 2026-11-30); чек через API без
+/// кода и сейчас не выписать. Код — кандидат агента 58.29 «Այլ ծրագրային
+/// ապահովման հրատարակման ծառայություններ» (875-Ն; так же — в поиске VCR
+/// `searchByClassifier`, 2026-12-03), запасной — 62.01. ՀՎՀՀ покупателя —
+/// по решению 1976-Ն, приложение 7, п. 2(3) (чек организации или ИП несёт его
+/// ՀՎՀՀ; arlis 230626, сверено 2026-11-30): покупатель ключа называет ՀՎՀՀ
+/// своего ИП. «Pro» — места количеством, по цене за ИП. Название — до 50
+/// знаков, армянское обязательно (OpenAPI VCR; держит тест). Сменилась —
+/// новая `version`: у VCR предложение с тем же `externalId` и другим
+/// содержимым — отказ 409.
+export const RECEIPT = {
+  version: 1,
+  code: "58.29",
+  unit: "pc",
+  titles: {
+    standard: {
+      hy: "Kvartik «Ստանդարտ» լիցենզիա, 1 տարի",
+      ru: "Лицензия Kvartik «Стандарт», 1 год",
+      en: "Kvartik Standard license, 1 year",
+    },
+    pro: {
+      hy: "Kvartik «Pro» լիցենզիա, 1 ԱՁ, 1 տարի",
+      ru: "Лицензия Kvartik «Pro», 1 ИП, 1 год",
+      en: "Kvartik Pro license, 1 IE, 1 year",
+    },
+  },
+  buyerTin: true,
+};
+/// API VCR — единственный адрес наружу, кроме шлюза банка (решение человека
+/// 2026-11-30); тестовая касса — тот же адрес.
+const VCR_URL = "https://vcr.am/api/v1/";
+/// Сколько ждать VCR: он ждёт ՊԵԿ. Не ответил — ответа не видели, и тот же
+/// ключ — позже (`receiptPlan`). Меньше 30 с: столько рантайм ждёт работу
+/// после ответа (`waitUntil`).
+const VCR_MS = 25_000;
+/// Отправка, ответа на которую ещё ждут: страница, спросившая заказ в это
+/// время, не шлёт тот же ключ второй раз — VCR ответил бы 409 «ещё идёт».
+const IN_FLIGHT_MS = VCR_MS + 15_000;
+/// Опрос продажи и сверка списка — не чаще: VCR просит опрашивать раз в
+/// несколько секунд, а не в цикле (письмо VCR 2026-12-01), а страница
+/// спрашивает заказ каждые несколько секунд.
+const RECEIPT_EVERY_MS = 10_000;
+/// Продажи с нашим ключом повтора в списке нет и через столько после
+/// отправки — её нет: после 500 VCR запирает ключ на 6 минут.
+const LIST_CLEAR_MS = 10 * 60_000;
+/// Ответ VCR — не больше: страница списка — до 100 продаж по полкилобайта.
+const MAX_VCR_ANSWER = 262_144;
+/// Чеков за одну сверку по расписанию (`BATCH`).
+const RECEIPT_BATCH = 3;
+/// Отправить заново — не чаще: ՊԵԿ недоступна минутами (502 с
+/// `mayResubmit: true`), ключ кассы мог истечь (401), — и десять отправок
+/// (`MAX_RECEIPT_TRIES`) не сгорают за пару минут опросов страницы (ревью
+/// сессии 3): `MAX_RECEIPT_TRIES` таких — не меньше десяти минут.
+const RESUBMIT_EVERY_MS = 60_000;
 
 /// Отправок одного чека не больше: 401, 403 и 502 без `pending` иначе
 /// повторялись бы без конца. Дальше — «stuck» с причиной, а не тишина.
@@ -1004,7 +1195,8 @@ const MAX_RECEIPT_ERROR = 300;
 /// Что делать с чеком заказа к моменту `now`: `{ act: "send", key }` —
 /// отправить продажу с этим ключом (`null` — новым, записать до вызова),
 /// `{ act: "poll", sale }` — спросить продажу, `{ act: "list" }` — сверить
-/// список продаж, `{ act: "none" }` — ничего.
+/// список продаж, `{ act: "none" }` — ничего (и пока отправка в пути,
+/// `IN_FLIGHT_MS`).
 export function receiptPlan(order, now) {
   if (order.state !== "paid") return { act: "none" };
   switch (order.receipt) {
@@ -1012,7 +1204,10 @@ export function receiptPlan(order, now) {
     case "resubmit":
       return { act: "send", key: null };
     case "sending":
-      return now - order.receipt_sent < SAME_KEY_MS ? { act: "send", key: order.receipt_key } : { act: "list" };
+      if (now - order.receipt_sent < IN_FLIGHT_MS) return { act: "none" };
+      return now - (order.receipt_first ?? order.receipt_sent) < SAME_KEY_MS
+        ? { act: "send", key: order.receipt_key }
+        : { act: "list" };
     case "tax_wait":
       return { act: "poll", sale: order.sale_id };
     case "unclear":
@@ -1025,22 +1220,29 @@ export function receiptPlan(order, now) {
 /// Ключ повтора — в заказ до вызова. Новый ключ (`plan.key === null`) — UUID;
 /// записывает его только тот, кто застал прежнее состояние, ключ и момент
 /// отправки: опоздавший получает `null` и перечитывает заказ, — и двух
-/// отправок разом с одним ключом нет тоже. После `MAX_RECEIPT_TRIES`
-/// отправок — «stuck» с причиной и `null`. Возвращает ключ для
-/// `Idempotency-Key`.
+/// отправок разом с одним ключом нет тоже. Момент первой отправки этим ключом
+/// (`receipt_first`) повтор не сдвигает: окно того же ключа и сверка списка
+/// продаж считаются от него — иначе продажа первой отправки, сохранённая
+/// при невидимом 500, выпала бы из сверки, и новый ключ дал бы второй чек
+/// (ревью сессии 3). После `MAX_RECEIPT_TRIES` отправок — «stuck» с причиной
+/// и `null`. Возвращает ключ для `Idempotency-Key`.
 export async function claimReceipt(db, order, now) {
   const plan = receiptPlan(order, now);
   if (plan.act !== "send") return null;
   const same = "WHERE id = ?1 AND state = 'paid' AND receipt = ?4 AND receipt_key IS ?5 AND receipt_sent IS ?6";
   if (order.receipt_tries >= MAX_RECEIPT_TRIES) {
+    console.error(`заказ ${order.id}: чек — ${order.receipt_tries} отправок без чека, «stuck»: решает человек`);
     await db.prepare(`UPDATE orders SET receipt = 'stuck', receipt_error = ?2, changed = ?3 ${same}`)
-      .bind(order.id, `${order.receipt_tries} отправок без чека`, now, order.receipt, order.receipt_key, order.receipt_sent)
+      .bind(order.id, `${order.receipt_tries} отправок без чека${order.receipt_error ? `; последняя: ${order.receipt_error}` : ""}`.slice(0, MAX_RECEIPT_ERROR),
+        now, order.receipt, order.receipt_key, order.receipt_sent)
       .run();
     return null;
   }
   const key = plan.key ?? crypto.randomUUID();
   const { meta } = await db.prepare(`UPDATE orders SET receipt = 'sending', receipt_key = ?2,
-      receipt_tries = receipt_tries + 1, receipt_sent = ?3, changed = ?3 ${same}`)
+      receipt_tries = receipt_tries + 1, receipt_sent = ?3,
+      receipt_first = CASE WHEN receipt_key IS ?2 THEN coalesce(receipt_first, ?3) ELSE ?3 END,
+      changed = ?3 ${same}`)
     .bind(order.id, key, now, order.receipt, order.receipt_key, order.receipt_sent).run();
   return meta.changes === 1 ? key : null;
 }
@@ -1105,6 +1307,7 @@ export function receiptStep(answer, poll = false) {
 export async function saveReceipt(db, order, key, answer, now, poll = false) {
   const step = receiptStep(answer, poll);
   if (step === null) return false;
+  if (step.receipt === "stuck") console.error(`заказ ${order.id}: чек — «stuck»: ${step.receipt_error ?? ""}`);
   const { meta } = await db.prepare(`UPDATE orders SET receipt = ?2,
       sale_id = coalesce(?3, sale_id), receipt_url = coalesce(?4, receipt_url),
       receipt_error = coalesce(?5, receipt_error), receipt_checked = ?6, changed = ?6
@@ -1115,11 +1318,190 @@ export async function saveReceipt(db, order, key, answer, now, poll = false) {
   return meta.changes === 1;
 }
 
+const LISTED = `UPDATE orders SET receipt = ?2,
+    sale_id = coalesce(?3, sale_id), receipt_url = coalesce(?4, receipt_url),
+    receipt_error = coalesce(?5, receipt_error), receipt_checked = ?6, changed = ?6
+  WHERE id = ?1 AND receipt = ?7 AND receipt_key IS ?8 AND receipt_sent IS ?9`;
+const TOUCHED = "UPDATE orders SET receipt_checked = ?2 WHERE id = ?1";
+const RECEIPTS_DUE = `SELECT * FROM orders WHERE state = 'paid'
+    AND receipt IN ('none', 'resubmit', 'sending', 'tax_wait', 'unclear')
+  ORDER BY coalesce(receipt_checked, paid) LIMIT ?1`;
+
+/// Вопрос к VCR ключом кассы: `{ status, body }` — код HTTP и JSON ответа —
+/// или `null`: ответа нет (сеть, срок, переадресация, не JSON — страница
+/// ошибки хостинга VCR): исход неизвестен. Переадресации не следуем: ключ API
+/// ушёл бы по чужому адресу.
+async function vcr(env, method, path, { body = null, key = null } = {}) {
+  const headers = { "X-API-Key": env.VCR_KEY, Accept: "application/json" };
+  if (body !== null) headers["Content-Type"] = "application/json";
+  if (key !== null) headers["Idempotency-Key"] = key;
+  try {
+    const response = await fetch(new URL(path, VCR_URL), {
+      method,
+      headers,
+      body: body === null ? undefined : JSON.stringify(body),
+      redirect: "manual",
+      signal: AbortSignal.timeout(VCR_MS),
+    });
+    if (response.status < 200 || (response.status >= 300 && response.status < 400)) return null;
+    const text = await capped(response, MAX_VCR_ANSWER);
+    if (text === null) return null;
+    return { status: response.status, body: JSON.parse(text) };
+  } catch {
+    return null;
+  }
+}
+
+/// Касса VCR по ключу — режим, кассир и отдел налога с оборота — на время
+/// жизни изолята: они не меняются, а у сверки на счету каждый подзапрос.
+const tills = new Map();
+
+/// Касса для чека заказа класса `cls` (`keyClass`): `{ mode, cashier,
+/// department }` или `null` — ключа нет, VCR не ответил или касса не того
+/// режима: боевому заказу — только `production`, тестовому — только
+/// `sandbox`. Кассир — место владельца кассы (без имени), а нет его — первый;
+/// отдел — с режимом `turnover_tax`: налог с оборота — режим отдела, и он
+/// печатается в чеке (OpenAPI VCR, 2026-12-03).
+export async function till(env, cls) {
+  if (typeof env.VCR_KEY !== "string" || env.VCR_KEY === "") return null;
+  const wanted = cls === "server" ? "production" : "sandbox";
+  let found = tills.get(env.VCR_KEY);
+  if (found === undefined) {
+    const who = await vcr(env, "GET", "whoami");
+    if (who?.status !== 200 || !["production", "sandbox"].includes(who.body?.mode)) return null;
+    const people = await vcr(env, "GET", "cashiers");
+    const desks = await vcr(env, "GET", "departments");
+    if (people?.status !== 200 || !Array.isArray(people.body) || desks?.status !== 200 || !Array.isArray(desks.body)) return null;
+    const cashier = people.body.find((one) => Object.keys(one?.name ?? {}).length === 0) ?? people.body[0];
+    const department = desks.body.find((one) => one?.taxRegime === "turnover_tax");
+    if (!Number.isInteger(cashier?.internalId) || !Number.isInteger(department?.internalId)) {
+      console.error("чек: у кассы VCR нет кассира или отдела налога с оборота");
+      return null;
+    }
+    found = { mode: who.body.mode, cashier: cashier.internalId, department: department.internalId };
+    if (tills.size >= 4) tills.clear();
+    tills.set(env.VCR_KEY, found);
+  }
+  if (found.mode === wanted) return found;
+  console.error(`чек: касса VCR — ${found.mode}, а заказу этого шлюза нужна ${wanted}: чека нет`);
+  return null;
+}
+
+/// Продажа VCR за заказ `order` кассой `register` с ключом повтора `key`:
+/// одна позиция (`RECEIPT`) — у «Pro» количеством мест по цене за ИП, —
+/// оплата безналичная на всю сумму заказа, покупатель — по `RECEIPT.buyerTin`,
+/// без почты и телефона (решение «Բ»). Ключ повтора — в комментарии: по нему
+/// сверка списка находит продажу (`listStep`), а номера заказа в чеке нет —
+/// страница чека открыта всем, а номер заказа — доступ к ключу. `null` —
+/// сумма заказа не сходится с позицией.
+export function saleBody(order, register, key) {
+  const quantity = order.plan === "pro" ? order.seats : 1;
+  const price = order.plan === "pro" ? PRO_SEAT_PRICE : PRICE;
+  if (!Number.isInteger(quantity) || quantity * price !== order.amount) return null;
+  return {
+    cashier: { id: register.cashier },
+    items: [{
+      offer: {
+        title: { type: "localized", content: RECEIPT.titles[order.plan], localizationStrategy: "translation" },
+        type: "service",
+        classifierCode: RECEIPT.code,
+        defaultMeasureUnit: RECEIPT.unit,
+        defaultDepartment: { id: register.department },
+        externalId: `kvartik-${order.plan}-v${RECEIPT.version}`,
+      },
+      department: { id: register.department },
+      quantity,
+      price: price / 100,
+      unit: RECEIPT.unit,
+    }],
+    amount: { nonCash: order.amount / 100 },
+    buyer: RECEIPT.buyerTin ? { type: "business_entity", tin: order.tin } : { type: "individual" },
+    comment: key,
+  };
+}
+
+/// Что сверка списка продаж (`GET /api/v1/sales` от первой отправки этим
+/// ключом, `receipt_first`) меняет в чеке: продажа с нашим ключом
+/// в комментарии — её состояние и номер; нет её, список кончился и после
+/// последней отправки (`receipt_sent`) прошло `LIST_CLEAR_MS` — отправить
+/// заново новым ключом; иначе `null` — ждать.
+export function listStep(order, answer, now) {
+  if (answer === null || answer.status !== 200 || !Array.isArray(answer.body?.data)) return null;
+  const sale = answer.body.data.find((row) => typeof row?.comment === "string" && row.comment === order.receipt_key);
+  if (sale !== undefined) {
+    if (!Number.isInteger(sale.id)) return null;
+    const step = receiptStep({ status: 200, body: sale }, true);
+    return step === null ? null : { ...step, sale_id: String(sale.id) };
+  }
+  if (answer.body.hasMore !== false || now - order.receipt_sent < LIST_CLEAR_MS) return null;
+  return { receipt: "resubmit" };
+}
+
+/// Один шаг чека заказа `order` (`receiptPlan`): продажа, опрос или сверка
+/// списка — кассой его класса (`till`). Возвращает, записан ли ответ. Без
+/// ключа VCR, не оплаченному и, кроме отправки, раньше `RECEIPT_EVERY_MS`
+/// после прошлого вопроса — ничего.
+export async function receipt(env, order, now) {
+  if (order.state !== "paid" || typeof env.VCR_KEY !== "string" || env.VCR_KEY === "") return false;
+  const plan = receiptPlan(order, now);
+  if (plan.act === "none") return false;
+  const pause = plan.act === "send" ? (order.receipt === "resubmit" ? RESUBMIT_EVERY_MS : 0) : RECEIPT_EVERY_MS;
+  if (now - (order.receipt_checked ?? 0) < pause) return false;
+  const db = env.ORDERS;
+  // Чека здесь не выписать (касса не того режима или молчит, сумма не
+  // сходится) — заказ всё равно спрошен: в очереди сверки он уходит назад,
+  // а не держит её голову (ревью сессии 3).
+  const skip = async () => {
+    await db.prepare(TOUCHED).bind(order.id, now).run();
+    return false;
+  };
+  const register = await till(env, keyClass(order.gateway));
+  if (register === null) return skip();
+  if (plan.act === "send") {
+    // Тело — до ключа: заказ, чья сумма не сходится с позицией, ключа не тратит.
+    if (saleBody(order, register, "") === null) {
+      console.error(`заказ ${order.id}: сумма не сходится с позицией чека — чека нет`);
+      return skip();
+    }
+    const key = await claimReceipt(db, order, now);
+    if (key === null) return false;
+    const answer = await vcr(env, "POST", "sales", { body: saleBody(order, register, key), key });
+    // Ключ кассы не принят — его могли сменить: касса спрашивается заново,
+    // и, пока ключ не работает, `till` не даёт отправлять вовсе, не тратя
+    // отправок.
+    if (answer?.status === 401 || answer?.status === 403) tills.delete(env.VCR_KEY);
+    return saveReceipt(db, order, key, answer, Date.now());
+  }
+  if (plan.act === "poll") {
+    const answer = await vcr(env, "GET", `sales/${encodeURIComponent(plan.sale)}`);
+    if (await saveReceipt(db, order, order.receipt_key, answer, now, true)) return true;
+  } else {
+    const since = new Date((order.receipt_first ?? order.receipt_sent) - 60_000).toISOString();
+    const answer = await vcr(env, "GET", `sales?createdGte=${encodeURIComponent(since)}&sortOrder=asc&limit=100`);
+    const step = listStep(order, answer, now);
+    if (step !== null) {
+      const { meta } = await db.prepare(LISTED).bind(order.id, step.receipt, step.sale_id ?? null, step.receipt_url ?? null,
+        step.receipt_error ?? null, now, order.receipt, order.receipt_key, order.receipt_sent).run();
+      return meta.changes === 1;
+    }
+  }
+  // Ничего не изменилось — но спрашивали: следующий вопрос не раньше срока.
+  await db.prepare(TOUCHED).bind(order.id, now).run();
+  return false;
+}
+
+/// Ссылки на чек для страницы заказа: страница чека VCR и его PDF — та же
+/// ссылка с `/pdf` (письмо VCR 2026-12-01: без ключа API и без письма
+/// покупателю).
+function receiptLinks(url) {
+  return { url, pdf: `${url}/pdf` };
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (WASM.test(url.pathname) && env.ASSETS) return precompressed(request, env, url);
-    if (url.pathname.startsWith("/api/")) return api(request, env, url);
+    if (url.pathname.startsWith("/api/")) return api(request, env, url, ctx);
     // Сюда приходят только wasm и `/api/*` (`_routes.json`), но в «advanced
     // mode» функция отвечает за все адреса, а файлы сайта отдаёт `env.ASSETS`
     // (docs Cloudflare, Pages Functions, «Advanced mode», сверено 2026-11-18):

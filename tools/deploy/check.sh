@@ -272,6 +272,21 @@ check_orders() {
   if [ "$code" != 400 ] || [ "$(cat "$work/order" 2>/dev/null)" != '{"error":"tin"}' ]; then
     fail "/api/order: $code «$(head -c 200 "$work/order" 2>/dev/null)», а ждали 400 {\"error\":\"tin\"}: функция сайта не принимает заказы"
   fi
+  # Принимает ли сайт заказы (сессия 3): `GET /api/order` — `open`. Пока
+  # боевого шлюза в функции нет (`LIVE_GATEWAYS` пуст), kvartik.com заказов
+  # не принимает: форма спрятана, кнопка выключена, а покупатель не попадёт
+  # на тестовую страницу оплаты. Предпросмотр — как заведено у него.
+  code="$(curl -sS -o "$work/open" -w '%{http_code}' "$site/api/order" || true)"
+  local open
+  open="$(cat "$work/open" 2>/dev/null)"
+  case "$open" in
+    '{"open":true}' | '{"open":false}') ;;
+    *) fail "GET /api/order: $code «$(head -c 200 "$work/open" 2>/dev/null)», а ждали {\"open\":true|false}" ;;
+  esac
+  if [ "$site" = "https://kvartik.com" ] && grep -q '^const LIVE_GATEWAYS = \[\];' "$dist/_worker.js" \
+    && [ "$open" != '{"open":false}' ]; then
+    fail "GET /api/order на kvartik.com: «$open», а боевого шлюза нет — сайт не должен принимать заказы"
+  fi
 }
 check_orders
 

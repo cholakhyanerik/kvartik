@@ -27,7 +27,7 @@ use kvartik_core::license::{
 };
 use kvartik_core::model::date::Date;
 use kvartik_core::model::money::Currency;
-use kvartik_core::release::{PRICE, PRO_PRICE, PRO_SEATS};
+use kvartik_core::release::{PRICE, PRO_PRICE, PRO_SEATS, buy_path};
 
 fn root(file: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -159,6 +159,23 @@ fn the_server_takes_the_terms_edition_of_the_site() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// С возврата покупателя функция ведёт на страницу заказа его языка
+/// (сессия 3) — ту, что пишет сборка: «Купить» своего языка и `order/`
+/// (`landing::order_path`). Разойдись адрес — покупатель после оплаты попал
+/// бы на 404, а ключ остался бы на сервере.
+#[test]
+fn the_server_leads_back_to_the_order_page_of_the_buyer_language() {
+    let worker = root("_worker.js");
+    let pages: Vec<String> = Lang::ALL
+        .iter()
+        .map(|lang| format!("{}: \"{}order/\"", lang.code(), buy_path(*lang)))
+        .collect();
+    assert_eq!(
+        constant(&worker, "ORDER_PAGES"),
+        format!("{{ {} }}", pages.join(", "))
+    );
 }
 
 #[test]

@@ -79,7 +79,7 @@ use std::path::Path;
 use kvartik_core::format::autobackup::CHECK_AFTER_DAYS;
 use kvartik_core::format::backup::REMIND_AFTER_DAYS;
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
-use kvartik_core::license::{FREE_DOCUMENTS, TRIAL_KEY_DAYS};
+use kvartik_core::license::{FREE_DOCUMENTS, MAX_SEATS, TRIAL_KEY_DAYS};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::money::{Currency, Money};
@@ -694,6 +694,7 @@ pub fn write(
     }
     let mut editions = 0;
     let mut guides = 0;
+    let mut terms_day = None;
     for doc in Legal::ALL {
         // Действующая редакция и прежние (задача 93; условия, п. 11) —
         // каждая на трёх языках, и переводы одной редакции держатся друг
@@ -717,6 +718,7 @@ pub fn write(
             if doc == Legal::Terms && day.is_none() {
                 agreed(&texts)?;
                 refunds(&texts)?;
+                terms_day = Some(edition_day(&texts)?);
             }
             for (lang, text) in &texts {
                 let html = legal_page(*lang, doc, text, edition, &css_name, &js_name, app, checked);
@@ -729,10 +731,15 @@ pub fn write(
             editions += 1;
         }
     }
+    let terms_day = terms_day.ok_or("нет действующей редакции условий лицензии")?;
     for lang in Lang::ALL {
         files.push((
             page_file(buy_path(lang)),
-            buy_page(lang, &css_name, &js_name, app, checked, &marks),
+            buy_page(lang, &css_name, &js_name, app, checked, &marks, &terms_day),
+        ));
+        files.push((
+            page_file(&order_path(lang)),
+            order_page(lang, &css_name, &js_name, app, checked),
         ));
         files.push((
             page_file(feedback_path(lang)),
@@ -777,7 +784,8 @@ pub fn write(
         fs::write(&target, bytes).map_err(|error| format!("{}: {error}", target.display()))?;
     }
     Ok(format!(
-        "лендинг: страниц {}, «Купить» {}, отзывов {}, о налоге {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}",
+        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, о налоге {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}",
+        Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
@@ -817,6 +825,43 @@ fn agreed(terms: &[(Lang, legal::Doc)]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// День действующей редакции условий лицензии — `ГГГГ-ММ-ДД` из строки
+/// редакции русского текста («Редакция от 01.12.2026»): его форма оплаты
+/// шлёт в заказе (`data-terms`), а функция сайта принимает заказ только с
+/// редакцией, что на сайте (`TERMS` в `_worker.js`; ту же строку сверяет тест
+/// `crates/app/tests/server.rs`). Нет дня — сборка останавливается.
+fn edition_day(terms: &[(Lang, legal::Doc)]) -> Result<String, String> {
+    let edition = terms
+        .iter()
+        .filter(|(lang, _)| *lang == Lang::Ru)
+        .flat_map(|(_, doc)| doc.blocks.iter())
+        .find_map(|block| match block {
+            legal::Block::Edition(text) => Some(text.as_str()),
+            _ => None,
+        });
+    // По байтам: в строке редакции армянские и русские буквы, а день — ASCII.
+    let day = edition.and_then(|text| {
+        text.as_bytes().windows(10).find_map(|piece| {
+            let shape = piece.iter().enumerate().all(|(at, byte)| match at {
+                2 | 5 => *byte == b'.',
+                _ => byte.is_ascii_digit(),
+            });
+            shape.then(|| {
+                let part = |range: std::ops::Range<usize>| {
+                    String::from_utf8_lossy(&piece[range]).into_owned()
+                };
+                format!("{}-{}-{}", part(6..10), part(3..5), part(0..2))
+            })
+        })
+    });
+    day.ok_or_else(|| {
+        format!(
+            "{}.ru.md: в строке редакции {edition:?} нет дня ДД.ММ.ГГГГ — его шлёт форма оплаты",
+            Legal::Terms.name()
+        )
+    })
 }
 
 /// Раздел о возврате денег (`REFUND_SECTION`) — в условиях каждого языка,
@@ -1564,6 +1609,12 @@ fn plans(lang: Lang) -> String {
 /// IDBank, 2026-11-26): до того кнопка выключена, а слова под ней говорят
 /// почему и что пока купить можно переводом. Логотипы — без `alt`: системы
 /// названы словами рядом, и диктор не прочтёт их дважды.
+///
+/// Форма заказа (`order_form`, сессия 3) спрятана, а кнопка выключена, пока
+/// сайт не принимает заказы: скрипт страницы спрашивает `GET /api/order`
+/// и только при `open` показывает форму и включает кнопку — на kvartik.com до
+/// запуска оплаты картой страница та же, что прежде (`site/landing.js`).
+/// `terms_day` — день действующей редакции условий (`edition_day`).
 fn buy_page(
     lang: Lang,
     css: &str,
@@ -1571,6 +1622,7 @@ fn buy_page(
     app: &str,
     checked: Option<Date>,
     marks: &[Picture],
+    terms_day: &str,
 ) -> String {
     let text = |key: Key| escape(t(lang, key));
     let logos: String = marks
@@ -1629,10 +1681,11 @@ fn buy_page(
         <section class="pay" aria-labelledby="pay">
           <h2 id="pay">{card_title}</h2>
           <p class="marks">{logos}</p>
-          <p class="actions"><button class="button" type="button" disabled aria-describedby="pay-soon"><span class="label">{card}</span></button></p>
+{form}          <p class="actions"><button class="button" type="submit" form="order" disabled aria-describedby="pay-soon"><span class="label">{card}</span></button></p>
           <p class="hint" id="pay-soon">{card_soon}</p>
+          <p class="hint" id="pay-now" hidden>{card_now}</p>
           <p><a href="{terms}#p{REFUND_SECTION}">{refund}</a></p>
-        </section>
+{mine}        </section>
         <h2>{how}</h2>
         <ol class="steps">
           <li>
@@ -1678,6 +1731,9 @@ fn buy_page(
         card_title = text(Key::BuyCardTitle),
         card = text(Key::BuyCard),
         card_soon = text(Key::BuyCardSoon),
+        card_now = text(Key::BuyCardNow),
+        form = order_form(lang, terms_day),
+        mine = mine(lang),
         refund = text(Key::BuyRefund),
         how = text(Key::BuyHow),
         accept = text(Key::BuyAccept),
@@ -1697,6 +1753,267 @@ fn buy_page(
         purpose_label = text(Key::BuyPurpose),
         purpose = text(Key::BuyPurposeValue),
         only = text(Key::BuyOnly),
+    )
+}
+
+/// Шаблон `template` с местами `{}`, на которые встают готовые куски
+/// разметки `html` по порядку; остальной текст экранируется. Лишних мест —
+/// пусто, лишних кусков — нет.
+fn slotted(template: &str, html: &[&str]) -> String {
+    let mut out = String::new();
+    let mut parts = template.split("{}");
+    if let Some(first) = parts.next() {
+        out.push_str(&escape(first));
+    }
+    for (at, part) in parts.enumerate() {
+        out.push_str(html.get(at).copied().unwrap_or_default());
+        out.push_str(&escape(part));
+    }
+    out
+}
+
+/// Адрес страницы заказа после оплаты (задача 90, сессия 3) — в папке
+/// «Купить» своего языка: `/buy/order/`, `/ru/buy/order/`, `/en/buy/order/`.
+/// Номер заказа — во фрагменте адреса (`#<номер>`): на него ведёт функция
+/// сайта с возврата покупателя (`ORDER_PAGES` в `_worker.js`; сверяет тест
+/// `crates/app/tests/server.rs`).
+pub fn order_path(lang: Lang) -> String {
+    format!("{}order/", buy_path(lang))
+}
+
+/// Что за ключ — «Ключ «Стандарт» на ИНН (ՀՎՀՀ) …» — шаблоном `<template>`
+/// с местами для ՀՎՀՀ и мест (`data-tin`, `data-seats`): скрипт заполняет их
+/// текстом, а слов в нём нет. `id` — имя шаблона «Стандарта», у «Pro» —
+/// с `-pro`; `wrap` — во что обёрнута строка (`a` — ссылкой на заказ).
+fn what_templates(lang: Lang, id: &str, wrap: (&str, &str)) -> String {
+    let tin = "<span data-tin></span>";
+    let seats = "<span data-seats></span>";
+    let standard = slotted(
+        t(lang, Key::OrderWhatStandard),
+        &[&escape(t(lang, Key::PlanStandard)), tin],
+    );
+    let pro = slotted(
+        t(lang, Key::OrderWhatPro),
+        &[&escape(t(lang, Key::PlanPro)), seats, tin],
+    );
+    let (open, close) = wrap;
+    format!(
+        "          <template id=\"{id}\">{open}{standard}{close}</template>\n          <template id=\"{id}-pro\">{open}{pro}{close}</template>\n"
+    )
+}
+
+/// Форма заказа ключа (задача 90, сессия 3): ՀՎՀՀ, тариф, места у «Pro» —
+/// от `release::PRO_SEATS` до `license::MAX_SEATS` с суммой ядра у каждого
+/// числа, — ключ, который покупатель продлевает (по желанию; ключ — в теле
+/// запроса, а не в адресе), и согласие с условиями — словами `BuyAccept`,
+/// которые сборка сверяет с условиями (`agreed`). Что не так — словами под
+/// формой: код ответа функции сайта ведёт к абзацу `data-problem` (несколько
+/// кодов — через `|`, остальное — `other`), и в скрипте слов нет. Сама форма
+/// никуда не отправляется — `form-action 'none'` (CSP): заказ шлёт скрипт.
+fn order_form(lang: Lang, terms_day: &str) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let standard = escape(&fill(
+        t(lang, Key::BuyAmountPlan),
+        &[t(lang, Key::PlanStandard), &i18n::money(lang, PRICE)],
+    ));
+    let pro = escape(&fill(
+        t(lang, Key::BuyFormPro),
+        &[
+            t(lang, Key::PlanPro),
+            &i18n::money(lang, per_ip()),
+            &PRO_SEATS.to_string(),
+            &MAX_SEATS.to_string(),
+        ],
+    ));
+    let options: String = (PRO_SEATS..=MAX_SEATS)
+        .map(|seats| {
+            let sum = Money::new(per_ip().minor() * i64::from(seats), Currency::Amd);
+            format!(
+                "<option value=\"{seats}\">{}</option>",
+                escape(&fill(
+                    t(lang, Key::BuyFormSeatsOption),
+                    &[&seats.to_string(), &i18n::money(lang, sum)]
+                ))
+            )
+        })
+        .collect();
+    let hint = escape(&fill(
+        t(lang, Key::BuyFormRenewHint),
+        &[
+            t(lang, Key::NavProfile),
+            t(lang, Key::LicenseTitle),
+            t(lang, Key::LicenseCopy),
+        ],
+    ));
+    let problems: String = [
+        ("tin", Key::BuyProblemTin),
+        ("accept", Key::BuyProblemAccept),
+        ("renew", Key::BuyProblemRenew),
+        ("terms", Key::BuyProblemTerms),
+        ("busy", Key::BuyProblemBusy),
+        ("closed|not configured", Key::BuyProblemClosed),
+        ("bank", Key::BuyProblemBank),
+        ("other", Key::BuyProblemOther),
+    ]
+    .iter()
+    .map(|(codes, key)| {
+        format!(
+            "              <p class=\"error\" data-problem=\"{codes}\" hidden>{}</p>\n",
+            text(*key)
+        )
+    })
+    .collect();
+    format!(
+        r#"          <form class="order" id="order" hidden novalidate data-lang="{code}" data-terms="{terms_day}">
+            <label class="field"><span>{tin}</span>
+              <input name="tin" inputmode="numeric" autocomplete="off" maxlength="8" aria-describedby="order-tin-hint" />
+              <span class="hint" id="order-tin-hint">{tin_hint}</span></label>
+            <fieldset class="field">
+              <legend>{plan}</legend>
+              <label class="choice"><input type="radio" name="plan" value="standard" checked /> <span>{standard}</span></label>
+              <label class="choice"><input type="radio" name="plan" value="pro" /> <span>{pro}</span></label>
+            </fieldset>
+            <label class="field" data-pro hidden><span>{seats}</span>
+              <select name="seats">{options}</select></label>
+            <label class="field"><span>{renew}</span>
+              <textarea name="renew" rows="3" autocomplete="off" spellcheck="false" aria-describedby="order-renew-hint"></textarea>
+              <span class="hint" id="order-renew-hint">{hint}</span></label>
+            <p class="field"><label class="choice"><input type="checkbox" name="accept" /> <span>{accept}</span></label> <a href="{terms}">{terms_label}</a></p>
+            <div class="problems" role="status">
+{problems}            </div>
+          </form>
+"#,
+        code = lang.code(),
+        tin = text(Key::BuyFormTin),
+        tin_hint = text(Key::BuyFormTinHint),
+        plan = text(Key::BuyFormPlan),
+        seats = text(Key::BuyFormSeats),
+        renew = text(Key::BuyFormRenew),
+        accept = text(Key::BuyAccept),
+        terms = Legal::Terms.path(lang),
+        terms_label = text(Key::LegalTerms),
+    )
+}
+
+/// Заказы этого браузера (решение человека 2026-12-03: так покупатель
+/// возвращается к ключу без почты): скрипт кладёт номер, ՀՎՀՀ, тариф и места
+/// каждого заказа в `localStorage` сайта (`kvartik.orders`) и показывает их
+/// здесь ссылками на страницу заказа — из шаблонов `what_templates`. Пусто —
+/// раздела не видно.
+fn mine(lang: Lang) -> String {
+    let link = format!("<li><a href=\"{}\">", order_path(lang));
+    format!(
+        "          <div class=\"mine\" hidden>\n            <h3>{}</h3>\n            <ul></ul>\n{}          </div>\n",
+        escape(t(lang, Key::BuyMineTitle)),
+        what_templates(lang, "mine", (&link, "</a></li>")),
+    )
+}
+
+/// Страница заказа после оплаты на языке `lang` (задача 90, сессия 3) —
+/// рядом с «Купить», с её шапкой, оформлением и подвалом: сюда функция сайта
+/// ведёт покупателя со шлюза (`/api/order/<номер>/back`), номер — во
+/// фрагменте адреса. Всё, что она может сказать, — в разметке спрятанными
+/// блоками `data-show`, а какой показать, решает скрипт по ответу
+/// `/api/order/<номер>` (`site/landing.js`): проверка, нет заказа, ждём банк,
+/// не прошла, возвращена, разберётся продавец, оплачена — ключ с
+/// «Скопировать», у тестового — что программа его не примет, и чек: ссылка
+/// на страницу чека VCR и его PDF, а пока ՊԵԿ его не принял — «чек ждёт
+/// налоговую». И всегда — как вернуться к ключу (решение человека
+/// 2026-12-03): адрес страницы, «Купить» этого браузера, письмо продавцу.
+/// Поисковики её не показывают (`noindex`), и в карте сайта её нет.
+fn order_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let meta = "    <meta name=\"robots\" content=\"noindex\" />\n";
+    let mail = format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>");
+    let buy = buy_path(lang);
+    let buy_link = format!("<a href=\"{buy}\">{}</a>", text(Key::BuyLink));
+    let enter = escape(&fill(
+        t(lang, Key::OrderEnter),
+        &[t(lang, Key::NavProfile), t(lang, Key::LicenseTitle)],
+    ));
+    format!(
+        r#"{head}  <body>
+{top}    <main>
+      <article class="legal buy ordered" data-order>
+        <h1>{title}</h1>
+        <p class="hint" data-show="loading">{loading}</p>
+        <p class="error" data-show="error" hidden>{error}</p>
+        <div data-show="none" hidden>
+          <p>{none}</p>
+          <p class="actions"><a class="button" href="{buy}"><span class="label">{buy_label}</span></a></p>
+        </div>
+        <div data-show="waiting" hidden>
+          <p>{waiting}</p>
+        </div>
+        <div data-show="failed" hidden>
+          <p>{failed}</p>
+          <p class="actions"><a class="button" href="{buy}"><span class="label">{again}</span></a></p>
+        </div>
+        <div data-show="refunded" hidden>
+          <p>{refunded}</p>
+        </div>
+        <div data-show="check" hidden>
+          <p>{check}</p>
+        </div>
+        <div data-show="paid" hidden>
+          <p class="what" data-what></p>
+{what}          <p data-show="key-wait">{key_wait}</p>
+          <div data-show="key" hidden>
+            <h2>{key_title}</h2>
+            <p class="key"><span class="copy" data-key></span></p>
+            <p class="actions"><button class="button" type="button" data-copy><span class="label">{copy}</span></button> <a class="button secondary" href="{open_app}"><span class="label">{open}</span></a></p>
+            <p class="hint" data-copied hidden>{copied}</p>
+            <p class="error" data-copy-failed hidden>{copy_failed}</p>
+            <p class="note" data-test hidden>{test}</p>
+            <p>{enter}</p>
+          </div>
+          <h2>{receipt_title}</h2>
+          <p data-show="receipt-wait">{receipt_wait}</p>
+          <p class="actions" data-show="receipt" hidden><a class="button" data-receipt target="_blank" rel="noopener noreferrer"><span class="label">{receipt}</span></a> <a class="button secondary" data-pdf target="_blank" rel="noopener noreferrer"><span class="label">{pdf}</span></a></p>
+        </div>
+        <section class="keep" aria-labelledby="keep">
+          <h2 id="keep">{keep_title}</h2>
+          <ul>
+            <li>{keep_address}</li>
+            <li>{keep_browser}</li>
+            <li>{keep_write}</li>
+          </ul>
+        </section>
+      </article>
+    </main>
+{footer}  </body>
+</html>
+"#,
+        head = head(lang, &text(Key::OrderTitle), order_path, meta, css, js, app),
+        top = top(lang, app, order_path),
+        footer = footer(lang, app, checked),
+        title = text(Key::OrderTitle),
+        loading = text(Key::OrderLoading),
+        error = text(Key::OrderError),
+        none = text(Key::OrderNone),
+        buy_label = text(Key::BuyLink),
+        waiting = text(Key::OrderWaiting),
+        failed = text(Key::OrderFailed),
+        again = text(Key::OrderAgain),
+        refunded = text(Key::OrderRefunded),
+        check = linked(t(lang, Key::OrderCheck), &mail),
+        what = what_templates(lang, "what", ("", "")),
+        key_wait = text(Key::OrderKeyWait),
+        key_title = text(Key::OrderKey),
+        copy = text(Key::LicenseCopy),
+        open_app = app_link(app, lang),
+        open = text(Key::LandingOpen),
+        copied = text(Key::ReportCopied),
+        copy_failed = text(Key::LicenseCopyFailed),
+        test = text(Key::OrderTestKey),
+        receipt_title = text(Key::OrderReceiptTitle),
+        receipt_wait = text(Key::OrderReceiptWait),
+        receipt = text(Key::OrderReceipt),
+        pdf = text(Key::OrderReceiptPdf),
+        keep_title = text(Key::OrderKeepTitle),
+        keep_address = text(Key::OrderKeepAddress),
+        keep_browser = linked(t(lang, Key::OrderKeepBrowser), &buy_link),
+        keep_write = linked(t(lang, Key::OrderKeepWrite), &mail),
     )
 }
 
@@ -3827,6 +4144,18 @@ mod tests {
             "/app/",
             checked(),
             &marks_sample(),
+            "2026-12-01",
+        )
+    }
+
+    /// Страница заказа после оплаты (задача 90, сессия 3).
+    fn order_sample(lang: Lang) -> String {
+        order_page(
+            lang,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
         )
     }
 
@@ -5977,7 +6306,7 @@ mod tests {
             let mut need = vec![
                 format!("<h2 id=\"pay\">{}</h2>", text(Key::BuyCardTitle)),
                 format!(
-                    "<button class=\"button\" type=\"button\" disabled aria-describedby=\"pay-soon\"><span class=\"label\">{}</span></button>",
+                    "<button class=\"button\" type=\"submit\" form=\"order\" disabled aria-describedby=\"pay-soon\"><span class=\"label\">{}</span></button>",
                     text(Key::BuyCard)
                 ),
                 format!(
@@ -6754,6 +7083,11 @@ mod tests {
         pages.extend(
             Lang::ALL
                 .into_iter()
+                .map(|lang| page_file(&order_path(lang))),
+        );
+        pages.extend(
+            Lang::ALL
+                .into_iter()
                 .map(|lang| page_file(feedback_path(lang))),
         );
         pages.extend(Lang::ALL.into_iter().map(|lang| page_file(tax_path(lang))));
@@ -7249,5 +7583,269 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Функция сайта (`crates/app/public/root/_worker.js`) — текстом: форма
+    /// и страница заказа говорят с ней кодами и состояниями, и разойтись
+    /// молча им нельзя.
+    fn worker() -> String {
+        fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/public/root/_worker.js"),
+        )
+        .expect("_worker.js читается")
+    }
+
+    /// Строки в кавычках из куска текста: `["a", "b"]` — `a`, `b`.
+    fn quoted(text: &str) -> Vec<String> {
+        text.split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Форма заказа на «Купить» (задача 90, сессия 3): спрятана до ответа
+    /// функции сайта, шлёт то, что та берёт, — ՀՎՀՀ, тариф, места от 10 до 100
+    /// с суммами ядра, ключ продления и согласие словами условий, — а на
+    /// каждый код ответа функции у неё есть слова. Код без своих слов ушёл
+    /// бы в «другое», и покупатель с неверным ключом продления прочёл бы
+    /// «попробуйте позже».
+    #[test]
+    fn the_order_form_sends_what_the_server_takes_and_names_every_refusal() {
+        let worker = worker();
+        let codes: Vec<String> = worker
+            .split("{ error: \"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('"').map(|(code, _)| code.to_owned()))
+            .collect();
+        assert!(
+            codes.len() > 10,
+            "коды ответов функции не нашлись: {codes:?}"
+        );
+        // Коды, которых форма не может вызвать или которые — «другое»: не
+        // тот метод, не своя страница, тело больше предела или не JSON,
+        // поля, которые форма ставит сама, база.
+        let other = [
+            "method",
+            "cross-site",
+            "too large",
+            "json",
+            "plan",
+            "seats",
+            "lang",
+            "storage",
+            "not found",
+        ];
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = buy_sample(lang);
+            let Some(start) = html.find("<form class=\"order\"") else {
+                wrong.push(format!("{lang:?}: нет формы заказа"));
+                continue;
+            };
+            let form = &html[start..start + html[start..].find("</form>").expect("конец формы")];
+            if !form.contains(&format!(
+                "hidden novalidate data-lang=\"{}\" data-terms=\"2026-12-01\"",
+                lang.code()
+            )) {
+                wrong.push(format!(
+                    "{lang:?}: форма не спрятана или без языка и редакции"
+                ));
+            }
+            for name in [
+                "<input name=\"tin\"",
+                "<input type=\"radio\" name=\"plan\" value=\"standard\" checked",
+                "<input type=\"radio\" name=\"plan\" value=\"pro\"",
+                "<select name=\"seats\">",
+                "<textarea name=\"renew\"",
+                "<input type=\"checkbox\" name=\"accept\"",
+            ] {
+                if !form.contains(name) {
+                    wrong.push(format!("{lang:?}: нет поля {name}"));
+                }
+            }
+            if !form.contains(&format!("<span>{}</span>", escape(t(lang, Key::BuyAccept)))) {
+                wrong.push(format!("{lang:?}: согласие — не словами условий"));
+            }
+            let options = form.matches("<option value=\"").count();
+            if options != usize::from(MAX_SEATS - PRO_SEATS + 1) {
+                wrong.push(format!("{lang:?}: мест на выбор {options}"));
+            }
+            for seats in [PRO_SEATS, 25, MAX_SEATS] {
+                let sum = Money::new(per_ip().minor() * i64::from(seats), Currency::Amd);
+                let option = format!(
+                    "<option value=\"{seats}\">{}</option>",
+                    escape(&fill(
+                        t(lang, Key::BuyFormSeatsOption),
+                        &[&seats.to_string(), &i18n::money(lang, sum)]
+                    ))
+                );
+                if !form.contains(&option) {
+                    wrong.push(format!("{lang:?}: нет {option}"));
+                }
+            }
+            let named: Vec<&str> = form
+                .split("data-problem=\"")
+                .skip(1)
+                .filter_map(|rest| rest.split_once('"').map(|(codes, _)| codes))
+                .flat_map(|codes| codes.split('|'))
+                .collect();
+            for code in &codes {
+                if !named.contains(&code.as_str()) && !other.contains(&code.as_str()) {
+                    wrong.push(format!(
+                        "{lang:?}: у кода «{code}» функции нет слов на форме"
+                    ));
+                }
+            }
+            for code in ["accept", "other"] {
+                if !named.contains(&code) {
+                    wrong.push(format!("{lang:?}: нет слов «{code}»"));
+                }
+            }
+            if !html.contains("<button class=\"button\" type=\"submit\" form=\"order\" disabled") {
+                wrong.push(format!("{lang:?}: кнопка оплаты не выключена"));
+            }
+            if !html.contains(&format!(
+                "<p class=\"hint\" id=\"pay-now\" hidden>{}</p>",
+                escape(t(lang, Key::BuyCardNow))
+            )) {
+                wrong.push(format!("{lang:?}: нет слов для открытой оплаты"));
+            }
+            for template in ["<template id=\"mine\">", "<template id=\"mine-pro\">"] {
+                if !html.contains(template) {
+                    wrong.push(format!("{lang:?}: нет шаблона {template}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Страница заказа после оплаты (задача 90, сессия 3): на каждом языке,
+    /// по своему адресу, не для поиска, с блоком на каждое состояние заказа,
+    /// которое отдаёт функция сайта (`STATES`), — скрипт (`STATES`
+    /// в `site/landing.js`) ведёт каждое к блоку, который в разметке есть, —
+    /// с ключом, «Скопировать», ссылками на чек и «чек ждёт налоговую», и как
+    /// вернуться к ключу: адрес, «Купить» этого браузера и письмо продавцу.
+    #[test]
+    fn the_order_page_knows_every_state_of_the_server() {
+        let worker = worker();
+        let start = worker
+            .find("\nconst STATES = [")
+            .expect("STATES в _worker.js");
+        let line = &worker[start..start + worker[start..].find(";\n").expect("конец STATES")];
+        let mut states = quoted(line);
+        for list in ["OPEN", "UNPAID"] {
+            let at = worker
+                .find(&format!("\nconst {list} = ["))
+                .expect("список в _worker.js");
+            let rest = &worker[at..];
+            states.extend(quoted(&rest[..rest.find(";\n").expect("конец списка")]));
+        }
+        assert!(states.len() >= 10, "{states:?}");
+        let script = include_str!("../../app/site/landing.js");
+        let at = script
+            .find("const STATES = {")
+            .expect("STATES в landing.js");
+        let map = &script[at..at + script[at..].find("};").expect("конец STATES")];
+        let views_at = script.find("const VIEWS = [").expect("VIEWS в landing.js");
+        let views = quoted(
+            &script[views_at..views_at + script[views_at..].find("];").expect("конец VIEWS")],
+        );
+        let mut wrong = Vec::new();
+        for state in &states {
+            let Some(view) = map
+                .split(&format!("{state}: \""))
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+            else {
+                wrong.push(format!("состоянию {state} нет блока в landing.js"));
+                continue;
+            };
+            if !views.iter().any(|one| one == view) {
+                wrong.push(format!("блока {view} нет в VIEWS"));
+            }
+        }
+        for lang in Lang::ALL {
+            let html = order_sample(lang);
+            let text = |key: Key| escape(t(lang, key));
+            for view in views.iter().map(String::as_str).chain([
+                "key-wait",
+                "key",
+                "receipt-wait",
+                "receipt",
+            ]) {
+                if !html.contains(&format!("data-show=\"{view}\"")) {
+                    wrong.push(format!("{lang:?}: нет блока {view}"));
+                }
+            }
+            for piece in [
+                "<meta name=\"robots\" content=\"noindex\" />".to_owned(),
+                format!("<h1>{}</h1>", text(Key::OrderTitle)),
+                format!(
+                    "<link rel=\"canonical\" href=\"{SITE}{}\" />",
+                    order_path(lang)
+                ),
+                format!(
+                    "<p data-show=\"receipt-wait\">{}</p>",
+                    text(Key::OrderReceiptWait)
+                ),
+                format!("<span class=\"label\">{}</span>", text(Key::OrderReceipt)),
+                format!(
+                    "<span class=\"label\">{}</span>",
+                    text(Key::OrderReceiptPdf)
+                ),
+                format!("<span class=\"label\">{}</span>", text(Key::LicenseCopy)),
+                format!(
+                    "<p class=\"note\" data-test hidden>{}</p>",
+                    text(Key::OrderTestKey)
+                ),
+                "<template id=\"what\">".to_owned(),
+                "<template id=\"what-pro\">".to_owned(),
+                "<span data-tin></span>".to_owned(),
+                "<span data-seats></span>".to_owned(),
+                "rel=\"noopener noreferrer\"".to_owned(),
+                format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>"),
+                format!("<a href=\"{}\">{}</a>", buy_path(lang), text(Key::BuyLink)),
+                format!("<li>{}</li>", text(Key::OrderKeepAddress)),
+            ] {
+                if !html.contains(&piece) {
+                    wrong.push(format!("{lang:?}: нет {piece}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// День редакции условий для формы — из строки редакции русского текста.
+    #[test]
+    fn the_terms_edition_day_comes_from_the_russian_text() {
+        let terms: Vec<(Lang, legal::Doc)> = Lang::ALL
+            .into_iter()
+            .map(|lang| {
+                let name = legal::file_name(Legal::Terms, lang, None);
+                let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../docs/legal")
+                    .join(&name);
+                let text = fs::read_to_string(&path).expect("условия читаются");
+                (
+                    lang,
+                    legal::parse(&name, &text).expect("условия разбираются"),
+                )
+            })
+            .collect();
+        let day = edition_day(&terms).expect("день редакции");
+        assert_eq!(day.len(), 10, "{day}");
+        assert!(
+            worker().contains(&format!("\nconst TERMS = \"{day}\";")),
+            "TERMS функции — не {day}"
+        );
+        let broken = vec![(
+            Lang::Ru,
+            legal::Doc {
+                title: String::new(),
+                blocks: vec![legal::Block::Edition("Редакция без дня".to_owned())],
+            },
+        )];
+        assert!(edition_day(&broken).is_err());
     }
 }

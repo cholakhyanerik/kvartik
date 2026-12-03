@@ -303,3 +303,213 @@ addEventListener("pageswap", (event) => {
     if (card) write(card.element, POINTER, share(card, event));
   });
 }
+
+// Заказы ключей этого браузера (задача 90, сессия 3; решение человека
+// 2026-12-03): почту покупателя сервер не хранит, и вернуться к ключу,
+// закрыв страницу, можно по адресу заказа из истории или отсюда — номер,
+// ՀՎՀՀ, тариф и места каждого заказа лежат записью сайта `kvartik.orders`
+// на устройстве покупателя. Не больше `KEPT_ORDERS`; чужое и испорченное
+// пропускается. Хранить сайту запрещено — заказ откроется адресом, как раньше.
+const ORDERS_KEY = "kvartik.orders";
+const KEPT_ORDERS = 20;
+const ORDER_ID = /^[0-9a-f]{32}$/;
+const sound = (one) => ORDER_ID.test(one?.id) && /^\d{8}$/.test(one?.tin)
+  && (one.plan === "standard" ? one.seats === null : one.plan === "pro" && Number.isInteger(one.seats));
+const remembered = () => {
+  try {
+    const list = JSON.parse(localStorage.getItem(ORDERS_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter(sound).slice(0, KEPT_ORDERS) : [];
+  } catch {
+    return [];
+  }
+};
+const remember = (one) => {
+  if (!sound(one)) return;
+  try {
+    const list = [one, ...remembered().filter((other) => other.id !== one.id)].slice(0, KEPT_ORDERS);
+    localStorage.setItem(ORDERS_KEY, JSON.stringify(list.map(({ id, tin, plan, seats }) => ({ id, tin, plan, seats }))));
+  } catch {
+    // Не запомнилось — адрес заказа остаётся.
+  }
+};
+// Что за ключ — из шаблона разметки (`<template id="…">` и `…-pro`): слова —
+// сборки, здесь только ՀՎՀՀ и места текстом.
+const described = (id, one) => {
+  const template = document.getElementById(one.plan === "pro" ? `${id}-pro` : id);
+  const copy = template.content.cloneNode(true);
+  for (const slot of copy.querySelectorAll("[data-tin]")) slot.textContent = one.tin;
+  for (const slot of copy.querySelectorAll("[data-seats]")) slot.textContent = String(one.seats);
+  return copy;
+};
+
+// Оплата картой на «Купить» (задача 90, сессия 3). Форма спрятана, а кнопка
+// выключена, пока сайт не принимает заказы: на kvartik.com до проверки сайта
+// банком — так (функция сайта отвечает `open: false`), на предпросмотрах —
+// тестовым шлюзом. Заказ — ՀՎՀՀ, тариф, места, язык страницы, редакция
+// условий и ключ продления — телом POST, а не в адресе; ответ — адрес
+// страницы оплаты шлюза, на который страница и уходит. Что не так — абзац
+// `data-problem` с кодом ответа (`|` — несколько кодов), иначе — `other`.
+const order = document.getElementById("order");
+if (order) {
+  const pay = document.querySelector('button[form="order"]');
+  const problems = [...order.querySelectorAll("[data-problem]")];
+  const say = (code) => {
+    const target = code === null ? null
+      : problems.find((one) => one.dataset.problem.split("|").includes(code))
+        ?? problems.find((one) => one.dataset.problem === "other");
+    for (const one of problems) one.hidden = one !== target;
+  };
+  const plan = () => order.elements.plan.value;
+  const seats = order.querySelector("[data-pro]");
+  order.addEventListener("change", () => {
+    seats.hidden = plan() !== "pro";
+  });
+  fetch("/api/order", { cache: "no-store" })
+    .then((answer) => (answer.ok ? answer.json() : null))
+    .then((answer) => {
+      if (answer?.open !== true) return;
+      order.hidden = false;
+      pay.disabled = false;
+      pay.setAttribute("aria-describedby", "pay-now");
+      document.getElementById("pay-soon").hidden = true;
+      document.getElementById("pay-now").hidden = false;
+    })
+    .catch(() => {});
+  let sending = false;
+  order.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (sending) return;
+    const tin = order.elements.tin.value.replace(/\s/g, "");
+    if (!/^\d{8}$/.test(tin)) return say("tin");
+    const renew = order.elements.renew.value.trim();
+    if (renew.length > 200) return say("renew");
+    if (!order.elements.accept.checked) return say("accept");
+    const body = { tin, plan: plan(), lang: order.dataset.lang, terms: order.dataset.terms };
+    if (body.plan === "pro") body.seats = Number(order.elements.seats.value);
+    if (renew !== "") body.renew = renew;
+    say(null);
+    sending = true;
+    pay.disabled = true;
+    try {
+      const response = await fetch("/api/order", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store",
+      });
+      const answer = await response.json().catch(() => ({}));
+      if (response.ok && ORDER_ID.test(answer.order) && typeof answer.pay === "string" && answer.pay.startsWith("https://")) {
+        remember({ id: answer.order, tin, plan: body.plan, seats: body.seats ?? null });
+        location.assign(answer.pay);
+        return;
+      }
+      say(typeof answer.error === "string" ? answer.error : "other");
+    } catch {
+      say("other");
+    }
+    sending = false;
+    pay.disabled = false;
+  });
+  // Заказы этого браузера — ссылками на их страницы.
+  const mine = document.querySelector(".mine");
+  const kept = remembered();
+  if (mine && kept.length > 0) {
+    const list = mine.querySelector("ul");
+    for (const one of kept) {
+      const item = described("mine", one);
+      // Атрибутом, а не `hash`: у ссылки из `<template>` документ без адреса,
+      // и `hash` молча не ставится — ссылка вела бы на страницу без заказа.
+      const link = item.querySelector("a");
+      link.setAttribute("href", `${link.getAttribute("href")}#${one.id}`);
+      list.append(item);
+    }
+    mine.hidden = false;
+  }
+}
+
+// Страница заказа после оплаты (задача 90, сессия 3): номер — во фрагменте
+// адреса, состояние, ключ и чек — у `/api/order/<номер>`. Пока банк не
+// ответил, ключ готовится или чек ждёт налоговую, страница спрашивает снова
+// сама — не больше `ASKS` раз и только на виду, — потом стоит: в покое ни
+// таймеров, ни вопросов (CLAUDE.md, Правило 1). Ключ и ссылки — текстом
+// и атрибутом, ссылка на чек — только на страницу VCR.
+const page = document.querySelector("article[data-order]");
+if (page) {
+  const id = location.hash.slice(1);
+  const VIEWS = ["loading", "error", "none", "waiting", "failed", "refunded", "check", "paid"];
+  // Состояния оплаты функции сайта (`STATES` в `_worker.js`) — блоками.
+  const STATES = {
+    new: "waiting", registered: "waiting", paid: "paid", failed: "failed", declined: "failed", cancelled: "failed",
+    expired: "failed", refunded: "refunded", mismatch: "check", stale: "check",
+  };
+  const ASKS = 60;
+  const show = (name, on) => {
+    for (const element of page.querySelectorAll(`[data-show="${name}"]`)) element.hidden = !on;
+  };
+  const view = (name) => {
+    for (const one of VIEWS) show(one, one === name);
+  };
+  // Язык страницы — с тем же заказом.
+  for (const link of document.querySelectorAll(".langs a[hreflang]")) link.hash = location.hash;
+  // Другой заказ в той же вкладке — тот же документ, сменился только
+  // фрагмент: страница открывается заново, а не показывает прежний заказ.
+  addEventListener("hashchange", () => location.reload());
+  const field = page.querySelector("[data-key]");
+  page.querySelector("[data-copy]").addEventListener("click", () => {
+    const done = (ok) => {
+      page.querySelector("[data-copied]").hidden = !ok;
+      page.querySelector("[data-copy-failed]").hidden = ok;
+      if (!ok) getSelection()?.selectAllChildren(field);
+    };
+    // В самом нажатии, до первого `await`: иначе браузер откажет.
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(field.textContent).then(() => done(true), () => done(false));
+    else done(false);
+  });
+  const vcr = (address) => {
+    try {
+      return new URL(address).origin === "https://vcr.am";
+    } catch {
+      return false;
+    }
+  };
+  let asked = 0;
+  const ask = async () => {
+    if (document.hidden) {
+      document.addEventListener("visibilitychange", ask, { once: true });
+      return;
+    }
+    asked += 1;
+    let answer = null;
+    let status = 0;
+    try {
+      const response = await fetch(`/api/order/${id}`, { cache: "no-store" });
+      status = response.status;
+      answer = await response.json();
+    } catch {
+      // Нет сети или ответ не JSON — ниже, словами.
+    }
+    if (status === 404) return view("none");
+    const name = status === 200 && typeof answer?.state === "string" ? STATES[answer.state] ?? "check" : "error";
+    view(name);
+    let again = name === "error" || name === "waiting";
+    const one = name === "error" ? null : { id, tin: answer.tin, plan: answer.plan, seats: answer.seats ?? null };
+    if (one !== null) remember(one);
+    if (name === "paid") {
+      if (sound(one)) page.querySelector("[data-what]").replaceChildren(described("what", one));
+      const text = typeof answer.key === "string" ? answer.key : null;
+      show("key-wait", text === null);
+      show("key", text !== null);
+      if (text !== null) field.textContent = text;
+      page.querySelector("[data-test]").hidden = answer.test !== true;
+      const receipt = answer.receipt;
+      const linked = vcr(receipt?.url) && vcr(receipt?.pdf);
+      show("receipt-wait", !linked);
+      show("receipt", linked);
+      if (linked) {
+        page.querySelector("[data-receipt]").href = receipt.url;
+        page.querySelector("[data-pdf]").href = receipt.pdf;
+      }
+      again = text === null || !linked;
+    }
+    if (again && asked < ASKS) setTimeout(ask, name === "paid" ? 10_000 : 5_000);
+  };
+  if (ORDER_ID.test(id)) ask();
+  else view("none");
+}

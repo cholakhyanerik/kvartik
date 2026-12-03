@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.236",
+      "date": "2026-12-03",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.235",
       "date": "2026-12-03",
       "hy": [
@@ -299,22 +312,6 @@
       "en": [
         "An automatic backup in parts no longer leaves a mix of two backups in the folder when the tab is closed or the browser crashes while it’s being written: as long as the new backup’s parts are being written, the day’s previous backup stays whole, and restoring from the folder takes it.",
         "The new backup’s parts are first written under temporary names ending in .writing.json and get their own names only once all are written; the automatic backup removes the temporary files of an interrupted write by itself."
-      ]
-    },
-    {
-      "version": "0.0.216",
-      "date": "2026-11-28",
-      "hy": [
-        "Լիցենզիայի պայմանների նոր խմբագրությունը՝ 28.11.2026. վաճառողը կարող է բանալին տալ անվճար, ավելի երկար ժամկետով կամ ավելի շատ տեղերով, քան «Գնել» էջում է, օրինակ՝ բետա-թեստի մասնակիցներին։ Վաճառողին գրվող նամակում համաձայնության բառերը՝ նոր խմբագրության։",
-        "Ծրագրում կարող է լինել մինչև 300 ԱՁ՝ ներառյալ ցանկից հեռացվածները, ոչ թե 100. 100 տեղով «Pro» բանալի ունեցող հաշվապահը կավելացնի հարյուրերորդ ԱՁ-ն նույնիսկ այն դեպքում, երբ հեռացրել է նրանց, ում հաշվառումն այլևս չի վարում։"
-      ],
-      "ru": [
-        "Новая редакция условий лицензии — от 28.11.2026: продавец может выдать ключ бесплатно, на больший срок или с большим числом мест, чем на странице «Купить», например участникам бета-теста. Слова согласия в письме продавцу — новой редакции.",
-        "В программе может быть до 300 ИП вместе с убранными из списка, а не до 100: бухгалтер с ключом «Pro» на 100 мест заведёт сотого ИП, даже убрав тех, кого больше не ведёт."
-      ],
-      "en": [
-        "A new edition of the license terms, of November 28, 2026: the seller may issue a key free of charge, for a longer term or with more seats than on the “Buy” page, for example to beta test participants. The words of consent in the email to the seller are those of the new edition.",
-        "The app holds up to 300 entrepreneurs, counting those removed from the list, instead of 100: an accountant with a 100-seat “Pro” key can add the hundredth one even after removing those whose books they no longer keep."
       ]
     }
   ]

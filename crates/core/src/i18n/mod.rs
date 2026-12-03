@@ -3329,6 +3329,79 @@ strings! {
     BuyFaqRenewWhen;
     /// Кому продаётся (условия, п. 1).
     BuyOnly;
+    /// Форма оплаты картой на «Купить» (задача 90, сессия 3): ՀՎՀՀ, тариф,
+    /// места у «Pro», ключ для продления, согласие (`BuyAccept`). Её
+    /// показывает скрипт страницы, только когда сайт принимает заказы
+    /// (`GET /api/order`, `open`): до того — выключенная кнопка
+    /// и `BuyCardSoon`, а когда принимает — `BuyCardNow`.
+    BuyCardNow;
+    BuyFormTin;
+    BuyFormTinHint;
+    BuyFormPlan;
+    /// Шаблоны: «Pro», цена за ИП, меньше и больше всего мест
+    /// (`release::PRO_SEATS`, `license::MAX_SEATS`).
+    BuyFormPro;
+    BuyFormSeats;
+    /// Строка выбора мест. Шаблоны: число мест и сумма за них.
+    BuyFormSeatsOption;
+    BuyFormRenew;
+    /// Шаблоны: «Профиль», «Лицензия» и «Скопировать ключ» — как их зовут
+    /// меню и экран (`NavProfile`, `LicenseTitle`, `LicenseCopy`).
+    BuyFormRenewHint;
+    /// Что не так с заказом — по коду ответа функции сайта (`_worker.js`):
+    /// неверный ՀՎՀՀ, нет согласия (проверяет страница), ключ продления не
+    /// подошёл, условия обновились (409), предел частоты (429), сайт заказов
+    /// не принимает, банк не ответил и всё прочее. Сопоставление кодов — в
+    /// разметке (`data-problem`), а не в скрипте: слов в скрипте нет.
+    BuyProblemTin;
+    BuyProblemAccept;
+    BuyProblemRenew;
+    BuyProblemTerms;
+    BuyProblemBusy;
+    BuyProblemClosed;
+    BuyProblemBank;
+    BuyProblemOther;
+    /// Заказы этого браузера на «Купить» (решение человека 2026-12-03):
+    /// номера — в `localStorage` сайта, ссылками на страницу заказа.
+    BuyMineTitle;
+    /// Что за ключ — на странице заказа и в списке заказов браузера.
+    /// Шаблоны: имя тарифа и ՀՎՀՀ; у «Pro» — имя, число мест и ՀՎՀՀ.
+    OrderWhatStandard;
+    OrderWhatPro;
+    /// Страница заказа после оплаты (`/buy/order/#<номер>`, задача 90,
+    /// сессия 3): её пишет сборка, а состояние, ключ и ссылку на чек скрипт
+    /// берёт у `/api/order/<номер>`. Поисковики её не показывают.
+    OrderTitle;
+    OrderLoading;
+    OrderNone;
+    OrderWaiting;
+    OrderFailed;
+    OrderAgain;
+    OrderRefunded;
+    /// Шаблон: почта продавца (`release::EMAIL`) — ссылкой.
+    OrderCheck;
+    OrderKeyWait;
+    OrderKey;
+    /// Ключ заказа тестового шлюза — подписан парой проб, и программа его
+    /// не примет (`license::TRUSTED`).
+    OrderTestKey;
+    /// Шаблоны: «Профиль» и «Лицензия» (`NavProfile`, `LicenseTitle`).
+    OrderEnter;
+    /// Чек VCR: ссылка — когда ՊԵԿ его принял, а до того — «чек ждёт
+    /// налоговую» (решение человека 2026-12-03).
+    OrderReceiptTitle;
+    OrderReceiptWait;
+    OrderReceipt;
+    OrderReceiptPdf;
+    /// Как вернуть ключ без почты (решение человека 2026-12-03): адрес
+    /// страницы, «Купить» этого браузера, письмо продавцу.
+    OrderKeepTitle;
+    OrderKeepAddress;
+    /// Шаблон: «Купить» — ссылкой.
+    OrderKeepBrowser;
+    /// Шаблон: почта продавца — ссылкой.
+    OrderKeepWrite;
+    OrderError;
 
     /// Страница «Отзывы и предложения» (задача 114): её пишет сборка рядом
     /// со страницей языка (`release::feedback_path`,

@@ -823,6 +823,109 @@ main > .plans {
   gap: var(--space-3);
 }
 
+/* Форма оплаты картой (задача 90, сессия 3): поля — как у калькулятора
+   (`.field`: подпись над полем, пилюля 56 px), но одним столбцом и все во
+   всю ширину. Тариф — двумя строками с кнопкой выбора, согласие — флажком:
+   строка выбора не ниже кнопки (--control), чтобы в неё попадал палец.
+   Ключ продления — полем в несколько строк со скруглением карточки: ключ
+   длиннее строки телефона. Что не так — словами под формой (`.error`). */
+.order {
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+}
+
+.order fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.order legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-regular);
+}
+
+.choice input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--control) * 2);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.field textarea:focus-visible {
+  border-color: var(--focus);
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.order .hint {
+  font-weight: var(--weight-regular);
+}
+
+.error {
+  color: var(--danger-text);
+}
+
+/* Заказы этого браузера — под оплатой, списком ссылок. */
+.mine ul {
+  margin: 0;
+  padding-inline-start: var(--space-6);
+}
+
+/* Страница заказа: ключ — на плашке слов согласия (`.phrase`: --surface-sunken
+   и --text), переносится где угодно — в нём нет пробелов, — и выделяется
+   целиком одним касанием (`.copy`); как вернуться к ключу — списком, как
+   у страницы отзывов. */
+.key {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ordered .actions {
+  margin-block: var(--space-4);
+}
+
+.keep ul {
+  margin: 0 0 var(--space-3);
+  padding-inline-start: var(--space-6);
+}
+
+.keep li + li {
+  margin-top: var(--space-2);
+}
+
 /* Страница «Отзывы и предложения» (задача 114): читается, как «Купить»;
    кнопки письма и Telegram — с воздухом над ними, а адрес почты словами —
    сразу под ними, а что приложить — списком с отступом, как пункты
