@@ -2362,7 +2362,7 @@ fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
     // закрывающему коду в день перехода выводит из него с того же дня, и о
     // нём говорит предупреждение (ревью задачи 139).
     if let Some(joined) = tax.joined
-        && !matches!(tax.regime, Regime::Left { from, .. } if from <= joined.from)
+        && !matches!(tax.regime, Regime::Left { from, why: Leaving::Code(_) } if from <= joined.from)
     {
         hints.push(Hint::Joined {
             from: joined.from,

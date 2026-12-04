@@ -1593,3 +1593,39 @@ fn joining_and_a_closing_code_on_one_day_leave_no_turnover_month() {
         got.months
     );
 }
+
+/// Доход по коду, закрывающему налог с оборота (70 — НК, ст. 254, ч. 3,
+/// п. 3.1), в самый день регистрации ИП, 15 августа 2026 года: этот день
+/// целиком вне налога с оборота, а раньше ИП не было — дня на налоге
+/// с оборота нет, и месяца налога на прибыль и соцплатежа тоже: год —
+/// к бухгалтеру (ревью задачи 139; до 0.0.244 август платился). Тот же код
+/// на день позже — август на налоге с оборота, целиком, как месяц регистрации.
+#[test]
+fn a_closing_code_on_the_registration_day_leaves_no_turnover_month() {
+    let mut person = person();
+    person.registered = Some(day(2026, 8, 15));
+    let mut profile = profile(person);
+    profile.activities = vec![ActivityCode::parse("70.22.0").expect("код")];
+    let coded = |date| {
+        operation(OperationData {
+            activity: Some(ActivityCode::parse("70.22.0").expect("код")),
+            ..income(date, 100_000).data().clone()
+        })
+    };
+    let same = annual(Some(&profile), &[coded(day(2026, 8, 15))], 2026);
+    let next = annual(Some(&profile), &[coded(day(2026, 8, 16))], 2026);
+    let mut wrong = Vec::new();
+    if same.status != Status::General || same.months.span.is_some() {
+        wrong.push(format!(
+            "в день регистрации: {:?}, {:?}",
+            same.status, same.months
+        ));
+    }
+    if next.status != Status::Turnover || next.months.span != Some((8, 8)) {
+        wrong.push(format!(
+            "на день позже: {:?}, {:?}",
+            next.status, next.months
+        ));
+    }
+    assert!(wrong.is_empty(), "код в день регистрации: {wrong:#?}");
+}

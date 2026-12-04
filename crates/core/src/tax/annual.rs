@@ -212,11 +212,18 @@ fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joi
         // Месяц ухода — целиком на налоге с оборота (шапка модуля).
         Regime::Left { from, why } => (Some(from.month()), Some((from, why))),
     };
-    // Ушёл с микропредпринимательства по заявлению и в тот же день — доход по
-    // коду, закрывающему налог с оборота: день целиком вне него, и дня налога
-    // с оборота нет вовсе — нет и месяцев (ревью задачи 139).
-    let last = match (joined, left) {
-        (Some(joined), Some((from, _))) if from <= joined.from => None,
+    // Первый день на налоге с оборота — день регистрации в этом году или
+    // перехода с микропредпринимательства по заявлению (задача 139), — а доход
+    // по коду, закрывающему налог с оборота, в тот же день выводит из него на
+    // весь этот день (`tax::turnover`): дня налога с оборота нет вовсе — нет
+    // и месяцев (ревью задачи 139; до 0.0.244 месяц регистрации платился).
+    // Сделка на пороге налога с оборота так не уходит: её часть до порога —
+    // в налоге.
+    let start = joined
+        .map(|joined| joined.from)
+        .or(registered.filter(|day| day.year() == year));
+    let last = match (start, left) {
+        (Some(start), Some((from, Leaving::Code(_)))) if from <= start => None,
         _ => last,
     };
     let span = first.zip(last).filter(|(first, last)| first <= last);

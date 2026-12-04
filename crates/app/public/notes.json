@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.244",
+      "date": "2026-12-04",
+      "hy": [
+        "Եթե ԱՁ-ի հաշվառման օրը կար եկամուտ այնպիսի կոդով, որը փակում է շրջանառության հարկը, ծրագիրն այլևս չի հաշվարկում այդ ամսվա շահութահարկ և սոցիալական վճար, ոչ էլ եռամսյակի հաշվարկի ժամկետ. այդպիսի ԱՁ-ն շրջանառության հարկով ոչ մի օր չի եղել։"
+      ],
+      "ru": [
+        "Если в самый день регистрации ИП был доход по коду, закрывающему налог с оборота, программа больше не считает за этот месяц налог на прибыль и соцплатёж и не ставит срок расчёта за квартал — на налоге с оборота такой ИП не был ни дня."
+      ],
+      "en": [
+        "If an IE had income under a code that closes turnover tax on the very day of registration, the app no longer counts that month's profit tax and social payment or sets a quarter return deadline — such an IE was never on turnover tax for a single day."
+      ]
+    },
+    {
       "version": "0.0.243",
       "date": "2026-12-04",
       "hy": [
@@ -293,28 +306,6 @@
       "en": [
         "A micro-enterprise's social payment now shows “Not mandatory”: the SRC answered that it doesn't have to be paid, though it can be paid voluntarily. The year's total by the deadline is now complete: just the stamp duty.",
         "Under the deadlines of a micro-enterprise year, the app now says no income tax return is filed without employees or other withholdings."
-      ]
-    },
-    {
-      "version": "0.0.224",
-      "date": "2026-12-01",
-      "hy": [
-        "ՊԵԿ համակարգի ֆայլը (XML) ինքն է նշում «Հարկման հատուկ համակարգ» գործարքի տեսակը. այդպես է պատասխանել ՊԵԿ-ը, և սևագրում այն ընտրել այլևս պետք չէ։",
-        "Տարեկան վճարումները գրանցման և դադարեցման ամիսները, ինչպես նաև առանց կացության կարգավիճակի օտարերկրացու սոցիալական վճարը բացատրում են ծրագրի հեղինակի հարցմանը ՊԵԿ-ի պատասխանով՝ «այդպես է ընդունված»-ի փոխարեն։",
-        "2026 թվականին հաշվառված ԱՁ-ն 2026 թվականի համար առողջության ապահովագրավճար չի վճարում. այդպես է պատասխանել ՊԵԿ-ը, և ծրագիրը գրում է «Չեք վճարում»։",
-        "2027 թվականի հունվար ամսվա ապահովագրավճարի օրերը նույնն են, իսկ բառերն ասում են, որ ՊԵԿ-ի պատասխանն ամիսն ուղղակիորեն չի նշել։"
-      ],
-      "ru": [
-        "Файл для системы ՊԵԿ (XML) сам ставит вид сделки «Հարկման հատուկ համակարգ»: так ответил ՊԵԿ, и выбирать его в черновике больше не нужно.",
-        "Годовые платежи объясняют месяцы регистрации и остановки, а также соцплатёж иностранца без вида на жительство ответом ՊԵԿ на запрос автора программы вместо «так делают на практике».",
-        "ИП, вставшему на учёт в 2026 году, взнос медстраховки за 2026 год не нужен: так ответил ՊԵԿ, и программа пишет «Не платите».",
-        "У взноса медстраховки за январь 2027 года дни прежние, а слова говорят, что ответ ՊԵԿ месяца прямо не назвал."
-      ],
-      "en": [
-        "The file for the SRC system (XML) now sets the deal type “Հարկման հատուկ համակարգ” itself: that's the SRC's answer, so you no longer pick it in the draft.",
-        "Annual payments now explain the months of registration and stopped activity, and the social payment of a foreigner without residence status, with the SRC's reply to the program author's request instead of “that's the practice”.",
-        "An IE registered in 2026 owes no health insurance premium for 2026: the SRC said so, and the app shows “Not due”.",
-        "The January 2027 premium keeps its dates, and the words now say the SRC's reply didn't name the month directly."
       ]
     }
   ]
