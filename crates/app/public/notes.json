@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.240",
+      "date": "2026-12-04",
+      "hy": [
+        "Եթե վճարումը նշելուց հետո եռամսյակը կրկին բացվել և փակվել է ավելի մեծ հարկով, նշումն այլևս այն չի ծածկում. հարկի էկրանը խնդրում է վճարել տարբերությունը և կրկին նշել օրը, իսկ գլխավոր էկրանը կրկին հիշեցնում է ժամկետի մասին։",
+        "Եռամսյակը, որը փակվել է, երբ ծրագիրը դեռ չէր կարող նշել վճարումը, այլևս «Ժամկետն անցել է» չի գրում. փոխարենը՝ «Նշեք վճարման օրը»։"
+      ],
+      "ru": [
+        "Если после отметки уплаты квартал открыли снова и закрыли с налогом больше, отметка его больше не покрывает: экран налога просит заплатить разницу и отметить день ещё раз, а главная снова напоминает о сроке.",
+        "Квартал, закрытый, когда программа ещё не умела отмечать уплату, больше не пишет «Срок прошёл»: вместо этого — «Отметьте день уплаты»."
+      ],
+      "en": [
+        "If a quarter was reopened after you marked its tax paid and then closed again with a bigger tax, the mark no longer covers it: the Tax screen asks you to pay the difference and mark the day again, and the home screen reminds you of the deadline again.",
+        "A quarter closed before the app could mark payments no longer says “The deadline was …”: instead it says “Mark the day you paid”."
+      ]
+    },
+    {
       "version": "0.0.239",
       "date": "2026-12-04",
       "hy": [
@@ -299,19 +315,6 @@
       ],
       "en": [
         "No changes in the app. The kvartik.com home page now has a “Who makes Kvartik” block after the questions."
-      ]
-    },
-    {
-      "version": "0.0.220",
-      "date": "2026-12-01",
-      "hy": [
-        "Ծրագրում փոփոխություններ չկան։ kvartik.com կայքում հայտնվել են բաժինների ընտրացանկ՝ «Բացել Kvartik-ը» կոճակով, «Որտեղ են ձեր տվյալները» բաժինը և հաճախ տրվող հարցերի պատասխանները։"
-      ],
-      "ru": [
-        "В программе изменений нет. На сайте kvartik.com появились меню разделов с кнопкой «Открыть Kvartik», блок «Где ваши данные» и ответы на частые вопросы."
-      ],
-      "en": [
-        "No changes in the app. The kvartik.com site now has a section menu with an “Open Kvartik” button, a “Where your data lives” block and answers to common questions."
       ]
     }
   ]

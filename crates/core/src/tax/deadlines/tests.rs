@@ -12,6 +12,7 @@ use crate::model::document::Document;
 use crate::model::ledger::Operation;
 use crate::model::profile::{ProfileData, Stop};
 use crate::model::record::Timestamp;
+use crate::tax::paid::Paid;
 use crate::tax::turnover;
 
 fn day(year: u16, month: u8, day: u8) -> Date {
@@ -730,8 +731,9 @@ fn the_new_ie_application_is_its_own_card() {
 fn an_unclosed_quarter_is_overdue_after_its_day() {
     let profile = citizen();
     assert_eq!(
-        overdue(books(Some(&profile), &[]), day(2026, 10, 25)).map(|deadline| deadline.kind),
-        Some(Kind::Turnover(quarter(2026, 3)))
+        overdue(books(Some(&profile), &[]), day(2026, 10, 25))
+            .map(|reminder| (reminder.deadline.kind, reminder.when)),
+        Some((Kind::Turnover(quarter(2026, 3)), When::Overdue))
     );
     assert_eq!(overdue(books(Some(&profile), &[]), day(2026, 10, 20)), None);
     let tax = turnover::quarter(books(Some(&profile), &[]), quarter(2026, 3));
@@ -782,11 +784,14 @@ fn a_closed_quarter_without_payment_is_not_finished() {
     profile.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
     let operations = [income(day(2026, 8, 5), 1_000_000)];
     let q3 = quarter(2026, 3);
-    let at = Timestamp::from_unix_millis(1_760_000_000_000);
+    // Момент после выкладки 0.0.239 (`paid::MARKS_SINCE`): квартал закрыт
+    // программой, которая уже умеет отмечать уплату, — после срока он
+    // «срок прошёл», а не спокойное «отметьте день» (задача 149).
+    let at = Timestamp::from_unix_millis(1_796_400_000_000);
     let tax = turnover::quarter(coded(&profile, &operations, &[], &[]), q3);
     assert!(tax.tax > 0, "у квартала есть налог: {}", tax.tax);
     let closing = Closing::close(&tax, day(2026, 10, 15), at).expect("квартал закрывается");
-    let paid = Paid::mark(None, q3, day(2026, 10, 18), day(2026, 10, 18), at)
+    let paid = Paid::mark(None, &[], q3, day(2026, 10, 18), day(2026, 10, 18), at)
         .expect("день годен")
         .expect("новая отметка");
     let closings = std::slice::from_ref(&closing);
@@ -794,7 +799,10 @@ fn a_closed_quarter_without_payment_is_not_finished() {
     let closed = coded(&profile, &operations, closings, &[]);
     let settled = coded(&profile, &operations, closings, marks);
     let paid_open = coded(&profile, &operations, &[], marks);
-    let state = |deadline: Deadline| (deadline.kind, deadline.done, deadline.paid);
+    let state = |reminder: Reminder| {
+        let deadline = reminder.deadline;
+        (deadline.kind, deadline.done, deadline.paid)
+    };
     let kinds = |books, today| -> Vec<(Kind, When)> {
         reminders(books, today)
             .into_iter()
@@ -851,6 +859,228 @@ fn a_closed_quarter_without_payment_is_not_finished() {
             finished(closed),
             finished(settled)
         ));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Задача 149 (решение человека 2026-12-04), командами ядра: IV квартал
+/// 2026 года закрыт 05.01.2027, уплата отмечена 06.01, «Открыть снова»,
+/// в книге — другой доход, квартал закрыт снова 09.01. С налогом больше
+/// отметка не покрывает:
+/// срок не сделан, напоминание за неделю и после срока возвращается (после —
+/// «срок прошёл»: квартал закрыт программой с отметками), событие личного
+/// календаря тоже, а итог не говорит «ни один срок не пропущен». С тем же
+/// налогом и с меньшим — сделан. Провалы — списком в конце.
+#[test]
+fn a_reclosing_with_a_bigger_tax_is_not_paid() {
+    use crate::model::activity::ActivityCode;
+    use crate::tax::paid::Payment;
+    use crate::tax::steps::{Outcome, Paperwork};
+    let mut profile = citizen();
+    profile.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let q4 = quarter(2026, 4);
+    // 05.01.2027 02:10 UTC и минуты после: после выкладки 0.0.239
+    // (`paid::MARKS_SINCE`) и до 20.01.2027 — последнего дня по закону.
+    let moment = |minutes: i64| Timestamp::from_unix_millis(1_799_115_000_000 + minutes * 60_000);
+    let was = [income(day(2026, 11, 5), 1_000_000)];
+    let first_tax = turnover::quarter(coded(&profile, &was, &[], &[]), q4);
+    let first = Closing::close(&first_tax, day(2027, 1, 5), moment(0)).expect("закрывается");
+    let mark = Paid::mark(
+        None,
+        std::slice::from_ref(&first),
+        q4,
+        day(2027, 1, 6),
+        day(2027, 1, 6),
+        moment(1_440),
+    )
+    .expect("день годен")
+    .expect("новая отметка");
+    let reopened = first.reopen(moment(5_760)).expect("квартал был закрыт");
+    let soon = day(2027, 1, 19);
+    let late = day(2027, 1, 25);
+    let mut wrong = Vec::new();
+    for (what, drams, covered) in [
+        ("налог больше", 1_500_000, false),
+        ("налог тот же", 1_000_000, true),
+        ("налог меньше", 800_000, true),
+    ] {
+        let now = [income(day(2026, 11, 5), drams)];
+        let tax = turnover::quarter(
+            coded(&profile, &now, std::slice::from_ref(&reopened), &[]),
+            q4,
+        );
+        let expected_order = match drams {
+            1_500_000 => tax.tax > first_tax.tax,
+            1_000_000 => tax.tax == first_tax.tax,
+            _ => tax.tax < first_tax.tax,
+        };
+        if !expected_order {
+            wrong.push(format!(
+                "{what}: налог {} против {}",
+                tax.tax, first_tax.tax
+            ));
+        }
+        let again = Closing::close(&tax, day(2027, 1, 9), moment(5_800)).expect("закрывается");
+        let closings = [reopened.clone(), again.clone()];
+        let books = coded(&profile, &now, &closings, std::slice::from_ref(&mark));
+        let payment = Payment::of(books.paid, books.closings, q4);
+        if payment.covered() != covered {
+            wrong.push(format!("{what}: уплата {payment:?}"));
+        }
+        let Some(deadline) = quarter_deadline(books, q4) else {
+            wrong.push(format!("{what}: срока нет"));
+            continue;
+        };
+        if (deadline.done, deadline.paid, deadline.finished()) != (true, covered, covered) {
+            wrong.push(format!("{what}: срок {deadline:?}"));
+        }
+        // Взнос медстраховки за январь 2027 года напоминает о себе тоже
+        // (`deadlines::safe`) — здесь только квартал.
+        let reminded: Vec<When> = reminders(books, soon)
+            .into_iter()
+            .filter(|reminder| reminder.deadline.kind == Kind::Turnover(q4))
+            .map(|reminder| reminder.when)
+            .collect();
+        let expected: Vec<When> = if covered {
+            vec![]
+        } else {
+            vec![When::Tomorrow]
+        };
+        if reminded != expected {
+            wrong.push(format!("{what}: напоминания {reminded:?}"));
+        }
+        let overdue_when = overdue(books, late).map(|reminder| reminder.when);
+        if overdue_when != (!covered).then_some(When::Overdue) {
+            wrong.push(format!("{what}: после срока {overdue_when:?}"));
+        }
+        let in_calendar = between(books, soon, day(2027, 1, 31))
+            .iter()
+            .any(|deadline| deadline.kind == Kind::Turnover(q4) && !deadline.finished());
+        if in_calendar == covered {
+            wrong.push(format!("{what}: в календаре — {in_calendar}"));
+        }
+        // Сводка конторы: не «уплата не отмечена», а «закрыт снова».
+        match crate::tax::summary::row(books, late).previous {
+            Some(crate::tax::summary::Previous::Filed { paid, short, .. })
+                if (paid, short) == (covered, !covered) => {}
+            other => wrong.push(format!("{what}: сводка конторы {other:?}")),
+        }
+        let outcome = Outcome::of(&again, &Paperwork::default(), Some(&deadline), payment);
+        if outcome.all_on_time != covered {
+            wrong.push(format!(
+                "{what}: «ни один срок не пропущен» — {}",
+                outcome.all_on_time
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Квартал, закрытый до отметок уплаты (до 0.0.239, `paid::MARKS_SINCE`),
+/// без отметки после срока — не «срок прошёл», а спокойное «отметьте день
+/// уплаты» (`When::Unmarked`, решение человека 2026-12-04): он не сделан,
+/// и о нём напоминают. До срока — как у всех, за неделю; с отметкой —
+/// ничего; незакрытый и закрытый после выкладки — «срок прошёл».
+#[test]
+fn a_quarter_closed_before_marks_is_reminded_calmly() {
+    use crate::model::activity::ActivityCode;
+    let mut profile = citizen();
+    profile.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let q3 = quarter(2026, 3);
+    let operations = [income(day(2026, 8, 5), 1_000_000)];
+    let tax = turnover::quarter(coded(&profile, &operations, &[], &[]), q3);
+    let since = crate::tax::paid::MARKS_SINCE.unix_millis();
+    let close = |moment: i64| {
+        Closing::close(&tax, day(2026, 10, 15), Timestamp::from_unix_millis(moment))
+            .expect("закрывается")
+    };
+    let before = close(since - 1);
+    let after = close(since);
+    let mark = Paid::mark(
+        None,
+        std::slice::from_ref(&before),
+        q3,
+        day(2026, 10, 18),
+        day(2026, 10, 18),
+        Timestamp::from_unix_millis(since + 10),
+    )
+    .expect("день годен")
+    .expect("новая отметка");
+    let late = day(2026, 10, 25);
+    let state = |books| {
+        overdue(books, late).map(|reminder| {
+            (
+                reminder.deadline.kind,
+                reminder.deadline.done,
+                reminder.when,
+                reminder.day,
+            )
+        })
+    };
+    let due = day(2026, 10, 20);
+    let mut wrong = Vec::new();
+    for (what, got, expected) in [
+        (
+            "закрыт до отметок, уплата не отмечена",
+            state(coded(
+                &profile,
+                &operations,
+                std::slice::from_ref(&before),
+                &[],
+            )),
+            Some((Kind::Turnover(q3), true, When::Unmarked, due)),
+        ),
+        (
+            "закрыт до отметок, уплата отмечена",
+            state(coded(
+                &profile,
+                &operations,
+                std::slice::from_ref(&before),
+                std::slice::from_ref(&mark),
+            )),
+            None,
+        ),
+        (
+            "закрыт после выкладки, уплата не отмечена",
+            state(coded(
+                &profile,
+                &operations,
+                std::slice::from_ref(&after),
+                &[],
+            )),
+            Some((Kind::Turnover(q3), true, When::Overdue, due)),
+        ),
+        (
+            "не закрыт",
+            state(coded(&profile, &operations, &[], &[])),
+            Some((Kind::Turnover(q3), false, When::Overdue, due)),
+        ),
+    ] {
+        if got != expected {
+            wrong.push(format!("{what}: {got:?}, а не {expected:?}"));
+        }
+    }
+    let calm: Vec<When> = reminders(
+        coded(&profile, &operations, std::slice::from_ref(&before), &[]),
+        late,
+    )
+    .into_iter()
+    .filter(|reminder| reminder.deadline.kind == Kind::Turnover(q3))
+    .map(|reminder| reminder.when)
+    .collect();
+    if calm != [When::Unmarked] {
+        wrong.push(format!("напоминание на главном: {calm:?}"));
+    }
+    let soon: Vec<When> = reminders(
+        coded(&profile, &operations, std::slice::from_ref(&before), &[]),
+        day(2026, 10, 19),
+    )
+    .into_iter()
+    .filter(|reminder| reminder.deadline.kind == Kind::Turnover(q3))
+    .map(|reminder| reminder.when)
+    .collect();
+    if soon != [When::Tomorrow] {
+        wrong.push(format!("до срока: {soon:?}"));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

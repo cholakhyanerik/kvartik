@@ -919,6 +919,7 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
     operations.push(income(day(2026, 8, 1), 10_000, Currency::Usd));
     let paid = Paid::mark(
         None,
+        &[],
         quarter(1),
         day(2026, 4, 20),
         day(2026, 4, 20),

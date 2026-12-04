@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::rules::Version;
 use super::turnover::{self, Line, QuarterTax, Regime};
 use crate::format::Stored;
+use crate::format::fields::{self, Moments};
 use crate::model::activity::IncomeKind;
 use crate::model::date::{Date, Quarter};
 use crate::model::record::{RecordId, RecordMeta, Timestamp};
@@ -239,6 +240,29 @@ impl Closing {
     /// Когда снимок меняли в последний раз.
     pub const fn modified(&self) -> Timestamp {
         self.meta.modified()
+    }
+
+    /// Когда квартал открыли снова — момент метки удаления; `None` — снимок
+    /// живой. По нему отметка уплаты узнаёт, что квартал закрывали снова
+    /// после неё (`tax::paid::Payment`, задача 149).
+    pub const fn reopened(&self) -> Option<Timestamp> {
+        self.meta.deleted()
+    }
+
+    /// Когда квартал закрыт этим снимком — записаны его числа (задача 149).
+    /// «Открыть снова» и «Вернуть» сдвигают момент изменения
+    /// (`RecordMeta::delete`, `restore`), а числа снимка не трогают: правка
+    /// в хранилище окна (`Writes::update`) ставит свой момент только метке
+    /// удаления (`format::fields::stamp`), и у `data` остаётся момент до
+    /// первой правки — закрытия. Без моментов полей живой снимок не правили,
+    /// и момент изменения — закрытие; у открытого снова без них (открыт до
+    /// 0.0.171 или пришёл записью целиком) момент закрытия не узнать — `None`.
+    pub fn closed_at(&self) -> Option<Timestamp> {
+        match (self.meta.edits(), Moments::of(&self.meta)) {
+            (Some(_), Some(moments)) => Some(moments.changed(fields::DATA)),
+            _ if !self.is_deleted() => Some(self.modified()),
+            _ => None,
+        }
     }
 
     /// Перенос на следующий квартал — из снимка.

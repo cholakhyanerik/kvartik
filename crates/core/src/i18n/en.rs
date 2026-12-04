@@ -774,6 +774,7 @@ macro_rules! en {
     (TaxPartial) => { "Not everything is counted yet\u{A0}— see the Tax screen." };
     (TaxCloseReminder) => { "Filed the return? Close the quarter on the Tax screen." };
     (TaxPayReminder) => { "Paid? Mark the payment on the Tax screen." };
+    (TaxPayReminderEarlier) => { "The quarter was closed before the app could mark payments\u{A0}— mark the payment on the Tax screen." };
     (TaxLeftShort) => { "From {}, the general regime: calculate taxes with your accountant." };
     (TaxTurnover) => { "Turnover tax" };
     (TaxIncomeTimesRate) => { "income {} × {}" };
@@ -890,6 +891,7 @@ macro_rules! en {
     (TaxPaidDayHint) => { "The day paid is the day the money reaches the unified account." };
     (TaxPaidMark) => { "Tax paid" };
     (TaxPaidMarked) => { "The tax is marked paid on {}." };
+    (TaxPaidShort) => { "The tax is marked paid on {}, but the quarter was closed again with a bigger tax: once you've paid the difference, mark the day again." };
     (TaxPaidNothing) => { "No tax\u{A0}— nothing to pay." };
     (TaxPaidNone) => { "The tax payment isn't marked." };
     (TaxPaidInvalid) => { "The day paid can't be later than today or earlier than the start of the quarter." };
@@ -1215,6 +1217,7 @@ macro_rules! en {
     (DeadlineSafeAnnual) => { "If you paid the annual rate for {}, check with your accountant whether you need the January premium (Art.\u{A0}46(12))" };
     (DeadlineDone) => { "Quarter closed: return filed" };
     (DeadlineFiledUnpaid) => { "Quarter closed: return filed, payment not marked" };
+    (DeadlineFiledShort) => { "Quarter closed again: the tax is bigger than when the payment was marked" };
     (DeadlineApplied) => { "Application filed" };
     (ApplyDue) => { "File the turnover tax application by {}: form 201 in the SRC system. Without it, you're a VAT payer from your registration day." };
     (ApplyMissed) => { "The turnover tax application deadline was {}. Without it, a new IE is a VAT payer from the registration day (Tax Code, Art.\u{A0}254 and\u{A0}59). Check with an accountant as soon as possible." };
@@ -1226,6 +1229,7 @@ macro_rules! en {
     (RemindTomorrow) => { "Tomorrow is the last day" };
     (RemindIn) => { "In {}, on {}" };
     (RemindOverdue) => { "The deadline was {}" };
+    (RemindUnmarked) => { "Mark the day you paid" };
     (TaxDueIn) => { "{} left" };
     (TaxDueOverdue) => { "The deadline has passed" };
     (DeadlinesAll) => { "All deadlines" };

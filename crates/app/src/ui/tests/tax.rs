@@ -10,10 +10,11 @@ use kvartik_core::model::document::{DocKind, Document, DocumentData, Item};
 use kvartik_core::model::ledger::{Flow, Nature, Operation, OperationData, Proof};
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::profile::{Profile, ProfileData, Stop};
+use kvartik_core::model::record::Timestamp;
 use kvartik_core::model::text::Line;
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::opening::Opening;
-use kvartik_core::tax::paid::Paid;
+use kvartik_core::tax::paid::{Paid, Payment};
 use kvartik_core::tax::rules::{self, Version};
 use kvartik_core::tax::turnover::{self, Books};
 use kvartik_core::tax::{deadlines, steps};
@@ -1559,7 +1560,11 @@ async fn a_stopped_quarter_has_no_steps_but_closes() {
 /// оплачен»: отметка ложится записью с этим днём, итог называет её, а «ни
 /// один срок не пропущен» — только когда так говорит ядро; «Вернуть» снимает
 /// отметку меткой и возвращает поле. «Открыть снова» — шаг 4 у открытого
-/// квартала, и отметка в нём делает шаг сделанным.
+/// квартала, и отметка в нём делает шаг сделанным. Потом в квартале — ещё
+/// счёт, и «Закрыть квартал» закрывает его с налогом больше: отметка,
+/// сделанная до этого закрытия, его не покрывает (задача 149) — окно
+/// называет её день и просит отметить ещё раз, а «Налог оплачен» тем же днём
+/// правит ту же отметку, и она снова покрывает.
 #[wasm_bindgen_test]
 async fn the_tax_payment_is_marked_and_unmarked() {
     crate::store::delete_database(crate::store::DB_NAME).await;
@@ -1693,7 +1698,7 @@ async fn the_tax_payment_is_marked_and_unmarked() {
         &closings[0],
         &steps::Paperwork::default(),
         Some(&deadline),
-        Paid::current(&marks, previous),
+        Payment::of(&marks, &closings, previous),
     )
     .all_on_time;
     let said = fill(
@@ -1744,10 +1749,223 @@ async fn the_tax_payment_is_marked_and_unmarked() {
     if !wait_until(fourth_done).await {
         wrong.push("отмеченный шаг 4 не сделан".to_owned());
     }
+    drop(mounted);
+    host.remove();
+
+    // Задача 149: ещё счёт в квартале, открытом снова, — налог больше.
+    let more = Document::create(invoice(previous.first_day()), now)
+        .expect("черновик")
+        .issue(&documents, 0, Some(&data), Some(None), &client, now)
+        .expect("выпущен");
+    let mut writes = Writes::default();
+    writes.insert(&more);
+    commit(writes).await;
+    let (host, mounted) = mount_at("#/tax");
+    let arrow = || host.query_selector(&back).ok().flatten();
+    if wait_until(|| text(&host, "#tax .quarter-name").contains(&now_shown)).await
+        && let Some(arrow) = arrow()
+    {
+        arrow.unchecked_into::<HtmlElement>().click();
+    }
+    if !wait_for(&host, t(lang, Key::TaxStepsTitle)).await {
+        wrong.push("открытый снова квартал — без шагов".to_owned());
+    }
+    match button(&host, &[t(lang, Key::TaxClose)]) {
+        Some(close) => close.click(),
+        None => wrong.push("нет «Закрыть квартал»".to_owned()),
+    }
+    let short = fill(t(lang, Key::TaxPaidShort), &[&i18n::date(lang, today)]);
+    if !wait_for(&host, &short).await {
+        wrong.push("о налоге больше отмеченного не сказано".to_owned());
+    }
+    let before = paid_marks().await;
+    let snapshots = self::closings().await;
+    let tax_now = Closing::current(&snapshots, previous).map(|closing| closing.data().tax);
+    let tax_was = snapshots
+        .iter()
+        .filter(|closing| closing.is_deleted())
+        .map(|closing| closing.data().tax)
+        .max();
+    if tax_now <= tax_was {
+        wrong.push(format!(
+            "закрыт не с налогом больше: {tax_now:?} и {tax_was:?}"
+        ));
+    }
+    if Payment::of(&before, &snapshots, previous) != Payment::Short(today) {
+        wrong.push(format!(
+            "ядро не говорит «отметить ещё раз»: {:?}",
+            Payment::of(&before, &snapshots, previous)
+        ));
+    }
+    match button(&host, &[t(lang, Key::TaxPaidMark)]) {
+        Some(mark) => mark.click(),
+        None => wrong.push("у квартала, закрытого снова, нет «Налог оплачен»".to_owned()),
+    }
+    if !wait_until(|| !text(&host, "#tax .quarter-done").contains(&short)).await
+        || !text(&host, "#tax .quarter-done").contains(&marked)
+    {
+        wrong.push("отметка тем же днём не покрыла квартал в окне".to_owned());
+    }
+    let after = paid_marks().await;
+    let (was, now_marked) = (
+        Paid::current(&before, previous),
+        Paid::current(&after, previous),
+    );
+    if was.map(Paid::id) != now_marked.map(Paid::id)
+        || Payment::of(&after, &snapshots, previous) != Payment::Marked(today)
+    {
+        wrong.push(format!("отметка тем же днём — не правка той же: {after:?}"));
+    }
 
     drop(mounted);
     host.remove();
     set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "уплата налога квартала: {wrong:#?}");
+}
+
+/// Квартал, закрытый до отметок уплаты (до 0.0.239, `paid::MARKS_SINCE`),
+/// после срока — без «Срок прошёл»: на главном и на экране сроков —
+/// «отметьте день уплаты», а на главном ещё и почему отметки нет (решение
+/// человека 2026-12-04). Прошёл ли срок прошлого квартала, решает ядро
+/// (`deadlines::overdue`): день теста любой, и до срока слова — обычные.
+#[wasm_bindgen_test]
+async fn a_quarter_closed_before_marks_is_reminded_calmly() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let previous = today.quarter().previous().expect("прошлый квартал есть");
+    let now = clock::now();
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data.clone(), now)
+        .expect("годный профиль")
+        .expect("новый");
+    let client = Client::create(
+        ClientData {
+            currency: Some(Currency::Amd),
+            ..acme()
+        },
+        now,
+    )
+    .expect("годный клиент");
+    let issue = |service: Date, issued: &[Document]| {
+        Document::create(
+            DocumentData {
+                kind: DocKind::Invoice,
+                client: client.id(),
+                lang: Lang::Ru,
+                currency: Currency::Amd,
+                date: service,
+                service_date: service,
+                due: None,
+                items: vec![Item {
+                    text: Line::new("Дизайн сайта").expect("текст"),
+                    quantity_e3: 1_000,
+                    price: 1_000_000,
+                }],
+                basis: None,
+                recurring: None,
+                rate: None,
+                activity: None,
+                income_kind: None,
+            },
+            now,
+        )
+        .expect("черновик")
+        .issue(issued, 0, Some(&data), Some(None), &client, now)
+        .expect("выпущен")
+    };
+    // Доход и в этом квартале — у главного есть карточка налога: по ней
+    // видно, что главный нарисован, и когда напоминания нет.
+    let first = issue(previous.first_day(), &[]);
+    let second = issue(today, std::slice::from_ref(&first));
+    let documents = [first, second];
+    let open = Books {
+        documents: &documents,
+        operations: &[],
+        profile: Some(&data),
+        closings: &[],
+        openings: &[],
+        paid: &[],
+        unreadable: 0,
+    };
+    // Закрыт минутой раньше выкладки 0.0.239.
+    let before_marks =
+        Timestamp::from_unix_millis(kvartik_core::tax::paid::MARKS_SINCE.unix_millis() - 60_000);
+    let closing = Closing::close(&turnover::quarter(open, previous), today, before_marks)
+        .expect("прошлый квартал закрывается");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&client);
+    for document in &documents {
+        writes.insert(document);
+    }
+    writes.insert(&closing);
+    commit(writes).await;
+    let closings = [closing];
+    let closed = Books {
+        closings: &closings,
+        ..open
+    };
+    let overdue = deadlines::overdue(closed, today);
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let mut wrong = Vec::new();
+    let calm = t(lang, Key::RemindUnmarked);
+    let why = t(lang, Key::TaxPayReminderEarlier);
+    let (host, mounted) = mount_at("#/");
+    match overdue.map(|reminder| reminder.when) {
+        Some(deadlines::When::Unmarked) => {
+            if !wait_for(&host, why).await {
+                wrong.push("на главном не сказано, почему уплата не отмечена".to_owned());
+            }
+            let reminder = text(&host, ".deadline-reminder");
+            let late = fill(
+                t(lang, Key::RemindOverdue),
+                &[&i18n::date(
+                    lang,
+                    overdue.map_or(today, |reminder| reminder.day),
+                )],
+            );
+            if !reminder.contains(calm) || reminder.contains(&late) {
+                wrong.push(format!("напоминание не спокойное: «{reminder}»"));
+            }
+        }
+        other => {
+            if wait_until(|| card(&host).is_some()).await
+                && text(&host, ".deadline-reminder").contains(why)
+            {
+                wrong.push(format!("спокойные слова, хотя ядро говорит {other:?}"));
+            }
+        }
+    }
+    drop(mounted);
+    host.remove();
+
+    // Экран сроков — сам его список: спрятанный главный в той же странице
+    // говорит те же слова.
+    let (host, mounted) = mount_at("#/deadlines");
+    if overdue.is_some_and(|reminder| reminder.when == deadlines::When::Unmarked) {
+        let unpaid = t(lang, Key::DeadlineFiledUnpaid);
+        let list = || text(&host, "#deadlines ul.deadlines");
+        if !wait_until(|| list().contains(unpaid)).await {
+            wrong.push("на экране сроков не сказано, что уплата не отмечена".to_owned());
+        }
+        let late = fill(
+            t(lang, Key::RemindOverdue),
+            &[&i18n::date(
+                lang,
+                overdue.map_or(today, |reminder| reminder.day),
+            )],
+        );
+        if !list().contains(calm) || list().contains(&late) {
+            wrong.push(format!("на экране сроков не спокойно: «{}»", list()));
+        }
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "закрытый до отметок уплаты: {wrong:#?}");
 }

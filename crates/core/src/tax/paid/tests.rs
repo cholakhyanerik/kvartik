@@ -79,18 +79,18 @@ fn marking_checks_the_day_and_the_quarter() {
     let third = quarter(2026, 3);
     let today = day(2026, 10, 20);
     assert_eq!(
-        Paid::mark(None, third, day(2026, 10, 21), today, at(1)),
+        Paid::mark(None, &[], third, day(2026, 10, 21), today, at(1)),
         Err(PaidError::Future)
     );
     assert_eq!(
-        Paid::mark(None, third, day(2026, 6, 30), today, at(1)),
+        Paid::mark(None, &[], third, day(2026, 6, 30), today, at(1)),
         Err(PaidError::Early)
     );
     assert_eq!(
-        Paid::mark(None, quarter(2000, 1), day(2000, 1, 5), today, at(1)),
+        Paid::mark(None, &[], quarter(2000, 1), day(2000, 1, 5), today, at(1)),
         Err(PaidError::Quarter)
     );
-    let paid = Paid::mark(None, third, today, today, at(1))
+    let paid = Paid::mark(None, &[], third, today, today, at(1))
         .expect("день годен")
         .expect("новая отметка");
     assert_eq!((paid.quarter(), paid.day()), (third, today));
@@ -104,14 +104,14 @@ fn marking_checks_the_day_and_the_quarter() {
 fn marking_again_edits_the_live_mark() {
     let third = quarter(2026, 3);
     let today = day(2026, 11, 1);
-    let paid = Paid::mark(None, third, day(2026, 10, 18), today, at(10))
+    let paid = Paid::mark(None, &[], third, day(2026, 10, 18), today, at(10))
         .expect("день годен")
         .expect("новая отметка");
     assert_eq!(
-        Paid::mark(Some(&paid), third, day(2026, 10, 18), today, at(20)),
+        Paid::mark(Some(&paid), &[], third, day(2026, 10, 18), today, at(20)),
         Ok(None)
     );
-    let moved = Paid::mark(Some(&paid), third, day(2026, 10, 19), today, at(20))
+    let moved = Paid::mark(Some(&paid), &[], third, day(2026, 10, 19), today, at(20))
         .expect("день годен")
         .expect("день другой");
     assert_eq!(moved.id(), paid.id());
@@ -120,7 +120,7 @@ fn marking_again_edits_the_live_mark() {
     let removed = moved.unmark(at(30)).expect("отметка была");
     assert!(removed.is_deleted());
     assert_eq!(removed.unmark(at(40)), None, "снятую не снимают второй раз");
-    let again = Paid::mark(Some(&removed), third, day(2026, 10, 19), today, at(50))
+    let again = Paid::mark(Some(&removed), &[], third, day(2026, 10, 19), today, at(50))
         .expect("день годен")
         .expect("снятая — не отметка");
     assert_ne!(again.id(), removed.id());
@@ -134,7 +134,7 @@ fn the_latest_live_mark_of_the_quarter_wins() {
     let third = quarter(2026, 3);
     let today = day(2026, 11, 1);
     let mark = |on: Quarter, paid_on: Date, now: i64| {
-        Paid::mark(None, on, paid_on, today, at(now))
+        Paid::mark(None, &[], on, paid_on, today, at(now))
             .expect("день годен")
             .expect("новая")
     };
@@ -147,4 +147,298 @@ fn the_latest_live_mark_of_the_quarter_wins() {
     let all = [phone, laptop.clone(), removed, fourth];
     assert_eq!(Paid::current(&all, third), Some(&laptop));
     assert_eq!(Paid::current(&all, quarter(2026, 2)), None);
+}
+
+/// Снимок III квартала 2026 года с налогом `tax` ֏ (одна строка «прочей
+/// деятельности» с тем же налогом: налог снимка — сумма строк), своим
+/// идентификатором (`id` — последний знак) и моментом `moment`: живой
+/// закрыт в этот момент, открытый снова (`reopened`) — открыт в него
+/// (`RecordMeta::delete` ставит момент изменения и метку одним моментом).
+fn closing(id: char, tax: i64, moment: i64, reopened: bool) -> Closing {
+    let deleted = if reopened {
+        moment.to_string()
+    } else {
+        "null".to_owned()
+    };
+    let text = concat!(
+        r#"{"meta":{"id":"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4ID","modified":MOMENT,"deleted":DELETED},"#,
+        r#""data":{"year":2026,"quarter":3,"rules":"2026.2","lines":[{"kind":"other","income":1000000,"#,
+        r#""rate":"10","gross":100000,"deduction":{"percent":"6","floor_percent":"4.5","attributed":0,"#,
+        r#""shared":950000,"direct":0,"expenses":950000,"current":57000,"carry_in":0,"total":57000,"floor":45000,"#,
+        r#""carry_out":2000},"tax":TAX}],"tax":TAX}}"#
+    )
+    .replace("ID", &id.to_string())
+    .replace("MOMENT", &moment.to_string())
+    .replace("DELETED", &deleted)
+    .replace("TAX", &tax.to_string());
+    serde_json::from_str(&text).expect("снимок читается")
+}
+
+/// Тот же снимок, каким его пишет окно после «Открыть снова» и «Вернуть»
+/// (`Writes::update`, `format::fields::stamp`): закрыт в `closed`, метку
+/// удаления правили в `moment` — открыт снова (`reopened`) или возвращён.
+fn closing_edited(id: char, tax: i64, closed: i64, moment: i64, reopened: bool) -> Closing {
+    let plain = serde_json::to_string(&closing(id, tax, moment, reopened)).expect("пишется");
+    // Общие поля кончаются перед `,"data"`: моменты полей — последним полем.
+    let edits =
+        format!(r#","edits":{{"since":{closed},"fields":{{"meta.deleted":{moment}}}}}}},"data""#);
+    let text = plain.replacen(r#"},"data""#, &edits, 1);
+    let edited: Closing = serde_json::from_str(&text).expect("снимок с моментами читается");
+    assert_eq!(edited.closed_at().map(Timestamp::unix_millis), Some(closed));
+    edited
+}
+
+/// Отметка III квартала днём 06.10.2026 в момент `moment`.
+fn marked_at(moment: i64) -> Paid {
+    Paid::mark(
+        None,
+        &[],
+        quarter(2026, 3),
+        day(2026, 10, 6),
+        day(2026, 10, 6),
+        at(moment),
+    )
+    .expect("день годен")
+    .expect("новая отметка")
+}
+
+/// Задача 149 (решение человека 2026-12-04): закрыт с налогом 45 000 ֏ →
+/// уплата отмечена → «Открыть снова» → закрыт снова. С налогом больше
+/// отметка не покрывает — «отметьте ещё раз», — с тем же и меньше —
+/// покрывает. Отметка после повторного закрытия покрывает; отметка до
+/// первого закрытия без «Открыть снова» — тоже, а с ним — нет (дня первого
+/// закрытия снимок не хранит, осторожная сторона). Сравнение — со снимком,
+/// живым в момент отметки, а не с самым большим из открытых: 45 000 →
+/// 60 000 → 50 000 — разницу 5 000 ֏ к отмеченным 45 000 никто не платил.
+/// Квартал открыт снова в момент отметки и закрыт после неё — сравнение
+/// с последним снимком до неё: заплаченное тогда — его налог. Возвращённый
+/// снимок — тот, что был при отметке, и «Открыть снова» с «Вернуть» после
+/// отметки его не делают новым: момент закрытия — у чисел снимка (ревью
+/// задачи 149). Два устройства: снимок другого, закрытый после отметки
+/// с налогом больше, её не получает, а два, закрытых до неё, — сравнение
+/// с меньшим (осторожная сторона). Квартал открыт — снимка нет, и отметка
+/// покрывает. Отметка до первого закрытия с моментами полей — покрывает:
+/// сравнивать не с чем. Провалы — списком в конце.
+#[test]
+fn a_mark_does_not_cover_a_reclosing_with_a_bigger_tax() {
+    let third = quarter(2026, 3);
+    let october_6 = day(2026, 10, 6);
+    let mark = marked_at(200);
+    let first = closing('1', 45_000, 100, false);
+    let reopened = closing('1', 45_000, 300, true);
+    let mut wrong = Vec::new();
+    for (what, closings, mark, expected) in [
+        (
+            "закрыт → отметка",
+            vec![first.clone()],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "закрыт снова с налогом больше",
+            vec![reopened.clone(), closing('2', 60_000, 400, false)],
+            &mark,
+            Payment::Short(october_6),
+        ),
+        (
+            "закрыт снова с тем же налогом",
+            vec![reopened.clone(), closing('2', 45_000, 400, false)],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "закрыт снова с налогом меньше",
+            vec![reopened.clone(), closing('2', 40_000, 400, false)],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "открыт снова и не закрыт",
+            vec![reopened.clone()],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "открыт и закрыт снова до отметки",
+            vec![
+                closing('1', 45_000, 150, true),
+                closing('2', 60_000, 160, false),
+            ],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "отметка до первого закрытия",
+            vec![first.clone()],
+            &marked_at(50),
+            Payment::Marked(october_6),
+        ),
+        (
+            "отметка до первого закрытия, потом закрыт снова с налогом больше",
+            vec![reopened.clone(), closing('2', 60_000, 400, false)],
+            &marked_at(50),
+            Payment::Short(october_6),
+        ),
+        (
+            "45 000 → отметка → 60 000 → 50 000",
+            vec![
+                reopened.clone(),
+                closing('2', 60_000, 500, true),
+                closing('3', 50_000, 600, false),
+            ],
+            &mark,
+            Payment::Short(october_6),
+        ),
+        (
+            "45 000 → «Открыть снова» → отметка → 60 000",
+            vec![
+                closing('1', 45_000, 150, true),
+                closing('2', 60_000, 400, false),
+            ],
+            &mark,
+            Payment::Short(october_6),
+        ),
+        (
+            "45 000 → «Открыть снова» → отметка → 45 000",
+            vec![
+                closing('1', 45_000, 150, true),
+                closing('2', 45_000, 400, false),
+            ],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "45 000 → «Открыть снова» → отметка → «Вернуть» 45 000",
+            vec![closing('1', 45_000, 400, false)],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "отметка до первого закрытия, закрыт с любым налогом",
+            vec![closing('1', 90_000, 400, false)],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "45 000 → 60 000 → отметка → «Открыть снова» и «Вернуть» 60 000",
+            vec![
+                closing_edited('1', 45_000, 100, 150, true),
+                closing_edited('2', 60_000, 180, 600, false),
+            ],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+        (
+            "два устройства: 45 000 → отметка, другое закрыло впервые 60 000",
+            vec![
+                closing('1', 45_000, 100, false),
+                closing('2', 60_000, 300, false),
+            ],
+            &mark,
+            Payment::Short(october_6),
+        ),
+        (
+            "два устройства закрыли до отметки, 45 000 и 60 000",
+            vec![
+                closing('1', 45_000, 100, false),
+                closing('2', 60_000, 150, false),
+            ],
+            &mark,
+            Payment::Short(october_6),
+        ),
+        (
+            "отметка → 45 000 → «Открыть снова» → 60 000, моменты полей есть",
+            vec![
+                closing_edited('1', 45_000, 100, 300, true),
+                closing('2', 60_000, 400, false),
+            ],
+            &marked_at(50),
+            Payment::Marked(october_6),
+        ),
+        (
+            "45 000 → отметка → 60 000 → «Вернуть» 45 000",
+            vec![
+                closing('1', 45_000, 700, false),
+                closing('2', 60_000, 500, true),
+            ],
+            &mark,
+            Payment::Marked(october_6),
+        ),
+    ] {
+        let got = Payment::of(std::slice::from_ref(mark), &closings, third);
+        if got != expected {
+            wrong.push(format!("{what}: {got:?}, а не {expected:?}"));
+        }
+    }
+    if Payment::of(&[], &[first], third) != Payment::Unmarked {
+        wrong.push("без отметки — не «не отмечена»".to_owned());
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// «Отметьте день ещё раз» (задача 149): отметка, которая не покрывает
+/// квартал, закрытый снова с налогом больше, тем же днём правится — момент
+/// сдвигается после повторного закрытия, та же запись, — и снова покрывает,
+/// даже когда часы этого устройства отстают от закрывшего. Покрывающую тот
+/// же день не правит: записывать нечего.
+#[test]
+fn marking_the_same_day_again_covers_the_reclosing() {
+    let third = quarter(2026, 3);
+    let october_6 = day(2026, 10, 6);
+    let mark = marked_at(200);
+    let closings = [
+        closing('1', 45_000, 300, true),
+        closing('2', 60_000, 400, false),
+    ];
+    assert_eq!(
+        Payment::of(std::slice::from_ref(&mark), &closings, third),
+        Payment::Short(october_6)
+    );
+    let again = Paid::mark(
+        Some(&mark),
+        &closings,
+        third,
+        october_6,
+        day(2026, 10, 19),
+        // Часы этого устройства отстают от закрывшего: «сейчас» — 350,
+        // раньше снимка 400. Отметка всё равно ложится позже снимка
+        // (Правило 6).
+        at(350),
+    )
+    .expect("день годен")
+    .expect("отметка не покрывала — правка");
+    assert_eq!(again.id(), mark.id());
+    assert_eq!(again.day(), october_6);
+    assert!(again.modified() > at(400));
+    assert_eq!(
+        Payment::of(std::slice::from_ref(&again), &closings, third),
+        Payment::Marked(october_6)
+    );
+    assert_eq!(
+        Paid::mark(
+            Some(&again),
+            &closings,
+            third,
+            october_6,
+            day(2026, 10, 19),
+            at(600)
+        ),
+        Ok(None),
+        "покрывающая отметка тем же днём — записывать нечего"
+    );
+    assert_eq!(Payment::Short(october_6).day(), Some(october_6));
+    assert!(!Payment::Short(october_6).covered());
+    assert_eq!(Payment::Unmarked.day(), None);
+}
+
+/// Квартал, закрытый до выкладки 0.0.239 (`MARKS_SINCE`), — закрыт до
+/// отметок уплаты; в её минуту и позже — нет. «Вернуть» после неё — тоже
+/// уже не «до»: возвращённый снимок правлен позже.
+#[test]
+fn closed_before_marks_is_before_the_release_of_marks() {
+    let since = MARKS_SINCE.unix_millis();
+    assert!(closed_before_marks(&closing('1', 45_000, since - 1, false)));
+    assert!(!closed_before_marks(&closing('1', 45_000, since, false)));
+    // 2026-12-04 02:10 UTC — минута после выкладки 0.0.239 (CI 47247169581).
+    assert_eq!(since, 1_796_350_200_000);
 }

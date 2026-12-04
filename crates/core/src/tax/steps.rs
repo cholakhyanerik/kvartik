@@ -12,7 +12,9 @@
 //! 4. налог оплачен — отметкой уплаты в данных (`tax::paid`, задача 140,
 //!    формат 28) или платить нечего ([`nothing_to_pay`]). Заплатить можно и
 //!    до подачи, поэтому шаг 4 ставится и у открытого квартала, а «Открыть
-//!    снова» его не снимает.
+//!    снова» его не снимает. Но квартал, закрытый после отметки снова
+//!    с налогом больше, отметка не покрывает (`paid::Payment::Short`,
+//!    задача 149): шаг 4 просит отметить день ещё раз.
 //!
 //! Шаги не запрещают закрыть квартал и не запирают его: закрывает человек,
 //! когда подал расчёт, а не даёт закрыть только неполный расчёт
@@ -39,7 +41,7 @@ use crate::model::ledger;
 
 use super::closing::Closing;
 use super::deadlines::Deadline;
-use super::paid::Paid;
+use super::paid::Payment;
 use super::settlement;
 use super::turnover::QuarterTax;
 
@@ -110,7 +112,9 @@ pub struct Outcome {
     pub tax: i64,
     /// Расчёт подан в срок — правда по данным ([`on_time`]).
     pub on_time: bool,
-    /// День уплаты, если она отмечена (`tax::paid`, задача 140).
+    /// День уплаты, если она отмечена и покрывает налог снимка (`tax::paid`,
+    /// задачи 140 и 149): отметка до повторного закрытия с налогом больше —
+    /// `None`, о ней говорит шаг 4.
     pub paid: Option<Date>,
     /// Ни один срок не пропущен: расчёт отмечен поданным в срок, и налог
     /// отмечен уплаченным не позже дня по закону — или его нет (`tax` = 0).
@@ -120,17 +124,21 @@ pub struct Outcome {
 impl Outcome {
     /// Итог квартала, закрытого снимком `closing`, — со сроком квартала
     /// `deadline` (`deadlines::quarter_deadline`; `None` — срока не узнать),
-    /// шагом 1 по данным `paperwork` и отметкой уплаты `paid`
-    /// (`Paid::current`).
+    /// шагом 1 по данным `paperwork` и уплатой `payment` (`Payment::of`):
+    /// отметка, после которой квартал закрыли снова с налогом больше, «ни
+    /// один срок не пропущен» не даёт (задача 149).
     pub fn of(
         closing: &Closing,
         paperwork: &Paperwork,
         deadline: Option<&Deadline>,
-        paid: Option<&Paid>,
+        payment: Payment,
     ) -> Self {
         let data = closing.data();
         let on_time = deadline.is_some_and(|deadline| on_time(closing, deadline.by_law));
-        let paid = paid.map(Paid::day);
+        let paid = match payment {
+            Payment::Marked(day) => Some(day),
+            Payment::Unmarked | Payment::Short(_) => None,
+        };
         let paid_in_time = data.tax == 0
             || paid
                 .zip(deadline)

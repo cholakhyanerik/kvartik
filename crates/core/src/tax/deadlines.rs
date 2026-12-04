@@ -34,6 +34,9 @@
 //! ([`overdue`]). Уплату налога квартала отмечает человек днём уплаты
 //! (`tax::paid`, задача 140): закрытый квартал с налогом и без отметки — срок
 //! не сделан целиком, и о нём напоминают, как о незакрытом ([`Deadline::finished`]).
+//! Так же — с отметкой, после которой квартал закрыли снова с налогом больше
+//! (`paid::Payment::Short`, задача 149), а у квартала, закрытого до отметок
+//! уплаты, после срока — спокойными словами ([`When::Unmarked`]).
 //! Заявление нового ИП отмечает сам человек — днём подачи
 //! в профиле (`Person::turnover_applied`, полный прогон 2026-11-10, п. 7):
 //! пропущенное стоит режима, и о нём окно напоминает с дня регистрации, а
@@ -50,7 +53,7 @@
 
 use super::annual::{self, Health, Status, Total};
 use super::closing::Closing;
-use super::paid::Paid;
+use super::paid::{self, Payment};
 use super::rules::{self, HealthBy, Rule, Rules, Source};
 use super::turnover::{Books, Leaving};
 use crate::i18n::{self, Key, Lang, fill, t};
@@ -120,8 +123,9 @@ pub struct Deadline {
     /// нового ИП отмечено днём подачи (`Person::turnover_applied`). О других
     /// сроках программе никто не сообщает, и у них — `false`.
     pub done: bool,
-    /// Уплачен ли налог квартала: уплата отмечена (`tax::paid`, задача 140)
-    /// или квартал закрыт с налогом 0 ֏ — платить нечего. Только у квартала;
+    /// Уплачен ли налог квартала: уплата отмечена (`tax::paid`, задача 140),
+    /// и отметка покрывает налог снимка (`paid::Payment::covered`, задача
+    /// 149), или квартал закрыт с налогом 0 ֏ — платить нечего. Только у квартала;
     /// у других сроков — `false`, и их сделанность — одно `done`
     /// ([`Self::finished`]).
     pub paid: bool,
@@ -417,6 +421,12 @@ pub fn no_shift(lang: Lang, kind: Kind) -> Option<String> {
 pub enum When {
     /// Прошёл, а дело не сделано (только квартал: [`overdue`]).
     Overdue,
+    /// Прошёл, квартал закрыт раньше, чем программа научилась отмечать
+    /// уплату (`paid::closed_before_marks`, до 0.0.239), и уплата не
+    /// отмечена: человек, скорее всего, заплатил в срок, и слова —
+    /// спокойные, «отметьте день уплаты», без «срок прошёл» (решение
+    /// человека 2026-12-04). Только квартал: [`overdue`].
+    Unmarked,
     Today,
     Tomorrow,
     /// Через столько дней — от двух: в напоминаниях до [`REMIND_DAYS`],
@@ -845,7 +855,12 @@ fn declaration(all: &Rules, year: u16) -> Option<Deadline> {
 /// Квартал ухода с налога с оборота — не просрочен: программа его не
 /// закрывает (`QuarterTax::closable`), он — забота бухгалтера, и напоминание
 /// «закройте квартал» не ушло бы никогда.
-pub fn overdue(books: Books<'_>, today: Date) -> Option<Deadline> {
+///
+/// Напоминание — с тем, как о нём сказать: [`When::Overdue`], а у квартала,
+/// закрытого до отметок уплаты, без её отметки — [`When::Unmarked`]
+/// (`paid::closed_before_marks`). День — срок с переносом. Главный экран,
+/// экран сроков и сводка конторы берут слова отсюда, а не решают сами.
+pub fn overdue(books: Books<'_>, today: Date) -> Option<Reminder> {
     let quarter = today.quarter().previous()?;
     let annual = annual::year(books, quarter.year());
     if annual
@@ -856,8 +871,19 @@ pub fn overdue(books: Books<'_>, today: Date) -> Option<Deadline> {
         return None;
     }
     let person = books.profile.map(|profile| &profile.person);
-    filed(books, &annual, person, quarter)
-        .filter(|deadline| !deadline.finished() && deadline.day < today)
+    let deadline = filed(books, &annual, person, quarter)
+        .filter(|deadline| !deadline.finished() && deadline.day < today)?;
+    let before_marks = deadline.done
+        && Closing::current(books.closings, quarter).is_some_and(paid::closed_before_marks);
+    Some(Reminder {
+        deadline,
+        when: if before_marks {
+            When::Unmarked
+        } else {
+            When::Overdue
+        },
+        day: deadline.day,
+    })
 }
 
 /// Срок квартала `quarter` у этого ИП — для карточки и экрана налога:
@@ -869,7 +895,9 @@ pub fn quarter_deadline(books: Books<'_>, quarter: Quarter) -> Option<Deadline> 
 }
 
 /// Срок квартала, если ИП подаёт за него расчёт, — поданным, если квартал
-/// закрыт, и уплаченным, если уплата отмечена или налог закрытого — 0 ֏.
+/// закрыт, и уплаченным, если уплата отмечена и отметка покрывает налог
+/// снимка (`Payment::covered`: не покрывает — квартал после неё закрыли снова
+/// с налогом больше, задача 149) или налог закрытого — 0 ֏.
 fn filed(
     books: Books<'_>,
     annual: &annual::Annual,
@@ -882,7 +910,7 @@ fn filed(
     let closing = Closing::current(books.closings, quarter);
     Some(Deadline {
         done: closing.is_some(),
-        paid: Paid::current(books.paid, quarter).is_some()
+        paid: Payment::of(books.paid, books.closings, quarter).covered()
             || closing.is_some_and(|closing| closing.data().tax == 0),
         ..turnover(quarter)?
     })
@@ -956,14 +984,7 @@ pub fn gaps(books: Books<'_>, from: Date, until: Date) -> Gaps {
 /// не нужна.
 pub fn reminders(books: Books<'_>, today: Date) -> Vec<Reminder> {
     let person = books.profile.map(|profile| &profile.person);
-    let mut found: Vec<Reminder> = overdue(books, today)
-        .map(|deadline| Reminder {
-            deadline,
-            when: When::Overdue,
-            day: deadline.day,
-        })
-        .into_iter()
-        .collect();
+    let mut found: Vec<Reminder> = overdue(books, today).into_iter().collect();
     let Some(until) = today.add_days(REMIND_DAYS) else {
         return found;
     };

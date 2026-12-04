@@ -248,7 +248,7 @@ pub(super) fn valid(meta: &RecordMeta) -> bool {
 }
 
 /// Поле, в которое слияние заглядывает на уровень глубже (шапка модуля).
-const DATA: &str = "data";
+pub(crate) const DATA: &str = "data";
 
 /// Поля объекта JSON по порядку — нетронутыми кусками.
 struct Object<'a>(Vec<(String, &'a RawValue)>);

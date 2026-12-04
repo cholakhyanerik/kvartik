@@ -16,11 +16,12 @@
 //! отдаёт экран сроков файлом и подпиской (задача 22, [`Calendar`]).
 
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
-use kvartik_core::model::date::Date;
+use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::tax::calendar;
 use kvartik_core::tax::deadlines::{
     self, AHEAD_DAYS, Applying, Deadline, Kind, Reminder, When, what,
 };
+use kvartik_core::tax::paid::Payment;
 use leptos::ev::MouseEvent;
 use leptos::html::A;
 use leptos::prelude::*;
@@ -54,10 +55,13 @@ pub fn DeadlinesScreen(ctx: tax::Ctx, router: Router) -> impl IntoView {
     }
 }
 
-/// Насколько близок срок — словами.
+/// Насколько близок срок — словами. У квартала, закрытого до отметок уплаты,
+/// после срока — не «срок прошёл», а «отметьте день уплаты» (`When::Unmarked`,
+/// решение человека 2026-12-04).
 pub(super) fn when(lang: Lang, when: When, day: Date) -> String {
     match when {
         When::Overdue => fill(t(lang, Key::RemindOverdue), &[&i18n::date(lang, day)]),
+        When::Unmarked => t(lang, Key::RemindUnmarked).to_owned(),
         When::Today => t(lang, Key::RemindToday).to_owned(),
         When::Tomorrow => t(lang, Key::RemindTomorrow).to_owned(),
         When::In(days) => {
@@ -92,7 +96,10 @@ const fn place(kind: Kind) -> Screen {
 /// таких — карточки нет. Каждая строка ведёт туда, где дело делается. Срока
 /// квартала, который к уплате на карточке налога под ней, здесь нет: о нём
 /// говорит она (`tax::Home`, задача 141). Закрытый квартал без отметки
-/// уплаты — тоже здесь, со словами «отметьте уплату» (задача 140).
+/// уплаты — тоже здесь, со словами «отметьте уплату» (задача 140), а
+/// закрытый до отметок уплаты, после срока, — спокойно: «отметьте день
+/// уплаты» и почему его нет, без «срок прошёл» и без слов о переносе — день
+/// давно прошёл (`When::Unmarked`, решение человека 2026-12-04).
 #[component]
 pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
     let lang = ctx.lang;
@@ -103,10 +110,13 @@ pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
                 .into_iter()
                 .map(|Reminder { deadline, when: soon, day }| {
                     let overdue = soon == When::Overdue;
+                    let calm = soon == When::Unmarked;
                     let by_law = deadline.by_law;
                     // Квартал: закрыт без отметки уплаты — отметить её
-                    // (задача 140); не закрыт, а срок прошёл, — закрыть.
+                    // (задача 140), а закрытый до отметок — сказать, почему её
+                    // нет; не закрыт, а срок прошёл, — закрыть.
                     let todo = match deadline.kind {
+                        Kind::Turnover(_) if calm => Some(Key::TaxPayReminderEarlier),
                         Kind::Turnover(_) if deadline.done && !deadline.paid => Some(Key::TaxPayReminder),
                         Kind::Turnover(_) if overdue && !deadline.done => Some(Key::TaxCloseReminder),
                         _ => None,
@@ -117,10 +127,12 @@ pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
                                 <span class="reminder">{move || when(lang.get(), soon, day)}</span>
                                 <span>{move || what(lang.get(), deadline.kind)}</span>
                                 {move || {
-                                    deadlines::notes(lang.get(), deadline.kind, by_law, ctx.today)
-                                        .into_iter()
-                                        .map(|note| view! { <span>{note}</span> })
-                                        .collect_view()
+                                    (!calm).then(|| {
+                                        deadlines::notes(lang.get(), deadline.kind, by_law, ctx.today)
+                                            .into_iter()
+                                            .map(|note| view! { <span>{note}</span> })
+                                            .collect_view()
+                                    })
                                 }}
                                 {todo.map(|key| view! { <span>{tr(lang, key)}</span> })}
                             </a>
@@ -285,7 +297,9 @@ pub fn DeadlinesEntry(ctx: tax::Ctx) -> impl IntoView {
 /// Строка списка сроков: день, насколько он близок или что уже сделано, что
 /// сделать, — и откуда день, если его перенесли с нерабочего. Квартал,
 /// закрытый без отметки уплаты, — «расчёт подан, уплата не отмечена»
-/// и близость срока: он ещё не сделан (задача 140). Близость —
+/// и близость срока: он ещё не сделан (задача 140), а с отметкой, после
+/// которой квартал закрыт снова с налогом больше (`short`, задача 149), —
+/// «закрыт снова: налог больше, чем при отметке». Близость —
 /// строкой под днём, а не справа: на телефоне колонка справа сжала бы
 /// слова срока в узкий столбец (глазной прогон задачи 21).
 #[component]
@@ -294,6 +308,7 @@ fn Row(
     deadline: Deadline,
     soon: Option<(When, Date)>,
     today: Option<Date>,
+    short: bool,
 ) -> impl IntoView {
     let soon = soon.filter(|_| !deadline.finished());
     view! {
@@ -307,6 +322,7 @@ fn Row(
                     {deadline.done.then(|| {
                         let done = match deadline.kind {
                             Kind::Application(_) | Kind::MicroApplication(_) => Key::DeadlineApplied,
+                            Kind::Turnover(_) if !deadline.paid && short => Key::DeadlineFiledShort,
                             Kind::Turnover(_) if !deadline.paid => Key::DeadlineFiledUnpaid,
                             Kind::Turnover(_)
                             | Kind::MicroReport(_)
@@ -387,12 +403,39 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                         (deadline, soon.map(|soon| (soon, day)))
                     })
                     .collect();
-            (gaps, overdue, ahead)
+            // Кварталы, чья отметка уплаты — до повторного закрытия с налогом
+            // больше (задача 149): у них свои слова.
+            let shorts: Vec<Quarter> = overdue
+                .iter()
+                .map(|reminder| reminder.deadline)
+                .chain(ahead.iter().map(|(deadline, _)| *deadline))
+                .filter_map(|deadline| match deadline.kind {
+                    Kind::Turnover(quarter) => Some(quarter),
+                    Kind::Application(_)
+                    | Kind::MicroApplication(_)
+                    | Kind::MicroReport(_)
+                    | Kind::Annual(_)
+                    | Kind::MicroAnnual(_)
+                    | Kind::HealthYear(_)
+                    | Kind::HealthMonth { .. }
+                    | Kind::Declaration(_) => None,
+                })
+                .filter(|quarter| {
+                    matches!(
+                        Payment::of(books.paid, books.closings, *quarter),
+                        Payment::Short(_)
+                    )
+                })
+                .collect();
+            (gaps, overdue, ahead, shorts)
         })
     });
     view! {
         <p>{tr(lang, Key::DeadlinesAbout)}</p>
-        {move || list.get().map(|(gaps, overdue, ahead)| {
+        {move || list.get().map(|(gaps, overdue, ahead, shorts)| {
+            let short = |deadline: &Deadline| {
+                matches!(deadline.kind, Kind::Turnover(quarter) if shorts.contains(&quarter))
+            };
             let empty = overdue.is_none() && ahead.is_empty();
             let declaration = ahead.iter().any(|(deadline, _)| matches!(deadline.kind, Kind::Declaration(_)));
             let micro = ahead.iter().any(|(deadline, _)| {
@@ -406,10 +449,10 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                 .find(|kind| deadlines::safe(*kind).is_some());
             view! {
                 <ul class="list deadlines">
-                    {overdue.map(|deadline| view! { <Row lang deadline soon=Some((When::Overdue, deadline.day)) today=ctx.today /> })}
+                    {overdue.map(|Reminder { deadline, when: soon, day }| view! { <Row lang deadline soon=Some((soon, day)) today=ctx.today short=short(&deadline) /> })}
                     {ahead
                         .into_iter()
-                        .map(|(deadline, soon)| view! { <Row lang deadline soon today=ctx.today /> })
+                        .map(|(deadline, soon)| view! { <Row lang deadline soon today=ctx.today short=short(&deadline) /> })
                         .collect_view()}
                 </ul>
                 {empty.then(|| view! { <p class="hint">{tr(lang, Key::DeadlinesNone)}</p> })}
@@ -424,7 +467,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
         <Calendar ctx mine=Signal::derive(move || {
             list.with(|list| {
                 list.as_ref()
-                    .is_some_and(|(_, _, ahead)| ahead.iter().any(|(deadline, _)| !deadline.finished()))
+                    .is_some_and(|(_, _, ahead, _)| ahead.iter().any(|(deadline, _)| !deadline.finished()))
             })
         }) />
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>

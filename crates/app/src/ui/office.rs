@@ -1128,13 +1128,22 @@ fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
     let previous = row.previous.map(|previous| {
         let (quarter, words) = match previous {
             // Уплата не отмечена — словами экрана сроков (задача 140).
-            Previous::Filed { quarter, tax, paid } => (
+            // Отметка до повторного закрытия с налогом больше — своими
+            // словами: отметка есть (задача 149).
+            Previous::Filed {
+                quarter,
+                tax,
+                paid,
+                short,
+            } => (
                 quarter,
                 vec![
                     t(
                         lang,
                         if paid {
                             Key::DeadlineDone
+                        } else if short {
+                            Key::DeadlineFiledShort
                         } else {
                             Key::DeadlineFiledUnpaid
                         },

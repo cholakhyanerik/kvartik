@@ -143,13 +143,23 @@ fn an_open_quarter_is_to_pay() {
 /// срок не сделан целиком, и ближайший — он, просроченным, как на главном
 /// экране (`deadlines::overdue`, задача 140); отмечена — следующий
 /// несделанный: декларация гражданина за 2025 год, 2 ноября (1-е —
-/// воскресенье), через восемь дней.
+/// воскресенье), через восемь дней. Квартал, закрытый до отметок уплаты
+/// (`paid::MARKS_SINCE`), без отметки — спокойным `When::Unmarked`, а не
+/// просроченным (задача 149).
 #[test]
 fn a_closed_quarter_is_filed() {
     let profile = citizen();
     let operations = [income(day(2026, 8, 5), 1_000_000)];
     let before = turnover::quarter(books(&profile, &operations, &[]), quarter(2026, 3));
+    // Момент после выкладки 0.0.239: квартал закрыт программой, которая
+    // уже умеет отмечать уплату.
     let closing = Closing::close(
+        &before,
+        day(2026, 10, 15),
+        Timestamp::from_unix_millis(1_796_400_000_000),
+    )
+    .expect("квартал закрывается");
+    let early = Closing::close(
         &before,
         day(2026, 10, 15),
         Timestamp::from_unix_millis(1_760_000_000_000),
@@ -163,6 +173,7 @@ fn a_closed_quarter_is_filed() {
     let unpaid = row(closed, day(2026, 10, 25));
     let mark = crate::tax::paid::Paid::mark(
         None,
+        &[],
         quarter(2026, 3),
         day(2026, 10, 20),
         day(2026, 10, 25),
@@ -184,6 +195,7 @@ fn a_closed_quarter_is_filed() {
                 quarter: quarter(2026, 3),
                 tax: before.tax,
                 paid,
+                short: false,
             })
         {
             wrong.push(format!(
@@ -199,6 +211,21 @@ fn a_closed_quarter_is_filed() {
             ..
         }) if deadline.kind == Kind::Turnover(quarter(2026, 3)) && deadline.done => {}
         other => wrong.push(format!("ближайший срок без уплаты {other:?}")),
+    }
+    let before_marks = super::row(
+        books(&profile, &later, std::slice::from_ref(&early)),
+        day(2026, 10, 25),
+    );
+    match before_marks.next {
+        Some(Next {
+            deadline,
+            when: When::Unmarked,
+            day: shown,
+        }) if deadline.kind == Kind::Turnover(quarter(2026, 3))
+            && deadline.done
+            && !deadline.paid
+            && shown == deadline.day => {}
+        other => wrong.push(format!("закрытый до отметок уплаты: {other:?}")),
     }
     match row.next {
         Some(Next {

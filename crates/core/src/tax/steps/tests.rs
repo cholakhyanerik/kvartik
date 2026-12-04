@@ -12,6 +12,7 @@ use crate::model::profile::ProfileData;
 use crate::model::record::Timestamp;
 use crate::model::text::{Line, Lines};
 use crate::tax::deadlines::Kind;
+use crate::tax::paid::Paid;
 use crate::tax::turnover::{self, Books};
 
 fn at(millis: i64) -> Timestamp {
@@ -317,7 +318,7 @@ fn the_outcome_is_the_snapshot_and_the_deadline_by_law() {
     };
     let closing = closed_at(OCT_19_NOON);
     assert_eq!(
-        Outcome::of(&closing, &paperwork, Some(&deadline), None),
+        Outcome::of(&closing, &paperwork, Some(&deadline), Payment::Unmarked),
         Outcome {
             documents: 4,
             income: 1_000_000,
@@ -327,13 +328,13 @@ fn the_outcome_is_the_snapshot_and_the_deadline_by_law() {
             all_on_time: false,
         }
     );
-    assert!(!Outcome::of(&closing, &paperwork, None, None).on_time);
+    assert!(!Outcome::of(&closing, &paperwork, None, Payment::Unmarked).on_time);
     assert!(
         !Outcome::of(
             &closed_at(OCT_20_TEN_UTC),
             &paperwork,
             Some(&deadline),
-            None
+            Payment::Unmarked
         )
         .on_time
     );
@@ -349,7 +350,7 @@ fn the_outcome_is_the_snapshot_and_the_deadline_by_law() {
             &closed_at(1_792_584_000_000),
             &paperwork,
             Some(&moved),
-            None
+            Payment::Unmarked
         )
         .on_time
     );
@@ -373,7 +374,7 @@ fn no_deadline_is_missed_only_when_both_marks_are_in_time() {
     };
     let paperwork = Paperwork::default();
     let paid_on = |on: Date| {
-        Paid::mark(None, quarter, on, day(2026, 12, 1), at(1))
+        Paid::mark(None, &[], quarter, on, day(2026, 12, 1), at(1))
             .expect("день годен")
             .expect("новая отметка")
     };
@@ -415,7 +416,8 @@ fn no_deadline_is_missed_only_when_both_marks_are_in_time() {
         ),
         ("налога нет", &zero, None, true),
     ] {
-        let outcome = Outcome::of(closing, &paperwork, Some(&deadline), paid);
+        let payment = paid.map_or(Payment::Unmarked, |paid| Payment::Marked(paid.day()));
+        let outcome = Outcome::of(closing, &paperwork, Some(&deadline), payment);
         if outcome.all_on_time != expected {
             wrong.push(format!("{what}: {}, а не {expected}", outcome.all_on_time));
         }
@@ -423,7 +425,7 @@ fn no_deadline_is_missed_only_when_both_marks_are_in_time() {
             wrong.push(format!("{what}: день уплаты {:?}", outcome.paid));
         }
     }
-    if Outcome::of(&closed, &paperwork, None, Some(&in_time)).all_on_time {
+    if Outcome::of(&closed, &paperwork, None, Payment::Marked(in_time.day())).all_on_time {
         wrong.push("срока не узнать — а «ни один не пропущен»".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

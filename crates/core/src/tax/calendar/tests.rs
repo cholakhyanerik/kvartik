@@ -629,6 +629,7 @@ fn the_personal_calendar_has_my_amounts() {
     }
     let paid = [crate::tax::paid::Paid::mark(
         None,
+        &[],
         quarter(2026, 3),
         today,
         today,

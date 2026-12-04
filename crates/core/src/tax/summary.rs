@@ -16,7 +16,7 @@
 use super::annual::{self, Status, Total};
 use super::closing::Closing;
 use super::deadlines::{self, AHEAD_DAYS, Deadline, When};
-use super::paid::Paid;
+use super::paid::Payment;
 use super::turnover::{self, Books, Regime};
 use crate::model::date::{Date, Quarter};
 
@@ -45,9 +45,10 @@ pub struct Row {
 pub struct Next {
     pub deadline: Deadline,
     /// Насколько он близок — словами напоминаний главного экрана:
-    /// [`When::Overdue`] — срок прошёл, а расчёт не подан
-    /// (`deadlines::overdue`), иначе — сегодня, завтра или через столько
-    /// дней, хоть бы и через полгода.
+    /// [`When::Overdue`] — срок прошёл, а расчёт не подан или уплата не
+    /// отмечена (`deadlines::overdue`), [`When::Unmarked`] — так же у
+    /// квартала, закрытого до отметок уплаты, иначе — сегодня, завтра или
+    /// через столько дней, хоть бы и через полгода.
     pub when: When,
     /// День, к которому считается `when`, — как у напоминания главного
     /// экрана (`deadlines::remind_day`): у первого взноса помесячной
@@ -59,11 +60,15 @@ pub struct Next {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Previous {
     /// Расчёт подан — квартал закрыт; налог — из снимка, как его подали,
-    /// а `paid` — уплата отмечена или налог 0 ֏ (`Deadline::paid`, задача 140).
+    /// а `paid` — уплата отмечена и покрывает налог снимка (задача 149) или
+    /// налог 0 ֏ (`Deadline::paid`, задача 140); `short` — отметка есть, но
+    /// квартал после неё закрыт снова с налогом больше (`Payment::Short`):
+    /// слова тогда — не «уплата не отмечена».
     Filed {
         quarter: Quarter,
         tax: i64,
         paid: bool,
+        short: bool,
     },
     /// Расчёт не подан: налог по книге — сумма посчитанных строк, — всё ли
     /// посчитано (`QuarterTax::complete`) и срок с переносом.
@@ -93,10 +98,10 @@ pub struct Yearly {
 /// Строка сводки ИП по его книге `books` в день `today`.
 pub fn row(books: Books<'_>, today: Date) -> Row {
     let next = match deadlines::overdue(books, today) {
-        Some(deadline) => Some(Next {
-            deadline,
-            when: When::Overdue,
-            day: deadline.day,
+        Some(overdue) => Some(Next {
+            deadline: overdue.deadline,
+            when: overdue.when,
+            day: overdue.day,
         }),
         None => today.add_days(AHEAD_DAYS).and_then(|until| {
             deadlines::between(books, today, until)
@@ -139,10 +144,12 @@ pub fn row(books: Books<'_>, today: Date) -> Row {
 fn previous(books: Books<'_>, quarter: Quarter) -> Option<Previous> {
     if let Some(closing) = Closing::current(books.closings, quarter) {
         let tax = closing.data().tax;
+        let payment = Payment::of(books.paid, books.closings, quarter);
         return Some(Previous::Filed {
             quarter,
             tax,
-            paid: tax == 0 || Paid::current(books.paid, quarter).is_some(),
+            paid: tax == 0 || payment.covered(),
+            short: matches!(payment, Payment::Short(_)),
         });
     }
     let tax = turnover::quarter(books, quarter);
