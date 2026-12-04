@@ -99,7 +99,7 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
             .then(|| sources.with_books(|books| report::activities(books, quarter.get())))
             .flatten()
     });
-    let unreadable = Memo::new(move |_| sources.closings.with(|_, _, unreadable| unreadable));
+    let unreadable = Memo::new(move |_| sources.closings.with(|_, _, _, unreadable| unreadable));
     // Числа квартала — по сроку лицензии (задача 25): пока срок идёт —
     // любого, после — кончившегося в срок.
     ctx.licenses.watch(ctx.base, sources.profiles);

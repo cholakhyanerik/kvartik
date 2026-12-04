@@ -81,6 +81,7 @@ fn books<'a>(
         profile: Some(profile),
         closings,
         openings,
+        paid: &[],
         unreadable: 0,
     }
 }
@@ -138,9 +139,11 @@ fn an_open_quarter_is_to_pay() {
 }
 
 /// Закрытый прошлый квартал — «расчёт подан» с налогом снимка, а не книги:
-/// запись, добавленная после закрытия, его не меняет. Ближайший срок —
-/// следующий несделанный: декларация гражданина за 2025 год, 2 ноября
-/// (1-е — воскресенье), через восемь дней.
+/// запись, добавленная после закрытия, его не меняет. Уплата не отмечена —
+/// срок не сделан целиком, и ближайший — он, просроченным, как на главном
+/// экране (`deadlines::overdue`, задача 140); отмечена — следующий
+/// несделанный: декларация гражданина за 2025 год, 2 ноября (1-е —
+/// воскресенье), через восемь дней.
 #[test]
 fn a_closed_quarter_is_filed() {
     let profile = citizen();
@@ -156,21 +159,46 @@ fn a_closed_quarter_is_filed() {
         income(day(2026, 8, 5), 1_000_000),
         income(day(2026, 9, 1), 500_000),
     ];
+    let closed = books(&profile, &later, std::slice::from_ref(&closing));
+    let unpaid = row(closed, day(2026, 10, 25));
+    let mark = crate::tax::paid::Paid::mark(
+        None,
+        quarter(2026, 3),
+        day(2026, 10, 20),
+        day(2026, 10, 25),
+        Timestamp::from_unix_millis(1_760_000_000_000),
+    )
+    .expect("день годен")
+    .expect("новая отметка");
     let row = row(
-        books(&profile, &later, std::slice::from_ref(&closing)),
+        Books {
+            paid: std::slice::from_ref(&mark),
+            ..closed
+        },
         day(2026, 10, 25),
     );
     let mut wrong = Vec::new();
-    if row.previous
-        != Some(Previous::Filed {
-            quarter: quarter(2026, 3),
-            tax: before.tax,
-        })
-    {
-        wrong.push(format!(
-            "прошлый квартал {:?}, а не поданный с налогом {}",
-            row.previous, before.tax
-        ));
+    for (got, paid) in [(&unpaid, false), (&row, true)] {
+        if got.previous
+            != Some(Previous::Filed {
+                quarter: quarter(2026, 3),
+                tax: before.tax,
+                paid,
+            })
+        {
+            wrong.push(format!(
+                "прошлый квартал {:?}, а не поданный с налогом {} и уплатой {paid}",
+                got.previous, before.tax
+            ));
+        }
+    }
+    match unpaid.next {
+        Some(Next {
+            deadline,
+            when: When::Overdue,
+            ..
+        }) if deadline.kind == Kind::Turnover(quarter(2026, 3)) && deadline.done => {}
+        other => wrong.push(format!("ближайший срок без уплаты {other:?}")),
     }
     match row.next {
         Some(Next {

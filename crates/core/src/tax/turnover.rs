@@ -152,6 +152,7 @@ use serde::{Deserialize, Serialize};
 
 use super::closing::Closing;
 use super::opening::{self, Opening};
+use super::paid::Paid;
 use super::rules::{self, Exclusion, Percent, Rate, Rule, Version};
 use crate::i18n::Key;
 use crate::model::activity::{ActivityCode, IncomeKind};
@@ -720,7 +721,8 @@ pub(crate) fn carry_of(lines: &[Line]) -> BTreeMap<IncomeKind, i64> {
 
 /// Что нужно расчёту: все записи — документы и операции, включая удалённые
 /// (расчёт отбирает живые сам), профиль, снимки закрытых кварталов и перенос
-/// с кварталов до программы, если его указали.
+/// с кварталов до программы, если его указали, — и отметки уплаты кварталов:
+/// налог они не меняют, их читают сроки (`tax::deadlines`, задача 140).
 #[derive(Clone, Copy, Debug)]
 pub struct Books<'a> {
     pub documents: &'a [Document],
@@ -728,6 +730,8 @@ pub struct Books<'a> {
     pub profile: Option<&'a ProfileData>,
     pub closings: &'a [Closing],
     pub openings: &'a [Opening],
+    /// Отметки уплаты, включая снятые (`tax::paid`).
+    pub paid: &'a [Paid],
     /// Сколько документов и записей книги не читается.
     pub unreadable: usize,
 }

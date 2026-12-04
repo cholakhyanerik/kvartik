@@ -17,7 +17,7 @@
 //! калькулятора лендинга — [`example`] (задача 34), сводка конторы по всем
 //! ИП — [`summary`] (задача 38), подсказка курса ЦБ у поля курса — [`cba`]
 //! (задача 43), шаги закрытия квартала и итог закрытого — [`steps`]
-//! (задача 136).
+//! (задача 136), отметка уплаты налога квартала — [`paid`] (задача 140).
 
 pub mod annual;
 pub mod calendar;
@@ -26,6 +26,7 @@ pub mod closing;
 pub mod deadlines;
 pub mod example;
 pub mod opening;
+pub mod paid;
 pub mod report;
 pub mod rules;
 pub mod settlement;

@@ -399,6 +399,7 @@ fn the_first_monthly_premium_has_its_safe_day() {
         profile: Some(&profile),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     let starts = |today: Date| -> Vec<(String, String)> {
@@ -516,6 +517,7 @@ fn the_personal_calendar_has_my_amounts() {
         profile: Some(&profile),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     let today = day(2026, 10, 5);
@@ -594,16 +596,51 @@ fn the_personal_calendar_has_my_amounts() {
         Closing::close(&tax, today, Timestamp::from_unix_millis(1_760_000_000_000))
             .expect("квартал закрывается"),
     ];
+    // После закрытия в книгу внесли ещё доход III квартала: сумма события —
+    // поданного расчёта, из снимка, а не пересчёт (ревью задачи 140).
+    let more = [
+        income(day(2026, 8, 15), 4_321_987),
+        income(day(2026, 9, 1), 1_000_000),
+    ];
     let closed_books = Books {
+        operations: &more,
         closings: &closed,
         openings: &[],
         ..books
     };
-    if personal_events(closed_books, today)
+    // Закрытый квартал с налогом без отметки уплаты — в календаре: налог ещё
+    // платить (задача 140); уплата отмечена — его нет.
+    let in_calendar = |books| {
+        personal_events(books, today)
+            .iter()
+            .any(|(uid, _, _)| uid == "mine-turnover-2026-q3@kvartik.com")
+    };
+    if !in_calendar(closed_books) {
+        wrong.push("закрытого без отметки уплаты квартала нет в календаре".to_owned());
+    }
+    match personal_events(closed_books, today)
         .iter()
-        .any(|(uid, _, _)| uid == "mine-turnover-2026-q3@kvartik.com")
+        .find(|(uid, _, _)| uid == "mine-turnover-2026-q3@kvartik.com")
     {
-        wrong.push("закрытый квартал в календаре".to_owned());
+        Some((_, _, description)) if description.contains(&sum("43 219")) => {}
+        other => wrong.push(format!(
+            "сумма закрытого квартала — не из снимка: {other:?}"
+        )),
+    }
+    let paid = [crate::tax::paid::Paid::mark(
+        None,
+        quarter(2026, 3),
+        today,
+        today,
+        Timestamp::from_unix_millis(1_760_000_000_000),
+    )
+    .expect("день годен")
+    .expect("новая отметка")];
+    if in_calendar(Books {
+        paid: &paid,
+        ..closed_books
+    }) {
+        wrong.push("закрытый и оплаченный квартал в календаре".to_owned());
     }
     assert!(wrong.is_empty(), "личный календарь: {wrong:#?}");
 }
@@ -624,6 +661,7 @@ fn the_personal_calendar_says_what_it_cannot_count() {
         profile: Some(&profile),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     let text = personal(books, day(2026, 10, 5), Lang::Ru, APP_URL).expect("сроки есть");
@@ -699,6 +737,7 @@ fn the_personal_calendar_has_the_micro_stamp_duty() {
         profile: Some(&profile),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     let today = day(2026, 10, 5);
@@ -762,6 +801,7 @@ fn look_ics() {
         profile: Some(&profile),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     for lang in Lang::ALL {

@@ -43,6 +43,7 @@ use crate::model::ledger::{self, Cost, Flow, Nature, Operation, Proof, Source};
 use crate::model::money::{Currency, Money};
 use crate::model::record::RecordId;
 use crate::tax::closing::Closing;
+use crate::tax::paid::Paid;
 use crate::tax::turnover::{self, Line, QuarterTax, Regime};
 
 pub use xlsx::xlsx;
@@ -617,10 +618,14 @@ pub fn documents_sheet(
 /// (`turnover::drifted`) — сверка так и говорит, а не «совпадает». Чем
 /// расхождение не видно из двух сумм, сверка называет, как экран налога:
 /// налог тот же, а строки другие (перенос, расходы), или с какого дня —
-/// общий режим; другие правила видны по двум версиям рядом.
+/// общий режим; другие правила видны по двум версиям рядом. Последний
+/// столбец — день уплаты из отметки (`tax::paid`, задача 140; `paid` — все
+/// отметки базы): нет отметки — пустая ячейка, а не «не оплачен» —
+/// программа уплаты не видит (Правило 6).
 pub fn closings_sheet<'a>(
     lang: Lang,
     closed: impl IntoIterator<Item = (&'a QuarterTax, &'a Closing)>,
+    paid: &[Paid],
 ) -> Sheet {
     let drams = |value: i64| Cell::Number {
         minor: value,
@@ -669,6 +674,8 @@ pub fn closings_sheet<'a>(
                     .map_or(Cell::Empty, drams),
                 known.map_or(Cell::Empty, drams),
                 Cell::Text(check),
+                Paid::current(paid, closing.quarter())
+                    .map_or(Cell::Empty, |paid| Cell::Date(paid.day())),
             ]
         })
         .collect();
@@ -681,6 +688,7 @@ pub fn closings_sheet<'a>(
         Key::ExportNowIncome,
         Key::ExportNowTax,
         Key::ExportClosingCheck,
+        Key::ExportClosedPaid,
     ];
     Sheet {
         name: t(lang, Key::ExportClosingsSheet).to_owned(),

@@ -1,17 +1,18 @@
 //! Шаги закрытия квартала (задача 136): что сделать до «Закрыть квартал»
 //! и что сказать, когда квартал закрыт.
 //!
-//! Шагов три, и галочка у каждого — по данным или по отметке человека:
+//! Шагов четыре, и галочка у каждого — по данным или по отметке человека:
 //!
 //! 1. счета и акты квартала выпущены и отмечены, у строк в валюте есть
 //!    курс — по данным ([`Paperwork`]);
 //! 2. числа для расчёта скопированы или отданы бухгалтеру — отметкой на
 //!    устройстве (окно, `store/device.rs`): это памятка себе, а не данные
 //!    ИП, и новой версии формата она не стоит;
-//! 3. расчёт подан — это и есть закрытие квартала (`tax::closing`).
-//!
-//! Четвёртого — «налог оплачен» — нет: отметке нужно место в данных,
-//! а это новая версия формата (задача 140).
+//! 3. расчёт подан — это и есть закрытие квартала (`tax::closing`);
+//! 4. налог оплачен — отметкой уплаты в данных (`tax::paid`, задача 140,
+//!    формат 28) или платить нечего ([`nothing_to_pay`]). Заплатить можно и
+//!    до подачи, поэтому шаг 4 ставится и у открытого квартала, а «Открыть
+//!    снова» его не снимает.
 //!
 //! Шаги не запрещают закрыть квартал и не запирают его: закрывает человек,
 //! когда подал расчёт, а не даёт закрыть только неполный расчёт
@@ -27,7 +28,10 @@
 //! с нерабочего дня ՊԵԿ подтверждал для подачи (новость src.am № 1816), но
 //! «в срок» — слова о законе, и сравнение — с днём по закону
 //! (`Deadline::by_law`): осторожнее не сказать, чем сказать неправду.
-//! О штрафах и об уплате итог не говорит ничего — уплаты программа не знает.
+//! «Ни один срок не пропущен» — только когда и закрытие, и отмеченный день
+//! уплаты не позже дня по закону (или платить нечего): перенос уплаты ՊԵԿ не
+//! подтверждал вовсе (`tax::deadlines`, «Перенос»). О штрафах итог не
+//! говорит ничего, и об уплате позже срока — тоже: только день отметки.
 
 use crate::model::date::{Date, Quarter};
 use crate::model::document::Document;
@@ -35,6 +39,7 @@ use crate::model::ledger;
 
 use super::closing::Closing;
 use super::deadlines::Deadline;
+use super::paid::Paid;
 use super::settlement;
 use super::turnover::QuarterTax;
 
@@ -105,14 +110,31 @@ pub struct Outcome {
     pub tax: i64,
     /// Расчёт подан в срок — правда по данным ([`on_time`]).
     pub on_time: bool,
+    /// День уплаты, если она отмечена (`tax::paid`, задача 140).
+    pub paid: Option<Date>,
+    /// Ни один срок не пропущен: расчёт отмечен поданным в срок, и налог
+    /// отмечен уплаченным не позже дня по закону — или его нет (`tax` = 0).
+    pub all_on_time: bool,
 }
 
 impl Outcome {
     /// Итог квартала, закрытого снимком `closing`, — со сроком квартала
-    /// `deadline` (`deadlines::quarter_deadline`; `None` — срока не узнать)
-    /// и шагом 1 по данным `paperwork`.
-    pub fn of(closing: &Closing, paperwork: &Paperwork, deadline: Option<&Deadline>) -> Self {
+    /// `deadline` (`deadlines::quarter_deadline`; `None` — срока не узнать),
+    /// шагом 1 по данным `paperwork` и отметкой уплаты `paid`
+    /// (`Paid::current`).
+    pub fn of(
+        closing: &Closing,
+        paperwork: &Paperwork,
+        deadline: Option<&Deadline>,
+        paid: Option<&Paid>,
+    ) -> Self {
         let data = closing.data();
+        let on_time = deadline.is_some_and(|deadline| on_time(closing, deadline.by_law));
+        let paid = paid.map(Paid::day);
+        let paid_in_time = data.tax == 0
+            || paid
+                .zip(deadline)
+                .is_some_and(|(day, deadline)| day <= deadline.by_law);
         Self {
             documents: paperwork.documents,
             // Строк не больше видов дохода, а доход строки снимка не меньше
@@ -123,9 +145,18 @@ impl Outcome {
                 .iter()
                 .fold(0_i64, |sum, line| sum.saturating_add(line.income)),
             tax: data.tax,
-            on_time: deadline.is_some_and(|deadline| on_time(closing, deadline.by_law)),
+            on_time,
+            paid,
+            all_on_time: on_time && paid_in_time,
         }
     }
+}
+
+/// Нечего ли платить за квартал расчёта `tax`: расчёт полон, на налоге
+/// с оборота, и налог — 0 ֏ (`QuarterTax::known`). Тогда шаг 4 сделан без
+/// отметки, а неполный расчёт — «нет значения», а не ноль (Правило 6).
+pub fn nothing_to_pay(tax: &QuarterTax) -> bool {
+    tax.known() == Some(0)
 }
 
 /// Закрыт ли квартал не позже дня `by_law`. День закрытия — момента

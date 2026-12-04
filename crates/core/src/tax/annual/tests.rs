@@ -96,6 +96,7 @@ fn books<'a>(
         profile,
         closings,
         openings: &[],
+        paid: &[],
         unreadable: 0,
     }
 }

@@ -138,6 +138,7 @@ use crate::model::text::Line;
 use crate::model::tin::Tin;
 use crate::tax::closing::Closing;
 use crate::tax::opening::Opening;
+use crate::tax::paid::Paid;
 
 /// Метка файла копии: по ней свой файл отличается от чужого JSON. Часть
 /// формата — не меняется и при смене имени программы (задача 16).
@@ -356,6 +357,7 @@ pub const KINDS: &[Kind] = &[
     Kind::of::<License>(),
     Kind::of::<Opening>(),
     Kind::of::<IssuedLogo>(),
+    Kind::of::<Paid>(),
 ];
 
 /// Виды записей конторы (задача 38): то, что копия всех ИП берёт из базы
@@ -379,6 +381,7 @@ pub const FILE_KINDS: &[Kind] = &[
     Kind::of::<License>(),
     Kind::of::<Opening>(),
     Kind::of::<IssuedLogo>(),
+    Kind::of::<Paid>(),
     Kind::of::<Ip>(),
     Kind::of::<OfficeLicense>(),
 ];

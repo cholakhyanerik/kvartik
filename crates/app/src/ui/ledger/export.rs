@@ -160,10 +160,15 @@ fn build(
                         What::Book => {
                             let closings = closed.with(|closed| {
                                 let closed = closed.as_ref()?;
-                                Some(export::closings_sheet(
-                                    lang,
-                                    closed.iter().map(|(tax, closing)| (tax, closing)),
-                                ))
+                                // Снимки прочитаны (`closed`), а с ними и отметки
+                                // уплаты: они читаются одной транзакцией.
+                                ctx.closings.with(|_, _, paid, _| {
+                                    Some(export::closings_sheet(
+                                        lang,
+                                        closed.iter().map(|(tax, closing)| (tax, closing)),
+                                        paid,
+                                    ))
+                                })
                             })?;
                             export::xlsx(&[ledger(), issued(), closings])
                         }
@@ -230,13 +235,14 @@ pub(super) fn Export(ctx: Ctx, quarter: Memo<Quarter>) -> impl IntoView {
     });
     // Нечитаемые записи в выгрузку не попадают, и окно говорит, сколько их:
     // документы и книга, а ещё снимки закрытых кварталов — их квартала нет
-    // в листе — и перенос с кварталов до программы, без которого расчёт
-    // «сейчас» мог выйти другим.
+    // в листе, — перенос с кварталов до программы, без которого расчёт
+    // «сейчас» мог выйти другим, и отметки уплаты — их дня нет в листе.
     let unreadable = Memo::new(move |_| {
         ctx.documents.with(|_, _, unreadable| unreadable)
             + ctx.operations.with(|_, unreadable| unreadable)
-            + ctx.closings.with(|_, _, unreadable| unreadable)
+            + ctx.closings.with(|_, _, _, unreadable| unreadable)
             + ctx.closings.unreadable_openings()
+            + ctx.closings.unreadable_paid()
     });
     let choice = move |value: Period| {
         view! {

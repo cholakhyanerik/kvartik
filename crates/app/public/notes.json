@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.239",
+      "date": "2026-12-04",
+      "hy": [
+        "Եռամսյակի հարկի վճարումն այժմ կարելի է նշել. «Ինչպես փակել եռամսյակը» քարտում կա չորրորդ քայլը՝ «Հարկի վճարում», իսկ փակված եռամսյակի ամփոփման տակ՝ նույնը։ Նշեք վճարման օրը, հետո սեղմեք «Հարկը վճարված է»։",
+        "Եթե փակված եռամսյակի հարկի վճարումը նշված չէ, եռամսյակն այլևս ավարտված չի համարվում. գլխավոր էկրանը հիշեցնում է նրա ժամկետի մասին, իսկ «Ժամկետներ» էկրանը գրում է՝ «վճարումը նշված չէ»։",
+        "Երբ եռամսյակի փակման և նշված վճարման օրերն ուշ չեն օրենքով վերջին օրից, ամփոփումն ասում է՝ «Ոչ մի ժամկետ բաց չի թողնվել»։"
+      ],
+      "ru": [
+        "Уплату налога квартала теперь можно отметить: в карточке «Как закрыть квартал» — четвёртый шаг «Уплата налога», и то же под итогом закрытого квартала. Укажите день уплаты и нажмите «Налог оплачен».",
+        "Закрытый квартал, у которого уплата налога не отмечена, больше не считается сделанным: главная напоминает о его сроке, а экран «Сроки» пишет «уплата не отмечена».",
+        "Когда и закрытие, и отмеченный день уплаты не позже последнего дня по закону, итог говорит: «Ни один срок не пропущен»."
+      ],
+      "en": [
+        "You can now mark the quarter's tax as paid: the “How to close the quarter” card has a fourth step, “Paying the tax”, and the same sits under the summary of a closed quarter. Enter the day paid and tap “Tax paid”.",
+        "A closed quarter whose tax payment isn't marked no longer counts as done: the home screen reminds you of its deadline, and the Deadlines screen says “payment not marked”.",
+        "When both the closing and the marked day paid are no later than the last day by law, the summary says: “No deadline missed”."
+      ]
+    },
+    {
       "version": "0.0.238",
       "date": "2026-12-03",
       "hy": [
@@ -293,22 +312,6 @@
       ],
       "en": [
         "No changes in the app. The kvartik.com site now has a section menu with an “Open Kvartik” button, a “Where your data lives” block and answers to common questions."
-      ]
-    },
-    {
-      "version": "0.0.219",
-      "date": "2026-12-01",
-      "hy": [
-        "Յուրաքանչյուր ԱՁ-ի առաջին 3 փաստաթուղթը՝ հաշիվ կամ ակտ, կարելի է թողարկել առանց լիցենզիայի բանալու. առաջին PDF-ի համար այլևս պետք չէ սպասել վաճառողի պատասխանին։ Քանիսն է մնացել, ասում է «Առանց բանալու՝ մնացել է 2 փաստաթուղթ 3-ից» պիտակը՝ համակարգչի ընտրացանկում, հեռախոսի գլխավոր էկրանին և ձևում՝ «Թողարկել»-ի վերևում։",
-        "Առաջին քայլերում «Փորձնական բանալի» քայլն այժմ առաջին հաշվի PDF-ից հետո է, ոչ թե վավերապայմաններից անմիջապես հետո։ Լիցենզիայի պայմանները՝ 01.12.2026 խմբագրությամբ (3 և 4.4 կետեր)։"
-      ],
-      "ru": [
-        "Первые 3 документа — счёт или акт — у каждого ИП можно выпустить без ключа лицензии: до первого PDF больше не нужно ждать ответа продавца. Сколько осталось, говорит метка «Без ключа: осталось 2 из 3 документов» — в меню на компьютере, на главном экране телефона и в форме над «Выпустить».",
-        "В первых шагах «Пробный ключ» теперь после PDF первого счёта, а не сразу после реквизитов. Условия лицензии — в редакции от 01.12.2026 (п. 3 и 4.4)."
-      ],
-      "en": [
-        "The first 3 documents of each IE, invoices or acts, can be issued without a license key: you no longer wait for the seller's reply before your first PDF. A label says how many are left, “Without a key: 2 of 3 documents left”: in the menu on a computer, on the phone's home screen and in the form above “Issue”.",
-        "In the first steps, “Trial key” now comes after the first invoice's PDF instead of right after the requisites. The license terms are in the edition of December 1, 2026 (sections 3 and 4.4)."
       ]
     }
   ]

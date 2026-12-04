@@ -440,6 +440,7 @@ fn books<'a>(profile: Option<&'a ProfileData>, closings: &'a [Closing]) -> Books
         profile,
         closings,
         openings: &[],
+        paid: &[],
         unreadable: 0,
     }
 }
@@ -617,6 +618,7 @@ fn a_new_ie_hears_of_the_application_from_registration() {
         by_law: day(2026, 11, 26),
         day: day(2026, 11, 26),
         done: false,
+        paid: false,
     };
     let on_sunday = registered_on(day(2026, 11, 8));
     let shifted = Deadline {
@@ -748,6 +750,109 @@ fn an_unclosed_quarter_is_overdue_after_its_day() {
         .collect();
     assert_eq!(listed, [(Kind::Turnover(quarter(2026, 3)), true)]);
     assert_eq!(reminders(closed, day(2026, 10, 19)), []);
+}
+
+/// Книга с кодом услуг — у дохода без кода налог был бы посчитан не весь —
+/// со снимками `closings` и отметками уплаты `paid`.
+fn coded<'a>(
+    profile: &'a ProfileData,
+    operations: &'a [Operation],
+    closings: &'a [Closing],
+    paid: &'a [Paid],
+) -> Books<'a> {
+    Books {
+        documents: &[],
+        operations,
+        profile: Some(profile),
+        closings,
+        openings: &[],
+        paid,
+        unreadable: 0,
+    }
+}
+
+/// Закрытый квартал с налогом, а уплата не отмечена (задача 140): срок
+/// подан, но не сделан целиком — за неделю о нём напоминают, а после дня он
+/// просрочен; уплата отмечена — сделан. Заплатили, а квартал не закрыт, —
+/// по-прежнему просрочен: расчёт не подан. Провалы — списком в конце.
+#[test]
+fn a_closed_quarter_without_payment_is_not_finished() {
+    use crate::model::activity::ActivityCode;
+    let mut profile = citizen();
+    profile.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let operations = [income(day(2026, 8, 5), 1_000_000)];
+    let q3 = quarter(2026, 3);
+    let at = Timestamp::from_unix_millis(1_760_000_000_000);
+    let tax = turnover::quarter(coded(&profile, &operations, &[], &[]), q3);
+    assert!(tax.tax > 0, "у квартала есть налог: {}", tax.tax);
+    let closing = Closing::close(&tax, day(2026, 10, 15), at).expect("квартал закрывается");
+    let paid = Paid::mark(None, q3, day(2026, 10, 18), day(2026, 10, 18), at)
+        .expect("день годен")
+        .expect("новая отметка");
+    let closings = std::slice::from_ref(&closing);
+    let marks = std::slice::from_ref(&paid);
+    let closed = coded(&profile, &operations, closings, &[]);
+    let settled = coded(&profile, &operations, closings, marks);
+    let paid_open = coded(&profile, &operations, &[], marks);
+    let state = |deadline: Deadline| (deadline.kind, deadline.done, deadline.paid);
+    let kinds = |books, today| -> Vec<(Kind, When)> {
+        reminders(books, today)
+            .into_iter()
+            .map(|reminder| (reminder.deadline.kind, reminder.when))
+            .collect()
+    };
+    let turnover_q3 = Kind::Turnover(q3);
+    let mut wrong = Vec::new();
+    let late = day(2026, 10, 25);
+    for (what, got, expected) in [
+        (
+            "закрыт без уплаты",
+            overdue(closed, late).map(state),
+            Some((turnover_q3, true, false)),
+        ),
+        ("закрыт и оплачен", overdue(settled, late).map(state), None),
+        (
+            "оплачен, не закрыт",
+            overdue(paid_open, late).map(state),
+            Some((turnover_q3, false, true)),
+        ),
+    ] {
+        if got != expected {
+            wrong.push(format!("просрочен ли — {what}: {got:?}, а не {expected:?}"));
+        }
+    }
+    let soon = day(2026, 10, 19);
+    for (what, got, expected) in [
+        (
+            "закрыт без уплаты",
+            kinds(closed, soon),
+            vec![(turnover_q3, When::Tomorrow)],
+        ),
+        ("закрыт и оплачен", kinds(settled, soon), vec![]),
+        (
+            "после срока",
+            kinds(closed, late),
+            vec![(turnover_q3, When::Overdue)],
+        ),
+    ] {
+        if got != expected {
+            wrong.push(format!("напоминания — {what}: {got:?}, а не {expected:?}"));
+        }
+    }
+    let finished = |books| -> Vec<bool> {
+        between(books, day(2026, 10, 14), day(2026, 10, 20))
+            .iter()
+            .map(Deadline::finished)
+            .collect()
+    };
+    if (finished(closed), finished(settled)) != (vec![false], vec![true]) {
+        wrong.push(format!(
+            "сделан ли: без уплаты {:?}, с уплатой {:?}",
+            finished(closed),
+            finished(settled)
+        ));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Первый взнос помесячной медстраховки — за январь 2027 года (ՀՕ-459-Ն,
@@ -1070,6 +1175,7 @@ fn review_cases() {
         profile: Some(&coded),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     if let Some(deadline) = overdue(left, day(2026, 10, 25)) {
@@ -1227,6 +1333,7 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
             profile: Some(profile),
             closings: &[],
             openings: &[],
+            paid: &[],
             unreadable: 0,
         };
         listed(&between(books, day(2027, 1, 1), day(2027, 12, 31)))
@@ -1274,6 +1381,7 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
         profile: Some(&new_ie),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     let reminded: Vec<Kind> = reminders(books, day(2027, 8, 25))

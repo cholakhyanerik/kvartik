@@ -136,6 +136,7 @@ pub fn example(input: &Input, today: Date) -> Example {
         profile: Some(&book.profile),
         closings: &[],
         openings: &book.openings,
+        paid: &[],
         unreadable: 0,
     };
     Example {

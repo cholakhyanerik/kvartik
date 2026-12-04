@@ -859,6 +859,7 @@ fn books<'a>(
         profile: Some(profile),
         closings,
         openings: &[],
+        paid: &[],
         unreadable: 0,
     }
 }
@@ -878,16 +879,22 @@ fn close(profile: &ProfileData, operations: &[Operation], quarters: &[Quarter]) 
     closings
 }
 
-/// Лист закрытых кварталов по записям и снимкам — как его собирает окно.
+/// Лист закрытых кварталов по записям, снимкам и отметкам уплаты — как его
+/// собирает окно.
 fn sheet_of(
     lang: Lang,
     profile: &ProfileData,
     operations: &[Operation],
     closings: &[Closing],
+    paid: &[Paid],
 ) -> Sheet {
     let today = day(LATER.0, LATER.1, LATER.2);
     let closed = turnover::closed_in(books(profile, operations, closings), today, ..);
-    closings_sheet(lang, closed.iter().map(|(tax, closing)| (tax, *closing)))
+    closings_sheet(
+        lang,
+        closed.iter().map(|(tax, closing)| (tax, *closing)),
+        paid,
+    )
 }
 
 /// Лист закрытых кварталов (задача 83): у каждого — правила снимка
@@ -895,7 +902,9 @@ fn sheet_of(
 /// совпадает: 1 000 000 × 10 % = 100 000. Во II забыли 200 000: в снимке
 /// 500 000 и 50 000, сейчас 700 000 и 70 000. В III после закрытия внесли
 /// доход в долларах без курса: расчёт неполон, чисел сейчас нет, и сверка не
-/// говорит ни «совпадает», ни «расходится» (Правило 6).
+/// говорит ни «совпадает», ни «расходится» (Правило 6). Уплата отмечена
+/// только у I квартала — 20 апреля — и только у него день в последнем
+/// столбце: у остальных пусто, а не «не оплачен» (задача 140).
 #[test]
 fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
     let profile = coded(&["74.10.0"]);
@@ -908,9 +917,25 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
     let closings = close(&profile, &operations, &[quarter(1), quarter(2), quarter(3)]);
     operations.push(income(day(2026, 6, 1), 200_000, Currency::Amd));
     operations.push(income(day(2026, 8, 1), 10_000, Currency::Usd));
-    let sheet = sheet_of(Lang::Ru, &profile, &operations, &closings);
+    let paid = Paid::mark(
+        None,
+        quarter(1),
+        day(2026, 4, 20),
+        day(2026, 4, 20),
+        Timestamp::from_unix_millis(1_776_000_000_000),
+    )
+    .expect("день годен")
+    .expect("новая отметка");
+    let sheet = sheet_of(
+        Lang::Ru,
+        &profile,
+        &operations,
+        &closings,
+        std::slice::from_ref(&paid),
+    );
     assert_eq!(sheet.name, "Закрытые кварталы");
-    assert_eq!(sheet.columns.len(), 8);
+    assert_eq!(sheet.columns.len(), 9);
+    assert_eq!(sheet.columns[8], "Уплата (день отметки)");
     let rules = text(&closings[0].data().rules.to_string());
     assert_eq!(
         sheet.rows,
@@ -924,6 +949,7 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
                 number(1_000_000, 0),
                 number(100_000, 0),
                 text("Совпадает"),
+                Cell::Date(day(2026, 4, 20)),
             ],
             vec![
                 text("II\u{A0}квартал 2026"),
@@ -934,6 +960,7 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
                 number(700_000, 0),
                 number(70_000, 0),
                 text("Расходится"),
+                Cell::Empty,
             ],
             vec![
                 text("III\u{A0}квартал 2026"),
@@ -944,14 +971,15 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
                 Cell::Empty,
                 Cell::Empty,
                 text("Не сравнить: расчёту по книге не хватает данных"),
+                Cell::Empty,
             ],
         ]
     );
     // Закрытых кварталов нет — лист пустой, но на месте: файл одного вида.
-    let empty = closings_sheet(Lang::En, []);
+    let empty = closings_sheet(Lang::En, [], &[]);
     assert_eq!(
         (empty.name.as_str(), empty.rows.len(), empty.columns.len()),
-        ("Closed quarters", 0, 8)
+        ("Closed quarters", 0, 9)
     );
 }
 
@@ -983,7 +1011,7 @@ fn closings_sheet_names_what_two_sums_hide() {
     operations.push(changed(&spent, |data| {
         data.amount = Money::new(500_000, Currency::Amd)
     }));
-    let row = &sheet_of(Lang::Ru, &profile, &operations, &closings).rows[0];
+    let row = &sheet_of(Lang::Ru, &profile, &operations, &closings, &[]).rows[0];
     assert_eq!(
         row[3..],
         [
@@ -992,6 +1020,7 @@ fn closings_sheet_names_what_two_sums_hide() {
             number(100_000, 0),
             number(4_500, 0),
             text("Расходится: налог тот же, а строки расчёта другие"),
+            Cell::Empty,
         ]
     );
 
@@ -1014,13 +1043,14 @@ fn closings_sheet_names_what_two_sums_hide() {
         (Lang::Ru, "Расходится: с 20.12.2026\u{A0}— общий режим"),
         (Lang::En, "Differs: from Dec 20, 2026, the general regime"),
     ] {
-        let row = &sheet_of(lang, &two, &operations, &closings).rows[0];
+        let row = &sheet_of(lang, &two, &operations, &closings, &[]).rows[0];
         let want = [
             number(1_000_000, 0),
             number(100_000, 0),
             Cell::Empty,
             Cell::Empty,
             text(check),
+            Cell::Empty,
         ];
         if row[3..] != want {
             wrong.push(format!("{lang:?}: {:?}", &row[3..]));

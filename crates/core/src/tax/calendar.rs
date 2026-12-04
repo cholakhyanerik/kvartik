@@ -46,6 +46,7 @@
 //! октета, и разрезанная пополам стала бы у читателя двумя мусорными.
 
 use super::annual::{self, Annual, Health, Total};
+use super::closing::Closing;
 use super::deadlines::{self, AHEAD_DAYS, Deadline, Kind};
 use super::rules;
 use super::turnover::{self, Books, Regime};
@@ -111,6 +112,7 @@ pub fn public(lang: Lang) -> String {
 }
 
 /// Личный календарь: несделанные сроки этого ИП с `today` на год вперёд —
+/// и закрытый квартал без отметки уплаты (`Deadline::finished`, задача 140), —
 /// с суммами по книге на этот день, со ссылкой на программу `app_url`.
 /// `None` — сроков нет: пустой файл человеку ни к чему.
 pub fn personal(books: Books<'_>, today: Date, lang: Lang, app_url: &str) -> Option<String> {
@@ -119,7 +121,7 @@ pub fn personal(books: Books<'_>, today: Date, lang: Lang, app_url: &str) -> Opt
     let mut events: Vec<Event> = Vec::new();
     for deadline in deadlines::between(books, today, until)
         .into_iter()
-        .filter(|deadline| !deadline.done)
+        .filter(|deadline| !deadline.finished())
     {
         events.extend(safe_event(lang, deadline, today, "mine-", |lines| {
             lines.push(fill(t(lang, Key::CalendarOpen), &[app_url]));
@@ -280,6 +282,18 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
         counted
     };
     match kind {
+        // Закрытый квартал без отметки уплаты (задача 140) — сумма поданного
+        // расчёта, из снимка, как на экране налога и в сводке конторы:
+        // пересчёт по книге или новым правилам с поданным разошёлся бы
+        // молча (features/tax.md; ревью задачи 140).
+        Kind::Turnover(quarter)
+            if let Some(closing) = Closing::current(books.closings, quarter) =>
+        {
+            Some(Amount {
+                drams: Some(closing.data().tax),
+                partial: None,
+            })
+        }
         Kind::Turnover(quarter) if quarter.last_day() < today => {
             let tax = turnover::quarter(books, quarter);
             let complete = tax.complete();

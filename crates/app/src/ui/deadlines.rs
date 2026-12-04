@@ -91,7 +91,8 @@ const fn place(kind: Kind) -> Screen {
 /// которого прошёл, и сроки ближайших дней — словами, когда и что. Нет
 /// таких — карточки нет. Каждая строка ведёт туда, где дело делается. Срока
 /// квартала, который к уплате на карточке налога под ней, здесь нет: о нём
-/// говорит она (`tax::Home`, задача 141).
+/// говорит она (`tax::Home`, задача 141). Закрытый квартал без отметки
+/// уплаты — тоже здесь, со словами «отметьте уплату» (задача 140).
 #[component]
 pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
     let lang = ctx.lang;
@@ -103,6 +104,13 @@ pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
                 .map(|Reminder { deadline, when: soon, day }| {
                     let overdue = soon == When::Overdue;
                     let by_law = deadline.by_law;
+                    // Квартал: закрыт без отметки уплаты — отметить её
+                    // (задача 140); не закрыт, а срок прошёл, — закрыть.
+                    let todo = match deadline.kind {
+                        Kind::Turnover(_) if deadline.done && !deadline.paid => Some(Key::TaxPayReminder),
+                        Kind::Turnover(_) if overdue && !deadline.done => Some(Key::TaxCloseReminder),
+                        _ => None,
+                    };
                     view! {
                         <li>
                             <a href=place(deadline.kind).href()>
@@ -114,7 +122,7 @@ pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
                                         .map(|note| view! { <span>{note}</span> })
                                         .collect_view()
                                 }}
-                                {overdue.then(|| view! { <span>{tr(lang, Key::TaxCloseReminder)}</span> })}
+                                {todo.map(|key| view! { <span>{tr(lang, key)}</span> })}
                             </a>
                         </li>
                     }
@@ -250,7 +258,7 @@ pub fn DeadlinesEntry(ctx: tax::Ctx) -> impl IntoView {
             .with_books(|books| {
                 deadlines::between(books, today, until)
                     .into_iter()
-                    .find(|deadline| !deadline.done)
+                    .find(|deadline| !deadline.finished())
             })
             .flatten()
     });
@@ -275,7 +283,9 @@ pub fn DeadlinesEntry(ctx: tax::Ctx) -> impl IntoView {
 }
 
 /// Строка списка сроков: день, насколько он близок или что уже сделано, что
-/// сделать, — и откуда день, если его перенесли с нерабочего. Близость —
+/// сделать, — и откуда день, если его перенесли с нерабочего. Квартал,
+/// закрытый без отметки уплаты, — «расчёт подан, уплата не отмечена»
+/// и близость срока: он ещё не сделан (задача 140). Близость —
 /// строкой под днём, а не справа: на телефоне колонка справа сжала бы
 /// слова срока в узкий столбец (глазной прогон задачи 21).
 #[component]
@@ -285,7 +295,7 @@ fn Row(
     soon: Option<(When, Date)>,
     today: Option<Date>,
 ) -> impl IntoView {
-    let soon = soon.filter(|_| !deadline.done);
+    let soon = soon.filter(|_| !deadline.finished());
     view! {
         <li class="deadline">
             <a class="entry" href=place(deadline.kind).href()>
@@ -297,6 +307,7 @@ fn Row(
                     {deadline.done.then(|| {
                         let done = match deadline.kind {
                             Kind::Application(_) | Kind::MicroApplication(_) => Key::DeadlineApplied,
+                            Kind::Turnover(_) if !deadline.paid => Key::DeadlineFiledUnpaid,
                             Kind::Turnover(_)
                             | Kind::MicroReport(_)
                             | Kind::MicroAnnual(_)
@@ -413,7 +424,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
         <Calendar ctx mine=Signal::derive(move || {
             list.with(|list| {
                 list.as_ref()
-                    .is_some_and(|(_, _, ahead)| ahead.iter().any(|(deadline, _)| !deadline.done))
+                    .is_some_and(|(_, _, ahead)| ahead.iter().any(|(deadline, _)| !deadline.finished()))
             })
         }) />
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>

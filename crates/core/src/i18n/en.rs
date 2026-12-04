@@ -656,6 +656,7 @@ macro_rules! en {
     (ExportNowIncome) => { "Income from the ledger now" };
     (ExportNowTax) => { "Tax from the ledger now" };
     (ExportClosingCheck) => { "Against the closed return" };
+    (ExportClosedPaid) => { "Paid (day marked)" };
     (ExportClosingSame) => { "Matches" };
     (ExportClosingDrift) => { "Differs" };
     (ExportClosingSameTax) => { "Differs: the tax is the same, but the return's lines differ" };
@@ -772,6 +773,7 @@ macro_rules! en {
     (TaxDeadline) => { "File the return and pay the tax by {}" };
     (TaxPartial) => { "Not everything is counted yet\u{A0}— see the Tax screen." };
     (TaxCloseReminder) => { "Filed the return? Close the quarter on the Tax screen." };
+    (TaxPayReminder) => { "Paid? Mark the payment on the Tax screen." };
     (TaxLeftShort) => { "From {}, the general regime: calculate taxes with your accountant." };
     (TaxTurnover) => { "Turnover tax" };
     (TaxIncomeTimesRate) => { "income {} × {}" };
@@ -881,6 +883,17 @@ macro_rules! en {
     (TaxDoneDocuments) => { "Income documents" };
     (TaxDoneOnTime) => { "The return was marked filed on time: the last day by law is {}." };
     (TaxDonePay) => { "If the tax isn't paid yet, pay it by {}." };
+    (TaxDoneAllOnTime) => { "No deadline missed: the return and the payment are marked no later than the last day by law, {}." };
+    (TaxDoneAllOnTimeNoTax) => { "No deadline missed: the return is marked filed no later than the last day by law, {}, and there is no tax." };
+    (TaxStepPaid) => { "Paying the tax" };
+    (TaxPaidDay) => { "Day paid" };
+    (TaxPaidDayHint) => { "The day paid is the day the money reaches the unified account." };
+    (TaxPaidMark) => { "Tax paid" };
+    (TaxPaidMarked) => { "The tax is marked paid on {}." };
+    (TaxPaidNothing) => { "No tax\u{A0}— nothing to pay." };
+    (TaxPaidNone) => { "The tax payment isn't marked." };
+    (TaxPaidInvalid) => { "The day paid can't be later than today or earlier than the start of the quarter." };
+    (TaxPaidUnreadable) => { "Tax payment marks that can't be read: {}. Restore them from a backup." };
     (TaxDoneNow) => { "Invoices and acts of the quarter now:" };
     (TaxCheck) => { "Check the calculation with an accountant" };
     (TaxUnreadable) => { "Closed quarters that can't be read: {}. Restore them from a backup." };
@@ -1201,6 +1214,7 @@ macro_rules! en {
     (DeadlineSafePaid) => { "If you paid the January premium in January, you don't need to pay it again" };
     (DeadlineSafeAnnual) => { "If you paid the annual rate for {}, check with your accountant whether you need the January premium (Art.\u{A0}46(12))" };
     (DeadlineDone) => { "Quarter closed: return filed" };
+    (DeadlineFiledUnpaid) => { "Quarter closed: return filed, payment not marked" };
     (DeadlineApplied) => { "Application filed" };
     (ApplyDue) => { "File the turnover tax application by {}: form 201 in the SRC system. Without it, you're a VAT payer from your registration day." };
     (ApplyMissed) => { "The turnover tax application deadline was {}. Without it, a new IE is a VAT payer from the registration day (Tax Code, Art.\u{A0}254 and\u{A0}59). Check with an accountant as soon as possible." };

@@ -3,9 +3,10 @@
 //!
 //! Считает ядро (`kvartik_core::tax::turnover`) — по книге, профилю
 //! и снимкам закрытых кварталов; здесь — показ, закрытие квартала, снятие
-//! закрытия и «Вернуть». Каждое из трёх действий — команда ядра
-//! (`Closing::close`, `reopen`, `restore`) и одна транзакция хранилища
-//! (CLAUDE.md, «Данные меняются одним путём»).
+//! закрытия и «Вернуть», отметка уплаты и её снятие (задача 140). Каждое
+//! действие — команда ядра (`Closing::close`, `reopen`, `restore`,
+//! `Paid::mark`, `unmark`) и одна транзакция хранилища (CLAUDE.md, «Данные
+//! меняются одним путём»).
 //!
 //! У закрытого квартала экран показывает числа снимка: это поданный расчёт.
 //! Пересчёт виден расхождением — на экране квартала и своей карточкой на
@@ -38,6 +39,7 @@ use kvartik_core::tax::annual::{self, Annual};
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::deadlines::{self, Kind, Reminder, When};
 use kvartik_core::tax::opening::Opening;
+use kvartik_core::tax::paid::{Paid, PaidError};
 use kvartik_core::tax::report;
 use kvartik_core::tax::rules::{self, Percent};
 use kvartik_core::tax::steps::{self, Outcome, Paperwork};
@@ -52,7 +54,7 @@ use super::assistant::{AssistantEntry, AssistantFrame};
 use super::backup::{AutoCards, BackupChip, Backups};
 use super::deadlines::{ApplicationCard, DeadlineReminder, DeadlinesEntry, DeadlinesPage};
 use super::documents::{Documents, SettlementReminder, documents_count};
-use super::form::Forms;
+use super::form::{FieldError, Forms};
 use super::icon::{Icon, icon};
 use super::ledger::{Operations, tax_part};
 use super::license::{LicenseCard, LicensePage, Licenses, RenewDialog};
@@ -77,6 +79,8 @@ const FALLBACK_QUARTER: Quarter = match Quarter::new(2026, 1) {
 
 /// Закрытые кварталы — снимки (`tax::closing`) — и перенос с кварталов до
 /// программы (`tax::opening`), одни на окно: цепочка переноса начинается с них.
+/// И отметки уплаты кварталов (`tax::paid`, задача 140): их читают сроки
+/// и шаг 4 закрытия, а живут они рядом со снимками.
 #[derive(Clone, Copy)]
 pub struct Closings {
     state: RwSignal<State>,
@@ -88,13 +92,15 @@ pub struct Closings {
 #[derive(Clone, PartialEq, Debug)]
 enum State {
     Loading,
-    /// Прочитаны — все, включая открытые снова, — снимки и перенос, и сколько
-    /// тех и других не читается.
+    /// Прочитаны — все, включая открытые снова и снятые, — снимки, перенос
+    /// и отметки уплаты, и сколько каждых не читается.
     Ready {
         closings: Arc<Vec<Closing>>,
         openings: Arc<Vec<Opening>>,
+        paid: Arc<Vec<Paid>>,
         unreadable: usize,
         unreadable_openings: usize,
+        unreadable_paid: usize,
     },
     Failed(StoreError),
 }
@@ -130,20 +136,23 @@ impl Closings {
         );
     }
 
-    /// Прочитать снимки и перенос.
+    /// Прочитать снимки, перенос и отметки уплаты.
     pub(super) async fn load(&self, store: &Store) {
         let read = async {
             let tx = store.read()?;
             let closings = tx.list::<Closing>().await?;
             let openings = tx.list::<Opening>().await?;
-            Ok::<_, StoreError>((closings, openings))
+            let paid = tx.list::<Paid>().await?;
+            Ok::<_, StoreError>((closings, openings, paid))
         };
         self.state.set(match read.await {
-            Ok((closings, openings)) => State::Ready {
+            Ok((closings, openings, paid)) => State::Ready {
                 closings: Arc::new(closings.records),
                 openings: Arc::new(openings.records),
+                paid: Arc::new(paid.records),
                 unreadable: closings.unreadable,
                 unreadable_openings: openings.unreadable,
+                unreadable_paid: paid.unreadable,
             },
             Err(error) => State::Failed(error),
         });
@@ -175,6 +184,29 @@ impl Closings {
         });
     }
 
+    /// Записанная отметка уплаты — на место прежней или в конец списка.
+    fn put_paid(&self, paid: Paid) {
+        self.state.update(|state| {
+            if let State::Ready { paid: list, .. } = state {
+                let list = Arc::make_mut(list);
+                match list.iter_mut().find(|known| known.id() == paid.id()) {
+                    Some(known) => *known = paid,
+                    None => list.push(paid),
+                }
+            }
+        });
+    }
+
+    /// Сколько отметок уплаты не читается — отслеживаемое.
+    pub(super) fn unreadable_paid(&self) -> usize {
+        self.state.with(|state| match state {
+            State::Ready {
+                unreadable_paid, ..
+            } => *unreadable_paid,
+            State::Loading | State::Failed(_) => 0,
+        })
+    }
+
     /// Сколько записей переноса не читается — отслеживаемое.
     pub(super) fn unreadable_openings(&self) -> usize {
         self.state.with(|state| match state {
@@ -194,19 +226,21 @@ impl Closings {
         })
     }
 
-    /// Что-то, посчитанное по снимкам и переносу; пока их нет — значение по
-    /// умолчанию. Отслеживаемое.
+    /// Что-то, посчитанное по снимкам, переносу и отметкам уплаты, и числу
+    /// нечитаемых снимков; пока их нет — значение по умолчанию.
+    /// Отслеживаемое.
     pub(super) fn with<T: Default>(
         &self,
-        read: impl FnOnce(&[Closing], &[Opening], usize) -> T,
+        read: impl FnOnce(&[Closing], &[Opening], &[Paid], usize) -> T,
     ) -> T {
         self.state.with(|state| match state {
             State::Ready {
                 closings,
                 openings,
+                paid,
                 unreadable,
                 ..
-            } => read(closings, openings, *unreadable),
+            } => read(closings, openings, paid, *unreadable),
             State::Loading | State::Failed(_) => T::default(),
         })
     }
@@ -250,13 +284,14 @@ impl Sources {
         documents.with(|documents, _, documents_unreadable| {
             operations.with(|operations, operations_unreadable| {
                 profiles.with(|profile| {
-                    closings.with(|closings, openings, _| {
+                    closings.with(|closings, openings, paid, _| {
                         Some(read(Books {
                             documents,
                             operations,
                             profile,
                             closings,
                             openings,
+                            paid,
                             unreadable: documents_unreadable + operations_unreadable,
                         }))
                     })
@@ -273,13 +308,19 @@ impl Sources {
     /// Снимок квартала, если он закрыт. Отслеживаемое.
     pub(super) fn closing(&self, quarter: Quarter) -> Option<Closing> {
         self.closings
-            .with(|closings, _, _| Closing::current(closings, quarter).cloned())
+            .with(|closings, _, _, _| Closing::current(closings, quarter).cloned())
     }
 
     /// Перенос на начало квартала, если его указали. Отслеживаемое.
     pub(super) fn opening(&self, quarter: Quarter) -> Option<Opening> {
         self.closings
-            .with(|_, openings, _| Opening::current(openings, quarter).cloned())
+            .with(|_, openings, _, _| Opening::current(openings, quarter).cloned())
+    }
+
+    /// Отметка уплаты квартала, если она есть (задача 140). Отслеживаемое.
+    pub(super) fn paid(&self, quarter: Quarter) -> Option<Paid> {
+        self.closings
+            .with(|_, _, paid, _| Paid::current(paid, quarter).cloned())
     }
 
     /// Первый закрытый квартал, чей расчёт разошёлся со снимком, и снимок —
@@ -660,6 +701,9 @@ fn Card(ctx: Ctx, home: Home) -> impl IntoView {
             let when = if due { home.when(quarter) } else { None };
             // Числа для расчёта — то же условие, что у кнопки на экране налога.
             let numbers = report::report(&tax, sources.closing(quarter).as_ref()).is_ok();
+            // Квартал к уплате, а уплата уже отмечена (задача 140): заплатить
+            // можно до подачи — «к уплате» без этих слов было бы неправдой.
+            let paid = sources.paid(quarter).filter(|_| due).map(|paid| paid.day());
             view! {
                 <a class="hero-card" data-tilt="" href=Screen::Tax.href() on:click=move |_| chosen.set(Some(quarter))>
                     <span class="hero-meta">{move || i18n::quarter(lang.get(), quarter)}</span>
@@ -682,6 +726,12 @@ fn Card(ctx: Ctx, home: Home) -> impl IntoView {
                         <span class="hero-note">{note}</span>
                     }))}
                     {(tax.regime == Regime::Micro && note.is_none()).then(|| view! { <span class="hero-note">{tr(lang, Key::TaxMicroNone)}</span> })}
+                    {paid.map(|day| view! {
+                        <span class="hero-note">{move || {
+                            let lang = lang.get();
+                            fill(t(lang, Key::TaxPaidMarked), &[&i18n::date(lang, day)])
+                        }}</span>
+                    })}
                     {note.map(|note| view! { <span class="hero-note">{move || note.text(lang.get())}</span> })}
                     {near.map(|near| view! { <span class="hero-note reminder">{move || near.short(lang.get())}</span> })}
                 </a>
@@ -979,7 +1029,10 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
             .with_books(|books| deadlines::quarter_deadline(books, quarter.get()))
             .flatten()
     });
-    let unreadable = Memo::new(move |_| sources.closings.with(|_, _, unreadable| unreadable));
+    let unreadable = Memo::new(move |_| sources.closings.with(|_, _, _, unreadable| unreadable));
+    let unreadable_paid = Memo::new(move |_| sources.closings.unreadable_paid());
+    // Отметка уплаты квартала (задача 140) — шаг 4 и итог закрытого.
+    let paid = Memo::new(move |_| sources.paid(quarter.get()));
     // Шаги закрытия (задача 136) — у кончившегося открытого квартала на
     // налоге с оборота, а у закрытого — итог. Шаг 1 — по документам сейчас,
     // и у закрытого тоже: снимок прежний, а данные могли поменяться.
@@ -1022,11 +1075,21 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
         }
         marked.update(|count| *count = count.wrapping_add(1));
     };
-    // Итог закрытого квартала — со сроком квартала (`deadline`).
+    // Итог закрытого квартала — со сроком квартала (`deadline`) и отметкой
+    // уплаты (задача 140).
     let outcome = Memo::new(move |_| {
         let closed = closing.get()?;
         let work = paperwork.get()?;
-        Some(deadline.with(|deadline| Outcome::of(&closed, &work, deadline.as_ref())))
+        let paid = paid.get();
+        Some(
+            deadline.with(|deadline| Outcome::of(&closed, &work, deadline.as_ref(), paid.as_ref())),
+        )
+    });
+    // Платить нечего: у закрытого — налог снимка 0 ֏, у открытого — полный
+    // расчёт с налогом 0 ֏ (`steps::nothing_to_pay`).
+    let nothing = Memo::new(move |_| match closing.get() {
+        Some(closed) => closed.data().tax == 0,
+        None => tax.with(|tax| tax.as_ref().is_some_and(steps::nothing_to_pay)),
     });
     let busy = RwSignal::new(false);
     let notice = RwSignal::new(None::<Notice>);
@@ -1145,6 +1208,12 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                 fill(t(lang, Key::TaxUnreadable), &[&i18n::integer(lang, unreadable.get() as i64)])
             }}</p>
         })}
+        {move || (unreadable_paid.get() > 0).then(|| view! {
+            <p role="alert">{move || {
+                let lang = lang.get();
+                fill(t(lang, Key::TaxPaidUnreadable), &[&i18n::integer(lang, unreadable_paid.get() as i64)])
+            }}</p>
+        })}
         {move || closing.get().map(|closed| {
             let closed_rules = closed.data().rules;
             let version = closed_rules.to_string();
@@ -1242,8 +1311,9 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                                 }}</span>
                             </h2>
                             {move || outcome.get().map(|result| view! {
-                                <OutcomeLines lang result deadline=deadline.get() today=ctx.today />
+                                <OutcomeLines lang result deadline=deadline.get() />
                             })}
+                            <PayMark ctx quarter deadline paid nothing main=true />
                             {move || paperwork.get().filter(|work| !work.done()).map(|work| view! {
                                 <p class="hint">{tr(lang, Key::TaxDoneNow)}</p>
                                 <PaperworkLines lang documents=sources.documents work />
@@ -1300,6 +1370,19 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                                         } else {
                                             view! { <p class="hint">{tr(lang, Key::TaxCannotClose)}</p> }.into_any()
                                         }}
+                                    </Step>
+                                    // Шаг 4 (задача 140): заплатить можно и до
+                                    // подачи, поэтому он открыт и у открытого
+                                    // квартала, а нынешним не становится —
+                                    // главная в карточке одна, «Закрыть квартал».
+                                    <Step
+                                        lang
+                                        number=4
+                                        title=Key::TaxStepPaid
+                                        done=Signal::derive(move || paid.with(Option::is_some) || nothing.get())
+                                        current=Signal::stored(false)
+                                    >
+                                        <PayMark ctx quarter deadline paid nothing />
                                     </Step>
                                 </ol>
                             </section>
@@ -1461,25 +1544,24 @@ fn PaperworkLines(lang: ReadSignal<Lang>, documents: Documents, work: Paperwork)
 }
 
 /// Итог закрытого квартала (`steps::Outcome`, задача 136): документы
-/// дохода, доход и налог снимка, «расчёт подан в срок» — только когда это
-/// правда по данным, — и срок уплаты, пока он не прошёл: уплаты программа не
-/// знает (отметка — задача 140).
+/// дохода, доход и налог снимка и «расчёт подан в срок» — только когда это
+/// правда по данным, — а когда и уплата отмечена не позже дня по закону —
+/// «ни один срок не пропущен» (задача 140). Об уплате — отметка под итогом
+/// ([`PayMark`]).
 #[component]
 fn OutcomeLines(
     lang: ReadSignal<Lang>,
     result: Outcome,
     deadline: Option<deadlines::Deadline>,
-    today: Option<Date>,
 ) -> impl IntoView {
     let Outcome {
         documents,
         income,
         tax,
         on_time,
+        all_on_time,
+        ..
     } = result;
-    // Налога нет — платить нечего (ревью задачи 136).
-    let pay =
-        deadline.filter(|deadline| tax > 0 && today.is_some_and(|today| today <= deadline.day));
     view! {
         <dl class="pairs">
             <div>
@@ -1498,16 +1580,192 @@ fn OutcomeLines(
         {deadline.filter(|_| on_time).map(|deadline| view! {
             <p>{move || {
                 let lang = lang.get();
-                fill(t(lang, Key::TaxDoneOnTime), &[&i18n::date(lang, deadline.by_law)])
+                // Налога 0 ֏ — платить было нечего, и об отметке уплаты
+                // слов нет (ревью задачи 140).
+                let key = match (all_on_time, tax) {
+                    (true, 0) => Key::TaxDoneAllOnTimeNoTax,
+                    (true, _) => Key::TaxDoneAllOnTime,
+                    (false, _) => Key::TaxDoneOnTime,
+                };
+                fill(t(lang, key), &[&i18n::date(lang, deadline.by_law)])
             }}</p>
         })}
-        {pay.map(|deadline| view! {
-            <p>{move || {
-                let lang = lang.get();
-                fill(t(lang, Key::TaxDonePay), &[&i18n::date(lang, deadline.day)])
-            }}</p>
-            {move || deadlines::moved(lang.get(), deadline.kind, deadline.by_law).map(|note| view! { <p class="hint">{note}</p> })}
-        })}
+    }
+}
+
+/// Отметить уплату квартала днём `day` или снять отметку (`None`) — отметки
+/// читаются и пишутся в одной транзакции (задача 140). Снимаются все живые
+/// отметки квартала: после слияния копий двух устройств их бывает две, и
+/// «Вернуть» иначе пришлось бы нажимать дважды (ревью задачи 140). Отдаёт
+/// записанные отметки; `Ok(Ok(None))` — записывать нечего: тот же
+/// день, или отметку уже сняли в другой вкладке.
+async fn pay(
+    store: &Store,
+    quarter: Quarter,
+    day: Option<Date>,
+    today: Date,
+) -> Result<Result<Option<Vec<Paid>>, PaidError>, StoreError> {
+    let tx = store.write()?;
+    let all = tx.list::<Paid>().await?.records;
+    let now = clock::now();
+    let changed: Vec<Paid> = match day {
+        Some(day) => match Paid::mark(Paid::current(&all, quarter), quarter, day, today, now) {
+            Ok(changed) => changed.into_iter().collect(),
+            Err(error) => return Ok(Err(error)),
+        },
+        None => all
+            .iter()
+            .filter(|paid| paid.quarter() == quarter)
+            .filter_map(|paid| paid.unmark(now))
+            .collect(),
+    };
+    if changed.is_empty() {
+        return Ok(Ok(None));
+    }
+    let mut writes = Writes::default();
+    for paid in &changed {
+        match all.iter().find(|known| known.id() == paid.id()) {
+            Some(before) => writes.update(before, paid),
+            None => writes.insert(paid),
+        }
+    }
+    tx.commit(writes).await?;
+    Ok(Ok(Some(changed)))
+}
+
+/// Уплата налога квартала (задача 140): отмечена — день и «Вернуть», который
+/// снимает отметку; платить нечего — так и сказано; иначе — пока срок не
+/// прошёл, до какого дня заплатить (с переносом и словами о нём), после —
+/// что уплата не отмечена, и поле дня с «Налог оплачен». Шаг 4 карточки шагов
+/// и под итогом закрытого квартала — одно и то же. День — по умолчанию
+/// сегодня, не позже него и не раньше начала квартала, как у команды ядра.
+/// Поле начато — новая версия ждёт (`Forms::hold_while`). «Налог оплачен» —
+/// главной кнопкой под итогом закрытого (`main`): там это главное, что
+/// осталось, — а в шагах второстепенной: главная там — «Закрыть квартал».
+#[component]
+fn PayMark(
+    ctx: Ctx,
+    quarter: Memo<Quarter>,
+    deadline: Memo<Option<deadlines::Deadline>>,
+    paid: Memo<Option<Paid>>,
+    nothing: Memo<bool>,
+    #[prop(optional)] main: bool,
+) -> impl IntoView {
+    let lang = ctx.lang;
+    let today = ctx.today;
+    let filled = today.map(Date::iso).unwrap_or_default();
+    let day = RwSignal::new(filled.clone());
+    ctx.forms
+        .hold_while(move || day.with(|text| *text != filled));
+    let chosen = move || {
+        Date::from_iso(day.get().trim()).filter(|day| {
+            *day >= quarter.get().first_day() && today.is_some_and(|today| *day <= today)
+        })
+    };
+    let tried = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let failure = RwSignal::new(None::<StoreError>);
+    // Снятая отметка — словами у поля, пока квартал тот же.
+    let removed = RwSignal::new(false);
+    Effect::watch(
+        move || (quarter.get(), ctx.base.replacements()),
+        move |_, _, _| {
+            removed.set(false);
+            failure.set(None);
+            tried.set(false);
+        },
+        false,
+    );
+    let set = move |value: Option<Date>| {
+        if busy.get_untracked() {
+            return;
+        }
+        let (Some(store), Some(today)) = (ctx.base.get(), today) else {
+            failure.set(Some(StoreError::Failed));
+            return;
+        };
+        let quarter = quarter.get_untracked();
+        busy.set(true);
+        failure.set(None);
+        leptos::task::spawn_local(async move {
+            let outcome = pay(&store, quarter, value, today).await;
+            busy.set(false);
+            match outcome {
+                Ok(Ok(Some(changed))) => {
+                    for paid in changed {
+                        ctx.sources.closings.put_paid(paid);
+                    }
+                    ctx.backups.data_saved();
+                    removed.set(value.is_none());
+                    tried.set(false);
+                }
+                // Отметку поменяла другая вкладка: окно показывает, что в базе.
+                Ok(Ok(None)) => ctx.sources.closings.load(&store).await,
+                // Поле этого не пропускает: день — в пределах команды.
+                Ok(Err(_)) => tried.set(true),
+                Err(error) => failure.set(Some(error)),
+            }
+        });
+    };
+    let mark = move |_| {
+        tried.set(true);
+        if let Some(day) = chosen() {
+            set(Some(day));
+        }
+    };
+    let field_problem = move || {
+        day.with(|text| Date::from_iso(text.trim()))
+            .map_or(Some(Key::DocDateMissing), |_| {
+                chosen().is_none().then_some(Key::TaxPaidInvalid)
+            })
+    };
+    let first = move || quarter.get().first_day().iso();
+    view! {
+        <div class="pay-mark">
+            {move || match (paid.get(), nothing.get()) {
+                (Some(marked), _) => view! {
+                    <div class="notice-row">
+                        <p>{move || {
+                            let lang = lang.get();
+                            fill(t(lang, Key::TaxPaidMarked), &[&i18n::date(lang, marked.day())])
+                        }}</p>
+                        <button type="button" class="secondary" disabled=move || busy.get() on:click=move |_| set(None)>
+                            <span class="label">{tr(lang, Key::DocUnannul)}</span>
+                        </button>
+                    </div>
+                }
+                .into_any(),
+                (None, true) => view! { <p class="hint">{tr(lang, Key::TaxPaidNothing)}</p> }.into_any(),
+                (None, false) => view! {
+                    {move || removed.get().then(|| view! { <p role="status">{tr(lang, Key::ApplyUnmarked)}</p> })}
+                    {move || deadline.get().map(|deadline| {
+                        if today.is_some_and(|today| today <= deadline.day) {
+                            view! {
+                                <p class="hint">{move || {
+                                    let lang = lang.get();
+                                    fill(t(lang, Key::TaxDonePay), &[&i18n::date(lang, deadline.day)])
+                                }}</p>
+                                {move || deadlines::moved(lang.get(), deadline.kind, deadline.by_law).map(|note| view! { <p class="hint">{note}</p> })}
+                            }
+                            .into_any()
+                        } else {
+                            view! { <p class="hint">{tr(lang, Key::TaxPaidNone)}</p> }.into_any()
+                        }
+                    })}
+                    <label>
+                        {tr(lang, Key::TaxPaidDay)}
+                        <input type="date" min=first max=today.map(Date::iso) bind:value=day />
+                    </label>
+                    <p class="hint">{tr(lang, Key::TaxPaidDayHint)}</p>
+                    <FieldError lang tried error=field_problem />
+                    <button type="button" class:secondary=!main disabled=move || busy.get() on:click=mark>
+                        <span class="label">{tr(lang, Key::TaxPaidMark)}</span>
+                    </button>
+                }
+                .into_any(),
+            }}
+            {move || failure.get().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
+        </div>
     }
 }
 

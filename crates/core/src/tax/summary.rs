@@ -1,5 +1,6 @@
 //! Сводка конторы (задача 38, этап 5): «кто что должен и когда» — у каждого
-//! ИП ближайший срок, прошлый квартал — к уплате или «расчёт подан» — и
+//! ИП ближайший срок, прошлый квартал — к уплате или «расчёт подан», с уплатой
+//! или без её отметки (задача 140), — и
 //! годовые платежи года ближайшего срока. Итога по всем ИП нет: каждый ИП
 //! платит своё (решение человека 2026-11-05).
 //!
@@ -15,6 +16,7 @@
 use super::annual::{self, Status, Total};
 use super::closing::Closing;
 use super::deadlines::{self, AHEAD_DAYS, Deadline, When};
+use super::paid::Paid;
 use super::turnover::{self, Books, Regime};
 use crate::model::date::{Date, Quarter};
 
@@ -22,7 +24,8 @@ use crate::model::date::{Date, Quarter};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Row {
     /// Ближайший срок: прошлый квартал, срок которого прошёл, а расчёт не
-    /// подан, — первым, иначе первый несделанный срок на год вперёд
+    /// подан или уплата не отмечена (`deadlines::overdue`), — первым, иначе
+    /// первый несделанный срок на год вперёд
     /// ([`AHEAD_DAYS`]). `None` — сроков нет.
     pub next: Option<Next>,
     /// Прошлый квартал; `None` — расчёта за него ИП не подаёт: ещё не был
@@ -55,8 +58,13 @@ pub struct Next {
 /// Прошлый квартал.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Previous {
-    /// Расчёт подан — квартал закрыт; налог — из снимка, как его подали.
-    Filed { quarter: Quarter, tax: i64 },
+    /// Расчёт подан — квартал закрыт; налог — из снимка, как его подали,
+    /// а `paid` — уплата отмечена или налог 0 ֏ (`Deadline::paid`, задача 140).
+    Filed {
+        quarter: Quarter,
+        tax: i64,
+        paid: bool,
+    },
     /// Расчёт не подан: налог по книге — сумма посчитанных строк, — всё ли
     /// посчитано (`QuarterTax::complete`) и срок с переносом.
     ToPay {
@@ -93,7 +101,7 @@ pub fn row(books: Books<'_>, today: Date) -> Row {
         None => today.add_days(AHEAD_DAYS).and_then(|until| {
             deadlines::between(books, today, until)
                 .into_iter()
-                .find(|deadline| !deadline.done)
+                .find(|deadline| !deadline.finished())
                 .map(|deadline| {
                     let day = deadlines::remind_day(&deadline, today);
                     Next {
@@ -130,9 +138,11 @@ pub fn row(books: Books<'_>, today: Date) -> Row {
 /// ушёл ли ИП с налога с оборота.
 fn previous(books: Books<'_>, quarter: Quarter) -> Option<Previous> {
     if let Some(closing) = Closing::current(books.closings, quarter) {
+        let tax = closing.data().tax;
         return Some(Previous::Filed {
             quarter,
-            tax: closing.data().tax,
+            tax,
+            paid: tax == 0 || Paid::current(books.paid, quarter).is_some(),
         });
     }
     let tax = turnover::quarter(books, quarter);

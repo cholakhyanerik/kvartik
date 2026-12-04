@@ -179,6 +179,7 @@ fn every_case_holds() {
             profile: Some(&profile),
             closings: &[],
             openings: &[],
+            paid: &[],
         };
         for expected in &case.expected {
             let got = turnover::quarter(books, quarter(&expected.quarter));

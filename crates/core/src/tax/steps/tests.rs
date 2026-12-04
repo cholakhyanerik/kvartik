@@ -110,6 +110,7 @@ fn third_quarter(documents: &[Document]) -> QuarterTax {
         profile: Some(&profile),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     turnover::quarter(books, Quarter::new(2026, 3).expect("квартал"))
@@ -308,6 +309,7 @@ fn the_outcome_is_the_snapshot_and_the_deadline_by_law() {
         by_law: day(2026, 10, 20),
         day: day(2026, 10, 20),
         done: true,
+        paid: false,
     };
     let paperwork = Paperwork {
         documents: 4,
@@ -315,16 +317,26 @@ fn the_outcome_is_the_snapshot_and_the_deadline_by_law() {
     };
     let closing = closed_at(OCT_19_NOON);
     assert_eq!(
-        Outcome::of(&closing, &paperwork, Some(&deadline)),
+        Outcome::of(&closing, &paperwork, Some(&deadline), None),
         Outcome {
             documents: 4,
             income: 1_000_000,
             tax: 45_000,
             on_time: true,
+            paid: None,
+            all_on_time: false,
         }
     );
-    assert!(!Outcome::of(&closing, &paperwork, None).on_time);
-    assert!(!Outcome::of(&closed_at(OCT_20_TEN_UTC), &paperwork, Some(&deadline)).on_time);
+    assert!(!Outcome::of(&closing, &paperwork, None, None).on_time);
+    assert!(
+        !Outcome::of(
+            &closed_at(OCT_20_TEN_UTC),
+            &paperwork,
+            Some(&deadline),
+            None
+        )
+        .on_time
+    );
     // Срок с переносом позже дня по закону: закрытый между ними — не «в
     // срок», сравнение — с днём по закону (ревью задачи 136). 21.10.2026
     // 12:00 UTC — 1 792 584 000 000.
@@ -332,7 +344,102 @@ fn the_outcome_is_the_snapshot_and_the_deadline_by_law() {
         day: day(2026, 10, 22),
         ..deadline
     };
-    assert!(!Outcome::of(&closed_at(1_792_584_000_000), &paperwork, Some(&moved)).on_time);
+    assert!(
+        !Outcome::of(
+            &closed_at(1_792_584_000_000),
+            &paperwork,
+            Some(&moved),
+            None
+        )
+        .on_time
+    );
+}
+
+/// «Ни один срок не пропущен» (задача 140) — только когда квартал закрыт
+/// в срок и уплата отмечена не позже дня по закону: в день срока — да, днём
+/// позже — нет, хоть срок с переносом и позже; без отметки — нет; закрыт
+/// позже срока — нет, хоть и оплачен вовремя; налога 0 ֏ — платить нечего,
+/// и хватает закрытия в срок. День уплаты итог отдаёт всегда, когда он
+/// отмечен. Провалы — списком в конце.
+#[test]
+fn no_deadline_is_missed_only_when_both_marks_are_in_time() {
+    let quarter = Quarter::new(2026, 3).expect("квартал");
+    let deadline = Deadline {
+        kind: Kind::Turnover(quarter),
+        by_law: day(2026, 10, 20),
+        day: day(2026, 10, 22),
+        done: true,
+        paid: true,
+    };
+    let paperwork = Paperwork::default();
+    let paid_on = |on: Date| {
+        Paid::mark(None, quarter, on, day(2026, 12, 1), at(1))
+            .expect("день годен")
+            .expect("новая отметка")
+    };
+    let in_time = paid_on(day(2026, 10, 20));
+    let late = paid_on(day(2026, 10, 21));
+    let closed = closed_at(OCT_19_NOON);
+    let closed_late = closed_at(OCT_20_TEN_UTC);
+    let zero = closed_at(OCT_19_NOON);
+    let zero: Closing = serde_json::from_str(
+        &serde_json::to_string(&zero)
+            .expect("пишется")
+            .replace(r#""income":1000000"#, r#""income":0"#)
+            .replace(r#""gross":100000"#, r#""gross":0"#)
+            .replace(r#""shared":950000"#, r#""shared":0"#)
+            .replace(r#""expenses":950000"#, r#""expenses":0"#)
+            .replace(r#""current":57000"#, r#""current":0"#)
+            .replace(r#""total":57000"#, r#""total":0"#)
+            .replace(r#""floor":45000"#, r#""floor":0"#)
+            .replace(r#""carry_out":2000"#, r#""carry_out":0"#)
+            .replace(r#""tax":45000"#, r#""tax":0"#),
+    )
+    .expect("снимок без налога читается");
+    assert_eq!(zero.data().tax, 0);
+    let mut wrong = Vec::new();
+    for (what, closing, paid, expected) in [
+        (
+            "в срок и оплачен в день срока",
+            &closed,
+            Some(&in_time),
+            true,
+        ),
+        ("в срок, оплачен днём позже", &closed, Some(&late), false),
+        ("в срок, уплата не отмечена", &closed, None, false),
+        (
+            "позже срока, оплачен в срок",
+            &closed_late,
+            Some(&in_time),
+            false,
+        ),
+        ("налога нет", &zero, None, true),
+    ] {
+        let outcome = Outcome::of(closing, &paperwork, Some(&deadline), paid);
+        if outcome.all_on_time != expected {
+            wrong.push(format!("{what}: {}, а не {expected}", outcome.all_on_time));
+        }
+        if outcome.paid != paid.map(Paid::day) {
+            wrong.push(format!("{what}: день уплаты {:?}", outcome.paid));
+        }
+    }
+    if Outcome::of(&closed, &paperwork, None, Some(&in_time)).all_on_time {
+        wrong.push("срока не узнать — а «ни один не пропущен»".to_owned());
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Платить нечего — только у полного расчёта на налоге с оборота с налогом
+/// 0 ֏: неполный расчёт — «нет значения», а не ноль (Правило 6).
+#[test]
+fn nothing_to_pay_is_a_whole_zero() {
+    let empty = third_quarter(&[]);
+    assert!(empty.complete(), "квартал без доходов посчитан целиком");
+    assert_eq!(empty.tax, 0);
+    assert!(nothing_to_pay(&empty));
+    let mut partial = empty.clone();
+    partial.gaps.unrated = 1;
+    assert!(!nothing_to_pay(&partial));
 }
 
 /// Шаги — у кончившегося квартала на налоге с оборота, за который подают
@@ -347,6 +454,7 @@ fn steps_apply_to_an_ended_turnover_quarter() {
         by_law: day(2026, 10, 20),
         day: day(2026, 10, 20),
         done: false,
+        paid: false,
     };
     let mut wrong = Vec::new();
     for (today, expected) in [
@@ -369,6 +477,7 @@ fn steps_apply_to_an_ended_turnover_quarter() {
         profile: Some(&before),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     let not_yet = turnover::quarter(books, Quarter::new(2026, 3).expect("квартал"));

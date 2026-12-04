@@ -40,6 +40,7 @@ use kvartik_core::release;
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::deadlines::{self, When};
 use kvartik_core::tax::opening::Opening;
+use kvartik_core::tax::paid::Paid;
 use kvartik_core::tax::summary::{self, Next, Previous, Yearly};
 use kvartik_core::tax::turnover::Books;
 use leptos::ev;
@@ -1090,12 +1091,14 @@ async fn row_of(name: &str, current: &str, base: Base, today: Date) -> Summed {
     let profile = Profile::current(tx.list::<Profile>().await?.records);
     let closings = tx.list::<Closing>().await?.records;
     let openings = tx.list::<Opening>().await?.records;
+    let paid = tx.list::<Paid>().await?.records;
     let books = Books {
         documents: &documents.records,
         operations: &operations.records,
         profile: profile.as_ref().map(Profile::data),
         closings: &closings,
         openings: &openings,
+        paid: &paid,
         unreadable: documents.unreadable + operations.unreadable,
     };
     Ok(Some(summary::row(books, today)))
@@ -1124,9 +1127,21 @@ fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
     );
     let previous = row.previous.map(|previous| {
         let (quarter, words) = match previous {
-            Previous::Filed { quarter, tax } => (
+            // Уплата не отмечена — словами экрана сроков (задача 140).
+            Previous::Filed { quarter, tax, paid } => (
                 quarter,
-                vec![t(lang, Key::DeadlineDone).to_owned(), drams(lang, tax)],
+                vec![
+                    t(
+                        lang,
+                        if paid {
+                            Key::DeadlineDone
+                        } else {
+                            Key::DeadlineFiledUnpaid
+                        },
+                    )
+                    .to_owned(),
+                    drams(lang, tax),
+                ],
             ),
             Previous::ToPay {
                 quarter,

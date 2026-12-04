@@ -503,6 +503,7 @@ fn closed(profile: &Profile, income: &Operation, quarter: Quarter, today: Date) 
         profile: Some(profile.data()),
         closings: &[],
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     Closing::close(&turnover::quarter(books, quarter), today, clock::now())

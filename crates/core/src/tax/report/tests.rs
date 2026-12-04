@@ -118,6 +118,7 @@ fn books<'a>(
         profile: Some(profile),
         closings,
         openings: &[],
+        paid: &[],
         unreadable: 0,
     }
 }

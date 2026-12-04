@@ -145,6 +145,7 @@ fn quarter_of(
             profile,
             closings,
             openings: &[],
+            paid: &[],
             unreadable: 0,
         },
         q,
@@ -1115,6 +1116,7 @@ fn drift_books<'a>(
         profile: Some(profile),
         closings,
         openings: &[],
+        paid: &[],
         unreadable: 0,
     }
 }
@@ -1720,6 +1722,7 @@ fn unreadable_records_leave_the_quarter_incomplete() {
             profile: Some(&profile),
             closings: &[],
             openings: &[],
+            paid: &[],
             unreadable: 1,
         },
         quarter(2026, 3),
@@ -3082,6 +3085,7 @@ fn drift_timing() {
         profile: Some(&profile),
         closings: &closings,
         openings: &[],
+        paid: &[],
         unreadable: 0,
     };
     let started = std::time::Instant::now();
