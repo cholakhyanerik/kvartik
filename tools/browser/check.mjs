@@ -1163,6 +1163,16 @@ async function landing(browser) {
             return sent.length === 2 && last.tin === "07654321" && last.plan === "pro" && last.seats === 25 && last.lang === "ru"
               && /^\d{4}-\d\d-\d\d$/.test(last.terms) && last.renew === "AAAA-BBBB";
           })(), posted.join(" | "));
+      // «Назад» со страницы банка: браузер возвращает «Купить» из bfcache —
+      // той же, какой она ушла, с выключенной кнопкой, — и кнопка оплаты
+      // снова нажимается (`pageshow` с `persisted`; до 0.0.242 — только
+      // после перезагрузки). Без bfcache страница грузится заново, и шаг —
+      // о том же.
+      await page.eval(`history.back(); return true;`);
+      checks.check("«Купить» /ru/buy/: «Назад» со страницы банка — кнопка оплаты снова нажимается", await page.waitFor(`
+        return location.pathname === "/ru/buy/" && !document.getElementById("order").hidden
+          && !document.querySelector('button[form="order"]').disabled
+          && !document.querySelector('button[form="order"]').closest("p").hidden ? true : null;`));
       // Страница заказа: оплачен, ключ тестовый, чек ещё ждёт налоговую.
       let receipt = null;
       api = (url) => (url.pathname === `/api/order/${ID}`

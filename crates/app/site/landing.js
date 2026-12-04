@@ -441,6 +441,16 @@ if (order) {
     sending = false;
     pay.disabled = false;
   });
+  // «Назад» со страницы банка: браузер возвращает страницу из bfcache той же,
+  // какой она ушла, — заказ отправлен, кнопка выключена, — и скрипт заново не
+  // идёт. Без этого заплатить снова можно было бы только после перезагрузки
+  // (ревью задачи 147; дефект с 0.0.236). Ушедший заказ — в базе и в
+  // «Заказах этого браузера», а новый — новым нажатием.
+  addEventListener("pageshow", (event) => {
+    if (!event.persisted || !sending) return;
+    sending = false;
+    pay.disabled = false;
+  });
   // Заказы этого браузера — ссылками на их страницы.
   const mine = document.querySelector(".mine");
   const kept = remembered();
