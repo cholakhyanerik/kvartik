@@ -1969,3 +1969,78 @@ async fn a_quarter_closed_before_marks_is_reminded_calmly() {
     forget_device();
     assert!(wrong.is_empty(), "закрытый до отметок уплаты: {wrong:#?}");
 }
+
+/// Доход по коду 69, закрывающему налог с оборота (НК, ст. 254, ч. 3,
+/// п. 3.1), 20 февраля 2026 года — в году микропредпринимательства, до ухода
+/// с него 10 августа по порогу и заявлению в срок (задача 151): III квартал
+/// говорит своими словами — день ухода, код и статья, — а не «С 10.08.2026 —
+/// доход по коду» (в тот день дохода по нему не было), и о переходе на налог
+/// с оборота не говорит. Тот же доход 5 октября, после перехода, — прежними
+/// словами ухода с налога с оборота. Провалы — списком в конце.
+#[wasm_bindgen_test]
+fn a_closing_code_before_joining_is_named() {
+    let code = |code: &str| ActivityCode::parse(code).expect("код");
+    let day = |month, day| Date::new(2026, month, day).expect("день есть");
+    let mut data = profile();
+    data.activities = vec![code("90.01.0"), code("69.10.0")];
+    data.micro.insert(2026);
+    data.turnover_after_micro.insert(2026, day(8, 20));
+    let coded = |date, drams, activity: &str| {
+        Operation::create(
+            OperationData {
+                activity: Some(code(activity)),
+                ..operation(Flow::Income, date, drams).data().clone()
+            },
+            clock::now(),
+        )
+        .expect("годная запись")
+    };
+    let words = |books: &[Operation], number| {
+        let quarter = Quarter::new(2026, number).expect("квартал есть");
+        let tax = turnover::quarter(
+            Books {
+                documents: &[],
+                operations: books,
+                profile: Some(&data),
+                closings: &[],
+                openings: &[],
+                paid: &[],
+                unreadable: 0,
+            },
+            quarter,
+        );
+        crate::ui::tax::alerts(&tax)
+            .iter()
+            .map(|alert| alert.text(Lang::Ru))
+            .collect::<Vec<_>>()
+    };
+    let mut wrong = Vec::new();
+    let before = [
+        coded(day(2, 20), 1_000_000, "69.10.0"),
+        coded(day(3, 1), 19_000_000, "90.01.0"),
+        coded(day(8, 10), 5_000_000, "90.01.0"),
+    ];
+    let blocked = fill(
+        t(Lang::Ru, Key::TaxJoinedCode),
+        &[&i18n::date(Lang::Ru, day(8, 10)), "69.10.0"],
+    );
+    let third = words(&before, 3);
+    if !third.contains(&blocked) {
+        wrong.push(format!("код до ухода: {third:#?}"));
+    }
+    let after = [
+        coded(day(2, 20), 1_000_000, "90.01.0"),
+        coded(day(3, 1), 19_000_000, "90.01.0"),
+        coded(day(8, 10), 5_000_000, "90.01.0"),
+        coded(day(10, 5), 500_000, "69.10.0"),
+    ];
+    let left = fill(
+        t(Lang::Ru, Key::TaxLeftCode),
+        &[&i18n::date(Lang::Ru, day(10, 5)), "69.10.0"],
+    );
+    let fourth = words(&after, 4);
+    if !fourth.contains(&left) || fourth.contains(&blocked) {
+        wrong.push(format!("код после ухода: {fourth:#?}"));
+    }
+    assert!(wrong.is_empty(), "код и переход: {wrong:#?}");
+}

@@ -49,8 +49,9 @@ kvartik-core = { path = "../core" }
 # 49 КБ меньше — 0,28 с первого захода телефона. Отдаёт файл `.br` функция
 # сайта. Dropbox (dropbox/rust-brotli), BSD-3-Clause AND MIT, `build.rs` нет
 # ни у него, ни у `brotli-decompressor` и `alloc-*` рядом (разбор задачи 109,
-# 2026-11-18); в wasm не попадает. Без фич по умолчанию — `std`, и только.
-brotli = { version = "9.1.3", default-features = false, features = ["std"] }
+# 2026-11-18; у 9.1.5 и 6.4.2 — `build = false`, сверено 2026-12-04); в wasm
+# не попадает. Без фич по умолчанию — `std`, и только.
+brotli = { version = "9.1.5", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # Модуль wasm для теста чтения импортов и экспортов. Уже в дереве через

@@ -1773,3 +1773,62 @@ fn a_year_joined_after_micro_has_turnover_deadlines() {
         panic!("карточка нового ИП у года микропредпринимательства");
     }
 }
+
+/// Тот же уход 10 августа 2027 года с заявлением 25 августа, но 20 февраля —
+/// доход по коду 69, закрывающему налог с оборота (НК, ст. 254, ч. 3,
+/// п. 3.1): налога с оборота с дня ухода нет (решение человека 2026-12-04,
+/// задача 151), и сроков расчётов за III и IV кварталы и годовых платежей
+/// 2027 года тоже — их считает бухгалтер. Заявление 2027 года сделано, отчёт
+/// об обороте показывается, как у перешедшего; 2028 год — снова налог
+/// с оборота.
+#[test]
+fn a_closing_code_before_leaving_micro_has_no_turnover_deadlines() {
+    use crate::model::activity::ActivityCode;
+    use crate::model::ledger::OperationData;
+    let code = |code: &str| ActivityCode::parse(code).expect("код");
+    let mut profile = citizen();
+    profile.activities = vec![code("90.01.0"), code("69.10.0")];
+    profile.micro.insert(2027);
+    profile.turnover_after_micro.insert(2027, day(2027, 8, 25));
+    let coded = |date, drams, activity: &str| {
+        Operation::create(
+            OperationData {
+                activity: Some(code(activity)),
+                ..income(date, drams).data().clone()
+            },
+            Timestamp::from_unix_millis(1_760_000_000_000),
+        )
+        .expect("в тесте — годная запись")
+    };
+    let over = [
+        coded(day(2027, 2, 20), 1_000_000, "69.10.0"),
+        coded(day(2027, 3, 1), 19_000_000, "90.01.0"),
+        coded(day(2027, 8, 10), 5_000_000, "90.01.0"),
+    ];
+    let books = Books {
+        documents: &[],
+        operations: &over,
+        profile: Some(&profile),
+        closings: &[],
+        openings: &[],
+        paid: &[],
+        unreadable: 0,
+    };
+    let got: Vec<(Date, Kind, bool)> = between(books, day(2027, 8, 1), day(2028, 4, 30))
+        .iter()
+        .filter(|deadline| {
+            !matches!(
+                deadline.kind,
+                Kind::HealthMonth { .. } | Kind::HealthYear(_) | Kind::Declaration(_)
+            )
+        })
+        .map(|deadline| (deadline.day, deadline.kind, deadline.done))
+        .collect();
+    let expected = vec![
+        (day(2027, 8, 30), Kind::Application(2027), true),
+        (day(2028, 2, 1), Kind::MicroReport(2027), false),
+        (day(2028, 2, 21), Kind::Application(2028), false),
+        (day(2028, 4, 20), Kind::Turnover(quarter(2028, 1)), false),
+    ];
+    assert_eq!(got, expected);
+}

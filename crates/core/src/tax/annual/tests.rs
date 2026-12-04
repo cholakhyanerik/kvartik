@@ -1594,6 +1594,55 @@ fn joining_and_a_closing_code_on_one_day_leave_no_turnover_month() {
     );
 }
 
+/// Доход по коду 69 (закрывает налог с оборота — НК, ст. 254, ч. 3, п. 3.1)
+/// 20 февраля, в году микропредпринимательства до дня ухода с него 10 августа
+/// по порогу и заявлению в срок: дня налога с оборота нет — ни месяца налога
+/// на прибыль и соцплатежа, год к бухгалтеру, как при таком доходе в день
+/// перехода (решение человека 2026-12-04, задача 151). Тот же доход по коду
+/// 90.01 — переход идёт: месяцы с августа по декабрь.
+#[test]
+fn a_closing_code_before_leaving_micro_leaves_no_turnover_month() {
+    let mut profile = profile(person());
+    profile.activities = vec![
+        ActivityCode::parse("90.01.0").expect("код"),
+        ActivityCode::parse("69.10.0").expect("код"),
+    ];
+    profile.micro.insert(2026);
+    profile.turnover_after_micro.insert(2026, day(2026, 8, 20));
+    let coded = |date, drams, code: &str| {
+        operation(OperationData {
+            activity: Some(ActivityCode::parse(code).expect("код")),
+            ..income(date, drams).data().clone()
+        })
+    };
+    let books = |first: &str| {
+        [
+            coded(day(2026, 2, 20), 1_000_000, first),
+            coded(day(2026, 3, 1), 19_000_000, "90.01.0"),
+            coded(day(2026, 8, 10), 5_000_000, "90.01.0"),
+        ]
+    };
+    let mut wrong = Vec::new();
+    let blocked = annual(Some(&profile), &books("69.10.0"), 2026);
+    if blocked.status != Status::General
+        || blocked.months.span.is_some()
+        || blocked.joined.is_none()
+    {
+        wrong.push(format!(
+            "код 69 до ухода: {:?}, {:?}, {:?}",
+            blocked.status, blocked.months, blocked.joined
+        ));
+    }
+    let joined = annual(Some(&profile), &books("90.01.0"), 2026);
+    if joined.status != Status::Turnover || joined.months.span != Some((8, 12)) {
+        wrong.push(format!(
+            "без кода 69: {:?}, {:?}",
+            joined.status, joined.months
+        ));
+    }
+    assert!(wrong.is_empty(), "код до ухода: {wrong:#?}");
+}
+
 /// Доход по коду, закрывающему налог с оборота (70 — НК, ст. 254, ч. 3,
 /// п. 3.1), в самый день регистрации ИП, 15 августа 2026 года: этот день
 /// целиком вне налога с оборота, а раньше ИП не было — дня на налоге

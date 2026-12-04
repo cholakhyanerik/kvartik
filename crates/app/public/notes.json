@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.245",
+      "date": "2026-12-04",
+      "hy": [
+        "Եթե միկրոձեռնարկատիրության տարում, մինչև դրանից դուրս գալը, եղել է եկամուտ շրջանառության հարկը փակող կոդով (օրինակ՝ 69), հայտարարությամբ դուք այլևս շրջանառության հարկ վճարող չեք դառնում. դուրս գալու օրվանից ծրագիրն ասում է հարկերը հաշվարկել հաշվապահի հետ և եռամսյակների ժամկետներ չի ցույց տալիս։",
+        "Շրջանառության հարկին անցնելու եռամսյակը չի փակվում, քանի դեռ տարվա սկզբից առանց կոդի գրանցված եկամտին կոդ չեք նշել. առանց դրա հնարավոր չէ իմանալ, թե արդյոք անցումը կայացել է։",
+        "Անցումից հետո շեմի մասին հուշումն ասում է. հետագայում գործում է շրջանառության հարկի շեմը՝ ամբողջ տարվա շրջանառությամբ, միկրոձեռնարկատիրության ժամանակահատվածի հետ միասին։"
+      ],
+      "ru": [
+        "Если в году микропредпринимательства до ухода с него был доход по коду, закрывающему налог с оборота (например, 69), заявление больше не переводит вас на налог с оборота: с дня ухода программа говорит считать налоги с бухгалтером и не ставит сроков кварталов.",
+        "Квартал перехода на налог с оборота не закрывается, пока у дохода без кода с начала года не указан код — без него не узнать, был ли переход.",
+        "После перехода подсказка о пороге говорит: дальше действует порог налога с оборота — по обороту всего года, вместе с периодом микропредпринимательства."
+      ],
+      "en": [
+        "If in a micro-entrepreneurship year you had income under a code that closes turnover tax (for example, 69) before leaving the regime, the application no longer makes you a turnover tax payer: from the day you left, the app says to calculate taxes with your accountant and sets no quarter deadlines.",
+        "The quarter of the move to turnover tax can't be closed until income without a code since the start of the year gets one — without it, there's no telling whether the move happened.",
+        "After the move, the threshold hint now reads: from then on the turnover tax threshold applies — on the whole year's turnover, including the micro-entrepreneurship period."
+      ]
+    },
+    {
       "version": "0.0.244",
       "date": "2026-12-04",
       "hy": [
@@ -290,22 +309,6 @@
       "en": [
         "The hints for the CBA rate, the expense day and “Rent, interest, royalties” income now cite the SRC's reply to the program author's request: it confirmed the days for imports, exports, services and interest.",
         "Enter bank interest on your IE account balance as “Rent, interest, royalties” income: the bank withholds no tax on it, and it's taxed with turnover tax in the quarter it accrues."
-      ]
-    },
-    {
-      "version": "0.0.225",
-      "date": "2026-12-01",
-      "hy": [
-        "Միկրոձեռնարկատիրության սուբյեկտի սոցիալական վճարն այժմ «Պարտադիր չէ». ՊԵԿ-ը պատասխանել է, որ այն վճարելը պարտադիր չէ, բայց կարելի է կամավոր։ Տարվա գումարը ժամկետին այժմ ամբողջական է՝ միայն դրոշմանիշային վճարը։",
-        "Միկրոձեռնարկատիրության տարվա ժամկետների տակ ասված է, որ առանց աշխատողների և այլ պահումների եկամտային հարկի հաշվարկ չի ներկայացվում։"
-      ],
-      "ru": [
-        "Соцплатёж микропредприятия теперь «Не обязателен»: ՊԵԿ ответил, что платить его не обязательно, а можно добровольно. Итог года к сроку теперь полный — гербовый сбор.",
-        "Под сроками года микропредпринимательства сказано, что расчёт подоходного налога без работников и других удержаний не подают."
-      ],
-      "en": [
-        "A micro-enterprise's social payment now shows “Not mandatory”: the SRC answered that it doesn't have to be paid, though it can be paid voluntarily. The year's total by the deadline is now complete: just the stamp duty.",
-        "Under the deadlines of a micro-enterprise year, the app now says no income tax return is filed without employees or other withholdings."
       ]
     }
   ]

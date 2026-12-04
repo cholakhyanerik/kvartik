@@ -289,11 +289,16 @@ fn Payments(
             // Ушёл с микропредпринимательства посреди года или не мог быть им
             // с 1 января (задача 100).
             let micro = annual.months.left.map(|(_, why)| why);
+            // Ушёл с него по порогу и заявлению, а код, закрывающий налог
+            // с оборота, — в этом году до дня ухода или в сам этот день: дня
+            // налога с оборота нет (задача 151).
+            let joined = annual.joined.is_some();
             view! {
                 <div class="notice">
                     <p>{move || {
                         let lang = lang.get();
                         match code {
+                            Some((from, code)) if joined => fill(t(lang, Key::AnnualJoinedCode), &[&i18n::date(lang, from), &code.to_string()]),
                             Some((from, code)) => fill(t(lang, Key::AnnualGeneralCode), &[&i18n::date(lang, from), &code.to_string()]),
                             None if micro == Some(Leaving::MicroPreviousYear) => t(lang, Key::AnnualMicroPrevious).to_owned(),
                             None if micro.is_some_and(Leaving::micro) => t(lang, Key::AnnualLeftMicro).to_owned(),

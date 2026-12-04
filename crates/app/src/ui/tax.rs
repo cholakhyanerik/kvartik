@@ -2078,6 +2078,10 @@ pub(super) enum Alert {
         /// Ушёл с микропредпринимательства по порогу, а заявление о налоге
         /// с оборота отмечено поданным позже срока (задача 139).
         late: Option<Date>,
+        /// Ушёл с микропредпринимательства по порогу и заявлению, а доход по
+        /// коду, закрывающему налог с оборота, был в этом году до дня ухода
+        /// или в сам этот день: дня налога с оборота нет вовсе (задача 151).
+        at_joining: bool,
     },
     Unrated(usize),
     YearUnrated(usize),
@@ -2112,6 +2116,7 @@ impl Alert {
                 why,
                 threshold,
                 late,
+                at_joining,
             } => {
                 let limit = threshold
                     .map(|limit| drams(lang, limit))
@@ -2120,6 +2125,10 @@ impl Alert {
                     Leaving::Threshold => fill(
                         t(lang, Key::TaxLeftThreshold),
                         &[&i18n::date(lang, *from), &limit],
+                    ),
+                    Leaving::Code(code) if *at_joining => fill(
+                        t(lang, Key::TaxJoinedCode),
+                        &[&i18n::date(lang, *from), &code.to_string()],
                     ),
                     Leaving::Code(code) => fill(
                         t(lang, Key::TaxLeftCode),
@@ -2191,6 +2200,8 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
             why,
             threshold: tax.threshold,
             late: tax.applied_outside,
+            at_joining: matches!(why, Leaving::Code(_))
+                && tax.joined.is_some_and(|joined| from <= joined.from),
         });
     }
     let gaps = &tax.gaps;
@@ -2359,8 +2370,9 @@ fn near(tax: &QuarterTax, today: Option<Date>) -> Option<Near> {
 fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
     let mut hints = Vec::new();
     // Переход по заявлению — если на налоге с оборота был хоть день: доход по
-    // закрывающему коду в день перехода выводит из него с того же дня, и о
-    // нём говорит предупреждение (ревью задачи 139).
+    // закрывающему коду в день перехода (ревью задачи 139) или раньше в этом
+    // году (задача 151) не даёт и дня, и об этом говорит предупреждение
+    // (`Alert::Left`, `at_joining`).
     if let Some(joined) = tax.joined
         && !matches!(tax.regime, Regime::Left { from, why: Leaving::Code(_) } if from <= joined.from)
     {
