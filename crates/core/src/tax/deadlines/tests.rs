@@ -5,6 +5,8 @@
 //! стандартной библиотекой Python, а не кодом программы — код, записавший
 //! себе эталон, проверял бы сам себя (Правило 2).
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use super::*;
@@ -1547,7 +1549,7 @@ fn a_micro_year_has_its_own_deadlines() {
     );
 }
 
-/// Перешедший порог микропредпринимательства 10 августа 2027 года (среда) —
+/// Перешедший порог микропредпринимательства 10 августа 2027 года (вторник) —
 /// плательщик налога с оборота с этого дня, если до 30 августа включительно
 /// (20-й день после него, понедельник) подаст о нём заявление (НК, ст. 254,
 /// ч. 1, п. 3), иначе НДС. Срок заявления — на экране сроков; сроков
@@ -1625,4 +1627,149 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
         wrong.is_empty(),
         "уход с микропредпринимательства: {wrong:#?}"
     );
+}
+
+/// «Подано» с днём (задача 139): заявление о микропредпринимательстве на год
+/// и заявление о налоге с оборота после ухода с него по порогу, отмеченные
+/// днём подачи, — сделаны: напоминаний о них нет. День года без отметки
+/// микропредпринимательства не читается, а день одного года не отмечает
+/// заявление другого.
+#[test]
+fn filed_micro_applications_are_done() {
+    let mut wrong = Vec::new();
+    let mut profile = citizen();
+    profile.micro.insert(2027);
+    let marked = |profile: &ProfileData, operations: &[Operation], today: Date| {
+        let books = Books {
+            documents: &[],
+            operations,
+            profile: Some(profile),
+            closings: &[],
+            openings: &[],
+            paid: &[],
+            unreadable: 0,
+        };
+        let done: Vec<(Kind, bool)> = between(books, day(2027, 1, 1), day(2027, 12, 31))
+            .iter()
+            .filter(|deadline| {
+                matches!(
+                    deadline.kind,
+                    Kind::MicroApplication(_) | Kind::Application(_)
+                )
+            })
+            .map(|deadline| (deadline.kind, deadline.finished()))
+            .collect();
+        let reminded: Vec<Kind> = reminders(books, today)
+            .iter()
+            .map(|reminder| reminder.deadline.kind)
+            .collect();
+        (done, reminded)
+    };
+    // За неделю до 22 февраля 2027 года напоминание — пока не подано.
+    let (done, reminded) = marked(&profile, &[], day(2027, 2, 18));
+    if done != [(Kind::MicroApplication(2027), false)]
+        || !reminded.contains(&Kind::MicroApplication(2027))
+    {
+        wrong.push(format!("не подано: {done:?}, {reminded:?}"));
+    }
+    profile.micro_applied.insert(2027, day(2027, 2, 10));
+    let (done, reminded) = marked(&profile, &[], day(2027, 2, 18));
+    if done != [(Kind::MicroApplication(2027), true)]
+        || reminded.contains(&Kind::MicroApplication(2027))
+    {
+        wrong.push(format!("подано: {done:?}, {reminded:?}"));
+    }
+    // День года без отметки — не отметка.
+    let mut unmarked = profile.clone();
+    unmarked.micro.remove(&2027);
+    unmarked.micro.insert(2028);
+    unmarked.micro_applied = BTreeMap::from([(2027, day(2027, 2, 10))]);
+    let books = Books {
+        documents: &[],
+        operations: &[],
+        profile: Some(&unmarked),
+        closings: &[],
+        openings: &[],
+        paid: &[],
+        unreadable: 0,
+    };
+    if between(books, day(2028, 1, 1), day(2028, 3, 1))
+        .iter()
+        .any(|deadline| deadline.kind == Kind::MicroApplication(2028) && deadline.done)
+    {
+        wrong.push("день 2027 года отметил заявление на 2028".to_owned());
+    }
+    // Ушёл по порогу 10 августа: заявление о налоге с оборота до 30 августа.
+    let over = [
+        income(day(2027, 3, 1), 20_000_000),
+        income(day(2027, 8, 10), 5_000_000),
+    ];
+    let (done, reminded) = marked(&profile, &over, day(2027, 8, 25));
+    if !done.contains(&(Kind::Application(2027), false))
+        || !reminded.contains(&Kind::Application(2027))
+    {
+        wrong.push(format!("после ухода не подано: {done:?}, {reminded:?}"));
+    }
+    profile.turnover_after_micro.insert(2027, day(2027, 8, 20));
+    let (done, reminded) = marked(&profile, &over, day(2027, 8, 25));
+    if !done.contains(&(Kind::Application(2027), true))
+        || reminded.contains(&Kind::Application(2027))
+    {
+        wrong.push(format!("после ухода подано: {done:?}, {reminded:?}"));
+    }
+    assert!(wrong.is_empty(), "«Подано» у заявлений: {wrong:#?}");
+}
+
+/// Ушедший с микропредпринимательства 10 августа 2027 года (вторник) по
+/// порогу и подавший заявление 25 августа — на налоге с оборота с этого дня
+/// (задача 139): срок заявления — 30 августа (понедельник), сделан; расчёты
+/// за III и IV кварталы — 20 октября 2027 (среда) и 20 января 2028 (четверг);
+/// годовые платежи — 20 апреля 2028 (четверг), как и I квартал 2028 года, а
+/// заявление на 2028 год — 20 февраля, воскресенье, с переносом на 21-е.
+/// Заявления 20 февраля 2027 года и сбора микропредпринимательства за этот
+/// год нет, а отчёт об обороте (ст. 270, ч. 1) — 1 февраля 2028 (вторник):
+/// подаёт ли его ушедший посреди года, закон прямо не говорит, и срок
+/// показывается (ревью задачи 139). Дни недели — по
+/// календарю Python, не этим кодом.
+#[test]
+fn a_year_joined_after_micro_has_turnover_deadlines() {
+    let mut profile = citizen();
+    profile.micro.insert(2027);
+    profile.turnover_after_micro.insert(2027, day(2027, 8, 25));
+    let over = [
+        income(day(2027, 3, 1), 20_000_000),
+        income(day(2027, 8, 10), 5_000_000),
+    ];
+    let books = Books {
+        documents: &[],
+        operations: &over,
+        profile: Some(&profile),
+        closings: &[],
+        openings: &[],
+        paid: &[],
+        unreadable: 0,
+    };
+    let got: Vec<(Date, Kind, bool)> = between(books, day(2027, 8, 1), day(2028, 4, 30))
+        .iter()
+        .filter(|deadline| {
+            !matches!(
+                deadline.kind,
+                Kind::HealthMonth { .. } | Kind::HealthYear(_) | Kind::Declaration(_)
+            )
+        })
+        .map(|deadline| (deadline.day, deadline.kind, deadline.done))
+        .collect();
+    let expected = vec![
+        (day(2027, 8, 30), Kind::Application(2027), true),
+        (day(2027, 10, 20), Kind::Turnover(quarter(2027, 3)), false),
+        (day(2028, 1, 20), Kind::Turnover(quarter(2027, 4)), false),
+        (day(2028, 2, 1), Kind::MicroReport(2027), false),
+        (day(2028, 2, 21), Kind::Application(2028), false),
+        (day(2028, 4, 20), Kind::Turnover(quarter(2028, 1)), false),
+        (day(2028, 4, 20), Kind::Annual(2027), false),
+    ];
+    assert_eq!(got, expected);
+    if applying(books, day(2027, 8, 12)).is_some() {
+        panic!("карточка нового ИП у года микропредпринимательства");
+    }
 }

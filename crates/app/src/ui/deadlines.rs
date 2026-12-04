@@ -17,6 +17,7 @@
 
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
 use kvartik_core::model::date::{Date, Quarter};
+use kvartik_core::model::profile::ProfileData;
 use kvartik_core::tax::calendar;
 use kvartik_core::tax::deadlines::{
     self, AHEAD_DAYS, Applying, Deadline, Kind, Reminder, When, what,
@@ -33,6 +34,7 @@ use super::backup::BackupChip;
 use super::form::FieldError;
 use super::icon::{Icon, icon};
 use super::ledger::tax_part;
+use super::profile::Filing;
 use super::route::{Router, Screen};
 use super::split::screen;
 use super::storage::error_key;
@@ -91,6 +93,29 @@ const fn place(kind: Kind) -> Screen {
     }
 }
 
+/// Заявление года микропредпринимательства, которое человек отмечает
+/// «Подано» на экране сроков (задача 139): о микропредпринимательстве на год
+/// и о налоге с оборота после ухода с него — `Application` года, отмеченного
+/// микропредпринимательством: другого заявления о налоге с оборота у такого
+/// года не бывает (`deadlines::between`). Заявление нового ИП отмечает своя
+/// карточка на главном, а заявления следующих лет не отмечаются вовсе.
+fn filing(data: Option<&ProfileData>, kind: Kind) -> Option<Filing> {
+    match kind {
+        Kind::MicroApplication(year) => Some(Filing::Micro(year)),
+        Kind::Application(year) if data.is_some_and(|data| data.micro_in(year)) => {
+            Some(Filing::AfterMicro(year))
+        }
+        Kind::Application(_)
+        | Kind::Turnover(_)
+        | Kind::MicroReport(_)
+        | Kind::Annual(_)
+        | Kind::MicroAnnual(_)
+        | Kind::HealthYear(_)
+        | Kind::HealthMonth { .. }
+        | Kind::Declaration(_) => None,
+    }
+}
+
 /// Напоминания на главном экране (задача 21): незакрытый квартал, срок
 /// которого прошёл, и сроки ближайших дней — словами, когда и что. Нет
 /// таких — карточки нет. Каждая строка ведёт туда, где дело делается. Срока
@@ -99,10 +124,13 @@ const fn place(kind: Kind) -> Screen {
 /// уплаты — тоже здесь, со словами «отметьте уплату» (задача 140), а
 /// закрытый до отметок уплаты, после срока, — спокойно: «отметьте день
 /// уплаты» и почему его нет, без «срок прошёл» и без слов о переносе — день
-/// давно прошёл (`When::Unmarked`, решение человека 2026-12-04).
+/// давно прошёл (`When::Unmarked`, решение человека 2026-12-04). Заявление
+/// года микропредпринимательства — со словами, что поданное отмечают на экране
+/// сроков ([`filing`], задача 139).
 #[component]
 pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
     let lang = ctx.lang;
+    let profiles = ctx.sources.profiles;
     let found = Memo::new(move |_| home.reminders().filter(|reminders| !reminders.is_empty()));
     move || {
         found.get().map(|reminders| {
@@ -119,6 +147,9 @@ pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
                         Kind::Turnover(_) if calm => Some(Key::TaxPayReminderEarlier),
                         Kind::Turnover(_) if deadline.done && !deadline.paid => Some(Key::TaxPayReminder),
                         Kind::Turnover(_) if overdue && !deadline.done => Some(Key::TaxCloseReminder),
+                        kind if profiles.with(|data| filing(data, kind)).is_some() => {
+                            Some(Key::DeadlineMarkFiled)
+                        }
                         _ => None,
                     };
                     view! {
@@ -193,7 +224,7 @@ pub fn ApplicationCard(ctx: tax::Ctx) -> impl IntoView {
         busy.set(true);
         failure.set(None);
         leptos::task::spawn_local(async move {
-            let outcome = profiles.mark_applied(&store, value).await;
+            let outcome = profiles.mark_applied(&store, Filing::NewIe, value).await;
             busy.set(false);
             match outcome {
                 Ok(()) => {
@@ -350,6 +381,130 @@ fn Row(
     }
 }
 
+/// Строка срока заявления года микропредпринимательства ([`filing`], задача
+/// 139): день, близость и что сделать, как у [`Row`], но не ссылкой — она
+/// вела бы на этот же экран, — а под ней «Подано» с днём подачи: отметка —
+/// день в профиле (`Profiles::mark_applied`), и напоминаний о сделанном нет.
+/// Отмеченное — днём и «Вернуть». День — по умолчанию сегодня и не позже него,
+/// как у заявления нового ИП. Форма профиля, открытая раньше, отметку не
+/// сотрёт: дни она берёт из профиля транзакции записи.
+#[component]
+fn FiledRow(
+    ctx: tax::Ctx,
+    deadline: Deadline,
+    soon: Option<(When, Date)>,
+    filing: Filing,
+) -> impl IntoView {
+    let lang = ctx.lang;
+    let profiles = ctx.sources.profiles;
+    let today = ctx.today;
+    let marked = Memo::new(move |_| {
+        profiles.with(|data| {
+            data.and_then(|data| match filing {
+                Filing::Micro(year) => data.micro_applied_in(year),
+                Filing::AfterMicro(year) => data.turnover_after_micro_in(year),
+                Filing::NewIe => data.person.turnover_applied,
+            })
+        })
+    });
+    let filled = today.map(Date::iso).unwrap_or_default();
+    let day = RwSignal::new(filled.clone());
+    ctx.forms
+        .hold_while(move || day.with(|text| *text != filled));
+    let chosen = move || {
+        Date::from_iso(day.get().trim()).filter(|day| today.is_none_or(|today| *day <= today))
+    };
+    let tried = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let failure = RwSignal::new(None::<StoreError>);
+    let set = move |value: Option<Date>| {
+        if busy.get_untracked() {
+            return;
+        }
+        let Some(store) = ctx.base.get() else {
+            failure.set(Some(StoreError::Failed));
+            return;
+        };
+        busy.set(true);
+        failure.set(None);
+        leptos::task::spawn_local(async move {
+            let outcome = profiles.mark_applied(&store, filing, value).await;
+            // Строку могли снять, пока шла запись: отметка уже в профиле.
+            busy.try_set(false);
+            match outcome {
+                Ok(()) => {
+                    ctx.backups.data_saved();
+                    tried.try_set(false);
+                }
+                Err(error) => {
+                    failure.try_set(Some(error));
+                }
+            }
+        });
+    };
+    let mark = move |_| {
+        tried.set(true);
+        if let Some(day) = chosen() {
+            set(Some(day));
+        }
+    };
+    let field_problem = move || {
+        day.with(|text| Date::from_iso(text.trim()))
+            .map_or(Some(Key::DocDateMissing), |_| {
+                chosen().is_none().then_some(Key::TurnoverAppliedInvalid)
+            })
+    };
+    view! {
+        <li class="deadline">
+            <div class="entry">
+                <span class="entry-main">
+                    <span class="entry-title">{move || i18n::date(lang.get(), deadline.day)}</span>
+                    {move || soon.filter(|_| marked.get().is_none()).map(|(soon, day)| view! {
+                        <span class="deadline-soon">{move || when(lang.get(), soon, day)}</span>
+                    })}
+                    <span class="entry-meta">
+                        <span>{move || what(lang.get(), deadline.kind)}</span>
+                        {move || {
+                            deadlines::notes(lang.get(), deadline.kind, deadline.by_law, today)
+                                .into_iter()
+                                .map(|note| view! { <span>{note}</span> })
+                                .collect_view()
+                        }}
+                    </span>
+                </span>
+            </div>
+            <div class="filed-mark">
+                {move || match marked.get() {
+                    Some(filed) => view! {
+                        <div class="notice-row">
+                            <p class="deadline-done">{move || {
+                                let lang = lang.get();
+                                fill(t(lang, Key::DeadlineAppliedOn), &[&i18n::date(lang, filed)])
+                            }}</p>
+                            <button type="button" class="secondary" disabled=move || busy.get() on:click=move |_| set(None)>
+                                <span class="label">{tr(lang, Key::DocUnannul)}</span>
+                            </button>
+                        </div>
+                    }
+                    .into_any(),
+                    None => view! {
+                        <label>
+                            {tr(lang, Key::ApplyDay)}
+                            <input type="date" max=today.map(Date::iso) bind:value=day />
+                        </label>
+                        <FieldError lang tried error=field_problem />
+                        <button type="button" class="secondary" disabled=move || busy.get() on:click=mark>
+                            <span class="label">{tr(lang, Key::ApplyMark)}</span>
+                        </button>
+                    }
+                    .into_any(),
+                }}
+                {move || failure.get().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
+            </div>
+        </li>
+    }
+}
+
 /// Чего не хватает профилю, чтобы список был полон (Правило 6: «нет
 /// значения» — не «срока нет»): слова и ссылка на профиль, а о
 /// медстраховке — на экран годовых платежей, где сказано, что с ней.
@@ -452,7 +607,12 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                     {overdue.map(|Reminder { deadline, when: soon, day }| view! { <Row lang deadline soon=Some((soon, day)) today=ctx.today short=short(&deadline) /> })}
                     {ahead
                         .into_iter()
-                        .map(|(deadline, soon)| view! { <Row lang deadline soon today=ctx.today short=short(&deadline) /> })
+                        .map(|(deadline, soon)| {
+                            match ctx.sources.profiles.with(|data| filing(data, deadline.kind)) {
+                                Some(filing) => view! { <FiledRow ctx deadline soon filing /> }.into_any(),
+                                None => view! { <Row lang deadline soon today=ctx.today short=short(&deadline) /> }.into_any(),
+                            }
+                        })
                         .collect_view()}
                 </ul>
                 {empty.then(|| view! { <p class="hint">{tr(lang, Key::DeadlinesNone)}</p> })}

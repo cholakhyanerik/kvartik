@@ -304,7 +304,21 @@ fn Payments(
             }
             .into_any()
         }
-        Status::Turnover => view! { <Summary lang annual=annual.clone() today /> }.into_any(),
+        // Ушёл с микропредпринимательства по заявлению (задача 139): с какого
+        // дня налог с оборота и как считаны месяцы и сбор — над итогом.
+        Status::Turnover => match annual.joined {
+            Some(joined) => view! {
+                <div class="notice">
+                    <p>{move || {
+                        let lang = lang.get();
+                        fill(t(lang, Key::AnnualJoined), &[&i18n::date(lang, joined.from)])
+                    }}</p>
+                </div>
+                <Summary lang annual=annual.clone() today />
+            }
+            .into_any(),
+            None => view! { <Summary lang annual=annual.clone() today /> }.into_any(),
+        },
         // Год микропредпринимательства (задача 100): налога на прибыль нет —
         // словами над итогом, а его карточки нет.
         Status::Micro => view! {

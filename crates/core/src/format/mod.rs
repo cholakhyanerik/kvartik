@@ -156,7 +156,12 @@ use crate::model::record::RecordMeta;
 /// - 28 (0.0.239) — вид `paid` (отметка уплаты налога квартала: день уплаты),
 ///   задача 140. Поля прежних видов те же, и записи версий 1–27 читаются как
 ///   есть: без отметки уплата квартала не отмечена.
-pub const FORMAT_VERSION: u32 = 28;
+/// - 29 (0.0.243) — у профиля поля `micro_applied` (день подачи заявления
+///   о микропредпринимательстве на год) и `turnover_after_micro` (день
+///   заявления о налоге с оборота после ухода с микропредпринимательства по
+///   порогу), задача 139. Записи версий 1–28 читаются как есть: без полей дни
+///   не отмечены.
+pub const FORMAT_VERSION: u32 = 29;
 
 /// Первая версия формата: старше не бывает.
 pub(crate) const FIRST_VERSION: u32 = 1;
@@ -626,11 +631,21 @@ mod tests {
         r#"}}"#
     );
 
-    /// Та же запись в версии 28 — так её пишет эта программа. Выписана
-    /// человеком: версия 28 прибавила вид записи (`paid`, задача 140), а не
-    /// поле, и запись отличается только номером.
+    /// Та же запись в версии 28 — так её писала 0.0.239.
     const SAMPLE_V28: &str = concat!(
         r#"{"format_version":28,"record":{"#,
+        r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
+        r#""day":"2026-10-12","#,
+        r#""sum":{"minor":150000,"currency":"USD"},"#,
+        r#""rate":{"currency":"USD","per_unit_e4":3619300,"date":"2026-10-09","source":"central_bank"}"#,
+        r#"}}"#
+    );
+
+    /// Та же запись в версии 29 — так её пишет эта программа. Выписана
+    /// человеком: версия 29 прибавила поля профилю (задача 139), а не этой
+    /// записи, и запись отличается только номером.
+    const SAMPLE_V29: &str = concat!(
+        r#"{"format_version":29,"record":{"#,
         r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
         r#""day":"2026-10-12","#,
         r#""sum":{"minor":150000,"currency":"USD"},"#,
@@ -654,8 +669,8 @@ mod tests {
     /// значений — слово в слово образец. Поменялась запись — это новая
     /// версия формата с миграцией (Правило 5), а не правка образца.
     #[test]
-    fn sample_v28_is_pinned() {
-        let record: Probe = decode(SAMPLE_V28).expect("образец версии 28 читается");
+    fn sample_v29_is_pinned() {
+        let record: Probe = decode(SAMPLE_V29).expect("образец версии 29 читается");
         assert_eq!(
             record.meta.id().to_string(),
             "0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a"
@@ -668,14 +683,14 @@ mod tests {
         assert_eq!(record.day, day(2026, 10, 12));
         assert_eq!(record.sum, Money::new(150_000, Currency::Usd));
         assert_eq!(record.rate, probe().rate);
-        assert_eq!(encode(&record), SAMPLE_V28);
+        assert_eq!(encode(&record), SAMPLE_V29);
     }
 
-    /// Записи версий 1–27 читаются той же записью, а пишутся уже версией 28:
+    /// Записи версий 1–28 читаются той же записью, а пишутся уже версией 29:
     /// данные прошлых версий не теряются (Правило 2).
     #[test]
     fn older_samples_still_read() {
-        let current: Probe = decode(SAMPLE_V28).expect("образец версии 28 читается");
+        let current: Probe = decode(SAMPLE_V29).expect("образец версии 29 читается");
         let older = [
             (1, SAMPLE_V1),
             (2, SAMPLE_V2),
@@ -704,12 +719,13 @@ mod tests {
             (25, SAMPLE_V25),
             (26, SAMPLE_V26),
             (27, SAMPLE_V27),
+            (28, SAMPLE_V28),
         ];
         for (version, sample) in older {
             let old: Probe = decode(sample)
                 .unwrap_or_else(|error| panic!("образец версии {version}: {error:?}"));
             assert_eq!(old, current, "версия {version}");
-            assert_eq!(encode(&old), SAMPLE_V28, "версия {version}");
+            assert_eq!(encode(&old), SAMPLE_V29, "версия {version}");
         }
     }
 

@@ -24,6 +24,17 @@
 //! Эти допущения ответ называет словами (`Key::CalcAssume`): число — пример,
 //! а не расчёт человека (CLAUDE.md, Правило 2, «Образец назван образцом»).
 //!
+//! # Сравнение с микропредпринимательством
+//!
+//! У строк, которым режим может быть открыт ([`MICRO_KINDS`]), ответ сравнивает
+//! (задача 139): тот же год той же книги, отмеченный микропредпринимательством,
+//! — тем же [`annual::year`], — когда режим держится весь год: оборот прошлого
+//! и этого года не больше его порога. Налогов с деятельности тогда нет, а
+//! к сроку — гербовый сбор. Открыт ли режим самому человеку, программа по виду
+//! не узнаёт (НК, ст. 267, ч. 5, называет закрытые виды словами), и ответ так
+//! и говорит. Слова о режиме — те же, что у программы (`Key::ProfileMicroHint`,
+//! `TaxMicroNone`): нового прочтения закона здесь нет.
+//!
 //! # Ответ странице
 //!
 //! [`answer`] разбирает поля формы по правилам языка страницы — тем же
@@ -76,6 +87,17 @@ pub const KINDS: [IncomeKind; 6] = [
     IncomeKind::Rent,
 ];
 
+/// Строки калькулятора, которым микропредпринимательство может быть открыто
+/// (задача 139): производство, общепит — вне Еревана — и прочие услуги, кроме
+/// названных словами. Торговле (НК, ст. 267, ч. 5, п. 1), разработке программ
+/// (п. 2) и аренде, процентам и роялти (п. 11) режим закрыт, и сравнения у них
+/// нет (по закону, сверено по тексту arlis 230455 2026-12-04).
+pub const MICRO_KINDS: [IncomeKind; 3] = [
+    IncomeKind::Other,
+    IncomeKind::Production,
+    IncomeKind::Catering,
+];
+
 /// Код вне списка высоких технологий и вне кодов, закрывающих налог
 /// с оборота: «прочая профессиональная, научная и техническая
 /// деятельность». Строку ему решает выбор в профиле или правило «прочая
@@ -114,6 +136,10 @@ pub struct Input {
 pub struct Example {
     pub quarter: QuarterTax,
     pub annual: Annual,
+    /// Годовые платежи того же года, будь он годом микропредпринимательства
+    /// (шапка модуля, «Сравнение…»): только у строк [`MICRO_KINDS`] и только
+    /// когда режим держится весь год. `None` — сравнения нет.
+    pub micro: Option<Annual>,
 }
 
 /// «Сегодня» примера: день часов устройства `clock`, но не раньше дня
@@ -139,9 +165,24 @@ pub fn example(input: &Input, today: Date) -> Example {
         paid: &[],
         unreadable: 0,
     };
+    let micro = MICRO_KINDS
+        .contains(&input.kind)
+        .then(|| {
+            let mut profile = book.profile.clone();
+            profile.micro.insert(today.year());
+            annual::year(
+                Books {
+                    profile: Some(&profile),
+                    ..books
+                },
+                today.year(),
+            )
+        })
+        .filter(|micro| micro.status == Status::Micro);
     Example {
         quarter: turnover::quarter(books, today.quarter()),
         annual: annual::year(books, today.year()),
+        micro,
     }
 }
 
@@ -604,7 +645,11 @@ fn percent(lang: Lang, value: rules::Percent) -> String {
 /// Пример словами: налог квартала, годовые платежи, чего не хватает,
 /// и допущения книги примера.
 fn render(lang: Lang, example: &Example, today: Date) -> Vec<Block> {
-    let Example { quarter, annual } = example;
+    let Example {
+        quarter,
+        annual,
+        micro,
+    } = example;
     let mut blocks = vec![Block::new(
         BlockKind::Head,
         fill(
@@ -631,8 +676,66 @@ fn render(lang: Lang, example: &Example, today: Date) -> Vec<Block> {
     if annual.status == Status::Turnover {
         annual_lines(lang, annual, today, &mut blocks);
     }
+    if let Some(micro) = micro {
+        micro_lines(lang, micro, &mut blocks);
+    }
     blocks.push(Block::new(BlockKind::Note, t(lang, Key::CalcAssume)));
     blocks
+}
+
+/// Сумма гербового сбора словами; не платит — «не платите», не известна —
+/// «не посчитан».
+fn stamp_words(lang: Lang, stamp: Stamp) -> String {
+    match stamp {
+        Stamp::Due { amount, .. }
+        | Stamp::NoTurnover {
+            cautious: amount, ..
+        } => amd(lang, amount),
+        Stamp::Stopped | Stamp::Exempt => t(lang, Key::CalcValueNone).to_owned(),
+        Stamp::Unknown(_) | Stamp::NoRule => t(lang, Key::CalcValueUnknown).to_owned(),
+    }
+}
+
+/// Тот же год на микропредпринимательстве (шапка модуля, «Сравнение…»):
+/// налогов с деятельности нет, гербовый сбор и его срок, а под ними — когда
+/// режим открыт, кому закрыт и до какого дня заявление: порог и день — из
+/// файла правил года.
+fn micro_lines(lang: Lang, annual: &Annual, blocks: &mut Vec<Block>) {
+    blocks.push(Block::new(
+        BlockKind::Head,
+        fill(t(lang, Key::CalcMicroHead), &[&annual.year.to_string()]),
+    ));
+    blocks.push(Block::new(BlockKind::Line, t(lang, Key::CalcMicroNone)));
+    blocks.push(Block::new(
+        BlockKind::Line,
+        fill(
+            t(lang, Key::CalcRow),
+            &[t(lang, Key::AnnualStamp), &stamp_words(lang, annual.stamp)],
+        ),
+    ));
+    let total = Total::of(annual);
+    if let (Some(due), Some(sum)) = (total.due, total.sum) {
+        let due = i18n::date(lang, deadlines::last_day(due));
+        blocks.push(Block::new(
+            BlockKind::Sum,
+            fill(t(lang, Key::CalcAnnualTotal), &[&due, &amd(lang, sum)]),
+        ));
+    }
+    let all = rules::armenia();
+    let start = Date::new(annual.year, 1, 1);
+    let threshold = start
+        .and_then(|start| rules::on(all.micro_threshold(), start))
+        .map(|rule| amd(lang, rule.amount));
+    let application = start
+        .and_then(|start| rules::on(all.micro_application(), start))
+        .and_then(|rule| rule.due.of(annual.year))
+        .map(|day| i18n::deadline_day(lang, day.month(), day.day()));
+    if let (Some(threshold), Some(application)) = (threshold, application) {
+        blocks.push(Block::new(
+            BlockKind::Note,
+            fill(t(lang, Key::CalcMicroAbout), &[&threshold, &application]),
+        ));
+    }
 }
 
 /// Налог квартала: сумма и строка расчёта — процент, вычет, перенос
@@ -721,14 +824,7 @@ fn annual_lines(lang: Lang, annual: &Annual, today: Date, blocks: &mut Vec<Block
         Social::Out(_) | Social::SelfEmployed => none.to_owned(),
         Social::Unknown(_) | Social::NoRule => unknown.to_owned(),
     };
-    let stamp = match annual.stamp {
-        Stamp::Due { amount, .. }
-        | Stamp::NoTurnover {
-            cautious: amount, ..
-        } => amd(lang, amount),
-        Stamp::Stopped | Stamp::Exempt => none.to_owned(),
-        Stamp::Unknown(_) | Stamp::NoRule => unknown.to_owned(),
-    };
+    let stamp = stamp_words(lang, annual.stamp);
     for (label, value) in [
         (Key::AnnualProfit, profit),
         (Key::AnnualSocial, social),

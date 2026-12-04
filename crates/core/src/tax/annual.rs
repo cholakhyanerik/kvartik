@@ -63,7 +63,7 @@ use std::collections::BTreeMap;
 use super::closing::Closing;
 use super::deadlines;
 use super::rules::{self, FundedPension, HealthBy, HealthInsurance, Monthly, Rule, Version};
-use super::turnover::{self, Books, Leaving, Regime, Span};
+use super::turnover::{self, Books, Joined, Leaving, Regime, Span};
 use crate::model::activity::IncomeKind;
 use crate::model::date::{Date, Quarter};
 use crate::model::ledger::Flow;
@@ -171,13 +171,21 @@ impl Months {
     }
 }
 
-/// Месяцы года `year` по профилю и режиму года (шапка модуля).
-fn months(person: Option<&Person>, year: u16, regime: Regime) -> Months {
+/// Месяцы года `year` по профилю и режиму года (шапка модуля). Ушедший
+/// с микропредпринимательства по заявлению (`joined`, задача 139) — на налоге
+/// с оборота с месяца ухода, и этот месяц — целиком, как месяц регистрации:
+/// неполный крайний месяц закон не решает (шапка модуля), а до ухода налога
+/// на прибыль у него нет (НК, ст. 269, ч. 1).
+fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joined>) -> Months {
     let registered = person.and_then(|person| person.registered);
     let first = match registered {
         Some(day) if day.year() > year => None,
         Some(day) if day.year() == year => Some(day.month()),
         Some(_) | None => Some(1),
+    };
+    let first = match joined {
+        Some(joined) => first.map(|first| first.max(joined.from.month())),
+        None => first,
     };
     let (last, left) = match regime {
         Regime::Turnover => (Some(12), None),
@@ -203,6 +211,13 @@ fn months(person: Option<&Person>, year: u16, regime: Regime) -> Months {
         ),
         // Месяц ухода — целиком на налоге с оборота (шапка модуля).
         Regime::Left { from, why } => (Some(from.month()), Some((from, why))),
+    };
+    // Ушёл с микропредпринимательства по заявлению и в тот же день — доход по
+    // коду, закрывающему налог с оборота: день целиком вне него, и дня налога
+    // с оборота нет вовсе — нет и месяцев (ревью задачи 139).
+    let last = match (joined, left) {
+        (Some(joined), Some((from, _))) if from <= joined.from => None,
+        _ => last,
     };
     let span = first.zip(last).filter(|(first, last)| first <= last);
     let stops = person.map_or(&[][..], |person| person.stops.as_slice());
@@ -961,7 +976,9 @@ pub enum Status {
     /// ст. 269, ч. 1), соцплатёж — не обязателен ([`Social::SelfEmployed`]),
     /// гербовый сбор — по обороту года (закон ՀՕ-245-Ն, ст. 9, ч. 1, п. 5, «գ»),
     /// медстраховка — как у любого ИП. Ушедший с микропредпринимательства
-    /// посреди года — [`Status::General`].
+    /// посреди года — [`Status::General`], а подавший в срок заявление о налоге
+    /// с оборота — [`Status::Turnover`] с месяца ухода ([`Annual::joined`],
+    /// задача 139).
     Micro,
     /// Весь год — общий режим: оборот прошлого года больше порога (НК,
     /// ст. 254, ч. 2) или доход по закрывающему коду 1 января; налог на
@@ -980,6 +997,11 @@ pub struct Annual {
     /// Версия правил, по которой посчитаны.
     pub rules: Version,
     pub status: Status,
+    /// Год микропредпринимательства, в котором ИП ушёл с него по порогу
+    /// и подал заявление в срок: налог с оборота — с этого дня (задача 139).
+    /// Налог на прибыль и соцплатёж — с месяца ухода, гербовый сбор — по
+    /// обороту всего года ([`declared`]: строки дохода всех кварталов).
+    pub joined: Option<Joined>,
     pub months: Months,
     /// Налог на прибыль.
     pub profit: Fixed,
@@ -1169,7 +1191,11 @@ pub fn year(books: Books<'_>, year: u16) -> Annual {
     let person = books.profile.map(|profile| &profile.person);
     // Переполнение — только от испорченных данных: месяцы — как на налоге
     // с оборота, а окно говорит, что расчёт неполон.
-    let months = months(person, year, regime.unwrap_or(Regime::Turnover));
+    let (regime, joined) = match regime {
+        Ok((regime, joined)) => (Ok(regime), joined),
+        Err(error) => (Err(error), None),
+    };
+    let months = months(person, year, regime.unwrap_or(Regime::Turnover), joined);
     let status = if person
         .and_then(|person| person.registered)
         .is_some_and(|day| day.year() > year)
@@ -1201,6 +1227,7 @@ pub fn year(books: Books<'_>, year: u16) -> Annual {
         year,
         rules: all.version(),
         status,
+        joined,
         profit: fixed(
             rules::for_year(all.profit_tax(), year),
             year,

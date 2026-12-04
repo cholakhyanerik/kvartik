@@ -105,6 +105,8 @@ const APART: &[(&str, &[&str])] = &[
             "accounts",
             "regime",
             "micro",
+            "micro_applied",
+            "turnover_after_micro",
             "person",
         ],
     ),

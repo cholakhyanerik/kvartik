@@ -32,7 +32,8 @@ const SAMPLE: &str = concat!(
     r#""accounts":[{"currency":"USD","number":"127027482877","bank":"Ameriabank CJSC","bank_latin":"","#,
     r#""swift":"ARMIAM22","correspondent":"Citibank N.A., New York\nSWIFT: CITIUS33"}],"#,
     r#""activities":["62.01.0","70.22.0"],"kinds":{"70.22.0":"other"},"regime":"turnover","#,
-    r#""micro":[2027,2028],"#,
+    r#""micro":[2027,2028],"micro_applied":{"2027":"2027-02-10"},"#,
+    r#""turnover_after_micro":{"2027":"2027-09-08"},"#,
     r#""person":{"birth_year":1970,"pension_joined":true,"pension_applied":"2019-03-14","#,
     r#""residency":"foreign_with_status","resident":false,"registered":"2022-05-12","#,
     r#""turnover_applied":"2022-05-30","#,
@@ -45,7 +46,8 @@ const EMPTY: &str = concat!(
     r#"{"meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
     r#""data":{"name":{"hy":"","ru":"","en":""},"tin":null,"registration":"","#,
     r#""address":{"hy":"","ru":"","en":""},"phone":"","email":null,"accounts":[],"#,
-    r#""activities":[],"kinds":{},"regime":null,"micro":[],"#,
+    r#""activities":[],"kinds":{},"regime":null,"micro":[],"micro_applied":{},"#,
+    r#""turnover_after_micro":{},"#,
     r#""person":{"birth_year":null,"pension_joined":null,"pension_applied":null,"residency":null,"#,
     r#""resident":null,"registered":null,"turnover_applied":null,"stops":[]}}}"#
 );
@@ -79,6 +81,9 @@ fn data_shape_is_pinned() {
     assert_eq!(data.regime, Some(Regime::Turnover));
     assert_eq!(data.micro, BTreeSet::from([2027, 2028]));
     assert!(!data.micro_in(2026) && data.micro_in(2027));
+    assert_eq!(data.micro_applied_in(2027), Some(day(2027, 2, 10)));
+    assert_eq!(data.micro_applied_in(2028), None);
+    assert_eq!(data.turnover_after_micro_in(2027), Some(day(2027, 9, 8)));
     assert_eq!(data.person.birth_year, Some(1970));
     assert_eq!(data.person.pension_joined, Some(true));
     assert_eq!(data.person.pension_applied, Some(day(2019, 3, 14)));
@@ -107,7 +112,10 @@ fn data_shape_is_pinned() {
 /// все его годы — налог с оборота, как было (Правило 2, задача 100).
 #[test]
 fn profiles_without_micro_years_still_read() {
-    let old = SAMPLE.replacen(r#""micro":[2027,2028],"#, "", 1);
+    let old = SAMPLE
+        .replacen(r#""micro":[2027,2028],"#, "", 1)
+        .replacen(r#""micro_applied":{"2027":"2027-02-10"},"#, "", 1)
+        .replacen(r#""turnover_after_micro":{"2027":"2027-09-08"},"#, "", 1);
     assert!(!old.contains("micro"), "{old}");
     let profile: Profile = serde_json::from_str(&old).expect("профиль версии 20 читается");
     assert!(profile.data().micro.is_empty());
@@ -134,6 +142,66 @@ fn stray_or_too_many_micro_years_are_corruption() {
     assert_eq!(
         Profile::save(None, data, at(1_000)),
         Err(ProfileError::TooMany)
+    );
+}
+
+/// Профиль версии формата 28 — без дней подачи заявлений года
+/// микропредпринимательства — читается с неотмеченными заявлениями (Правило 2,
+/// задача 139).
+#[test]
+fn profiles_without_micro_application_days_still_read() {
+    let old = SAMPLE
+        .replacen(r#""micro_applied":{"2027":"2027-02-10"},"#, "", 1)
+        .replacen(r#""turnover_after_micro":{"2027":"2027-09-08"},"#, "", 1);
+    assert!(
+        !old.contains("micro_applied") && !old.contains("turnover_after_micro"),
+        "{old}"
+    );
+    let profile: Profile = serde_json::from_str(&old).expect("профиль версии 28 читается");
+    assert!(profile.data().micro_applied.is_empty());
+    assert!(profile.data().turnover_after_micro.is_empty());
+    assert_eq!(profile.data().micro, BTreeSet::from([2027, 2028]));
+}
+
+/// День подачи у года без отметки микропредпринимательства — не порча:
+/// снятую на одном устройстве отметку и день с другого складывает слияние
+/// по полям. Расчёт его не читает. А год вне календаря и лишние дни — порча
+/// (Правило 13).
+#[test]
+fn application_days_of_unmarked_years_are_kept_but_not_read() {
+    let mut data = ProfileData {
+        micro: BTreeSet::from([2027]),
+        micro_applied: BTreeMap::from([(2026, day(2026, 2, 1)), (2027, day(2027, 2, 1))]),
+        turnover_after_micro: BTreeMap::from([(2026, day(2026, 8, 1))]),
+        ..ProfileData::default()
+    };
+    let saved = Profile::save(None, data.clone(), at(1_000))
+        .expect("годно")
+        .expect("новый профиль");
+    assert_eq!(saved.data().micro_applied_in(2026), None);
+    assert_eq!(saved.data().micro_applied_in(2027), Some(day(2027, 2, 1)));
+    assert_eq!(saved.data().turnover_after_micro_in(2026), None);
+    data.micro_applied = BTreeMap::from([(0, day(2026, 2, 1))]);
+    assert_eq!(
+        Profile::save(None, data.clone(), at(1_000)),
+        Err(ProfileError::StrayYear)
+    );
+    data.micro_applied = BTreeMap::new();
+    data.turnover_after_micro = (2000..2000 + ProfileData::MAX_MICRO_YEARS as u16 + 1)
+        .map(|year| (year, day(2026, 2, 1)))
+        .collect();
+    assert_eq!(
+        Profile::save(None, data, at(1_000)),
+        Err(ProfileError::TooMany)
+    );
+    let stray = SAMPLE.replacen(
+        r#""turnover_after_micro":{"2027":"2027-09-08"}"#,
+        r#""turnover_after_micro":{"0":"2027-09-08"}"#,
+        1,
+    );
+    assert!(
+        serde_json::from_str::<Profile>(&stray).is_err(),
+        "год 0 прочитан"
     );
 }
 

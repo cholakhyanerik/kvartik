@@ -2075,6 +2075,9 @@ pub(super) enum Alert {
         from: Date,
         why: Leaving,
         threshold: Option<i64>,
+        /// Ушёл с микропредпринимательства по порогу, а заявление о налоге
+        /// с оборота отмечено поданным позже срока (задача 139).
+        late: Option<Date>,
     },
     Unrated(usize),
     YearUnrated(usize),
@@ -2108,6 +2111,7 @@ impl Alert {
                 from,
                 why,
                 threshold,
+                late,
             } => {
                 let limit = threshold
                     .map(|limit| drams(lang, limit))
@@ -2122,10 +2126,20 @@ impl Alert {
                         &[&i18n::date(lang, *from), &code.to_string()],
                     ),
                     Leaving::PreviousYear => fill(t(lang, Key::TaxLeftPrevious), &[&limit]),
-                    Leaving::MicroThreshold => fill(
-                        t(lang, Key::TaxLeftMicroThreshold),
-                        &[&i18n::date(lang, *from), &limit],
-                    ),
+                    Leaving::MicroThreshold => match late {
+                        Some(applied) => fill(
+                            t(lang, Key::TaxLeftMicroOutside),
+                            &[
+                                &i18n::date(lang, *from),
+                                &limit,
+                                &i18n::date(lang, *applied),
+                            ],
+                        ),
+                        None => fill(
+                            t(lang, Key::TaxLeftMicroThreshold),
+                            &[&i18n::date(lang, *from), &limit],
+                        ),
+                    },
                     Leaving::MicroPreviousYear => {
                         fill(t(lang, Key::TaxLeftMicroPrevious), &[&limit])
                     }
@@ -2176,6 +2190,7 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
             from,
             why,
             threshold: tax.threshold,
+            late: tax.applied_outside,
         });
     }
     let gaps = &tax.gaps;
@@ -2247,6 +2262,15 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum Hint {
     CarryUnknown,
+    /// Перенос вычета через год микропредпринимательства цепочка не несёт
+    /// (`QuarterTax::carry_dropped`, задача 139).
+    CarryThroughMicro(u16),
+    /// Налог с оборота после ухода с микропредпринимательства по заявлению
+    /// (`QuarterTax::joined`, задача 139): с какого дня и по какому прочтению.
+    Joined {
+        from: Date,
+        applied: Date,
+    },
     NoDocument(usize),
     PaymentOnly(usize),
     Excluded(usize),
@@ -2267,6 +2291,13 @@ impl Hint {
         let count = |count: usize| i18n::integer(lang, count as i64);
         match self {
             Self::CarryUnknown => t(lang, Key::TaxCarryUnknown).to_owned(),
+            Self::CarryThroughMicro(year) => {
+                fill(t(lang, Key::TaxCarryThroughMicro), &[&year.to_string()])
+            }
+            Self::Joined { from, applied } => fill(
+                t(lang, Key::TaxJoined),
+                &[&i18n::date(lang, *from), &i18n::date(lang, *applied)],
+            ),
             Self::NoDocument(rows) => fill(t(lang, Key::TaxRefusedNoDocument), &[&count(*rows)]),
             Self::PaymentOnly(rows) => fill(t(lang, Key::TaxRefusedPayment), &[&count(*rows)]),
             Self::Excluded(rows) => fill(t(lang, Key::TaxRefusedExcluded), &[&count(*rows)]),
@@ -2327,8 +2358,22 @@ fn near(tax: &QuarterTax, today: Option<Date>) -> Option<Near> {
 /// предупреждение ([`near`]), и доли порога среди них нет.
 fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
     let mut hints = Vec::new();
+    // Переход по заявлению — если на налоге с оборота был хоть день: доход по
+    // закрывающему коду в день перехода выводит из него с того же дня, и о
+    // нём говорит предупреждение (ревью задачи 139).
+    if let Some(joined) = tax.joined
+        && !matches!(tax.regime, Regime::Left { from, .. } if from <= joined.from)
+    {
+        hints.push(Hint::Joined {
+            from: joined.from,
+            applied: joined.applied,
+        });
+    }
     if tax.carry_unknown.is_some() {
         hints.push(Hint::CarryUnknown);
+    }
+    if let Some(year) = tax.carry_dropped {
+        hints.push(Hint::CarryThroughMicro(year));
     }
     let refused = tax.refused;
     if refused.no_document > 0 {

@@ -40,9 +40,13 @@
 //! Заявление нового ИП отмечает сам человек — днём подачи
 //! в профиле (`Person::turnover_applied`, полный прогон 2026-11-10, п. 7):
 //! пропущенное стоит режима, и о нём окно напоминает с дня регистрации, а
-//! после срока говорит, чем это грозит ([`applying`]). О заявлениях
-//! следующих лет и годовых платежах программе никто не сообщает: у них
-//! напоминание до дня срока, а после — следующий срок.
+//! после срока говорит, чем это грозит ([`applying`]). Заявление
+//! о микропредпринимательстве на год и заявление о налоге с оборота после
+//! ухода с него по порогу человек отмечает «Подано» с днём на экране сроков
+//! (`ProfileData::micro_applied`, `turnover_after_micro`; задача 139): без
+//! отметки напоминание о них получал бы и тот, кто уже подал. О заявлениях
+//! о налоге с оборота следующих лет и годовых платежах программе никто не
+//! сообщает: у них напоминание до дня срока, а после — следующий срок.
 //!
 //! # Сроки этого ИП и сроки всех
 //!
@@ -55,7 +59,7 @@ use super::annual::{self, Health, Status, Total};
 use super::closing::Closing;
 use super::paid::{self, Payment};
 use super::rules::{self, HealthBy, Rule, Rules, Source};
-use super::turnover::{Books, Leaving};
+use super::turnover::{self, AfterMicro, Books, Leaving};
 use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::date::{Date, Quarter};
 use crate::model::profile::{Person, Residency};
@@ -120,8 +124,10 @@ pub struct Deadline {
     /// ([`safe`]).
     pub day: Date,
     /// Сделано ли: квартал закрыт — расчёт подан (`tax::closing`); заявление
-    /// нового ИП отмечено днём подачи (`Person::turnover_applied`). О других
-    /// сроках программе никто не сообщает, и у них — `false`.
+    /// нового ИП отмечено днём подачи (`Person::turnover_applied`), заявление
+    /// о микропредпринимательстве и заявление после ухода с него — тоже
+    /// (`ProfileData::micro_applied`, `turnover_after_micro`, задача 139).
+    /// О других сроках программе никто не сообщает, и у них — `false`.
     pub done: bool,
     /// Уплачен ли налог квартала: уплата отмечена (`tax::paid`, задача 140),
     /// и отметка покрывает налог снимка (`paid::Payment::covered`, задача
@@ -562,7 +568,14 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
         }
         let on_turnover_this_year =
             annual.status == Status::Turnover && annual.months.span.is_some();
-        if on_turnover_this_year && let Some(deadline) = application(all, person, year) {
+        // Год микропредпринимательства на налоге с оборота — только после
+        // ухода с него по заявлению (задача 139): заявления 20 февраля у
+        // такого года нет, есть своё — ниже.
+        let micro_year = books.profile.is_some_and(|profile| profile.micro_in(year));
+        if on_turnover_this_year
+            && !micro_year
+            && let Some(deadline) = application(all, person, year)
+        {
             found.push(Deadline {
                 done: applied(person, year),
                 ..deadline
@@ -575,7 +588,14 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
         // об обороте за него и гербовый сбор. Ушедшему с режима посреди года
         // сроки этого года считает бухгалтер (`Status::General`).
         if annual.status == Status::Micro {
-            found.extend(micro_application(all, person, year));
+            found.extend(micro_application(all, person, year).map(|deadline| {
+                Deadline {
+                    done: books
+                        .profile
+                        .is_some_and(|profile| profile.micro_applied_in(year).is_some()),
+                    ..deadline
+                }
+            }));
             found.extend(micro_report(all, year));
             if let Some(due) = annual::micro_due(&annual) {
                 found.push(Deadline::new(Kind::MicroAnnual(year), due));
@@ -587,11 +607,33 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
         // записи `turnover_application`; налоги после ухода считает бухгалтер.
         // Ушедшему по коду (ст. 267, ч. 5, п. 2.1) налог с оборота закрыт тем
         // же кодом (ст. 254, ч. 3, п. 3.1), и заявления нет.
-        if let Some((left, Leaving::MicroThreshold)) = annual.months.left
+        // Подавший отмечает его «Подано» с днём (задача 139), и подавший в срок
+        // дальше на налоге с оборота (`annual.joined`): кварталы и годовые
+        // платежи — выше.
+        let left_micro = match (annual.joined, annual.months.left) {
+            (Some(joined), _) => Some(joined.from),
+            (None, Some((left, Leaving::MicroThreshold))) => Some(left),
+            (None, _) => None,
+        };
+        // Сделан — поданным в срок: заявление до ухода не учитывается, и о
+        // новом напомнить надо (НК, ст. 254, ч. 1, п. 4; ревью задачи 139).
+        if let Some(left) = left_micro
             && let Some(rule) = rules::on(all.turnover_application(), left)
             && let Some(day) = left.add_days(i32::from(rule.after_days))
         {
-            found.push(Deadline::new(Kind::Application(year), day));
+            found.push(Deadline {
+                done: matches!(
+                    turnover::after_micro(books.profile, left),
+                    Some(AfterMicro::OnTime(_))
+                ),
+                ..Deadline::new(Kind::Application(year), day)
+            });
+        }
+        // Отчёт об обороте за год ухода (ст. 270, ч. 1) — подаёт ли его
+        // ушедший посреди года, закон прямо не говорит: срок показывается —
+        // лишний срок безопаснее пропущенного (ревью задачи 139).
+        if annual.joined.is_some() {
+            found.extend(micro_report(all, year));
         }
         // За год до регистрации ИП взноса нет: `tax::annual` смотрит
         // регистрацию только в самом году.
@@ -779,8 +821,9 @@ fn new_ie(person: Option<&Person>, year: u16) -> bool {
         .is_some_and(|day| day.year() == year)
 }
 
-/// Отмечено ли заявление на год `year` поданным: отметка — только у
-/// заявления нового ИП ([`Person::turnover_applied`]).
+/// Отмечено ли заявление о налоге с оборота на год `year` поданным: отметка —
+/// у заявления нового ИП ([`Person::turnover_applied`]); заявление после ухода
+/// с микропредпринимательства отмечает [`between`] сам.
 fn applied(person: Option<&Person>, year: u16) -> bool {
     new_ie(person, year) && person.is_some_and(|person| person.turnover_applied.is_some())
 }
@@ -821,7 +864,12 @@ pub fn applying(books: Books<'_>, today: Date) -> Option<Applying> {
     }
     let year = registered.year();
     let annual = annual::year(books, year);
-    if annual.status != Status::Turnover || annual.months.span.is_none() {
+    // Год микропредпринимательства — и ушедший с него по заявлению (задача
+    // 139): заявление нового ИП у него — о микропредпринимательстве.
+    if annual.status != Status::Turnover
+        || annual.months.span.is_none()
+        || books.profile.is_some_and(|profile| profile.micro_in(year))
+    {
         return None;
     }
     let deadline = application(rules::armenia(), Some(person), year)?;
@@ -998,7 +1046,10 @@ pub fn reminders(books: Books<'_>, today: Date) -> Vec<Reminder> {
     // регистрации на налоге с оборота; заявление после ухода
     // с микропредпринимательства (задача 100) карточки нет — оно здесь.
     let own_card = |kind: Kind| match kind {
-        Kind::Application(year) if new_ie(person, year) => {
+        Kind::Application(year)
+            if new_ie(person, year)
+                && !books.profile.is_some_and(|profile| profile.micro_in(year)) =>
+        {
             let annual = annual::year(books, year);
             annual.status == Status::Turnover && annual.months.span.is_some()
         }

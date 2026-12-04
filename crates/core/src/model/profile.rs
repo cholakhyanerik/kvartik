@@ -315,6 +315,23 @@ pub struct ProfileData {
     /// здесь нет, — налог с оборота, как раньше. Не больше
     /// [`ProfileData::MAX_MICRO_YEARS`]. С версии формата 21.
     pub micro: BTreeSet<u16>,
+    /// День подачи заявления о микропредпринимательстве на год — «Подано»
+    /// на экране сроков (задача 139): отметка года значит «подали или
+    /// подадите», и без дня напоминание о сроке заявления получал бы и тот,
+    /// кто уже подал. День года без отметки в [`Self::micro`] расчёт не
+    /// читает ([`Self::micro_applied_in`]). Форма профиля этих дней не правит
+    /// — их правит своя команда, а форма берёт их из профиля, прочитанного
+    /// в транзакции записи. Не больше [`ProfileData::MAX_MICRO_YEARS`].
+    /// С версии формата 29.
+    pub micro_applied: BTreeMap<u16, Date>,
+    /// День подачи заявления о налоге с оборота у ушедшего с
+    /// микропредпринимательства посреди года по порогу (задача 139): подал
+    /// в 20 дней после дня ухода — плательщик налога с оборота с этого дня до
+    /// конца года (НК, ст. 254, ч. 1, п. 3), иначе — НДС (ст. 59, ч. 1, п. 3).
+    /// Ключ — год ухода из [`Self::micro`]; что из дня следует, решают
+    /// правила года (`tax::turnover`). Не больше
+    /// [`ProfileData::MAX_MICRO_YEARS`]. С версии формата 29.
+    pub turnover_after_micro: BTreeMap<u16, Date>,
     pub person: Person,
 }
 
@@ -339,6 +356,12 @@ struct ProfileDataFields {
     /// налог с оборота.
     #[serde(default)]
     micro: BTreeSet<u16>,
+    /// С версии формата 29 (задача 139): у профиля прежних версий дней
+    /// подачи нет.
+    #[serde(default)]
+    micro_applied: BTreeMap<u16, Date>,
+    #[serde(default)]
+    turnover_after_micro: BTreeMap<u16, Date>,
     person: Person,
 }
 
@@ -373,7 +396,9 @@ impl ProfileData {
         let fits = self.accounts.len() <= Self::MAX_ACCOUNTS
             && self.activities.len() <= Self::MAX_ACTIVITIES
             && self.person.stops.len() <= Self::MAX_STOPS
-            && self.micro.len() <= Self::MAX_MICRO_YEARS;
+            && self.micro.len() <= Self::MAX_MICRO_YEARS
+            && self.micro_applied.len() <= Self::MAX_MICRO_YEARS
+            && self.turnover_after_micro.len() <= Self::MAX_MICRO_YEARS;
         if !fits {
             return Err(ProfileError::TooMany);
         }
@@ -384,10 +409,14 @@ impl ProfileData {
         {
             return Err(ProfileError::StrayKind);
         }
-        if self
-            .micro
-            .iter()
-            .any(|year| !(Date::MIN_YEAR..=Date::MAX_YEAR).contains(year))
+        // Дни подачи — у любого года календаря, а не только отмеченного: снятую
+        // отметку года на одном устройстве и день на другом слияние по полям
+        // складывает (`format::fields`), и такой профиль — не порча, а день,
+        // который расчёт не читает.
+        let calendar = |year: &u16| (Date::MIN_YEAR..=Date::MAX_YEAR).contains(year);
+        if !self.micro.iter().all(calendar)
+            || !self.micro_applied.keys().all(calendar)
+            || !self.turnover_after_micro.keys().all(calendar)
         {
             return Err(ProfileError::StrayYear);
         }
@@ -399,6 +428,25 @@ impl ProfileData {
     /// платежи, — решают правила года (`tax`).
     pub fn micro_in(&self, year: u16) -> bool {
         self.micro.contains(&year)
+    }
+
+    /// День подачи заявления о микропредпринимательстве на год `year`; `None` —
+    /// не отмечен или год не отмечен микропредпринимательством.
+    pub fn micro_applied_in(&self, year: u16) -> Option<Date> {
+        self.micro_applied
+            .get(&year)
+            .copied()
+            .filter(|_| self.micro_in(year))
+    }
+
+    /// День подачи заявления о налоге с оборота после ухода с
+    /// микропредпринимательства в году `year` (НК, ст. 254, ч. 1, п. 3);
+    /// `None` — не отмечен или год не отмечен микропредпринимательством.
+    pub fn turnover_after_micro_in(&self, year: u16) -> Option<Date> {
+        self.turnover_after_micro
+            .get(&year)
+            .copied()
+            .filter(|_| self.micro_in(year))
     }
 }
 
@@ -416,6 +464,8 @@ impl<'de> Deserialize<'de> for ProfileData {
             kinds,
             regime,
             micro,
+            micro_applied,
+            turnover_after_micro,
             person,
         } = ProfileDataFields::deserialize(deserializer)?;
         let data = Self {
@@ -430,6 +480,8 @@ impl<'de> Deserialize<'de> for ProfileData {
             kinds,
             regime,
             micro,
+            micro_applied,
+            turnover_after_micro,
             person,
         };
         data.check().map_err(|error| match error {

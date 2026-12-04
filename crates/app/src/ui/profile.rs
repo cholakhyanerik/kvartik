@@ -192,21 +192,36 @@ impl Profiles {
         })
     }
 
-    /// Отметить день подачи заявления о налоге с оборота нового ИП (`Some`) или
-    /// снять отметку (`None`) — с карточки на главном экране (полный прогон
-    /// 2026-11-10, п. 7). Команда ядра — `Profile::save` над профилем,
-    /// прочитанным в той же транзакции: правка из другой вкладки не теряется,
-    /// а остальные поля остаются как были. Профиля нет — отмечать нечего:
-    /// карточки без него не бывает.
+    /// Отметить день подачи заявления `filing` (`Some`) или снять отметку
+    /// (`None`): заявления нового ИП — с карточки на главном экране (полный
+    /// прогон 2026-11-10, п. 7), заявлений года микропредпринимательства — на
+    /// экране сроков (задача 139). Команда ядра — `Profile::save` над
+    /// профилем, прочитанным в той же транзакции: правка из другой вкладки не
+    /// теряется, а остальные поля остаются как были. Профиля нет — отмечать
+    /// нечего: срока заявления без него не бывает.
     pub(super) async fn mark_applied(
         &self,
         store: &Store,
+        filing: Filing,
         day: Option<Date>,
     ) -> Result<(), StoreError> {
         let tx = store.write()?;
         let existing = Profile::current(tx.all::<Profile>().await?).ok_or(StoreError::Failed)?;
         let mut data = existing.data().clone();
-        data.person.turnover_applied = day;
+        let days = match filing {
+            Filing::NewIe => {
+                data.person.turnover_applied = day;
+                None
+            }
+            Filing::Micro(year) => Some((&mut data.micro_applied, year)),
+            Filing::AfterMicro(year) => Some((&mut data.turnover_after_micro, year)),
+        };
+        if let Some((days, year)) = days {
+            match day {
+                Some(day) => days.insert(year, day),
+                None => days.remove(&year),
+            };
+        }
         let mut writes = Writes::default();
         let profile = match Profile::save(Some(existing.clone()), data, clock::now()) {
             Ok(Some(profile)) => {
@@ -231,6 +246,18 @@ impl Profiles {
             Err(error) => self.state.set(State::Failed(error)),
         }
     }
+}
+
+/// Какое заявление отмечено днём подачи ([`Profiles::mark_applied`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Filing {
+    /// О налоге с оборота нового ИП (`Person::turnover_applied`).
+    NewIe,
+    /// О микропредпринимательстве на год (`ProfileData::micro_applied`).
+    Micro(u16),
+    /// О налоге с оборота после ухода с микропредпринимательства в году
+    /// (`ProfileData::turnover_after_micro`).
+    AfterMicro(u16),
 }
 
 /// Профиль, с которым работает окно, и его логотип — одним чтением.
@@ -1067,6 +1094,11 @@ impl Form {
             kinds,
             regime: self.regime.get_untracked(),
             micro: self.micro.get_untracked(),
+            // Дни подачи заявлений года микропредпринимательства форма не
+            // правит: их берёт `save` из профиля, прочитанного в транзакции
+            // записи (задача 139).
+            micro_applied: BTreeMap::new(),
+            turnover_after_micro: BTreeMap::new(),
             person: Person {
                 birth_year,
                 pension_joined: self.pension_joined.get_untracked(),
@@ -1315,6 +1347,18 @@ async fn save(
 ) -> Result<Profile, StoreError> {
     let tx = store.write()?;
     let existing = Profile::current(tx.all::<Profile>().await?);
+    // Дни подачи заявлений года микропредпринимательства правит экран сроков
+    // (задача 139), и форма, открытая раньше отметки, её не сотрёт: дни — из
+    // профиля этой транзакции, как есть. И день года, с которого форма сняла
+    // отметку, остаётся: расчёт его не читает, а правка карты формой, которой
+    // человек не просил, получила бы момент правки и при слиянии по полям
+    // перекрыла бы отметку другого года с другого устройства (ревью задачи
+    // 139).
+    let mut data = data;
+    if let Some(existing) = &existing {
+        data.micro_applied = existing.data().micro_applied.clone();
+        data.turnover_after_micro = existing.data().turnover_after_micro.clone();
+    }
     let now = clock::now();
     let unchanged = existing.clone();
     let mut writes = Writes::default();

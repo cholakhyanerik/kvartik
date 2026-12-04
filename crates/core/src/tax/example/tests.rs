@@ -600,3 +600,63 @@ fn the_plain_code_is_plain() {
             .all(|list| !list.contains(&code))
     );
 }
+
+/// Сравнение с микропредпринимательством (задача 139): производство с
+/// оборотом 1 000 000 ֏ в квартал — 4 000 000 за прошлый и за этот год, не
+/// больше порога 24 000 000 (НК, ст. 267, ч. 3; ст. 268, ч. 1, п. 2): тот же
+/// 2026 год на микропредпринимательстве — без налога на прибыль (ст. 269,
+/// ч. 1), гербовый сбор по шкале 2026 года — 12 000 ֏ (ՀՕ-245-Ն, ст. 12, ч. 1,
+/// п. 2), и это весь итог к 20 апреля 2027 года. IT (разработка программ,
+/// ст. 267, ч. 5, п. 2), торговле (п. 1) и аренде (п. 11) сравнения нет, как
+/// и обороту 7 000 000 ֏ в квартал: за прошлый год — 28 000 000, больше
+/// порога. Ответ называет год и порог, а день заявления — 20 февраля.
+#[test]
+fn an_open_kind_under_the_micro_threshold_is_compared() {
+    let mut wrong = Vec::new();
+    let got = example(&input(IncomeKind::Production, 1_000_000, 0), today());
+    match &got.micro {
+        Some(micro) => {
+            if micro.status != Status::Micro
+                || micro.stamp.amount() != Some(12_000)
+                || Total::of(micro).sum != Some(12_000)
+                || Total::of(micro).due != Some(day(2027, 4, 20))
+            {
+                wrong.push(format!(
+                    "производство: {:?}, {:?}, {:?}",
+                    micro.status,
+                    micro.stamp,
+                    Total::of(micro)
+                ));
+            }
+        }
+        None => wrong.push("у производства нет сравнения".to_owned()),
+    }
+    for kind in [IncomeKind::HighTech, IncomeKind::Trade, IncomeKind::Rent] {
+        if example(&input(kind, 1_000_000, 0), today()).micro.is_some() {
+            wrong.push(format!("сравнение у {kind:?}"));
+        }
+    }
+    if example(&input(IncomeKind::Production, 7_000_000, 0), today())
+        .micro
+        .is_some()
+    {
+        wrong.push("сравнение сверх порога".to_owned());
+    }
+    for lang in Lang::ALL {
+        let text = answer(lang, &raw(IncomeKind::Production, "1000000"), today());
+        let head = fill(t(lang, Key::CalcMicroHead), &["2026"]);
+        let about = fill(
+            t(lang, Key::CalcMicroAbout),
+            &[&amd(lang, 24_000_000), &i18n::deadline_day(lang, 2, 20)],
+        );
+        for expected in [head, about] {
+            if !text.blocks.iter().any(|block| block.text == expected) {
+                wrong.push(format!("{lang:?}: нет «{expected}»"));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "сравнение с микропредпринимательством: {wrong:#?}"
+    );
+}

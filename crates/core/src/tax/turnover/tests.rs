@@ -3437,3 +3437,277 @@ fn a_micro_quarter_misses_what_decides_the_regime() {
         "пропуски года микропредпринимательства: {wrong:#?}"
     );
 }
+
+/// Профиль года микропредпринимательства 2026 с днём заявления о налоге
+/// с оборота после ухода с него (задача 139).
+fn joined_profile(codes: &[&str], applied: Option<Date>) -> ProfileData {
+    let mut data = micro(codes, &[2026]);
+    if let Some(applied) = applied {
+        data.turnover_after_micro.insert(2026, applied);
+    }
+    data
+}
+
+/// Ушёл с микропредпринимательства по порогу и подал заявление в срок —
+/// плательщик налога с оборота с дня ухода до конца года (НК, ст. 254, ч. 1,
+/// п. 3; задача 139). Оборот: 20 000 000 ֏ 10 февраля, 10 августа — два
+/// дохода по 3 000 000 и 2 000 000: каким бы ни был их порядок в дне, вторым
+/// порог 24 000 000 превышен (ст. 268, ч. 1, п. 2), и с этого дня — налог
+/// с оборота; день ухода — весь в нём (прочтение программы «с дня ухода»,
+/// как у закрывающего кода), поэтому в налог идут оба дохода дня. Срок
+/// заявления — 20-й день после ухода, 30 августа 2026 года, воскресенье, —
+/// переносится на понедельник 31 августа: заявление 31 августа — в срок.
+///
+/// III квартал: доход 5 000 000 + 1 000 000 (5 сентября) = 6 000 000 ֏,
+/// прочая деятельность 10 % = 600 000. Расход 1 000 000 5 августа — до ухода,
+/// расход микропредпринимательства: в вычет не идёт. Расход 600 000
+/// 1 сентября — 6 % = 36 000. Предел 4,5 % = 270 000; 600 000 − 36 000 =
+/// 564 000 больше предела — налог 564 000. Оборот года 26 000 000, порог —
+/// уже налога с оборота, 115 000 000. II квартал — ещё микропредприятие,
+/// IV — налог с оборота: 2 000 000 × 10 % = 200 000. Числа — вручную.
+#[test]
+fn leaving_micro_with_an_application_is_turnover_from_that_day() {
+    let applied = day(2026, 8, 31);
+    let profile = joined_profile(&["90.01.0"], Some(applied));
+    let books = [
+        income(day(2026, 2, 10), 20_000_000, None),
+        ordinary(day(2026, 8, 5), 1_000_000),
+        income(day(2026, 8, 10), 3_000_000, None),
+        income(day(2026, 8, 10), 2_000_000, None),
+        ordinary(day(2026, 9, 1), 600_000),
+        income(day(2026, 9, 5), 1_000_000, None),
+        income(day(2026, 11, 1), 2_000_000, None),
+    ];
+    let mut wrong = Vec::new();
+    let joined = Some(Joined {
+        from: day(2026, 8, 10),
+        applied,
+    });
+    let second = tax(Some(&profile), &books, &[], quarter(2026, 2));
+    if second.regime != Regime::Micro || second.joined.is_some() || second.tax != 0 {
+        wrong.push(format!(
+            "II квартал: {:?}, {:?}",
+            second.regime, second.joined
+        ));
+    }
+    let third = tax(Some(&profile), &books, &[], quarter(2026, 3));
+    if third.regime != Regime::Turnover || third.joined != joined || third.micro() {
+        wrong.push(format!(
+            "III квартал: {:?}, {:?}",
+            third.regime, third.joined
+        ));
+    }
+    if third.lines
+        != [other(
+            6_000_000, 600_000, 600_000, 36_000, 0, 270_000, 564_000, 0,
+        )]
+        || third.tax != 564_000
+        || !third.complete()
+    {
+        wrong.push(format!(
+            "III квартал: {:?}, налог {}",
+            third.lines, third.tax
+        ));
+    }
+    if (third.year_turnover, third.threshold) != (26_000_000, Some(115_000_000)) {
+        wrong.push(format!(
+            "оборот и порог: {} и {:?}",
+            third.year_turnover, third.threshold
+        ));
+    }
+    let fourth = tax(Some(&profile), &books, &[], quarter(2026, 4));
+    if fourth.regime != Regime::Turnover
+        || fourth.lines != [other(2_000_000, 200_000, 0, 0, 0, 90_000, 200_000, 0)]
+    {
+        wrong.push(format!(
+            "IV квартал: {:?}, {:?}",
+            fourth.regime, fourth.lines
+        ));
+    }
+    if after_micro(Some(&profile), day(2026, 8, 10)) != Some(AfterMicro::OnTime(applied)) {
+        wrong.push("заявление 31 августа — не в срок".to_owned());
+    }
+    assert!(wrong.is_empty(), "налог с оборота после ухода: {wrong:#?}");
+}
+
+/// Заявление позже срока (1 сентября — после понедельника 31 августа), раньше
+/// дня ухода (5 августа: такое не учитывается, и подают новое — НК, ст. 254,
+/// ч. 1, п. 4) или без дня в профиле — не налог с оборота: с дня ухода НДС
+/// (ст. 59, ч. 1, п. 3), к бухгалтеру, как до задачи 139. День года без отметки
+/// микропредпринимательства — не заявление.
+#[test]
+fn a_late_or_missing_application_leaves_micro_to_the_accountant() {
+    let books = [
+        income(day(2026, 2, 10), 20_000_000, None),
+        income(day(2026, 8, 10), 5_000_000, None),
+    ];
+    let left = Regime::Left {
+        from: day(2026, 8, 10),
+        why: Leaving::MicroThreshold,
+    };
+    let late = day(2026, 9, 1);
+    let mut wrong = Vec::new();
+    for (case, profile) in [
+        ("позже срока", joined_profile(&["90.01.0"], Some(late))),
+        // Поданное до ухода не учитывается (НК, ст. 254, ч. 1, п. 4).
+        (
+            "раньше ухода",
+            joined_profile(&["90.01.0"], Some(day(2026, 8, 5))),
+        ),
+        ("без дня", joined_profile(&["90.01.0"], None)),
+    ] {
+        let got = tax(Some(&profile), &books, &[], quarter(2026, 3));
+        if got.regime != left || got.joined.is_some() || !got.lines.is_empty() {
+            wrong.push(format!(
+                "{case}: {:?}, {:?}, {:?}",
+                got.regime, got.joined, got.lines
+            ));
+        }
+    }
+    let outside_profile = joined_profile(&["90.01.0"], Some(late));
+    if after_micro(Some(&outside_profile), day(2026, 8, 10)) != Some(AfterMicro::Outside(late)) {
+        wrong.push("1 сентября — не позже срока".to_owned());
+    }
+    // Окно называет поздний день: с ухода — НДС.
+    let named = tax(Some(&outside_profile), &books, &[], quarter(2026, 3)).applied_outside;
+    let without = tax(
+        Some(&joined_profile(&["90.01.0"], None)),
+        &books,
+        &[],
+        quarter(2026, 3),
+    );
+    if named != Some(late) || without.applied_outside.is_some() {
+        wrong.push(format!(
+            "поздний день: {named:?}, без дня: {:?}",
+            without.applied_outside
+        ));
+    }
+    let mut stray = joined_profile(&["90.01.0"], None);
+    stray.turnover_after_micro.insert(2025, day(2026, 8, 20));
+    if tax(Some(&stray), &books, &[], quarter(2026, 3))
+        .joined
+        .is_some()
+    {
+        wrong.push("день 2025 года ушёл в 2026".to_owned());
+    }
+    assert!(wrong.is_empty(), "заявление после ухода: {wrong:#?}");
+}
+
+/// После ухода с микропредпринимательства по заявлению режим кончают уже
+/// правила налога с оборота (задача 139): код 69 закрывает налог с оборота
+/// (НК, ст. 254, ч. 3, п. 3.1), а микропредпринимательство кодом не закрывал
+/// (ст. 267, ч. 5, п. 2.1 — 70, 78.2, 78.3; у 69 — только предупреждение).
+/// Доход по нему 20 февраля — ещё микропредприятие; 5 октября, после ухода
+/// 10 августа, — со дня этой услуги не налог с оборота (ст. 255, ч. 1, п. 3).
+/// IV квартал: доход 1 октября 1 000 000 × 10 % = 100 000.
+#[test]
+fn after_joining_the_turnover_codes_end_the_regime() {
+    let profile = joined_profile(&["90.01.0", "69.10.0"], Some(day(2026, 8, 20)));
+    let books = [
+        income(day(2026, 2, 20), 1_000_000, Some("69.10.0")),
+        income(day(2026, 3, 1), 19_000_000, Some("90.01.0")),
+        income(day(2026, 8, 10), 5_000_000, Some("90.01.0")),
+        income(day(2026, 10, 1), 1_000_000, Some("90.01.0")),
+        income(day(2026, 10, 5), 500_000, Some("69.10.0")),
+    ];
+    let mut wrong = Vec::new();
+    let first = tax(Some(&profile), &books, &[], quarter(2026, 1));
+    if first.regime != Regime::Micro {
+        wrong.push(format!("I квартал: {:?}", first.regime));
+    }
+    let fourth = tax(Some(&profile), &books, &[], quarter(2026, 4));
+    let left = Regime::Left {
+        from: day(2026, 10, 5),
+        why: Leaving::Code(code("69.10.0")),
+    };
+    if fourth.regime != left
+        || fourth.lines != [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)]
+    {
+        wrong.push(format!(
+            "IV квартал: {:?}, {:?}",
+            fourth.regime, fourth.lines
+        ));
+    }
+    assert!(wrong.is_empty(), "коды после ухода: {wrong:#?}");
+}
+
+/// Перенос вычета через год микропредпринимательства (вопрос 22 письма ՊԵԿ,
+/// задача 139): IV квартал 2025 года на налоге с оборота оставил перенос —
+/// доход 100 000 ֏ × 10 % = 10 000, расход 950 000 × 6 % = 57 000, предел
+/// 4,5 % = 4 500: налог 4 500, перенос 57 000 − (10 000 − 4 500) = 51 500.
+/// 2026 год — микропредпринимательство, 2027-й — снова налог с оборота:
+/// цепочка переноса через год микропредприятия не несёт, и I квартал 2027
+/// года называет это (`carry_dropped`), а без перенесённого слов нет.
+#[test]
+fn a_carry_through_a_micro_year_is_named() {
+    let profile = micro(&["90.01.0"], &[2026]);
+    let books = [
+        income(day(2025, 10, 1), 100_000, None),
+        ordinary(day(2025, 10, 2), 950_000),
+        income(day(2027, 1, 15), 1_000_000, None),
+    ];
+    let mut wrong = Vec::new();
+    let fourth = tax(Some(&profile), &books, &[], quarter(2025, 4));
+    if fourth
+        .lines
+        .first()
+        .and_then(|line| line.deduction)
+        .map(|deduction| deduction.carry_out)
+        != Some(51_500)
+    {
+        wrong.push(format!("IV квартал 2025: {:?}", fourth.lines));
+    }
+    let next = tax(Some(&profile), &books, &[], quarter(2027, 1));
+    if next.carry_dropped != Some(2026) {
+        wrong.push(format!("I квартал 2027: {:?}", next.carry_dropped));
+    }
+    if next.lines != [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)] {
+        wrong.push(format!("I квартал 2027 без переноса: {:?}", next.lines));
+    }
+    let quiet = [
+        income(day(2025, 10, 1), 100_000, None),
+        income(day(2027, 1, 15), 1_000_000, None),
+    ];
+    if tax(Some(&profile), &quiet, &[], quarter(2027, 1))
+        .carry_dropped
+        .is_some()
+    {
+        wrong.push("без переноса — слова о нём".to_owned());
+    }
+    assert!(
+        wrong.is_empty(),
+        "перенос через год микропредпринимательства: {wrong:#?}"
+    );
+}
+
+/// Квартал перехода на налог с оборота несёт пропуски периода
+/// микропредпринимательства (ревью задачи 139): доход «аренда, проценты,
+/// роялти» 1 февраля — по действующему договору режим мог кончиться ещё тогда
+/// (НК, ст. 267, ч. 5, п. 11; ст. 268, ч. 1, п. 3), и день ухода под вопросом:
+/// III квартал неполон, как I квартал, и не закрывается, а налог считается.
+/// Без такого дохода тот же квартал полон.
+#[test]
+fn the_joined_quarter_keeps_the_gaps_of_the_micro_period() {
+    let profile = joined_profile(&["90.01.0"], Some(day(2026, 8, 20)));
+    let rent = [
+        income_as(day(2026, 2, 1), 300_000, IncomeKind::Rent),
+        income(day(2026, 3, 1), 20_000_000, None),
+        income(day(2026, 8, 10), 5_000_000, None),
+    ];
+    let mut wrong = Vec::new();
+    let third = tax(Some(&profile), &rent, &[], quarter(2026, 3));
+    if third.joined.is_none() || third.gaps.micro_rent != 1 || third.complete() {
+        wrong.push(format!(
+            "с арендой: {:?}, пропуски {:?}",
+            third.joined, third.gaps
+        ));
+    }
+    if third.closable(day(2026, 12, 1)) {
+        wrong.push("квартал с арендой закрывается".to_owned());
+    }
+    let clean = tax(Some(&profile), &rent[1..], &[], quarter(2026, 3));
+    if !clean.complete() || clean.joined.is_none() {
+        wrong.push(format!("без аренды: {:?}", clean.gaps));
+    }
+    assert!(wrong.is_empty(), "пропуски периода микро: {wrong:#?}");
+}

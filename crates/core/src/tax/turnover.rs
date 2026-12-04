@@ -105,8 +105,17 @@
 //!   [`Leaving::MicroCode`]).
 //!
 //! Ушедший с режима — плательщик налога с оборота, если в 20 дней подал о нём
-//! заявление (ст. 254, ч. 1, п. 3), иначе НДС (ст. 59, ч. 1, п. 3): какой из
-//! двух, программа не знает, и окно говорит «к бухгалтеру». Закрытые виды
+//! заявление (ст. 254, ч. 1, п. 3), иначе НДС (ст. 59, ч. 1, п. 3). Подал ли,
+//! программа знает по дню заявления в профиле (`ProfileData::turnover_after_micro`,
+//! задача 139): подан не позже срока ([`joining`]) — с дня ухода до конца года
+//! налог с оборота по общим правилам ([`Joined`]), а без дня или позже срока
+//! окно говорит «к бухгалтеру». Прочтение программы, а не слова закона
+//! (решение агента 2026-12-04, предложено человеку): «с дня ухода»
+//! («դադարելու օրվանից») — весь этот день, как у закрывающего кода, поэтому
+//! сделка, на которой превышен порог, и доход того же дня — целиком в налоге
+//! с оборота; расходы до дня ухода — расходы микропредпринимательства и не
+//! вычитаются; порог налога с оборота считается по обороту всего года. Окно
+//! так и говорит и советует сверить с бухгалтером. Закрытые виды
 //! услуг, названные словами (ст. 267, ч. 5, п. 2), и договоры роялти, аренды
 //! и процентов (п. 11) программа по кодам не узнаёт — окно о них говорит
 //! словами. Всё — по закону, сверено по тексту arlis 230455, 171781, 201067,
@@ -512,10 +521,67 @@ impl Leaving {
     }
 }
 
+/// Налог с оборота после ухода с микропредпринимательства по порогу
+/// (задача 139): заявление о нём подано не позже срока ([`joining`]), и с дня
+/// ухода до конца года ИП — плательщик налога с оборота (НК, ст. 254, ч. 1,
+/// п. 3; шапка модуля, «Микропредпринимательство»).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Joined {
+    /// День ухода с микропредпринимательства — первый день налога с оборота.
+    pub from: Date,
+    /// День подачи заявления, отмеченный в профиле.
+    pub applied: Date,
+}
+
+/// Заявление о налоге с оборота у ушедшего с микропредпринимательства по
+/// порогу в день `left` (задача 139).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum AfterMicro {
+    /// Подано этого дня — не позже 20-го дня после ухода (с переносом
+    /// с нерабочего дня, как его показывает экран сроков).
+    OnTime(Date),
+    /// Подано этого дня — не в 20 дней с дня ухода: раньше него (такое
+    /// заявление не учитывается — НК, ст. 254, ч. 1, п. 4) или позже срока.
+    /// С дня ухода — НДС (ст. 59, ч. 1, п. 3), к бухгалтеру.
+    Outside(Date),
+}
+
+/// Что известно о заявлении о налоге с оборота у ушедшего с
+/// микропредпринимательства по порогу в день `left`: день из профиля
+/// (`ProfileData::turnover_after_micro`) против срока — 20 дней после ухода
+/// по записи `turnover_application` (НК, ст. 254, ч. 1, п. 3), с переносом
+/// с нерабочего дня (`tax::deadlines::last_day`), как у срока на экране сроков.
+/// День раньше ухода — не в срок: заявление, поданное до ухода, «հաշվի չի
+/// առնվում», и новое подают с дня ухода по 20-й день (НК, ст. 254, ч. 1,
+/// п. 4; по закону, сверено по тексту arlis 230455 2026-12-04; ревью задачи
+/// 139). `None` — дня нет или правила заявления на этот день нет.
+pub fn after_micro(profile: Option<&ProfileData>, left: Date) -> Option<AfterMicro> {
+    let applied = profile?.turnover_after_micro_in(left.year())?;
+    let rule = rules::on(rules::armenia().turnover_application(), left)?;
+    let due = super::deadlines::last_day(left.add_days(i32::from(rule.after_days))?);
+    Some(if left <= applied && applied <= due {
+        AfterMicro::OnTime(applied)
+    } else {
+        AfterMicro::Outside(applied)
+    })
+}
+
+/// День заявления, если оно подано в срок ([`after_micro`]): с дня ухода
+/// `left` — налог с оборота.
+fn joining(profile: Option<&ProfileData>, left: Date) -> Option<Date> {
+    match after_micro(profile, left)? {
+        AfterMicro::OnTime(applied) => Some(applied),
+        AfterMicro::Outside(_) => None,
+    }
+}
+
 /// Режим в квартале.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Regime {
-    /// Весь квартал — плательщик налога с оборота.
+    /// Весь квартал — плательщик налога с оборота. В году
+    /// микропредпринимательства — с дня ухода с него по порогу и заявлению
+    /// ([`QuarterTax::joined`], задача 139): доход и расходы до этого дня
+    /// в расчёт не идут.
     Turnover,
     /// Весь квартал — микропредприятие: налогов с деятельности нет (НК,
     /// ст. 269, ч. 1; задача 100).
@@ -562,6 +628,22 @@ pub struct QuarterTax {
     /// `None` — был, или день регистрации неизвестен (Правило 6: неизвестное
     /// — не «ещё не был»).
     pub not_yet: Option<NotYet>,
+    /// В году микропредпринимательства ИП ушёл с него по порогу и подал
+    /// заявление в срок — налог с оборота с этого дня (задача 139); `None` —
+    /// нет. Порог в [`Self::threshold`] тогда — налога с оборота.
+    pub joined: Option<Joined>,
+    /// Ушёл с микропредпринимательства по порогу, а заявление о налоге
+    /// с оборота отмечено поданным этого дня — не в 20 дней с дня ухода
+    /// ([`AfterMicro::Outside`]): с дня ухода — НДС, к бухгалтеру (задача 139).
+    /// `None` — нет.
+    pub applied_outside: Option<Date>,
+    /// Перенос вычета (ст. 258, ч. 7) пришёл к кварталу этого года
+    /// микропредпринимательства, и цепочка его дальше не несёт: квартал
+    /// микропредприятия строк не имеет. Прерывает ли год
+    /// микропредпринимательства перенос, закон прямо не говорит (вопрос 22
+    /// письма ՊԵԿ, `docs/letters/README.md`; задача 139), и окно у квартала со
+    /// строкой с вычетом говорит «сверьте». `None` — не было.
+    pub carry_dropped: Option<u16>,
 }
 
 /// Квартал до регистрации ИП — по образцу года до неё
@@ -1018,11 +1100,18 @@ fn chain_from(start: Quarter) -> Date {
 fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter) -> QuarterTax {
     let (start, mut carry, mut unknown) = start;
     let mut incomplete = None;
+    let mut dropped = None;
     let mut current = start;
     while current < quarter {
         let tax = compute(books, span, current, &carry);
         if incomplete.is_none() && !tax.complete() && tax.regime == Regime::Turnover {
             incomplete = Some(current);
+        }
+        // Квартал микропредпринимательства строк не имеет, и перенос, пришедший
+        // к нему, дальше не идёт: так ли это по закону, он прямо не говорит
+        // (`QuarterTax::carry_dropped`, задача 139).
+        if tax.micro() && carry.values().any(|carry| *carry > 0) {
+            dropped = Some(current.year());
         }
         carry = tax.carry_out();
         // С уходом с режима цепочка кончилась: спрашивать больше не о чем.
@@ -1039,6 +1128,7 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
     // он только строкам с вычетом.
     if tax.lines.iter().any(|line| line.deduction.is_some()) {
         tax.gaps.previous = incomplete;
+        tax.carry_dropped = dropped;
     }
     // Неизвестный перенос тянется по всей цепочке, а не только в её первом
     // квартале: важен он только строкам, у которых мог быть.
@@ -1055,17 +1145,21 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
 /// Режим года `year` к его концу — для годовых платежей (`tax::annual`):
 /// ушёл ли ИП с налога с оборота и с какого дня. Считается так же, как
 /// у квартала ([`quarter`]): по порогу прошлого и этого года и по доходу
-/// с кодом, закрывающим налог с оборота. `span` — строки книги с начала
-/// прошлого года по конец этого. Ошибка — только переполнение от
-/// испорченных данных.
+/// с кодом, закрывающим налог с оборота. В году микропредпринимательства —
+/// и с какого дня ИП на налоге с оборота по заявлению после ухода с него
+/// ([`Joined`], задача 139). `span` — строки книги с начала прошлого года по
+/// конец этого. Ошибка — только переполнение от испорченных данных.
 pub(crate) fn year_regime(
     span: &Span<'_>,
     profile: Option<&ProfileData>,
     year: u16,
-) -> Result<Regime, MoneyError> {
+) -> Result<(Regime, Option<Joined>), MoneyError> {
     match Quarter::new(year, 4) {
-        Some(quarter) => Ok(self::year(span, profile, quarter)?.regime),
-        None => Ok(Regime::Turnover),
+        Some(quarter) => {
+            let year = self::year(span, profile, quarter)?;
+            Ok((year.regime, year.joined))
+        }
+        None => Ok((Regime::Turnover, None)),
     }
 }
 
@@ -1193,6 +1287,11 @@ struct Year {
     /// микропредпринимательства по конец квартала, до ухода с режима
     /// ([`Gaps::micro_rent`]); в году налога с оборота — ноль.
     micro_rent: usize,
+    /// Ушёл с микропредпринимательства по порогу и подал заявление в срок —
+    /// дальше налог с оборота ([`Joined`], задача 139).
+    joined: Option<Joined>,
+    /// Ушёл по порогу, а заявление подано не в срок, этого дня.
+    applied_outside: Option<Date>,
 }
 
 /// Режим года по конец квартала `quarter`: порог прошлого и этого года
@@ -1212,6 +1311,8 @@ fn year(
             threshold: None,
             unrated: 0,
             micro_rent: 0,
+            joined: None,
+            applied_outside: None,
         });
     };
     let micro = profile.is_some_and(|profile| profile.micro_in(quarter.year()));
@@ -1225,22 +1326,17 @@ fn year(
     let threshold_lumas = threshold.and_then(Lumas::from_drams).map(Lumas::get);
     // Режим, в котором ИП остаётся, и почему уходит: у микропредприятия —
     // свои порог и коды, а в налог с оборота не идёт ничего.
-    let (stay, previous_why, threshold_why) = if micro {
-        (
-            Regime::Micro,
-            Leaving::MicroPreviousYear,
-            Leaving::MicroThreshold,
-        )
+    let (stay, previous_why) = if micro {
+        (Regime::Micro, Leaving::MicroPreviousYear)
     } else {
-        (Regime::Turnover, Leaving::PreviousYear, Leaving::Threshold)
+        (Regime::Turnover, Leaving::PreviousYear)
     };
-    let closes = |code: &ActivityCode, on: Date| {
-        if micro {
-            micro_excluded(code, on).is_some()
-        } else {
-            excluded(code, on).is_some()
-        }
-    };
+    // Порог налога с оборота — и у года микропредпринимательства: ушедшему
+    // с него по заявлению он дальше и действует (задача 139).
+    let turnover_threshold = rules::on(all.turnover_threshold(), start).map(|rule| rule.amount);
+    let turnover_lumas = turnover_threshold
+        .and_then(Lumas::from_drams)
+        .map(Lumas::get);
     let income = |rows: &[Row<'_>]| -> Vec<(Date, RecordId, Option<ActivityCode>, Option<Lumas>)> {
         rows.iter()
             .filter(|row| row.flow == Flow::Income)
@@ -1281,24 +1377,39 @@ fn year(
     };
     let mut unrated = 0;
     let mut taxed = BTreeMap::new();
+    let mut joined = None;
+    let mut applied_outside = None;
     if regime == stay {
         unrated = previous_unrated;
         // День дохода по закрывающему коду — весь вне режима («со дня»,
         // ст. 255, ч. 1, п. 3; ст. 268, ч. 1, п. 3): порядок строк одного дня
-        // программе не известен.
-        let code_day = rows.iter().find_map(|(date, _, code, _)| {
-            code.filter(|code| closes(code, *date))
+        // программе не известен. Коды — того режима, что идёт: после ухода
+        // с микропредпринимательства по заявлению — налога с оборота, с первой
+        // строки дня ухода.
+        let code_day = |from: usize, micro: bool| {
+            rows[from..].iter().find_map(|(date, _, code, _)| {
+                code.filter(|code| {
+                    if micro {
+                        micro_excluded(code, *date).is_some()
+                    } else {
+                        excluded(code, *date).is_some()
+                    }
+                })
                 .map(|code| (*date, code))
-        });
+            })
+        };
         let first_day = quarter.first_day();
+        let mut micro_now = micro;
+        let mut limit = threshold_lumas;
+        let mut closing = code_day(0, micro);
         let mut so_far: i64 = 0;
-        for (date, id, _, lumas) in rows {
-            if let Some((day, code)) = code_day
+        for (index, &(date, id, _, lumas)) in rows.iter().enumerate() {
+            if let Some((day, code)) = closing
                 && date >= day
             {
                 regime = Regime::Left {
                     from: day,
-                    why: if micro {
+                    why: if micro_now {
                         Leaving::MicroCode(code)
                     } else {
                         Leaving::Code(code)
@@ -1312,23 +1423,62 @@ fn year(
                 }
                 continue;
             };
-            match threshold_lumas {
-                Some(limit) if so_far.saturating_add(lumas.get()) > limit => {
-                    // Сделка, на которой превышен порог налога с оборота,
-                    // делится (шапка модуля); у микропредприятия в налог не
-                    // идёт ничего — ни до порога, ни сверх.
-                    if !micro {
-                        taxed.insert(id, Lumas::new(limit - so_far));
+            // Порог микропредпринимательства превышен (ст. 268, ч. 1, п. 2): у
+            // микропредприятия в налог не идёт ничего — ни до порога, ни сверх.
+            // Подал заявление в срок — с этого дня налог с оборота, и весь день
+            // в нём (шапка модуля), иначе — к бухгалтеру.
+            if micro_now && limit.is_some_and(|limit| so_far.saturating_add(lumas.get()) > limit) {
+                let Some(applied) = joining(profile, date) else {
+                    if let Some(AfterMicro::Outside(day)) = after_micro(profile, date) {
+                        applied_outside = Some(day);
                     }
                     regime = Regime::Left {
                         from: date,
-                        why: threshold_why,
+                        why: Leaving::MicroThreshold,
+                    };
+                    break;
+                };
+                joined = Some(Joined {
+                    from: date,
+                    applied,
+                });
+                micro_now = false;
+                regime = Regime::Turnover;
+                limit = turnover_lumas;
+                let day_start = rows.partition_point(|(day, _, _, _)| *day < date);
+                closing = code_day(day_start, false);
+                if let Some((day, code)) = closing
+                    && date >= day
+                {
+                    regime = Regime::Left {
+                        from: day,
+                        why: Leaving::Code(code),
+                    };
+                    break;
+                }
+                // Доход того же дня до этой сделки — тоже в налоге с оборота:
+                // в порог он уже вошёл.
+                for &(_, earlier, _, lumas) in &rows[day_start..index] {
+                    if let Some(lumas) = lumas {
+                        taxed.insert(earlier, lumas);
+                    }
+                }
+            }
+            match limit {
+                // Сделка, на которой превышен порог налога с оборота, делится
+                // (шапка модуля). Микропредприятие сюда не доходит: его порог —
+                // выше.
+                Some(limit) if !micro_now && so_far.saturating_add(lumas.get()) > limit => {
+                    taxed.insert(id, Lumas::new(limit - so_far));
+                    regime = Regime::Left {
+                        from: date,
+                        why: Leaving::Threshold,
                     };
                     break;
                 }
                 _ => {
                     so_far = so_far.saturating_add(lumas.get());
-                    if !micro {
+                    if !micro_now {
                         taxed.insert(id, lumas);
                     }
                 }
@@ -1340,9 +1490,10 @@ fn year(
         unrated = 0;
     }
     let micro_rent = if micro {
-        let left = match regime {
-            Regime::Left { from, .. } => Some(from),
-            Regime::Turnover | Regime::Micro => None,
+        let left = match (regime, joined) {
+            (_, Some(joined)) => Some(joined.from),
+            (Regime::Left { from, .. }, None) => Some(from),
+            (Regime::Turnover | Regime::Micro, None) => None,
         };
         span.between(start, quarter.last_day())
             .iter()
@@ -1359,9 +1510,16 @@ fn year(
         regime,
         taxed,
         turnover,
-        threshold,
+        // Ушедшему по заявлению дальше действует порог налога с оборота.
+        threshold: if joined.is_some() {
+            turnover_threshold
+        } else {
+            threshold
+        },
         unrated,
         micro_rent,
+        joined,
+        applied_outside,
     })
 }
 
@@ -1415,6 +1573,9 @@ fn compute(
                 excluded_codes,
                 doubtful_codes: Vec::new(),
                 not_yet,
+                joined: None,
+                applied_outside: None,
+                carry_dropped: None,
             };
         }
     };
@@ -1422,6 +1583,37 @@ fn compute(
         Regime::Turnover | Regime::Micro => None,
         Regime::Left { from, .. } => Some(from),
     };
+    // Ушёл с микропредпринимательства по заявлению (задача 139): расходы до
+    // дня ухода — расходы того режима, в вычет они не идут (шапка модуля).
+    let joined_from = year.joined.map(|joined| joined.from);
+    // А что мешает знать, длился ли режим до дня ухода, — пропуски квартала,
+    // как у квартала микропредпринимательства (`micro_quarter`): договор
+    // аренды, процентов, роялти с начала года и доход до ухода без кода,
+    // когда кодов нет или среди нескольких есть закрывающий режим (ревью
+    // задачи 139). Строки без курса — ниже, со всеми строками квартала.
+    let mut micro_gaps = Gaps::default();
+    if let Some(from) = joined_from {
+        micro_gaps.micro_rent = year.micro_rent;
+        let codes = books
+            .profile
+            .map_or(&[][..], |data| data.activities.as_slice());
+        for row in rows
+            .iter()
+            .filter(|row| row.flow == Flow::Income && row.date < from)
+        {
+            if row.activity.is_none() && row.income_kind.is_none() {
+                if codes.is_empty() {
+                    micro_gaps.no_codes = true;
+                } else if codes.len() > 1
+                    && codes
+                        .iter()
+                        .any(|code| micro_excluded(code, row.date).is_some())
+                {
+                    micro_gaps.unassigned += 1;
+                }
+            }
+        }
+    }
     let micro = match year.regime {
         Regime::Micro => true,
         Regime::Left { why, .. } => why.micro(),
@@ -1433,7 +1625,7 @@ fn compute(
     let mut gaps = Gaps {
         year_unrated: year.unrated,
         unreadable: books.unreadable,
-        ..Gaps::default()
+        ..micro_gaps
     };
     let mut refused = Refused::default();
     let mut months = [Lumas::ZERO; 3];
@@ -1511,7 +1703,9 @@ fn compute(
                 }
             }
             Flow::Expense => {
-                if left_from.is_some_and(|from| row.date >= from) {
+                if left_from.is_some_and(|from| row.date >= from)
+                    || joined_from.is_some_and(|from| row.date < from)
+                {
                     continue;
                 }
                 let Ok(lumas) = row.lumas() else {
@@ -1751,6 +1945,9 @@ fn compute(
         excluded_codes,
         doubtful_codes: Vec::new(),
         not_yet,
+        joined: year.joined,
+        applied_outside: None,
+        carry_dropped: None,
     }
 }
 
@@ -1838,6 +2035,9 @@ fn micro_quarter(
         excluded_codes,
         doubtful_codes,
         not_yet,
+        joined: None,
+        applied_outside: year.applied_outside,
+        carry_dropped: None,
     }
 }
 

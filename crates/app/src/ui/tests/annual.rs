@@ -728,3 +728,123 @@ async fn a_new_ie_is_reminded_of_the_turnover_application() {
     forget_device();
     assert!(wrong.is_empty(), "заявление нового ИП: {wrong:#?}");
 }
+
+/// День подачи заявления о микропредпринимательстве на год `year` в базе;
+/// `Err` — профиль не прочитался.
+async fn micro_applied(year: u16) -> Result<Option<Date>, String> {
+    match stored_profile().await {
+        Ok(Some(profile)) => Ok(profile.data().micro_applied_in(year)),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+/// «Подано» у заявления о микропредпринимательстве (задача 139): на экране
+/// сроков у заявления на отмеченный год — поле дня и «Подано», которое пишет
+/// день в профиль; отмеченное — словами с днём и «Вернуть», которое его
+/// снимает. Форма профиля, открытая до отметки и сохранённая с правкой после
+/// неё, дня не стирает: дни она берёт из профиля транзакции записи.
+#[wasm_bindgen_test]
+async fn a_micro_application_is_marked_filed_on_the_deadlines_screen() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    // Год, чей срок заявления (20 февраля с переносом) ещё впереди: он — на
+    // экране сроков, который смотрит на год вперёд.
+    let year = if today < Date::new(today.year(), 2, 20).expect("день есть") {
+        today.year()
+    } else {
+        today.year() + 1
+    };
+    let mut data = profile();
+    data.person.residency = Some(Residency::Citizen);
+    data.person.birth_year = Some(1990);
+    data.micro.insert(year);
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    commit(writes).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/profile");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::ProfileEdit)).await {
+        wrong.push("экран профиля не открылся".to_owned());
+    }
+    match button(&host, &[t(lang, Key::ProfileEdit)]) {
+        Some(open) => open.click(),
+        None => wrong.push("нет «Изменить профиль»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::ProfileSave)).await {
+        wrong.push("форма профиля не открылась".to_owned());
+    }
+
+    set_hash("#/deadlines");
+    let what = fill(t(lang, Key::DeadlineMicroApplication), &[&year.to_string()]);
+    if !wait_for(&host, &what).await {
+        wrong.push(format!("на экране сроков нет «{what}»"));
+    }
+    match button(&host, &[t(lang, Key::ApplyMark)]) {
+        Some(mark) => mark.click(),
+        None => wrong.push("нет кнопки «Подано»".to_owned()),
+    }
+    let marked = fill(t(lang, Key::DeadlineAppliedOn), &[&i18n::date(lang, today)]);
+    if !wait_for(&host, &marked).await {
+        wrong.push(format!("нет слов «{marked}»"));
+    }
+    match micro_applied(year).await {
+        Ok(Some(day)) if day == today => {}
+        other => wrong.push(format!("день подачи не записан: {other:?}")),
+    }
+
+    // Форма, открытая до отметки, сохраняет правку телефона — день остаётся.
+    set_hash("#/profile");
+    match field(&host, t(lang, Key::ProfilePhone), 0) {
+        Some(input) => type_into(&input, "+374 10 000000"),
+        None => wrong.push("в форме нет поля телефона".to_owned()),
+    }
+    match button(&host, &[t(lang, Key::ProfileSave)]) {
+        Some(save) => save.click(),
+        None => wrong.push("в форме нет «Сохранить»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::ProfileSaved)).await {
+        wrong.push("сохранение не подтвердилось".to_owned());
+    }
+    match stored_profile().await {
+        Ok(Some(profile))
+            if profile.data().phone.as_str() == "+374 10 000000"
+                && profile.data().micro_applied_in(year) == Some(today) => {}
+        other => wrong.push(format!("форма стёрла день подачи: {other:?}")),
+    }
+
+    set_hash("#/deadlines");
+    if !wait_for(&host, &marked).await {
+        wrong.push(format!("после формы нет «{marked}»"));
+    }
+    match button(&host, &[t(lang, Key::DocUnannul)]) {
+        Some(undo) => undo.click(),
+        None => wrong.push("нет «Вернуть» у отметки".to_owned()),
+    }
+    let mut removed = false;
+    for _ in 0..100 {
+        if micro_applied(year).await == Ok(None)
+            && button(&host, &[t(lang, Key::ApplyMark)]).is_some()
+        {
+            removed = true;
+            break;
+        }
+        sleep(50).await;
+    }
+    if !removed {
+        wrong.push("«Вернуть» не сняло отметку".to_owned());
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(
+        wrong.is_empty(),
+        "«Подано» у заявления о микропредпринимательстве: {wrong:#?}"
+    );
+}

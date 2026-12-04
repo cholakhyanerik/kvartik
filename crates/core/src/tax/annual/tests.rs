@@ -350,22 +350,27 @@ fn months_count_from_registration_to_leaving_without_whole_stops() {
     ];
     let mut wrong = Vec::new();
     for (case, person, regime, count, span, stopped) in cases {
-        let got = months(person.as_ref(), 2026, regime);
+        let got = months(person.as_ref(), 2026, regime, None);
         if got.count() != count || got.span != span || got.stopped != stopped {
             wrong.push(format!(
                 "{case}: {got:?}, а не {count} месяцев {span:?} без {stopped:?}"
             ));
         }
     }
-    let got = months(Some(&unknown), 2026, Regime::Turnover);
+    let got = months(Some(&unknown), 2026, Regime::Turnover, None);
     if !got.registration_unknown || got.registered.is_some() {
         wrong.push(format!("день регистрации не указан: {got:?}"));
     }
-    let got = months(Some(&registered(day(2026, 3, 12))), 2026, Regime::Turnover);
+    let got = months(
+        Some(&registered(day(2026, 3, 12))),
+        2026,
+        Regime::Turnover,
+        None,
+    );
     if got.registration_unknown || got.registered != Some(day(2026, 3, 12)) {
         wrong.push(format!("учёт в этом году: {got:?}"));
     }
-    let got = months(Some(&base), 2026, Regime::Turnover);
+    let got = months(Some(&base), 2026, Regime::Turnover, None);
     if got.registered.is_some() {
         wrong.push(format!("учёт в прошлые годы назван учётом этого: {got:?}"));
     }
@@ -1492,4 +1497,99 @@ fn a_micro_year_pays_stamp_duty_and_no_mandatory_social_payment() {
         ));
     }
     assert!(wrong.is_empty(), "год микропредпринимательства: {wrong:#?}");
+}
+
+/// Ушедший с микропредпринимательства 10 августа 2026 года по порогу
+/// и подавший заявление 20 августа — на налоге с оборота с этого дня (НК,
+/// ст. 254, ч. 1, п. 3; задача 139). Налог на прибыль и соцплатёж — за
+/// август–декабрь, месяц ухода — целиком, как месяц регистрации (шапка
+/// модуля): 5 месяцев по 5 000 ֏ — 25 000 каждый (НК, ст. 125, ч. 3;
+/// ՀՕ-244-Ն, ст. 6, ч. 2, п. 3); до ухода налога на прибыль нет (ст. 269,
+/// ч. 1). Гербовый сбор — по обороту всего года: 26 000 000 ֏ — больше
+/// 12 000 000, верхняя ступень 2026 года, 120 000 ֏ (закон ՀՕ-245-Ն, ст. 12,
+/// ч. 1, п. 2). Итог — 170 000 ֏, полный, в срок налога на прибыль, 20 апреля
+/// 2027 года. Без заявления — к бухгалтеру, как до задачи 139. Числа — вручную.
+#[test]
+fn a_year_joined_after_micro_pays_from_the_month_of_leaving() {
+    let mut profile = profile(person());
+    profile.micro.insert(2026);
+    profile.turnover_after_micro.insert(2026, day(2026, 8, 20));
+    let operations = [
+        income(day(2026, 2, 10), 20_000_000),
+        income(day(2026, 8, 10), 5_000_000),
+        income(day(2026, 9, 5), 1_000_000),
+    ];
+    let got = annual(Some(&profile), &operations, 2026);
+    let mut wrong = Vec::new();
+    if got.status != Status::Turnover
+        || got.joined.map(|joined| joined.from) != Some(day(2026, 8, 10))
+    {
+        wrong.push(format!("статус {:?}, {:?}", got.status, got.joined));
+    }
+    if got.months.span != Some((8, 12)) || got.profit.amount() != Some(25_000) {
+        wrong.push(format!(
+            "месяцы {:?}, налог на прибыль {:?}",
+            got.months.span, got.profit
+        ));
+    }
+    match got.social {
+        Social::Due { payment, .. } if payment.amount() == Some(25_000) => {}
+        other => wrong.push(format!("соцплатёж {other:?}")),
+    }
+    match got.stamp {
+        Stamp::Due {
+            amount: 120_000,
+            base: 26_000_000,
+            ..
+        } => {}
+        other => wrong.push(format!("гербовый сбор {other:?}")),
+    }
+    let total = Total::of(&got);
+    if total.sum != Some(170_000) || !total.complete || total.due != Some(day(2027, 4, 20)) {
+        wrong.push(format!("итог {total:?}"));
+    }
+    let mut without = profile.clone();
+    without.turnover_after_micro.clear();
+    let left = annual(Some(&without), &operations, 2026);
+    if left.status != Status::General || left.joined.is_some() {
+        wrong.push(format!("без заявления: {:?}", left.status));
+    }
+    assert!(
+        wrong.is_empty(),
+        "год ухода с микропредпринимательства: {wrong:#?}"
+    );
+}
+
+/// Переход по заявлению и доход по коду, закрывающему налог с оборота, в один
+/// день (ревью задачи 139): 10 августа 2026 года оборот превысил порог
+/// микропредпринимательства доходом по коду 69 — он закрывает налог
+/// с оборота (НК, ст. 254, ч. 3, п. 3.1) с того же дня, и дня налога
+/// с оборота нет вовсе: ни месяца налога на прибыль и соцплатежа, ни срока
+/// квартала — год к бухгалтеру, как ушедший без заявления.
+#[test]
+fn joining_and_a_closing_code_on_one_day_leave_no_turnover_month() {
+    let mut profile = profile(person());
+    profile.activities = vec![
+        ActivityCode::parse("90.01.0").expect("код"),
+        ActivityCode::parse("69.10.0").expect("код"),
+    ];
+    profile.micro.insert(2026);
+    profile.turnover_after_micro.insert(2026, day(2026, 8, 20));
+    let coded = |date, drams, code: &str| {
+        operation(OperationData {
+            activity: Some(ActivityCode::parse(code).expect("код")),
+            ..income(date, drams).data().clone()
+        })
+    };
+    let operations = [
+        coded(day(2026, 3, 1), 20_000_000, "90.01.0"),
+        coded(day(2026, 8, 10), 5_000_000, "69.10.0"),
+    ];
+    let got = annual(Some(&profile), &operations, 2026);
+    assert!(
+        got.status == Status::General && got.months.span.is_none() && got.months.count() == 0,
+        "{:?}, {:?}",
+        got.status,
+        got.months
+    );
 }
