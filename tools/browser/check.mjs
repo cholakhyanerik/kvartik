@@ -1034,8 +1034,11 @@ async function landing(browser) {
         const pay = document.querySelector("article.buy section.pay");
         const marks = [...(pay?.querySelectorAll(".marks img") ?? [])];
         const heights = new Set(marks.map((img) => img.getBoundingClientRect().height));
-        return pay?.querySelector("button.button")?.disabled === true
-          && pay.querySelector("button .label")?.textContent === ${JSON.stringify(t("BuyCard", lang))}
+        // Сама кнопка оплаты, а не первая в разделе: в форме перед ней —
+        // спрятанное подтверждение ՀՎՀՀ со своими кнопками (задача 147).
+        const button = pay?.querySelector('button[form="order"]');
+        return button?.disabled === true
+          && button.querySelector(".label")?.textContent === ${JSON.stringify(t("BuyCard", lang))}
           && marks.length === 3 && marks.every((img) => img.complete && img.naturalWidth > 0)
           && heights.size === 1
           && document.querySelector('footer a.phone[href="${PHONE_LINK}"]') ? true : null;`));
@@ -1119,12 +1122,39 @@ async function landing(browser) {
       await page.eval(`const form = document.getElementById("order");
         form.elements.accept.checked = true; form.elements.seats.value = "25";
         form.elements.renew.value = "  AAAA-BBBB  "; document.querySelector('button[form="order"]').click(); return true;`);
+      // Подтверждение ՀՎՀՀ перед заказом (задача 147): номер крупно, кнопка
+      // оплаты спрятана, фокус — на «верный», а заказ не ушёл; «Исправить» —
+      // к полю; правка номера спрашивает снова, а отказ функции — нет.
+      const asked = (tin) => `const box = document.querySelector("#order [data-confirm]");
+        return !box.hidden && box.querySelector("[data-confirm-tin]").textContent === "${tin}"
+          && document.querySelector('button[form="order"]').closest("p").hidden
+          && document.activeElement === box.querySelector("[data-confirm-yes]")
+          && document.documentElement.scrollWidth <= document.documentElement.clientWidth ? true : null;`;
+      checks.check("«Купить» /ru/buy/: перед заказом — ИНН крупно и вопрос, заказ не ушёл",
+        await page.waitFor(asked("07654321")) === true && posted.length === 0, posted.join(" | "));
+      await page.eval(`document.querySelector("#order [data-confirm-fix]").click(); return true;`);
+      checks.check("«Купить» /ru/buy/: «Исправить ИНН» — к полю, без вопроса и заказа", await page.eval(`
+        return document.querySelector("#order [data-confirm]").hidden
+          && document.activeElement === document.getElementById("order").elements.tin
+          && !document.querySelector('button[form="order"]').closest("p").hidden ? true : null;`) === true && posted.length === 0);
+      await page.eval(`document.querySelector('button[form="order"]').click(); return true;`);
+      await page.waitFor(asked("07654321"));
+      await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
       checks.check("«Купить» /ru/buy/: отказ функции — словами своего кода, кнопка снова нажимается", await page.waitFor(`
         const shown = [...document.querySelectorAll("#order [data-problem]")].filter((p) => !p.hidden).map((p) => p.textContent);
         return shown.join() === ${JSON.stringify(t("BuyProblemBusy", "ru"))} && !document.querySelector('button[form="order"]').disabled
-          ? true : null;`));
+          && document.querySelector("#order [data-confirm]").hidden ? true : null;`));
+      await page.eval(`const tin = document.getElementById("order").elements.tin;
+        tin.value = "07654322"; tin.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector('button[form="order"]').click(); return true;`);
+      checks.check("«Купить» /ru/buy/: ИНН поправили после подтверждения — вопрос снова, с новым номером",
+        await page.waitFor(asked("07654322")) === true && posted.length === 1, posted.join(" | "));
+      await page.eval(`const tin = document.getElementById("order").elements.tin;
+        tin.value = "07654321"; tin.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector('button[form="order"]').click(); return true;`);
+      await page.waitFor(asked("07654321"));
       refuse = null;
-      await page.eval(`document.querySelector('button[form="order"]').click(); return true;`);
+      await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
       checks.check("«Купить» /ru/buy/: заказ ушёл телом — ՀՎՀՀ, «Pro» на 25, язык, редакция условий, ключ продления — и страница ушла на шлюз",
         await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`) === true
           && (() => {

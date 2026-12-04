@@ -1810,6 +1810,10 @@ fn what_templates(lang: Lang, id: &str, wrap: (&str, &str)) -> String {
 /// формой: код ответа функции сайта ведёт к абзацу `data-problem` (несколько
 /// кодов — через `|`, остальное — `other`), и в скрипте слов нет. Сама форма
 /// никуда не отправляется — `form-action 'none'` (CSP): заказ шлёт скрипт.
+/// Перед заказом — подтверждение ՀՎՀՀ (`data-confirm`, задача 147): ключ
+/// выдаётся на ՀՎՀՀ заказа, а выданный не отозвать, поэтому заказ уходит,
+/// только когда покупатель увидел номер крупно и сказал «верный»; слова —
+/// здесь, а скрипт вставляет только сам номер текстом.
 fn order_form(lang: Lang, terms_day: &str) -> String {
     let text = |key: Key| escape(t(lang, key));
     let standard = escape(&fill(
@@ -1881,6 +1885,12 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
             <p class="field"><label class="choice"><input type="checkbox" name="accept" /> <span>{accept}</span></label> <a href="{terms}">{terms_label}</a></p>
             <div class="problems" role="status">
 {problems}            </div>
+            <div class="confirm" data-confirm hidden>
+              <p id="order-confirm-what">{confirm_what}</p>
+              <p class="confirm-tin" id="order-confirm-tin" data-confirm-tin></p>
+              <p class="hint" id="order-confirm-hint">{confirm_hint}</p>
+              <p class="actions"><button class="button" type="button" data-confirm-yes aria-describedby="order-confirm-what order-confirm-tin order-confirm-hint"><span class="label">{confirm_yes}</span></button> <button class="button secondary" type="button" data-confirm-fix><span class="label">{confirm_fix}</span></button></p>
+            </div>
           </form>
 "#,
         code = lang.code(),
@@ -1892,6 +1902,10 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
         accept = text(Key::BuyAccept),
         terms = Legal::Terms.path(lang),
         terms_label = text(Key::LegalTerms),
+        confirm_what = text(Key::BuyConfirmWhat),
+        confirm_hint = text(Key::BuyConfirmHint),
+        confirm_yes = text(Key::BuyConfirmYes),
+        confirm_fix = text(Key::BuyConfirmFix),
     )
 }
 
@@ -7715,6 +7729,59 @@ mod tests {
                 if !html.contains(template) {
                     wrong.push(format!("{lang:?}: нет шаблона {template}"));
                 }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Подтверждение ՀՎՀՀ перед оплатой (задача 147): на каждом языке в форме
+    /// заказа — спрятанный блок со словами таблицы строк, пустым местом для
+    /// номера (его вставляет скрипт текстом) и двумя кнопками, которые форму
+    /// не отправляют сами (`type="button"`): отправка мимо подтверждения
+    /// унесла бы опечатку в ключ. Слов в скрипте нет — и слов этого блока тоже.
+    #[test]
+    fn the_order_form_asks_to_confirm_the_tin() {
+        let script = include_str!("../../app/site/landing.js");
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = buy_sample(lang);
+            let Some(start) = html.find("<form class=\"order\"") else {
+                wrong.push(format!("{lang:?}: нет формы заказа"));
+                continue;
+            };
+            let form = &html[start..start + html[start..].find("</form>").expect("конец формы")];
+            let Some(at) = form.find("<div class=\"confirm\" data-confirm hidden>") else {
+                wrong.push(format!("{lang:?}: нет спрятанного подтверждения"));
+                continue;
+            };
+            let block = &form[at..at + form[at..].find("</div>").expect("конец блока")];
+            if !block.contains("data-confirm-tin></p>") {
+                wrong.push(format!("{lang:?}: место номера не пустое"));
+            }
+            for key in [
+                Key::BuyConfirmWhat,
+                Key::BuyConfirmHint,
+                Key::BuyConfirmYes,
+                Key::BuyConfirmFix,
+            ] {
+                let words = escape(t(lang, key));
+                if !block.contains(&words) {
+                    wrong.push(format!("{lang:?}: нет слов {key:?}"));
+                }
+                if script.contains(t(lang, key)) {
+                    wrong.push(format!("{lang:?}: слова {key:?} — в скрипте"));
+                }
+            }
+            for button in [
+                "<button class=\"button\" type=\"button\" data-confirm-yes",
+                "<button class=\"button secondary\" type=\"button\" data-confirm-fix",
+            ] {
+                if !block.contains(button) {
+                    wrong.push(format!("{lang:?}: нет кнопки {button}"));
+                }
+            }
+            if block.matches("<button").count() != 2 {
+                wrong.push(format!("{lang:?}: кнопок в подтверждении не две"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

@@ -1462,6 +1462,10 @@ macro_rules! en {
     (BuyFormSeatsOption) => { "{} entrepreneurs\u{A0}— {}" };
     (BuyFormRenew) => { "The key you are renewing, if you have one" };
     (BuyFormRenewHint) => { "A current key of the same plan for this TIN: the new one starts the day after it ends. The key is in the app: “{}”, then “{}”, “{}”." };
+    (BuyConfirmWhat) => { "The key will be issued to this TIN (ՀՎՀՀ)" };
+    (BuyConfirmHint) => { "Check every digit: the key is tied to this TIN." };
+    (BuyConfirmYes) => { "The TIN is right\u{A0}— go to payment" };
+    (BuyConfirmFix) => { "Fix the TIN" };
     (BuyProblemTin) => { "The TIN (ՀՎՀՀ) is eight digits." };
     (BuyProblemAccept) => { "To pay, accept the license terms." };
     (BuyProblemRenew) => { "This key can’t be renewed: it must be a Kvartik key of the same plan for the same TIN (ՀՎՀՀ). Check it or leave the field empty." };

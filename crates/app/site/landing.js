@@ -349,9 +349,36 @@ const described = (id, one) => {
 // условий и ключ продления — телом POST, а не в адресе; ответ — адрес
 // страницы оплаты шлюза, на который страница и уходит. Что не так — абзац
 // `data-problem` с кодом ответа (`|` — несколько кодов), иначе — `other`.
+// Перед заказом — подтверждение ՀՎՀՀ (задача 147, решение человека
+// 2026-12-04): ключ выдаётся на ՀՎՀՀ заказа, а выданный не отозвать, поэтому
+// заказ не уходит, пока покупатель не увидел номер крупно и не нажал «верный»,
+// — и не ложится в базу и в предел частоты неподтверждённым. Подтверждённый
+// номер помнится, пока поле ՀՎՀՀ не тронули: отказ банка или предела не
+// спрашивает его второй раз. Слова — в разметке, здесь — только номер текстом.
 const order = document.getElementById("order");
 if (order) {
   const pay = document.querySelector('button[form="order"]');
+  const confirm = order.querySelector("[data-confirm]");
+  let confirmed = null;
+  const asking = (on) => {
+    confirm.hidden = !on;
+    pay.closest("p").hidden = on;
+  };
+  order.elements.tin.addEventListener("input", () => {
+    confirmed = null;
+    asking(false);
+  });
+  confirm.querySelector("[data-confirm-yes]").addEventListener("click", () => {
+    confirmed = confirm.querySelector("[data-confirm-tin]").textContent;
+    asking(false);
+    pay.focus();
+    order.requestSubmit();
+  });
+  confirm.querySelector("[data-confirm-fix]").addEventListener("click", () => {
+    asking(false);
+    order.elements.tin.focus();
+    order.elements.tin.select();
+  });
   const problems = [...order.querySelectorAll("[data-problem]")];
   const say = (code) => {
     const target = code === null ? null
@@ -384,6 +411,13 @@ if (order) {
     const renew = order.elements.renew.value.trim();
     if (renew.length > 200) return say("renew");
     if (!order.elements.accept.checked) return say("accept");
+    if (tin !== confirmed) {
+      say(null);
+      confirm.querySelector("[data-confirm-tin]").textContent = tin;
+      asking(true);
+      confirm.querySelector("[data-confirm-yes]").focus();
+      return;
+    }
     const body = { tin, plan: plan(), lang: order.dataset.lang, terms: order.dataset.terms };
     if (body.plan === "pro") body.seats = Number(order.elements.seats.value);
     if (renew !== "") body.renew = renew;

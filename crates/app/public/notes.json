@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.241",
+      "date": "2026-12-04",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.240",
       "date": "2026-12-04",
       "hy": [
@@ -302,19 +315,6 @@
         "On the phone home screen, “New invoice” is now a round button above the tabs, as on the invoices screen, and you see it right away. On a computer it stays in the menu.",
         "The home screen heading is now today’s date instead of “Hello”, and on a phone the label next to the license one always shows when the last backup was made: “Backup: today”.",
         "The tax card of the current quarter now shows the last day to file the return and pay the tax, with a “Numbers for the return” link under the card."
-      ]
-    },
-    {
-      "version": "0.0.221",
-      "date": "2026-12-01",
-      "hy": [
-        "Ծրագրում փոփոխություններ չկան։ kvartik.com կայքի գլխավոր էջում՝ հարցերից հետո, հայտնվել է «Ով է ստեղծում Kvartik-ը» բաժինը։"
-      ],
-      "ru": [
-        "В программе изменений нет. На главной странице сайта kvartik.com после вопросов появился блок «Кто делает Kvartik»."
-      ],
-      "en": [
-        "No changes in the app. The kvartik.com home page now has a “Who makes Kvartik” block after the questions."
       ]
     }
   ]
