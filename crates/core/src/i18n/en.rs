@@ -304,7 +304,8 @@ macro_rules! en {
     (ProfileRegime) => { "Tax regime" };
     (RegimeTurnover) => { "Turnover tax" };
     (RegimeOthers) => { "The app doesn't handle the general regime: that's for your accountant." };
-    (RelatedShare) => { "Do you own 20% or more of a company? Then turnover tax is closed to you\u{A0}— check with your accountant." };
+    (RelatedShare) => { "Do you own 20% or more of a company? Then you can't be a turnover tax payer\u{A0}— check with your accountant." };
+    (MicroRelatedShare) => { "Do you own 20% or more of a company? Then you can't be a micro-entrepreneurship entity either\u{A0}— check with your accountant." };
     (RegimeMicro) => { "Micro-entrepreneurship" };
     (ProfileMicroYears) => { "Micro-entrepreneurship years" };
     (ProfileMicroHint) => { "Tick a year you filed or will file the micro-entrepreneurship application for: that year there are no taxes on your activity while last year's and this year's turnover stays within {} (Tax Code, Art.\u{A0}267–269). The regime is closed to trade, software development, consulting, legal, accounting and some other services (Art.\u{A0}267(5))\u{A0}— check your activity with an accountant." };
@@ -1316,7 +1317,7 @@ macro_rules! en {
     (LandingCalendarTitle) => { "IE deadlines in your calendar" };
     (LandingCalendarText) => { "The shared deadline calendar for IEs on turnover tax updates itself, and its events come with reminders a week and a day before each deadline. Whether they go off is up to your calendar app." };
     (LandingFitTitle) => { "Who it's for" };
-    (LandingFitText) => { "Individual entrepreneurs on turnover tax: IT specialists with clients abroad, people who have moved to Armenia, tutors, consultants and craftspeople. Kvartik doesn't do payroll, VAT or company (LLC) accounting. Do you own 20% or more of a company? Then turnover tax is closed to you\u{A0}— check with your accountant." };
+    (LandingFitText) => { "Individual entrepreneurs on turnover tax: IT specialists with clients abroad, people who have moved to Armenia, tutors, designers, translators and craftspeople. Kvartik doesn't do payroll, VAT or company (LLC) accounting. Do you own 20% or more of a company? Then you can't be a turnover tax payer\u{A0}— check with your accountant." };
     (LandingDisclaimer) => { "Kvartik calculates taxes from the text of Armenian law as the app's author reads it. It helps with the calculation and is not tax advice: check the numbers with an accountant before you file a return or pay." };
     (LandingRulesChecked) => { "Tax rules checked against the law on {}." };
     (LandingLicenses) => { "Font and code licenses" };
@@ -1355,7 +1356,8 @@ macro_rules! en {
     (TaxPageLink) => { "Turnover tax\u{A0}— rates and deadlines" };
     (TaxPageTitle) => { "Turnover tax for individual entrepreneurs in Armenia\u{A0}— rates, deadlines and an example" };
     (TaxPageDescription) => { "Turnover tax rates by type of activity, the turnover threshold, deadlines for returns and payments for the year, a worked example and the CBA rate for income in foreign currency\u{A0}— with articles of the Tax Code of Armenia." };
-    (TaxPageAnswer) => { "Turnover tax is a regime an individual entrepreneur in Armenia opts into by applying to the SRC, if turnover for both the previous and the current year is no more than {} and they carry out no activity the law excludes from it (Art.\u{A0}254 of the Tax Code; among others, since {}, codes {}). The rate is {} to {} of the quarter's income, depending on the activity (Art.\u{A0}258 of the Tax Code). The return is filed and the tax paid no later than {}\u{A0}— for the quarter that ended before that month." };
+    (TaxPageAnswer) => { "Turnover tax is a regime an individual entrepreneur in Armenia opts into by applying to the SRC, if turnover for both the previous and the current year is no more than {} and they carry out no activity the law excludes from it (Art.\u{A0}254 of the Tax Code; among others, since {}, codes {}). {} The rate is {} to {} of the quarter's income, depending on the activity (Art.\u{A0}258 of the Tax Code). The return is filed and the tax paid no later than {}\u{A0}— for the quarter that ended before that month." };
+    (TaxPageShare) => { "Do you own 20% or more of a company? Then you can't be a turnover tax payer (Art.\u{A0}30(1) and Art.\u{A0}254(3)(5) of the Tax Code)\u{A0}— check with your accountant." };
     (TaxPageContents) => { "Contents" };
     (ListAnd) => { "{} and {}" };
     (TaxPageLead) => { "For individual entrepreneurs on turnover tax. The numbers here come from the same rules file Kvartik calculates with: each one has its article of law, and they were checked against the law on {}. This is not advice: check the numbers with an accountant before you file a return." };

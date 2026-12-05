@@ -897,8 +897,24 @@ strings! {
     /// решает бухгалтер. По-армянски — «կազմակերպություն», словом закона:
     /// «ընկերություն» не охватило бы товариществ и кооперативов. Та же
     /// фраза — последней в `LandingFitText`
-    /// (держит тест `i18n::tests::the_landing_names_the_share_in_the_same_words`).
+    /// (держит тест `i18n::tests::the_landing_names_the_share_in_the_same_words`),
+    /// а с источником — в ответе страницы о налоге (`TaxPageShare`, задача 153).
+    /// По-английски — «you can't be a turnover tax payer», а не «turnover tax
+    /// is closed to you» (решение человека 2026-12-05).
     RelatedShare;
+    /// Доля 20 % и больше в фирме закрывает и микропредпринимательство
+    /// (задача 153, решение человека 2026-12-05): связанные по НК, ст. 30,
+    /// ч. 1 субъектами микропредпринимательства быть не могут (ст. 267, ч. 5,
+    /// п. 6 — «Օրենսգրքի 30-րդ հոդվածի 1-ին մասի համաձայն` փոխկապակցված
+    /// համարվող կազմակերպությունները և ֆիզիկական անձինք»), с тем же
+    /// исключением, что у налога с оборота (`RelatedShare`), — его слова не
+    /// называют: «сверьте с бухгалтером». По закону: ՀՕ-165-Ն, редакция
+    /// arlis 230455 «Գործում է (01.09.2026-մինչ օրս)», сверено 2026-12-05.
+    /// По-армянски — словами ч. 5: «չեն կարող համարվել միկրոձեռնարկատիրության
+    /// սուբյեկտ». Стоит у годов микропредпринимательства в форме профиля
+    /// и на экране налога квартала года микропредпринимательства — не после
+    /// ухода с режима, как `RelatedShare` — не у него.
+    MicroRelatedShare;
     /// Режим года — микропредпринимательство (задача 100).
     RegimeMicro;
     /// Заголовок отметок по годам в форме профиля (задача 100).
@@ -3195,13 +3211,22 @@ strings! {
     TaxPageDescription;
     /// Шаблон: ответ сверху страницы о налоге (задача 126; правки человека
     /// 2026-11-25) — порог оборота за год, день начала и коды записи
-    /// `turnover_exclusions` (`ListAnd`), самая низкая и самая высокая
+    /// `turnover_exclusions` (`ListAnd`), сразу после условий — фраза о доле
+    /// в фирме (`TaxPageShare`, задача 153), самая низкая и самая высокая
     /// ставка строк дня сверки (`Rate::rate`, без нижнего предела) и четыре
     /// дня срока квартала (`i18n::deadline_day`, `ListAnd`). Его цитируют
     /// поисковики и ИИ-ответы: абзац отвечает без остальной страницы и не
     /// стареет. По-русски первое упоминание ՊԵԿ на странице сайта —
     /// «КГД (ՊԵԿ)»: так его ищут.
     TaxPageAnswer;
+    /// Доля 20 % и больше в фирме в ответе страницы о налоге (задача 153,
+    /// решение человека 2026-12-05): условия ответа — оборот и деятельность —
+    /// без неё читались бы достаточными, а абзац цитируют ИИ-ответы. Это
+    /// `RelatedShare` слово в слово с источником в скобках перед «сверьте» —
+    /// НК, ст. 30, ч. 1 и ст. 254, ч. 3, п. 5 — текстом, как ст. 254 и 258
+    /// в том же абзаце (держит тест
+    /// `i18n::tests::the_tax_page_names_the_share_in_the_window_s_words`).
+    TaxPageShare;
     /// Подпись оглавления страницы о налоге для диктора (`aria-label`).
     TaxPageContents;
     /// Шаблон: перечень без последнего (через запятую) и последний —
@@ -4556,6 +4581,67 @@ mod tests {
                 .and_then(|rest| rest.strip_suffix(' '));
             if share.is_empty() || before.is_none_or(str::is_empty) {
                 wrong.push(format!("{lang:?}: «{fit}» не кончается «{share}»"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Страница о налоге говорит о доле теми же словами, что окно (задача
+    /// 153): `TaxPageShare` без источника в скобках — `RelatedShare` слово
+    /// в слово, а в скобках — обе статьи, ст. 30 и 254. Скобки бывают
+    /// вложенными («Art. 30(1)»), поэтому конец источника — по счёту скобок.
+    /// Провалы — списком в конце.
+    #[test]
+    fn the_tax_page_names_the_share_in_the_window_s_words() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let share = t(lang, Key::RelatedShare);
+            let page = t(lang, Key::TaxPageShare);
+            let Some(open) = page.find(" (") else {
+                wrong.push(format!("{lang:?}: «{page}» без источника"));
+                continue;
+            };
+            let mut depth = 0usize;
+            let close = page[open + 1..].char_indices().find_map(|(at, sign)| {
+                match sign {
+                    '(' => depth += 1,
+                    ')' => depth = depth.saturating_sub(1),
+                    _ => return None,
+                }
+                (depth == 0).then_some(open + 1 + at)
+            });
+            let Some(close) = close else {
+                wrong.push(format!("{lang:?}: «{page}» — скобка не закрыта"));
+                continue;
+            };
+            let source = &page[open + 2..close];
+            let without = format!("{}{}", &page[..open], &page[close + 1..]);
+            if without != share {
+                wrong.push(format!("{lang:?}: «{without}» — не «{share}»"));
+            }
+            if !source.contains("30") || !source.contains("254") {
+                wrong.push(format!("{lang:?}: в источнике «{source}» нет ст. 30 и 254"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Слова о доле у налога с оборота и у микропредпринимательства (задача
+    /// 153) спрашивают одно и то же: первое предложение `MicroRelatedShare` —
+    /// первое предложение `RelatedShare`, а вывод у каждой свой. Провалы —
+    /// списком в конце.
+    #[test]
+    fn the_micro_share_asks_the_same_question() {
+        let question = |text: &'static str| {
+            text.find(['?', '։'])
+                .map(|end| &text[..end + text[end..].chars().next().map_or(0, char::len_utf8)])
+        };
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let share = t(lang, Key::RelatedShare);
+            let micro = t(lang, Key::MicroRelatedShare);
+            if question(share).is_none() || question(share) != question(micro) || share == micro {
+                wrong.push(format!("{lang:?}: «{micro}» и «{share}»"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

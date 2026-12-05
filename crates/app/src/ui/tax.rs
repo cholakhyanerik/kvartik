@@ -1892,6 +1892,11 @@ fn MicroQuarter(lang: ReadSignal<Lang>, tax: QuarterTax, today: Option<Date>) ->
             <p class="hint">{move || hint.text(lang.get())}</p>
         }).collect_view()}
         <p class="hint">{tr(lang, Key::TaxMicroAbout)}</p>
+        // Доля 20 % и больше в фирме закрывает и микропредпринимательство
+        // (НК, ст. 267, ч. 5, п. 6; задача 153, решение человека 2026-12-05):
+        // доли программа не знает и говорит это словами, пока квартал —
+        // в режиме; после ухода с него — нет, как у налога с оборота.
+        {left.is_none().then(|| view! { <p class="hint">{tr(lang, Key::MicroRelatedShare)}</p> })}
     }
 }
 

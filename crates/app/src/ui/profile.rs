@@ -1949,6 +1949,12 @@ fn MicroYears(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl I
                     fill(t(lang, Key::ProfileMicroHint), &[&i18n::money(lang, Money::new(amount, Currency::Amd))])
                 }}</p>
             })}
+            // Доля 20 % и больше в фирме закрывает и микропредпринимательство
+            // (НК, ст. 267, ч. 5, п. 6; задача 153): слова о налоге с оборота
+            // стоят над годами, в группе режима, и человек с долей прочёл бы
+            // годы выходом — у годов свои слова; доли программа не
+            // спрашивает, решение человека 2026-12-05.
+            <p class="hint">{tr(lang, Key::MicroRelatedShare)}</p>
         </fieldset>
     }
 }

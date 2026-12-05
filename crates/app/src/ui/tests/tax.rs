@@ -1083,7 +1083,8 @@ async fn an_uncounted_quarter_is_no_alarm_and_no_zero() {
 /// «Закрыть квартал». Год, отмеченный раньше и вне окна формы (прошлый, этот
 /// и следующий), снятый ошибкой, остаётся в списке, и отметку можно вернуть
 /// (ревью задачи 100). Прошлый год отмечен тоже: прошлый квартал в январе —
-/// его.
+/// его. О доле 20 % и больше в фирме (задача 153) и форма у годов, и экран
+/// налога говорят словами микропредпринимательства, а не налога с оборота.
 #[wasm_bindgen_test]
 async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     crate::store::delete_database(crate::store::DB_NAME).await;
@@ -1124,6 +1125,11 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     // (задача 152): в форме профиля — словами, в группе режима.
     if !text(&host, "#profile").contains(t(lang, Key::RelatedShare)) {
         wrong.push("форма профиля молчит о доле в фирме".to_owned());
+    }
+    // Доля закрывает и микропредпринимательство (НК, ст. 267, ч. 5, п. 6;
+    // задача 153): у годов микропредпринимательства — своими словами.
+    if !text(&host, "#profile .micro-years").contains(t(lang, Key::MicroRelatedShare)) {
+        wrong.push("годы микропредпринимательства молчат о доле в фирме".to_owned());
     }
     // Снять отметку года вне окна и вернуть её: строка года не пропадает.
     for (step, wanted) in [("снять", false), ("вернуть", true)] {
@@ -1186,10 +1192,11 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
         wrong.push("экран налога не сказал о микропредпринимательстве".to_owned());
     }
     let screen = text(&host, "#tax");
-    // Слова о доле в фирме — о налоге с оборота (задача 152): у квартала
-    // микропредпринимательства их нет.
+    // Слова о доле в фирме у налога с оборота (задача 152) у квартала
+    // микропредпринимательства не стоят — у него свои (задача 153).
     if screen.contains(t(lang, Key::TaxTurnover))
         || screen.contains(t(lang, Key::RelatedShare))
+        || !screen.contains(t(lang, Key::MicroRelatedShare))
         || !screen.contains(&drams(lang, 24_000_000))
     {
         wrong.push(format!("экран налога — как у налога с оборота: «{screen}»"));
@@ -1225,6 +1232,50 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "год микропредпринимательства: {wrong:#?}");
+}
+
+/// Слова о доле в фирме у микропредпринимательства (задача 153) — пока
+/// квартал в режиме: у квартала, где оборот года перешёл порог и ИП ушёл
+/// с режима, их нет, как нет и слов о налоге с оборота (так и у задачи 152 —
+/// не после ухода). Доход — больше порога микропредпринимательства любого
+/// года правил, а прошлого года нет: уход — с первого дня квартала.
+#[wasm_bindgen_test]
+async fn a_quarter_after_leaving_micro_does_not_name_the_share() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let start = today.quarter().first_day();
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("90.01.0").expect("код")];
+    data.micro.insert(today.year());
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&operation(Flow::Income, start, 60_000_000));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    let left = fill(t(lang, Key::TaxLeftMicroShort), &[&i18n::date(lang, start)]);
+    if !wait_for(&host, &left).await {
+        wrong.push(format!("экран налога не сказал «{left}»"));
+    }
+    let screen = text(&host, "#tax");
+    if !screen.contains(t(lang, Key::TaxMicroAbout))
+        || screen.contains(t(lang, Key::MicroRelatedShare))
+        || screen.contains(t(lang, Key::RelatedShare))
+    {
+        wrong.push(format!("экран налога: «{screen}»"));
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "квартал ухода с режима: {wrong:#?}");
 }
 
 /// Код, похожий на вид, которому кодекс словами закрывает
