@@ -163,6 +163,10 @@ export class Browser {
   close() { try { this.ws.close(); } catch {} kill(this.child.pid); }
 }
 
+/// Последний шаг сценария (`Checks.check`) — к исключению страницы: после
+/// какого шага оно пришло (задача 155).
+let lastStep = null;
+
 export class Page {
   constructor(browser, session, targetId, contextId) {
     Object.assign(this, { browser, session, targetId, contextId });
@@ -170,6 +174,9 @@ export class Page {
     this.errors = [];
     this.logs = [];
     this.handlers = [];
+    /// Адрес документа вкладки и прежнего (`Page.frameNavigated`).
+    this.url = null;
+    this.from = null;
   }
 
   send(method, params = {}) { return this.browser.send(method, params, this.session); }
@@ -177,12 +184,23 @@ export class Page {
 
   event(msg) {
     const p = msg.params;
-    if (msg.method === "Runtime.consoleAPICalled") {
+    if (msg.method === "Page.frameNavigated" && !p.frame.parentId) {
+      this.from = this.url;
+      this.url = p.frame.url + (p.frame.urlFragment ?? "");
+    } else if (msg.method === "Page.navigatedWithinDocument") {
+      this.url = p.url;
+    } else if (msg.method === "Runtime.consoleAPICalled") {
       const text = p.args.map((a) => a.value ?? a.description).join(" ");
       this.logs.push(text);
       if (p.type === "error") this.errors.push(`console.error: ${text}`);
     } else if (msg.method === "Runtime.exceptionThrown") {
-      this.errors.push(`исключение: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`);
+      // Где и когда: текст исключения не называет ни страницы, ни шага.
+      // Без них плавающее «ViewTransition opt-in disabled» шага «лендинг: без
+      // ошибок в консоли» четырежды уходило при повторе прогона, не оставив,
+      // в какой странице и после какого шага оно было (задача 155).
+      const where = [`страница ${this.url ?? "?"}`, this.from && `до неё ${this.from}`,
+        lastStep && `после шага «${lastStep}»`].filter(Boolean).join("; ");
+      this.errors.push(`исключение: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text} [${where}]`);
     } else if (msg.method === "Log.entryAdded" && p.entry.level === "error") {
       this.errors.push(`${p.entry.source}: ${p.entry.text}${p.entry.url ? ` (${p.entry.url})` : ""}`);
     }
@@ -323,6 +341,7 @@ export class Checks {
     const passed = ok !== null && typeof ok === "object" ? false : !!ok;
     const why = detail || (!passed && ok !== null && typeof ok === "object" ? JSON.stringify(ok) : "");
     this.results.push({ name, ok: passed, detail: why });
+    lastStep = name;
     console.log(`${passed ? "OK  " : "FAIL"} ${name}${why ? ` — ${why}` : ""}`);
     return passed;
   }

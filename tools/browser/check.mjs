@@ -934,9 +934,30 @@ async function landing(browser) {
   // блок данных JSON-LD в разметке, и CSP без `'unsafe-inline'` его не
   // касается, только пока это блок данных, а не скрипт. Скрипт ставит
   // протокол DevTools, и CSP страницы его не касается.
+  // Переходы между страницами (задача 155): с чем уходит страница (`pageswap`
+  // — есть ли переход, куда и как, по `activation`) и с чем встаёт новая
+  // (`pagereveal`), и в какой странице отвергнуто обещание, которого никто не
+  // ждал. Плавающее «ViewTransition opt-in disabled» — переход, который
+  // уходящая страница не сняла, а новая не объявляет; к исключению проверка
+  // пишет три последних события до него: адрес вкладки, который к нему пишет
+  // `cdp.mjs`, может быть уже адресом следующей страницы. Слушатели только
+  // читают: снимает переход скрипт лендинга (`landing.js`, `pageswap`).
   await page.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.cspRefused = [];
-      document.addEventListener("securitypolicyviolation", (e) => cspRefused.push(e.violatedDirective + " " + e.blockedURI), true);`,
+      document.addEventListener("securitypolicyviolation", (e) => cspRefused.push(e.violatedDirective + " " + e.blockedURI), true);
+      addEventListener("pageswap", (e) => console.debug("переход: pageswap " + JSON.stringify({ from: location.href,
+        transition: !!e.viewTransition, to: e.activation?.entry?.url ?? null, type: e.activation?.navigationType ?? null,
+        state: document.readyState })));
+      addEventListener("pagereveal", (e) => console.debug("переход: pagereveal " + JSON.stringify({ at: location.href,
+        transition: !!e.viewTransition, state: document.readyState })));
+      addEventListener("unhandledrejection", (e) => console.debug("переход: отказ без обработчика " + JSON.stringify({
+        at: location.href, reason: String(e.reason), state: document.readyState, visibility: document.visibilityState })));`,
+  });
+  const passages = [];
+  const before = [];
+  page.on((msg) => {
+    if (msg.method === "Runtime.consoleAPICalled" && page.logs.at(-1)?.startsWith("переход: ")) passages.push(page.logs.at(-1));
+    if (msg.method === "Runtime.exceptionThrown") before.push(`до исключения: ${passages.slice(-3).join(" → ") || "переходов не было"}`);
   });
   try {
     await page.emulate(360);
@@ -1541,6 +1562,20 @@ async function landing(browser) {
     // программа — по-прежнему на English.
     await page.go(`${ORIGIN}/ru/`);
     await page.waitFor(`return document.querySelector('.langs a[hreflang="en"]') && ${SCRIPTED} ? true : null;`);
+    // Переход на страницу другого языка (задача 155): новая страница
+    // принимает его, только если её стили уже действуют в первом кадре.
+    // На сайте они `immutable` (`_headers`) и берутся из кэша, а сервер
+    // проверки до задачи 155 отдавал их `no-cache`: браузер качал их заново,
+    // Chromium решал без них, и в консоли /en/ вставало «ViewTransition
+    // opt-in disabled» — то раз на несколько прогонов, то чаще. Кэш стилей
+    // сервера проверки — тот же, что у Pages.
+    const sheet = await page.eval(`return document.querySelector('link[rel="stylesheet"][href^="/kvartik-site-"]')
+      ?.getAttribute("href") ?? null;`);
+    const sheetRule = fs.readFileSync(path.join(DIST, "_headers"), "utf8")
+      .match(/^\/kvartik-site-\*\r?\n\s+Cache-Control: (.+?)\s*$/m)?.[1];
+    const sheetCache = typeof sheet === "string" ? (await fetch(`${ORIGIN}${sheet}`)).headers.get("cache-control") : null;
+    checks.check("лендинг: стили — с кэшем своего правила _headers, как на сайте", !!sheetRule && sheetCache === sheetRule,
+      `сервер: ${sheetCache}, _headers: ${sheetRule}`);
     await page.eval(`document.querySelector('.langs a[hreflang="en"]').click(); return true;`);
     await page.waitFor(`return location.pathname === "/en/" && document.querySelector('a.button[href="/app/?lang=en"]')
       && ${SCRIPTED} ? true : null;`);
@@ -1564,7 +1599,7 @@ async function landing(browser) {
     // каждый 4xx `fetch` в консоль.
     const errors = [...new Set(page.errors)]
       .filter((e) => !/^network: .*\(http:\/\/127\.0\.0\.1:\d+\/api\/order(\/[0-9a-f]{32})?\)$/.test(e));
-    checks.check("лендинг: без ошибок в консоли", errors.length === 0, errors.slice(0, 8).join(" | "));
+    checks.check("лендинг: без ошибок в консоли", errors.length === 0, [...errors.slice(0, 8), ...before].join(" | "));
   } finally {
     await page.close();
   }

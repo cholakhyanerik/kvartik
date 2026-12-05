@@ -11,10 +11,16 @@
 //   Для замера первого захода: сжимать файл при
 //   первом запросе нельзя — сжатие шрифтов держало шесть соединений HTTP/1.1,
 //   и части wasm выглядели на 650 мс медленнее (задача 58, 2026-10-13).
-//   Из `_headers` он ставит только правило `/*` — его Pages ставит на каждый
-//   ответ, и CSP в нём: до задачи 102 прогоны шли вовсе без CSP, и запрос,
-//   который CSP сайта не пустил бы, проверка видела ушедшим. Правила
-//   с путями (кэш) он не ставит. Качество сжатия — параметр: замеру
+//   Заголовки — из `_headers`, как их ставит Pages: правило `/*` (CSP) — на
+//   каждый ответ, а правило пути (кэш) — на свои адреса. До задачи 102
+//   прогоны шли вовсе без CSP, и запрос, который CSP сайта не пустил бы,
+//   проверка видела ушедшим. А до задачи 155 — без правил путей, и стили
+//   лендинга с `no-cache` браузер качал заново на каждой странице, хотя на
+//   сайте они `immutable` и берутся из кэша: стиль, пришедший после `<body>`
+//   новой страницы, Chromium не успевал учесть в первом кадре — переход между
+//   страницами языков отменялся, и в консоли вставало «ViewTransition opt-in
+//   disabled» — то раз на несколько прогонов, то чаще, смотря по нагрузке
+//   машины. Качество сжатия — параметр: замеру
 //   нужны байты хостинга (`HOSTING_QUALITY`, по умолчанию), а проверке CI —
 //   только сжатие, и 5 сжимает его за доли секунды.
 //
@@ -71,22 +77,41 @@ const PACKED = new Set([".webp", ".webm", ".mp4"]);
 /// уровнем 11, которую кладёт сборка, — `own` тоже, а остальное — этим.
 export const HOSTING_QUALITY = 4;
 
-/// Заголовки правила `/*` из `_headers` сборки — CSP, COOP, Referrer-Policy,
-/// nosniff: Pages ставит их на каждый ответ сайта (шапка `_headers`). Нет
-/// файла — заголовков нет.
-function everywhere(dist) {
+/// Правила `_headers` сборки по порядку: путь — образцом, где `*` — любые
+/// знаки (одно `*` на правило — шапка `_headers`), и его заголовки; `! Имя` —
+/// снять заголовок (`null`). Нет файла — правил нет.
+function headerRules(dist) {
   const file = path.join(dist, "_headers");
-  if (!fs.existsSync(file)) return {};
-  const out = {};
-  let inside = false;
+  if (!fs.existsSync(file)) return [];
+  const rules = [];
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
     if (/^\S/.test(line)) {
-      inside = line.trim() === "/*";
+      const parts = line.trim().split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+      rules.push({ path: new RegExp(`^${parts.join(".*")}$`), headers: {} });
       continue;
     }
-    const header = inside && line.match(/^\s+([A-Za-z-]+):\s*(.+)$/);
-    if (header) out[header[1]] = header[2].trim();
+    const header = line.match(/^\s+([A-Za-z-]+):\s*(.+)$/);
+    const removed = line.match(/^\s+!\s*([A-Za-z-]+)\s*$/);
+    if (header && rules.length) rules.at(-1).headers[header[1]] = header[2].trim();
+    else if (removed && rules.length) rules.at(-1).headers[removed[1]] = null;
   }
+  return rules;
+}
+
+/// Заголовки ответа на адрес, как их сводит Pages (шапка `_headers`): всех
+/// правил, чей путь подошёл, а один заголовок из двух правил — через запятую.
+/// Своё значение заменяет то, что ставит сервер сам (`base`).
+function headersFor(rules, pathname, base) {
+  const own = {};
+  for (const rule of rules) {
+    if (!rule.path.test(pathname)) continue;
+    for (const [name, value] of Object.entries(rule.headers)) {
+      own[name] = value === null || own[name] === null ? null : own[name] ? `${own[name]}, ${value}` : value;
+    }
+  }
+  const out = { ...base, ...own };
+  for (const [name, value] of Object.entries(out)) if (value === null) delete out[name];
   return out;
 }
 
@@ -95,7 +120,7 @@ function everywhere(dist) {
 /// свой файл `dist/` важнее — копия сайта может нести другой. `dist/` он не
 /// трогает.
 export function own(dist, port, { quality = HOSTING_QUALITY, extra = DEPLOYED } = {}) {
-  const site = everywhere(dist);
+  const rules = headerRules(dist);
   const files = new Map();
   const walk = (dir, prefix) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -133,15 +158,18 @@ export function own(dist, port, { quality = HOSTING_QUALITY, extra = DEPLOYED } 
   };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
-    let p = decodeURIComponent(url.pathname);
-    if (p === "/app") { res.writeHead(308, { Location: `/app/${url.search}` }); return res.end(); }
-    if (p.endsWith("/")) p += "index.html";
+    const asked = decodeURIComponent(url.pathname);
+    if (asked === "/app") { res.writeHead(308, { Location: `/app/${url.search}` }); return res.end(); }
+    const p = asked.endsWith("/") ? `${asked}index.html` : asked;
     const found = files.get(p);
     const f = found ?? notFound(p);
     if (!f) { res.writeHead(404); return res.end(); }
     const br = (req.headers["accept-encoding"] ?? "").includes("br") && !PACKED.has(path.extname(p));
+    // Без своего правила — сверка при каждом заходе, как умолчание Pages
+    // (`public, max-age=0, must-revalidate`, шапка `_headers`).
     res.writeHead(found ? 200 : 404, {
-      ...site, "Content-Type": f.type, "Cache-Control": "no-cache", ...(br ? { "Content-Encoding": "br" } : {}),
+      ...headersFor(rules, asked, { "Cache-Control": "no-cache" }), "Content-Type": f.type,
+      ...(br ? { "Content-Encoding": "br" } : {}),
     });
     res.end(br ? f.br : f.raw);
   }).listen(port, "127.0.0.1");

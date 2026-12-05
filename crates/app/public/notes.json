@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.251",
+      "date": "2026-12-05",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.250",
       "date": "2026-12-05",
       "hy": [
@@ -275,22 +288,6 @@
       ],
       "en": [
         "About now lists, under the acts, the SRC’s written replies to the program author’s requests that the rules rely on: number, date and who signed. A reply is a clarification, not a law, and in the rules it stands next to the article of the law."
-      ]
-    },
-    {
-      "version": "0.0.231",
-      "date": "2026-12-02",
-      "hy": [
-        "Երբ տարվա շրջանառությունը հասնում է շեմի 80 %-ին, հարկի էկրանը զգուշացնում է, թե ինչ կլինի շեմից հետո, և խորհուրդ է տալիս նախապես խոսել հաշվապահի հետ, իսկ գլխավոր էկրանի հարկի քարտը ցույց է տալիս, թե շեմի քանի տոկոսն է արդեն հավաքվել։",
-        "Վճարման ենթակա եռամսյակի ժամկետը գլխավոր էկրանին ասվում է մեկ անգամ՝ հարկի քարտում. «Մինչև ժամկետը՝ 3 օր», «Այսօր վերջին օրն է» կամ «Ժամկետն անցել է», առանց երկրորդ հիշեցման նույն մասին։"
-      ],
-      "ru": [
-        "Когда оборот года доходит до 80 % порога, экран налога предупреждает, что будет за порогом, и советует заранее поговорить с бухгалтером, а карточка налога на главном показывает, сколько процентов порога уже набрано.",
-        "Срок квартала к уплате на главном говорится один раз — на карточке налога: «До срока — 3 дня», «Сегодня последний день» или «Срок прошёл», без второго напоминания о том же."
-      ],
-      "en": [
-        "When the year’s turnover reaches 80 % of the threshold, the Tax screen warns what happens above it and suggests talking to your accountant in advance, and the tax card on the home screen shows how much of the threshold is already reached.",
-        "The deadline of the quarter to pay is now said once on the home screen — on the tax card: “3 days left”, “Today is the last day” or “The deadline has passed”, with no second reminder of the same thing."
       ]
     }
   ]
