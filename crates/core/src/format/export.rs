@@ -43,7 +43,7 @@ use crate::model::ledger::{self, Cost, Flow, Nature, Operation, Proof, Source};
 use crate::model::money::{Currency, Money};
 use crate::model::record::RecordId;
 use crate::tax::closing::Closing;
-use crate::tax::paid::Paid;
+use crate::tax::paid::{Paid, Payment};
 use crate::tax::turnover::{self, Line, QuarterTax, Regime};
 
 pub use xlsx::xlsx;
@@ -618,13 +618,22 @@ pub fn documents_sheet(
 /// (`turnover::drifted`) — сверка так и говорит, а не «совпадает». Чем
 /// расхождение не видно из двух сумм, сверка называет, как экран налога:
 /// налог тот же, а строки другие (перенос, расходы), или с какого дня —
-/// общий режим; другие правила видны по двум версиям рядом. Последний
-/// столбец — день уплаты из отметки (`tax::paid`, задача 140; `paid` — все
-/// отметки базы): нет отметки — пустая ячейка, а не «не оплачен» —
-/// программа уплаты не видит (Правило 6).
+/// общий режим; другие правила видны по двум версиям рядом.
+///
+/// Последние два столбца — уплата (`tax::paid`, задачи 140 и 150; `paid` —
+/// все отметки базы, `closings` — все снимки, и открытые снова): день
+/// отметки датой — нет отметки — пустая ячейка, а не «не оплачен»:
+/// программа уплаты не видит (Правило 6), — и сверка отметки с закрытым
+/// расчётом. Отметка, сделанная до того, как квартал закрыли снова
+/// с налогом больше (`Payment::Short`, задача 149), — тоже днём, а в сверке —
+/// словами, что уплата разницы не отмечена: голый день рядом с бо́льшим
+/// налогом снимка бухгалтер прочёл бы оплаченным кварталом. Разницу слова
+/// числом не называют — суммы в отметке нет, — а день остаётся датой:
+/// текст в столбце дат сломал бы его разбор.
 pub fn closings_sheet<'a>(
     lang: Lang,
     closed: impl IntoIterator<Item = (&'a QuarterTax, &'a Closing)>,
+    closings: &[Closing],
     paid: &[Paid],
 ) -> Sheet {
     let drams = |value: i64| Cell::Number {
@@ -663,6 +672,7 @@ pub fn closings_sheet<'a>(
                 }
                 Regime::Turnover => t(lang, Key::ExportClosingDrift).to_owned(),
             };
+            let payment = Payment::of(paid, closings, closing.quarter());
             vec![
                 Cell::Text(i18n::quarter(lang, closing.quarter())),
                 Cell::Text(filed.rules.to_string()),
@@ -674,8 +684,11 @@ pub fn closings_sheet<'a>(
                     .map_or(Cell::Empty, drams),
                 known.map_or(Cell::Empty, drams),
                 Cell::Text(check),
-                Paid::current(paid, closing.quarter())
-                    .map_or(Cell::Empty, |paid| Cell::Date(paid.day())),
+                payment.day().map_or(Cell::Empty, Cell::Date),
+                match payment {
+                    Payment::Short(_) => Cell::Text(t(lang, Key::ExportPaidShort).to_owned()),
+                    Payment::Marked(_) | Payment::Unmarked => Cell::Empty,
+                },
             ]
         })
         .collect();
@@ -689,6 +702,7 @@ pub fn closings_sheet<'a>(
         Key::ExportNowTax,
         Key::ExportClosingCheck,
         Key::ExportClosedPaid,
+        Key::ExportPaidCheck,
     ];
     Sheet {
         name: t(lang, Key::ExportClosingsSheet).to_owned(),

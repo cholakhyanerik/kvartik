@@ -161,11 +161,14 @@ fn build(
                             let closings = closed.with(|closed| {
                                 let closed = closed.as_ref()?;
                                 // Снимки прочитаны (`closed`), а с ними и отметки
-                                // уплаты: они читаются одной транзакцией.
-                                ctx.closings.with(|_, _, paid, _| {
+                                // уплаты: они читаются одной транзакцией. Все
+                                // снимки, и открытые снова, — чтобы узнать
+                                // отметку до повторного закрытия (задача 150).
+                                ctx.closings.with(|closings, _, paid, _| {
                                     Some(export::closings_sheet(
                                         lang,
                                         closed.iter().map(|(tax, closing)| (tax, closing)),
+                                        closings,
                                         paid,
                                     ))
                                 })

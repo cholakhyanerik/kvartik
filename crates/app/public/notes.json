@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.246",
+      "date": "2026-12-05",
+      "hy": [
+        "Արտահանում հաշվապահի համար. եթե հարկի վճարումը նշել եք, իսկ եռամսյակը հետո կրկին փակվել է ավելի մեծ հարկով, «Փակված եռամսյակներ» թերթի նոր սյունակում ասված է, որ տարբերության վճարումը նշված չէ։ Առաջ այնտեղ միայն նշման օրն էր։",
+        "Այդպիսի եռամսյակի իրադարձությունն անձնական օրացույցում ասում է, որ դրա գումարն ամբողջ հարկն է. եթե վճարել եք միայն նախորդ հաշվարկի հարկը, վճարեք տարբերությունը, ապա կրկին նշեք վճարման օրը։"
+      ],
+      "ru": [
+        "Выгрузка для бухгалтера: если уплату налога отметили, а квартал потом закрыли снова с налогом больше, в новом столбце листа «Закрытые кварталы» сказано, что уплата разницы не отмечена. Раньше там был только день отметки.",
+        "Событие такого квартала в личном календаре говорит, что сумма в нём — весь налог: если вы заплатили только налог прежнего расчёта, доплатите разницу, а потом отметьте день уплаты ещё раз."
+      ],
+      "en": [
+        "Export for your accountant: if you marked the tax paid and the quarter was later closed again with a bigger tax, a new column on the “Closed quarters” sheet says paying the difference isn't marked. Before, it showed only the day of the mark.",
+        "Such a quarter's event in your personal calendar says its amount is the whole tax: if you paid only the tax of the earlier return, pay the difference, then mark the payment day again."
+      ]
+    },
+    {
       "version": "0.0.245",
       "date": "2026-12-04",
       "hy": [
@@ -293,22 +309,6 @@
         "In a micro-entrepreneurship year the app warns if your code looks like an activity the Tax Code closes the regime to (trade, software development, legal and accounting services, design and others): check with your accountant.",
         "A micro-entrepreneurship year stopped in full with no income has no stamp duty, just like turnover tax.",
         "The app now uses the Tax Code's term: “micro-entrepreneurship entity” instead of “micro-enterprise”."
-      ]
-    },
-    {
-      "version": "0.0.226",
-      "date": "2026-12-01",
-      "hy": [
-        "ԿԲ փոխարժեքի, ծախսի օրվա և «Վարձակալական վճար, տոկոս, ռոյալթի» եկամտի հուշումները հղում են անում ծրագրի հեղինակի հարցմանը ՊԵԿ-ի պատասխանին. այն հաստատել է ներմուծման, արտահանման, ծառայությունների և տոկոսների օրերը։",
-        "ԱՁ-ի հաշվի մնացորդի դիմաց բանկի տոկոսները մուտքագրեք «Վարձակալական վճար, տոկոս, ռոյալթի» եկամուտ. բանկը դրանցից հարկ չի պահում, և դրանք շրջանառության հարկով հարկվում են հաշվեգրման եռամսյակում։"
-      ],
-      "ru": [
-        "Подсказки курса ЦБ, дня расхода и дохода «Аренда, проценты, роялти» ссылаются на ответ ՊԵԿ на запрос автора программы: дни ввоза, вывоза, услуг и процентов он подтвердил.",
-        "Проценты банка на остаток счёта ИП вносите доходом «Аренда, проценты, роялти»: банк налог с них не удерживает, и они облагаются налогом с оборота в квартале начисления."
-      ],
-      "en": [
-        "The hints for the CBA rate, the expense day and “Rent, interest, royalties” income now cite the SRC's reply to the program author's request: it confirmed the days for imports, exports, services and interest.",
-        "Enter bank interest on your IE account balance as “Rent, interest, royalties” income: the bank withholds no tax on it, and it's taxed with turnover tax in the quarter it accrues."
       ]
     }
   ]

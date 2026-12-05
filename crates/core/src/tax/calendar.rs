@@ -48,6 +48,7 @@
 use super::annual::{self, Annual, Health, Total};
 use super::closing::Closing;
 use super::deadlines::{self, AHEAD_DAYS, Deadline, Kind};
+use super::paid::Payment;
 use super::rules;
 use super::turnover::{self, Books, Regime};
 use crate::i18n::{self, Key, Lang, fill, plural, t};
@@ -259,10 +260,15 @@ fn public_lines(lang: Lang, deadline: Deadline) -> Vec<String> {
 /// Сумма к сроку по книге: драмы и что сказать, если посчитано не всё.
 /// Драм нет — не посчитана ни одна строка: ноль выглядел бы расчётом
 /// (CLAUDE.md, Правило 6), и событие говорит только «посчитано не всё».
+/// `short` — день уплаты из отметки, которая не покрывает квартал,
+/// закрытый снова с налогом больше (`Payment::Short`, задача 150): сумма —
+/// весь налог снимка, и без слов о ней человек заплатил бы её всю поверх
+/// уже заплаченного.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Amount {
     drams: Option<i64>,
     partial: Option<Key>,
+    short: Option<Date>,
 }
 
 /// Сумма к сроку `kind` по книге на день `today`; `None` — к сроку платить
@@ -286,12 +292,22 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
         // расчёта, из снимка, как на экране налога и в сводке конторы:
         // пересчёт по книге или новым правилам с поданным разошёлся бы
         // молча (features/tax.md; ревью задачи 140).
+        //
+        // Отметка уплаты есть, а срок не сделан — она не покрывает квартал,
+        // закрытый после неё снова с налогом больше (задача 149): сумма та
+        // же, снимка, а событие говорит, что налог отмечен оплаченным,
+        // а квартал закрыт снова с налогом больше (задача 150). Разницы
+        // числом нет: суммы в отметке нет.
         Kind::Turnover(quarter)
             if let Some(closing) = Closing::current(books.closings, quarter) =>
         {
             Some(Amount {
                 drams: Some(closing.data().tax),
                 partial: None,
+                short: match Payment::of(books.paid, books.closings, quarter) {
+                    Payment::Short(day) => Some(day),
+                    Payment::Marked(_) | Payment::Unmarked => None,
+                },
             })
         }
         Kind::Turnover(quarter) if quarter.last_day() < today => {
@@ -300,6 +316,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
             (tax.regime == Regime::Turnover).then(|| Amount {
                 drams: (complete || !tax.lines.is_empty()).then_some(tax.tax),
                 partial: (!complete).then_some(Key::TaxPartial),
+                short: None,
             })
         }
         Kind::Annual(year) => {
@@ -307,12 +324,14 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
             total.sum.map(|drams| Amount {
                 drams: Some(drams),
                 partial: (!total.complete).then_some(Key::AnnualPartialCard),
+                short: None,
             })
         }
         Kind::HealthYear(year) => match annual(year).health {
             Health::Year { amount: drams, .. } => Some(Amount {
                 drams: Some(drams),
                 partial: None,
+                short: None,
             }),
             _ => None,
         },
@@ -320,6 +339,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
             Health::Month { monthly: drams, .. } => Some(Amount {
                 drams: Some(drams),
                 partial: None,
+                short: None,
             }),
             _ => None,
         },
@@ -337,6 +357,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
             annual.stamp.amount().map(|drams| Amount {
                 drams: Some(drams),
                 partial: partial.then_some(Key::AnnualPartialCard),
+                short: None,
             })
         }
         Kind::Turnover(_)
@@ -347,8 +368,9 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
     }
 }
 
-/// Описание события личного календаря: сумма на день выгрузки, общие
-/// слова и ссылка на программу.
+/// Описание события личного календаря: сумма на день выгрузки — и сразу
+/// за ней, что налог отмечен оплаченным, а квартал закрыт снова с налогом
+/// больше (задача 150), — общие слова и ссылка на программу.
 fn personal_lines(
     lang: Lang,
     today: Date,
@@ -357,7 +379,12 @@ fn personal_lines(
     app_url: &str,
 ) -> Vec<String> {
     let mut lines = Vec::new();
-    if let Some(Amount { drams, partial }) = amount {
+    if let Some(Amount {
+        drams,
+        partial,
+        short,
+    }) = amount
+    {
         if let Some(drams) = drams {
             let sum = i18n::money(lang, Money::new(drams, Currency::Amd));
             lines.push(fill(
@@ -365,6 +392,9 @@ fn personal_lines(
                 &[&sum, &i18n::date(lang, today)],
             ));
         }
+        lines.extend(
+            short.map(|day| fill(t(lang, Key::CalendarPaidShort), &[&i18n::date(lang, day)])),
+        );
         lines.extend(partial.map(|key| t(lang, key).to_owned()));
     }
     common_lines(lang, deadline, &mut lines);

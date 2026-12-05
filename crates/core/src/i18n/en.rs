@@ -657,6 +657,8 @@ macro_rules! en {
     (ExportNowTax) => { "Tax from the ledger now" };
     (ExportClosingCheck) => { "Against the closed return" };
     (ExportClosedPaid) => { "Paid (day marked)" };
+    (ExportPaidCheck) => { "Payment mark check" };
+    (ExportPaidShort) => { "Marked before the quarter was closed again with a bigger tax: paying the difference isn't marked" };
     (ExportClosingSame) => { "Matches" };
     (ExportClosingDrift) => { "Differs" };
     (ExportClosingSameTax) => { "Differs: the tax is the same, but the return's lines differ" };
@@ -1257,6 +1259,7 @@ macro_rules! en {
     (CalendarPersonalName) => { "Kvartik\u{A0}— my deadlines" };
     (CalendarPersonalAbout) => { "Your deadlines for the year ahead and the amounts due, from Kvartik's data as of {}. If your data changes, export the calendar again. Check with an accountant." };
     (CalendarAmount) => { "To pay: {}, from Kvartik's data as of {}." };
+    (CalendarPaidShort) => { "The tax is marked paid on {}, but the quarter was closed again with a bigger tax. The amount above is the whole tax: if you paid only the tax of the earlier return, pay the difference, and once paid, mark the payment day in Kvartik again." };
     (CalendarApplicationNew) => { "For a new IE, the deadline is {} after registration instead." };
     (CalendarHealthOver) => { "Due from IEs whose turnover last year was over {}." };
     (CalendarYours) => { "Kvartik works out from your profile whether this deadline applies to you and how much to pay: {}" };

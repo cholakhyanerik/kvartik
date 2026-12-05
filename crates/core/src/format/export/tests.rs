@@ -893,6 +893,7 @@ fn sheet_of(
     closings_sheet(
         lang,
         closed.iter().map(|(tax, closing)| (tax, *closing)),
+        closings,
         paid,
     )
 }
@@ -903,8 +904,9 @@ fn sheet_of(
 /// 500 000 и 50 000, сейчас 700 000 и 70 000. В III после закрытия внесли
 /// доход в долларах без курса: расчёт неполон, чисел сейчас нет, и сверка не
 /// говорит ни «совпадает», ни «расходится» (Правило 6). Уплата отмечена
-/// только у I квартала — 20 апреля — и только у него день в последнем
-/// столбце: у остальных пусто, а не «не оплачен» (задача 140).
+/// только у I квартала — 20 апреля — и только у него день в столбце уплаты:
+/// у остальных пусто, а не «не оплачен» (задача 140). Сверка отметки
+/// у всех пуста: квартал после отметки снова не закрывали (задача 150).
 #[test]
 fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
     let profile = coded(&["74.10.0"]);
@@ -935,8 +937,9 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
         std::slice::from_ref(&paid),
     );
     assert_eq!(sheet.name, "Закрытые кварталы");
-    assert_eq!(sheet.columns.len(), 9);
+    assert_eq!(sheet.columns.len(), 10);
     assert_eq!(sheet.columns[8], "Уплата (день отметки)");
+    assert_eq!(sheet.columns[9], "Сверка отметки уплаты");
     let rules = text(&closings[0].data().rules.to_string());
     assert_eq!(
         sheet.rows,
@@ -951,6 +954,7 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
                 number(100_000, 0),
                 text("Совпадает"),
                 Cell::Date(day(2026, 4, 20)),
+                Cell::Empty,
             ],
             vec![
                 text("II\u{A0}квартал 2026"),
@@ -961,6 +965,7 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
                 number(700_000, 0),
                 number(70_000, 0),
                 text("Расходится"),
+                Cell::Empty,
                 Cell::Empty,
             ],
             vec![
@@ -973,15 +978,107 @@ fn closings_sheet_sets_each_closed_quarter_beside_the_ledger() {
                 Cell::Empty,
                 text("Не сравнить: расчёту по книге не хватает данных"),
                 Cell::Empty,
+                Cell::Empty,
             ],
         ]
     );
     // Закрытых кварталов нет — лист пустой, но на месте: файл одного вида.
-    let empty = closings_sheet(Lang::En, [], &[]);
+    let empty = closings_sheet(Lang::En, [], &[], &[]);
     assert_eq!(
         (empty.name.as_str(), empty.rows.len(), empty.columns.len()),
-        ("Closed quarters", 0, 9)
+        ("Closed quarters", 0, 10)
     );
+}
+
+/// Задача 150 на случае задачи 149: I квартал 2026 закрыт с налогом
+/// 1 000 000 × 10 % = 100 000, уплата отмечена 18 апреля, квартал открыт
+/// снова, забытый доход 200 000 внесён, и квартал закрыт снова с налогом
+/// 1 200 000 × 10 % = 120 000. Отметка его не покрывает (`Payment::Short`):
+/// в столбце уплаты — её день датой, а не пусто и не текст (столбец дат
+/// читают датой), а в сверке отметки — слова, что уплата разницы не
+/// отмечена, без суммы разницы: сколько заплачено, программа не знает.
+/// Закрыт снова с тем же налогом — отметка покрывает, и сверка пуста.
+/// Провалы — списком в конце.
+#[test]
+fn closings_sheet_names_a_mark_before_a_bigger_reclosing() {
+    let profile = coded(&["74.10.0"]);
+    let first = Quarter::new(2026, 1).expect("квартал");
+    let april_18 = day(2026, 4, 18);
+    let operations = vec![income(day(2026, 1, 15), 1_000_000, Currency::Amd)];
+    let closed = close(&profile, &operations, &[first]);
+    let paid = Paid::mark(None, &closed, first, april_18, april_18, at(6_000))
+        .expect("день годен")
+        .expect("новая отметка");
+    let reopened = closed[0].reopen(at(7_000)).expect("квартал закрыт");
+    // «Закрыть квартал» снова: расчёт — по книге при открытом квартале.
+    let reclosed = |operations: &[Operation]| {
+        let open = [reopened.clone()];
+        let tax = turnover::quarter(books(&profile, operations, &open), first);
+        let today = day(LATER.0, LATER.1, LATER.2);
+        let again = Closing::close(&tax, today, at(8_000)).expect("квартал закрывается");
+        vec![reopened.clone(), again]
+    };
+    let mut forgotten = operations.clone();
+    forgotten.push(income(day(2026, 3, 20), 200_000, Currency::Amd));
+    let mut wrong = Vec::new();
+    for (what, lang, operations, tax, check, header) in [
+        (
+            "с налогом больше",
+            Lang::Ru,
+            &forgotten,
+            120_000,
+            Some("Отмечена до повторного закрытия с налогом больше: уплата разницы не отмечена"),
+            "Сверка отметки уплаты",
+        ),
+        (
+            "с налогом больше",
+            Lang::En,
+            &forgotten,
+            120_000,
+            Some(
+                "Marked before the quarter was closed again with a bigger tax: paying the difference isn't marked",
+            ),
+            "Payment mark check",
+        ),
+        (
+            "с тем же налогом",
+            Lang::Ru,
+            &operations,
+            100_000,
+            None,
+            "Сверка отметки уплаты",
+        ),
+    ] {
+        let closings = reclosed(operations);
+        let sheet = sheet_of(
+            lang,
+            &profile,
+            operations,
+            &closings,
+            std::slice::from_ref(&paid),
+        );
+        let want = [
+            number(tax, 0),
+            number(tax, 0),
+            Cell::Date(april_18),
+            check.map_or(Cell::Empty, text),
+        ];
+        let got = sheet.rows.first().map(|row| {
+            [
+                row[4].clone(),
+                row[6].clone(),
+                row[8].clone(),
+                row[9].clone(),
+            ]
+        });
+        if got.as_ref() != Some(&want) || sheet.columns.get(9).map(String::as_str) != Some(header) {
+            wrong.push(format!(
+                "{what}, {lang:?}: {got:?} и столбец {:?}",
+                sheet.columns.get(9)
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Сверка называет то, чего из двух сумм не видно (ревью задачи 83), как
@@ -1022,6 +1119,7 @@ fn closings_sheet_names_what_two_sums_hide() {
             number(4_500, 0),
             text("Расходится: налог тот же, а строки расчёта другие"),
             Cell::Empty,
+            Cell::Empty,
         ]
     );
 
@@ -1051,6 +1149,7 @@ fn closings_sheet_names_what_two_sums_hide() {
             Cell::Empty,
             Cell::Empty,
             text(check),
+            Cell::Empty,
             Cell::Empty,
         ];
         if row[3..] != want {

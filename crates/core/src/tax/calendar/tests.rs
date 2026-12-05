@@ -13,6 +13,7 @@ use crate::model::profile::{Person, ProfileData, Residency};
 use crate::model::record::Timestamp;
 use crate::model::text::Line;
 use crate::tax::closing::Closing;
+use crate::tax::paid::Paid;
 
 fn day(year: u16, month: u8, day: u8) -> Date {
     Date::new(year, month, day).expect("в тесте — существующая дата")
@@ -642,6 +643,105 @@ fn the_personal_calendar_has_my_amounts() {
         ..closed_books
     }) {
         wrong.push("закрытый и оплаченный квартал в календаре".to_owned());
+    }
+    assert!(wrong.is_empty(), "личный календарь: {wrong:#?}");
+}
+
+/// Задача 150 на случае задачи 149: III квартал 2026 у программиста закрыт
+/// с налогом 4 321 987 × 1 % = 43 219 ֏, уплата отмечена 2 октября, квартал
+/// открыт снова, забытый доход 1 000 000 ֏ внесён, и квартал закрыт снова
+/// с налогом 5 321 987 × 1 % = 53 219 ֏. Отметка не покрывает: событие есть,
+/// сумма — весь налог нового снимка, а сразу за ней — что уплата отмечена до
+/// повторного закрытия и доплатить нужно разницу, без её суммы: сколько
+/// заплачено, программа не знает. Закрыт снова с тем же налогом — отметка
+/// покрывает, срок сделан, и события нет. Провалы — списком в конце.
+#[test]
+fn the_personal_calendar_names_a_mark_before_a_bigger_reclosing() {
+    /// Книга программиста: эти записи, снимки и отметки.
+    fn books<'a>(
+        profile: &'a ProfileData,
+        operations: &'a [Operation],
+        closings: &'a [Closing],
+        paid: &'a [Paid],
+    ) -> Books<'a> {
+        Books {
+            documents: &[],
+            operations,
+            profile: Some(profile),
+            closings,
+            openings: &[],
+            paid,
+            unreadable: 0,
+        }
+    }
+    /// Описание события III квартала; `None` — события нет.
+    fn event(books: Books<'_>, today: Date) -> Option<String> {
+        personal_events(books, today)
+            .into_iter()
+            .find(|(uid, _, _)| uid == "mine-turnover-2026-q3@kvartik.com")
+            .map(|(_, _, description)| description)
+    }
+    let profile = programmer();
+    let third = quarter(2026, 3);
+    let today = day(2026, 10, 5);
+    let at = Timestamp::from_unix_millis;
+    let august = [income(day(2026, 8, 15), 4_321_987)];
+    let first = [Closing::close(
+        &turnover::quarter(books(&profile, &august, &[], &[]), third),
+        today,
+        at(1_760_000_000_000),
+    )
+    .expect("квартал закрывается")];
+    let october_2 = day(2026, 10, 2);
+    let paid = [
+        Paid::mark(None, &first, third, october_2, today, at(1_760_000_100_000))
+            .expect("день годен")
+            .expect("новая отметка"),
+    ];
+    let reopened = first[0]
+        .reopen(at(1_760_000_200_000))
+        .expect("квартал закрыт");
+    let forgotten = [
+        income(day(2026, 8, 15), 4_321_987),
+        income(day(2026, 9, 1), 1_000_000),
+    ];
+    // «Закрыть квартал» снова: расчёт — по книге при открытом квартале.
+    let reclosed = |operations: &[Operation]| {
+        let open = [reopened.clone()];
+        let again = Closing::close(
+            &turnover::quarter(books(&profile, operations, &open, &[]), third),
+            today,
+            at(1_760_000_300_000),
+        )
+        .expect("квартал закрывается снова");
+        [reopened.clone(), again]
+    };
+    let mut wrong = Vec::new();
+    let bigger = reclosed(&forgotten);
+    let lines: Vec<String> = event(books(&profile, &forgotten, &bigger, &paid), today)
+        .map(|description| description.lines().take(2).map(str::to_owned).collect())
+        .unwrap_or_default();
+    let want = [
+        format!("К уплате: 53{NBSP}219{NBSP}֏{NBSP}— по данным Kvartik на 05.10.2026."),
+        format!(
+            "Налог отмечен оплаченным 02.10.2026, а квартал закрыт снова с налогом больше. \
+             Сумма выше{NBSP}— весь налог: если вы заплатили только налог прежнего \
+             расчёта, доплатите разницу, а заплатив, отметьте день уплаты в Kvartik ещё раз."
+        ),
+    ];
+    if lines != want {
+        wrong.push(format!("закрыт снова с налогом больше: {lines:#?}"));
+    }
+    let same = reclosed(&august);
+    if let Some(description) = event(books(&profile, &august, &same, &paid), today) {
+        wrong.push(format!(
+            "закрыт снова с тем же налогом — в календаре: {description}"
+        ));
+    }
+    // Отметки нет — событие без слов о ней: сумма и общие слова.
+    match event(books(&profile, &forgotten, &bigger, &[]), today) {
+        Some(description) if !description.contains("отмечен оплаченным") => {}
+        other => wrong.push(format!("без отметки: {other:?}")),
     }
     assert!(wrong.is_empty(), "личный календарь: {wrong:#?}");
 }
