@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.250",
+      "date": "2026-12-05",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.249",
       "date": "2026-12-05",
       "hy": [
@@ -278,25 +291,6 @@
       "en": [
         "When the year’s turnover reaches 80 % of the threshold, the Tax screen warns what happens above it and suggests talking to your accountant in advance, and the tax card on the home screen shows how much of the threshold is already reached.",
         "The deadline of the quarter to pay is now said once on the home screen — on the tax card: “3 days left”, “Today is the last day” or “The deadline has passed”, with no second reminder of the same thing."
-      ]
-    },
-    {
-      "version": "0.0.230",
-      "date": "2026-12-02",
-      "hy": [
-        "Եռամսյակը փակվում է քայլերով՝ «Հաշիվներ և ակտեր», «Թվեր հաշվարկի համար» և «Հաշվարկի ներկայացում»։ Առաջին քայլը ցույց է տալիս սևագրերը և առանց ՊԵԿ նշման կամ փոխարժեքի փաստաթղթերը՝ հղումով, որտեղ ուղղել։",
-        "Փակված եռամսյակի համար ամփոփում կա՝ փաստաթղթեր, եկամուտ և հարկ, «Հաշվարկը նշված է որպես ժամկետում ներկայացված», եթե այդպես է, և մինչև որ օրը վճարել հարկը։",
-        "«Սպասում են վճարման» ցուցակում ժամկետանց հաշիվը ցույց է տալիս, թե քանի օրով է ուշացել։"
-      ],
-      "ru": [
-        "Квартал закрывается по шагам: «Счета и акты», «Числа для расчёта» и «Подача расчёта». Первый шаг сам называет черновики и документы без отметки ՊԵԿ или курса — со ссылкой, где это исправить.",
-        "У закрытого квартала — итог: документы, доход и налог, «Расчёт отмечен поданным в срок», если это так, и до какого дня заплатить налог.",
-        "В «Ждут оплаты» просроченный счёт говорит, на сколько дней."
-      ],
-      "en": [
-        "Close the quarter step by step: “Invoices and acts”, “Numbers for the return” and “Filing the return”. The first step names drafts and documents without an SRC mark or a rate — with a link to fix them.",
-        "A closed quarter shows a summary: documents, income and tax, “marked filed on time” when it was, and the day to pay the tax by.",
-        "In “Awaiting payment”, an overdue invoice says by how many days."
       ]
     }
   ]

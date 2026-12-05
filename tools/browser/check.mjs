@@ -160,6 +160,70 @@ async function press(page, scope, label) {
   return pressed === true;
 }
 
+/// Кольцо фокуса с клавиатуры на странице сайта: все остановки Tab от начала
+/// страницы до последнего элемента — настоящими нажатиями клавиши, а не
+/// `focus()`, иначе `:focus-visible` браузер решает по-своему. Возвращает
+/// число остановок, из них кнопок и вопросов `<summary>` (`controls`:
+/// проверка не должна пройти, не дойдя до них), и те, у которых кольцо не
+/// `--focus` 3 px сплошной линией. Без своего правила кнопке и вопросу
+/// `<summary>` кольцо рисует браузер (`outline: auto`) цветом системы — на
+/// машине автора то rgb(16, 16, 16), то rgb(229, 151, 0), около 2:1 на
+/// кремовом фоне (Chrome 158, живой прогон «Купить» 2026-12-05). Цвет
+/// `--focus` — вычисленным цветом пробы: у переменной в нём запись `#…`,
+/// а у `outline-color` — `rgb(…)`.
+///
+/// Начало — щелчком в пустой угол шапки: после `blur()` Chrome ведёт Tab
+/// от последнего фокуса, и обход начался бы с середины страницы. Конец —
+/// на последнем элементе, без Tab за него: такой Tab уводит фокус из
+/// вкладки, и headless Chrome его не возвращает — ни щелчком, ни Tab
+/// обратно, — а следующие страницы открываются без фокуса
+/// (`document.hasFocus()` — `false`), `focus()` поля не шлёт `focusin`,
+/// и калькулятор лендинга, который грузится по нему, молчал (Chrome
+/// 158.0.8127.108, 2026-12-05).
+async function rings(page) {
+  await page.send("Page.bringToFront");
+  await page.eval(`document.activeElement?.blur(); scrollTo(0, 0); return true;`);
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", { type, x: 1, y: 1, button: "left", clickCount: 1 });
+  }
+  // Последний элемент страницы, который берёт фокус Tab-ом: порядок Tab
+  // у сайта — порядок разметки (положительных `tabindex` нет).
+  const last = await page.eval(`window.lastStop = [...document.querySelectorAll(
+      "a[href], button, input, select, textarea, summary, [tabindex], video[controls], iframe")]
+    .filter((e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && !e.closest("[inert]")).at(-1);
+    return window.lastStop ? true : null;`);
+  const tab = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 };
+  const foreign = [];
+  let stops = 0;
+  let controls = 0;
+  let done = false;
+  for (let i = 0; i < 300 && last === true && !done; i++) {
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...tab });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...tab });
+    const at = await page.eval(`const e = document.activeElement;
+      if (!e || e === document.body) return "end";
+      const probe = document.createElement("i");
+      probe.style.color = "var(--focus)";
+      document.body.append(probe);
+      const focus = getComputedStyle(probe).color;
+      probe.remove();
+      const s = getComputedStyle(e);
+      const ok = e.matches(":focus-visible") && s.outlineStyle === "solid" && s.outlineWidth === "3px" && s.outlineColor === focus;
+      const control = e.matches("button, summary") ? "control " : "";
+      return (e === window.lastStop ? "last " : "") + control + (ok ? "ok" : e.tagName.toLowerCase() + " «"
+        + (e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 40)
+        + "»: " + s.outlineStyle + " " + s.outlineWidth + " " + s.outlineColor);`);
+    if (at === "end" || typeof at !== "string") break;
+    stops += 1;
+    done = at.startsWith("last ");
+    const what = at.replace(/^last /, "");
+    if (what.startsWith("control ")) controls += 1;
+    if (what.replace(/^control /, "") !== "ok") foreign.push(what.replace(/^control /, ""));
+  }
+  await page.eval(`document.activeElement?.blur(); delete window.lastStop; return true;`);
+  return { stops, controls, foreign, ended: done };
+}
+
 /// Экран открывает свою форму и закрывает её. Экран и его форма — одна
 /// часть (`ui/split.rs`), поэтому кнопка и форма ищутся внутри раздела
 /// экрана: на компьютере «Новый счёт» есть ещё и в меню, вне части, и
@@ -937,6 +1001,13 @@ async function landing(browser) {
       checks.check(`лендинг ${at}: «Где ваши данные» на 360 — столбцом, со стрелками`, await page.eval(`${FLOW}
         && steps[1].top > steps[0].bottom && steps[2].top > steps[1].bottom;
         return ok ? true : { steps: steps.length, arrows };`));
+      // Кольцо фокуса с клавиатуры — `--focus` у всего, что берёт фокус:
+      // ссылок, полей калькулятора, кнопок и вопросов `<summary>` (живой
+      // прогон «Купить» 2026-12-05). Язык на кольцо не влияет — один обход.
+      if (lang === "ru") {
+        const ring = await rings(page);
+        checks.check(`лендинг ${at}: каждая остановка Tab — кольцо --focus`, ring.ended && ring.stops > 20 && ring.controls >= 7 && ring.foreign.length === 0 ? true : ring);
+      }
       await page.eval(`window.scrollTo(0, 0); return true;`);
       // Ключи (задачи 35 и 127): «Стандарт» и «Pro» — у каждой цена ядра
       // и «Купить» своего языка, у «Pro» — прямо к его карточке там; на 360
@@ -1132,6 +1203,11 @@ async function landing(browser) {
           && document.documentElement.scrollWidth <= document.documentElement.clientWidth ? true : null;`;
       checks.check("«Купить» /ru/buy/: перед заказом — ИНН крупно и вопрос, заказ не ушёл",
         await page.waitFor(asked("07654321")) === true && posted.length === 0, posted.join(" | "));
+      // Кольцо фокуса и у «ИНН верный», «Исправить ИНН» и пяти вопросов —
+      // `--focus`, как у ссылок и полей (живой прогон 2026-12-05).
+      const buyRing = await rings(page);
+      checks.check("«Купить» /ru/buy/: каждая остановка Tab, и «ИНН верный» с «Исправить», — кольцо --focus",
+        buyRing.ended && buyRing.controls >= 7 && buyRing.foreign.length === 0 && posted.length === 0 ? true : buyRing);
       await page.eval(`document.querySelector("#order [data-confirm-fix]").click(); return true;`);
       checks.check("«Купить» /ru/buy/: «Исправить ИНН» — к полю, без вопроса и заказа", await page.eval(`
         return document.querySelector("#order [data-confirm]").hidden
@@ -1186,6 +1262,9 @@ async function landing(browser) {
           && document.querySelector("[data-what]").textContent.includes("25") && document.querySelector("[data-what]").textContent.includes("07654321")
           && !document.querySelector("[data-test]").hidden && !at("receipt-wait").hidden && at("receipt").hidden
           && document.documentElement.scrollWidth <= document.documentElement.clientWidth ? true : null;`));
+      const orderRing = await rings(page);
+      checks.check("страница заказа: каждая остановка Tab, и «Скопировать ключ», — кольцо --focus",
+        orderRing.ended && orderRing.controls >= 1 && orderRing.foreign.length === 0 ? true : orderRing);
       receipt = { url: "https://vcr.am/r/1/s", pdf: "https://vcr.am/r/1/s/pdf" };
       await page.reload();
       checks.check("страница заказа: чек принят — ссылки на чек и его PDF на VCR", await page.waitFor(`
