@@ -7646,12 +7646,15 @@ mod tests {
 
     /// Функция сайта (`crates/app/public/root/_worker.js`) — текстом: форма
     /// и страница заказа говорят с ней кодами и состояниями, и разойтись
-    /// молча им нельзя.
+    /// молча им нельзя. Концы строк — `\n`: копия git на Windows
+    /// с `core.autocrlf` отдаёт файл с `\r\n`, и поиск `";\n"` ниже не нашёл
+    /// бы конца списка (найдено 2026-12-05).
     fn worker() -> String {
         fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/public/root/_worker.js"),
         )
         .expect("_worker.js читается")
+        .replace("\r\n", "\n")
     }
 
     /// Строки в кавычках из куска текста: `["a", "b"]` — `a`, `b`.

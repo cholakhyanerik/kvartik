@@ -29,12 +29,17 @@ use kvartik_core::model::date::Date;
 use kvartik_core::model::money::Currency;
 use kvartik_core::release::{PRICE, PRO_PRICE, PRO_SEATS, buy_path};
 
+/// Файл корня сайта — текстом с концами строк `\n`: git на Windows с
+/// `core.autocrlf` (по умолчанию у Git for Windows) вынимает его с `\r\n`,
+/// и `constant` не нашёл бы конца постоянной — пять тестов краснели бы на
+/// чистой копии без причины в коде (найдено 2026-12-05 во временной копии).
 fn root(file: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("public/root")
         .join(file);
     fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{} не читается: {error}", path.display()))
+        .replace("\r\n", "\n")
 }
 
 /// Значение постоянной `const NAME = …;` из `_worker.js` — текстом.
