@@ -238,6 +238,11 @@ paths:
   (связанная фирма подала заявление о прекращении деятельности и не
   работает) ни одна фраза не называет — «сверьте». По-английски
   `RelatedShare` — «Then you can't be a turnover tax payer» (с 0.0.248).
+  На сайте те же слова о микропредпринимательстве стоят и в сравнении
+  калькулятора лендинга, а строка над разделами страницы о налоге говорит,
+  что условие о доле — по тексту НК, со своим днём сверки
+  `turnover::SHARE_CHECKED`, а не из файла правил (с 0.0.249, задача 154;
+  `features/site.md`): сверили статьи заново — сдвинуть этот день.
   Держат это браузерные `the_quarter_tax_is_shown_closed_and_reopened`,
   `a_micro_year_is_marked_in_the_profile_and_shows_no_tax`
   и `a_quarter_after_leaving_micro_does_not_name_the_share`.

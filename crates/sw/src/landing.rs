@@ -2158,7 +2158,8 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
             .iter()
             .filter(|(_, _, html)| !html.is_empty())
             .collect();
-        body.push_str(&tax_answer(lang, all, day));
+        let answer = tax_answer(lang, all, day);
+        body.push_str(&answer);
         if !present.is_empty() {
             body.push_str(&format!(
                 "        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
@@ -2172,10 +2173,19 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
             }
             body.push_str("          </ul>\n        </nav>\n");
         }
-        body.push_str(&format!(
-            "        <p>{}</p>\n",
-            escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)]))
-        ));
+        // «Числа здесь — из файла правил», а 20 % ответа — слова по тексту НК
+        // со своим днём сверки (задача 154, решение человека 2026-12-05):
+        // говорит это тот же абзац последним предложением, и только
+        // когда доля на странице есть — в ответе.
+        let mut lead = fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)]);
+        if !answer.is_empty() {
+            lead.push(' ');
+            lead.push_str(&fill(
+                t(lang, Key::TaxPageLeadShare),
+                &[&i18n::date(lang, turnover::SHARE_CHECKED)],
+            ));
+        }
+        body.push_str(&format!("        <p>{}</p>\n", escape(&lead)));
         for (id, heading, html) in present {
             body.push_str(&format!(
                 "        <h2 id=\"{id}\">{}</h2>\n{html}",
@@ -4666,7 +4676,17 @@ mod tests {
             let mut need = vec![
                 format!("<html lang=\"{}\">", lang.code()),
                 format!("<link rel=\"canonical\" href=\"https://kvartik.com{}\" />", tax_path(lang)),
-                escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)])),
+                // День сверки правил, а сразу за ним в том же абзаце — что доля
+                // ответа не из файла правил, со своими статьями и днём сверки
+                // (задача 154).
+                format!(
+                    "<p>{} {}</p>",
+                    escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)])),
+                    escape(&fill(
+                        t(lang, Key::TaxPageLeadShare),
+                        &[&i18n::date(lang, turnover::SHARE_CHECKED)]
+                    ))
+                ),
                 format!("<meta property=\"og:url\" content=\"https://kvartik.com{}\" />", tax_path(lang)),
                 format!("<meta property=\"og:title\" content=\"{}\" />", text(Key::TaxPageTitle)),
                 format!("<meta property=\"og:description\" content=\"{}\" />", text(Key::TaxPageDescription)),
@@ -5323,7 +5343,12 @@ mod tests {
                 format!("<h1>{title}</h1>\n        <p class=\"answer\">"),
                 format!("href=\"webcal://kvartik.com/calendar/{}.ics\"", lang.code()),
                 format!("<p class=\"address\">https://kvartik.com/calendar/{}.ics</p>", lang.code()),
-                escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)])),
+                // Абзац кончается днём сверки правил: доли у руководства нет —
+                // нет и слов о ней (`TaxPageLeadShare`, задача 154).
+                format!(
+                    "<p>{}</p>",
+                    escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)]))
+                ),
                 format!("<p>{}<br />", text(Key::TaxPageShift)),
             ];
             for other in Lang::ALL {
@@ -5657,6 +5682,11 @@ mod tests {
                 format!("<title>{title}</title>"),
                 format!("<link rel=\"canonical\" href=\"https://kvartik.com{path}\" />"),
                 "<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://kvartik.com/health-insurance/\" />".to_owned(),
+                // Доли у руководства нет — нет и слов о ней (задача 154).
+                format!(
+                    "<p>{}</p>",
+                    escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)]))
+                ),
                 format!("<meta property=\"og:url\" content=\"https://kvartik.com{path}\" />"),
                 format!(
                     "<h1>{title}</h1>\n        <p class=\"answer\">{answer}</p>\n{reading}        <nav class=\"contents\" aria-label=\"{}\">",

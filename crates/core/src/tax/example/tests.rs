@@ -609,7 +609,9 @@ fn the_plain_code_is_plain() {
 /// п. 2), и это весь итог к 20 апреля 2027 года. IT (разработка программ,
 /// ст. 267, ч. 5, п. 2), торговле (п. 1) и аренде (п. 11) сравнения нет, как
 /// и обороту 7 000 000 ֏ в квартал: за прошлый год — 28 000 000, больше
-/// порога. Ответ называет год и порог, а день заявления — 20 февраля.
+/// порога. Ответ называет год и порог, а день заявления — 20 февраля, и сразу
+/// за этим, один раз, — доля 20 % и больше в фирме словами окна (ст. 267,
+/// ч. 5, п. 6; задача 154).
 #[test]
 fn an_open_kind_under_the_micro_threshold_is_compared() {
     let mut wrong = Vec::new();
@@ -649,10 +651,25 @@ fn an_open_kind_under_the_micro_threshold_is_compared() {
             t(lang, Key::CalcMicroAbout),
             &[&amd(lang, 24_000_000), &i18n::deadline_day(lang, 2, 20)],
         );
-        for expected in [head, about] {
-            if !text.blocks.iter().any(|block| block.text == expected) {
-                wrong.push(format!("{lang:?}: нет «{expected}»"));
+        if !text.blocks.iter().any(|block| block.text == head) {
+            wrong.push(format!("{lang:?}: нет «{head}»"));
+        }
+        let share = t(lang, Key::MicroRelatedShare);
+        let shares = text
+            .blocks
+            .iter()
+            .filter(|block| block.text == share)
+            .count();
+        if shares != 1 {
+            wrong.push(format!("{lang:?}: «{share}» — {shares} раз, а не один"));
+        }
+        match text.blocks.iter().position(|block| block.text == about) {
+            Some(at) => {
+                if text.blocks.get(at + 1).map(|block| block.text.as_str()) != Some(share) {
+                    wrong.push(format!("{lang:?}: за «{about}» нет «{share}»"));
+                }
             }
+            None => wrong.push(format!("{lang:?}: нет «{about}»")),
         }
     }
     assert!(

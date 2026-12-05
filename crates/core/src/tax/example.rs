@@ -699,7 +699,9 @@ fn stamp_words(lang: Lang, stamp: Stamp) -> String {
 /// Тот же год на микропредпринимательстве (шапка модуля, «Сравнение…»):
 /// налогов с деятельности нет, гербовый сбор и его срок, а под ними — когда
 /// режим открыт, кому закрыт и до какого дня заявление: порог и день — из
-/// файла правил года.
+/// файла правил года, — и сразу за этим доля 20 % и больше в фирме словами
+/// окна (`MicroRelatedShare`; НК, ст. 267, ч. 5, п. 6): без неё условия
+/// читались бы достаточными (задача 154, решение человека 2026-12-05).
 fn micro_lines(lang: Lang, annual: &Annual, blocks: &mut Vec<Block>) {
     blocks.push(Block::new(
         BlockKind::Head,
@@ -736,6 +738,8 @@ fn micro_lines(lang: Lang, annual: &Annual, blocks: &mut Vec<Block>) {
             fill(t(lang, Key::CalcMicroAbout), &[&threshold, &application]),
         ));
     }
+    // Доля — не запись правил года, а слова: стоят и без порога и дня.
+    blocks.push(Block::new(BlockKind::Note, t(lang, Key::MicroRelatedShare)));
 }
 
 /// Налог квартала: сумма и строка расчёта — процент, вычет, перенос

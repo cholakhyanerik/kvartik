@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.249",
+      "date": "2026-12-05",
+      "hy": [
+        "Կայքի հաշվիչը, տարին միկրոձեռնարկատիրության հետ համեմատելիս, այժմ նշում է նաև բաժնեմասը. կազմակերպությունում 20% և ավելի բաժնեմաս ունենալու դեպքում դուք չեք կարող համարվել միկրոձեռնարկատիրության սուբյեկտ։ Ճշտեք հաշվապահի հետ։",
+        "Կայքում՝ շրջանառության հարկի մասին էջում, բաժինների վերևի տողն այժմ ասում է, որ բաժնեմասի պայմանը Հարկային օրենսգրքի տեքստից է՝ հոդվածներով և ստուգման օրով։"
+      ],
+      "ru": [
+        "Калькулятор на сайте, сравнивая год с микропредпринимательством, теперь говорит и о доле: есть доля 20 % и больше в фирме — и микропредпринимательство вам закрыто. Сверьте с бухгалтером.",
+        "На странице сайта о налоге с оборота строка над разделами теперь называет статьи Налогового кодекса, из которых взято условие о доле, и день сверки."
+      ],
+      "en": [
+        "The website calculator, comparing the year with micro-entrepreneurship, now names a share in a company too: own 20% or more of one, and you can't be a micro-entrepreneurship entity. Check with your accountant.",
+        "On the website's turnover tax page, the line above the sections now says the share condition comes from the text of the Tax Code, with the articles and the day it was checked."
+      ]
+    },
+    {
       "version": "0.0.248",
       "date": "2026-12-05",
       "hy": [
@@ -281,25 +297,6 @@
         "Close the quarter step by step: “Invoices and acts”, “Numbers for the return” and “Filing the return”. The first step names drafts and documents without an SRC mark or a rate — with a link to fix them.",
         "A closed quarter shows a summary: documents, income and tax, “marked filed on time” when it was, and the day to pay the tax by.",
         "In “Awaiting payment”, an overdue invoice says by how many days."
-      ]
-    },
-    {
-      "version": "0.0.229",
-      "date": "2026-12-02",
-      "hy": [
-        "Հաշվի քարտում մեկ գլխավոր կոճակ է՝ «Նշել, որ վճարվել է», և դրանից հետո «Հետ բերել» է հայտնվում։ Փոխարժեքը փոխվում է գումարի տակի տողը սեղմելով։",
-        "Եռամսյակի փակման մասին՝ մեկ տող՝ կանոնների օրենքի հետ ստուգման ամսաթվով, իսկ «Կրկին բացել»-ը գումարից և թվերից ներքև է։",
-        "Մատյանում «Նոր եկամուտ» և «Նոր ծախս» կոճակները մեկ շարքում են. հեռախոսում ցուցակից առաջ ավելի քիչ տեղ են զբաղեցնում։"
-      ],
-      "ru": [
-        "В карточке счёта одна главная кнопка — «Отметить, что оплачен», и после неё есть «Вернуть». Курс меняется нажатием на строку под суммой.",
-        "О закрытом квартале — одна строка с днём сверки правил с законом, а «Открыть снова» — ниже суммы и чисел.",
-        "В книге «Новый доход» и «Новый расход» — в один ряд: на телефоне до списка видно больше."
-      ],
-      "en": [
-        "An invoice card has one main button, “Mark as paid”, and “Undo” after it. Change the rate by tapping the line under the amount.",
-        "A closed quarter takes one line with the day the rules were checked against the law, and “Reopen” sits below the sum and the numbers.",
-        "In the Ledger, “New income” and “New expense” share one row, so a phone shows more of the list."
       ]
     }
   ]

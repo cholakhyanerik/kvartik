@@ -3234,6 +3234,15 @@ strings! {
     ListAnd;
     /// Шаблон: день последней сверки правил (`Rules::checked`).
     TaxPageLead;
+    /// Шаблон: день сверки слов о доле (`turnover::SHARE_CHECKED`). Только на
+    /// странице о налоге, в абзаце `TaxPageLead` сразу за ним (задача 154,
+    /// решение человека 2026-12-05): тот говорит, что числа страницы — из
+    /// файла правил, а 20 % ответа (`TaxPageShare`) — слова по тексту НК со
+    /// своим днём сверки. Статьи — те, что у `RelatedShare`
+    /// и `MicroRelatedShare`: ст. 30, ч. 1; ст. 254, ч. 3, п. 5; ст. 267,
+    /// ч. 5, п. 6. У руководств сроков и медстраховки, где тоже стоит
+    /// `TaxPageLead`, доли нет — нет и этих слов.
+    TaxPageLeadShare;
     TaxPageRates;
     TaxPageRatesAbout;
     /// Столбцы таблицы ставок (задача 126): вычет с нижним пределом
@@ -4621,6 +4630,45 @@ mod tests {
             }
             if !source.contains("30") || !source.contains("254") {
                 wrong.push(format!("{lang:?}: в источнике «{source}» нет ст. 30 и 254"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Строка над разделами страницы о налоге говорит, на чём стоят слова
+    /// о доле (задача 154, решение человека 2026-12-05): все три статьи —
+    /// ст. 30, ч. 1; ст. 254, ч. 3, п. 5; ст. 267, ч. 5, п. 6 — записью
+    /// каждого языка, выписанной здесь рукой, и один день сверки. Провалы —
+    /// списком в конце.
+    #[test]
+    fn the_tax_page_lead_names_every_article_of_the_share() {
+        let articles = |lang: Lang| match lang {
+            Lang::Am => [
+                "30-րդ հոդվածի 1-ին մաս",
+                "254-րդ հոդվածի 3-րդ մասի 5-րդ կետ",
+                "267-րդ հոդվածի 5-րդ մասի 6-րդ կետ",
+            ],
+            Lang::Ru => [
+                "ст.\u{A0}30, ч.\u{A0}1",
+                "ст.\u{A0}254, ч.\u{A0}3, п.\u{A0}5",
+                "ст.\u{A0}267, ч.\u{A0}5, п.\u{A0}6",
+            ],
+            Lang::En => [
+                "Art.\u{A0}30(1)",
+                "Art.\u{A0}254(3)(5)",
+                "Art.\u{A0}267(5)(6)",
+            ],
+        };
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let lead = t(lang, Key::TaxPageLeadShare);
+            for article in articles(lang) {
+                if !lead.contains(article) {
+                    wrong.push(format!("{lang:?}: в «{lead}» нет «{article}»"));
+                }
+            }
+            if lead.matches("{}").count() != 1 {
+                wrong.push(format!("{lang:?}: в «{lead}» не один день"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

@@ -1361,6 +1361,7 @@ macro_rules! en {
     (TaxPageContents) => { "Contents" };
     (ListAnd) => { "{} and {}" };
     (TaxPageLead) => { "For individual entrepreneurs on turnover tax. The numbers here come from the same rules file Kvartik calculates with: each one has its article of law, and they were checked against the law on {}. This is not advice: check the numbers with an accountant before you file a return." };
+    (TaxPageLeadShare) => { "The condition about a share of 20% or more in a company isn't from the rules file: it comes from the text of the Tax Code (Art.\u{A0}30(1), Art.\u{A0}254(3)(5) and Art.\u{A0}267(5)(6)) and was checked against it on {}." };
     (TaxPageRates) => { "Rates" };
     (TaxPageRatesAbout) => { "The quarterly tax is a percentage of the quarter's income at the row of the table in Art.\u{A0}258 of the Tax Code that the activity falls under. For rows with a deduction, the quarter's expenses with a seller's document reduce the tax, but not below the floor." };
     (TaxPageRateDeduction) => { "Deduction and floor" };
