@@ -1879,6 +1879,11 @@ fn Activities(
                 <legend>{tr(lang, Key::ProfileRegime)}</legend>
                 <Choice lang name="regime" label=Key::RegimeTurnover value=Regime::Turnover chosen=form.regime />
                 <p class="hint">{tr(lang, Key::RegimeOthers)}</p>
+                // Доля 20 % и больше в фирме — резиденте Армении — закрывает
+                // налог с оборота при любом обороте (НК, ст. 30, ч. 1; ст. 254,
+                // ч. 3, п. 5; задача 152): доли программа не спрашивает —
+                // только слова, решение человека 2026-12-04.
+                <p class="hint">{tr(lang, Key::RelatedShare)}</p>
             </fieldset>
             <MicroYears lang form today />
         </fieldset>

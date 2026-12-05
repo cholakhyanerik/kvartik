@@ -224,6 +224,12 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
     if !wait_for(&host, t(lang, Key::TaxTurnover)).await {
         wrong.push("экран налога не открылся".to_owned());
     }
+    // Доля 20 % и больше в фирме — резиденте Армении — закрывает налог
+    // с оборота при любом
+    // обороте (задача 152): у квартала на налоге с оборота — словами.
+    if !text(&host, "#tax").contains(t(lang, Key::RelatedShare)) {
+        wrong.push("экран налога молчит о доле в фирме".to_owned());
+    }
     let line = fill(
         t(lang, Key::TaxIncomeTimesRate),
         &[&drams(lang, 1_000_000), &i18n::percent(lang, 1_000)],
@@ -1113,6 +1119,12 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     if !wait_for(&host, t(lang, Key::ProfileMicroYears)).await {
         wrong.push("в форме нет годов микропредпринимательства".to_owned());
     }
+    // Доля 20 % и больше в фирме — резиденте Армении — закрывает налог
+    // с оборота
+    // (задача 152): в форме профиля — словами, в группе режима.
+    if !text(&host, "#profile").contains(t(lang, Key::RelatedShare)) {
+        wrong.push("форма профиля молчит о доле в фирме".to_owned());
+    }
     // Снять отметку года вне окна и вернуть её: строка года не пропадает.
     for (step, wanted) in [("снять", false), ("вернуть", true)] {
         match micro_checkbox(&host, old) {
@@ -1174,7 +1186,12 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
         wrong.push("экран налога не сказал о микропредпринимательстве".to_owned());
     }
     let screen = text(&host, "#tax");
-    if screen.contains(t(lang, Key::TaxTurnover)) || !screen.contains(&drams(lang, 24_000_000)) {
+    // Слова о доле в фирме — о налоге с оборота (задача 152): у квартала
+    // микропредпринимательства их нет.
+    if screen.contains(t(lang, Key::TaxTurnover))
+        || screen.contains(t(lang, Key::RelatedShare))
+        || !screen.contains(&drams(lang, 24_000_000))
+    {
         wrong.push(format!("экран налога — как у налога с оборота: «{screen}»"));
     }
     // Прошлый квартал кончился, а закрывать его не нужно.

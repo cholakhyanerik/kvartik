@@ -304,6 +304,7 @@ macro_rules! en {
     (ProfileRegime) => { "Tax regime" };
     (RegimeTurnover) => { "Turnover tax" };
     (RegimeOthers) => { "The app doesn't handle the general regime: that's for your accountant." };
+    (RelatedShare) => { "Do you own 20% or more of a company? Then turnover tax is closed to you\u{A0}— check with your accountant." };
     (RegimeMicro) => { "Micro-entrepreneurship" };
     (ProfileMicroYears) => { "Micro-entrepreneurship years" };
     (ProfileMicroHint) => { "Tick a year you filed or will file the micro-entrepreneurship application for: that year there are no taxes on your activity while last year's and this year's turnover stays within {} (Tax Code, Art.\u{A0}267–269). The regime is closed to trade, software development, consulting, legal, accounting and some other services (Art.\u{A0}267(5))\u{A0}— check your activity with an accountant." };
@@ -1315,7 +1316,7 @@ macro_rules! en {
     (LandingCalendarTitle) => { "IE deadlines in your calendar" };
     (LandingCalendarText) => { "The shared deadline calendar for IEs on turnover tax updates itself, and its events come with reminders a week and a day before each deadline. Whether they go off is up to your calendar app." };
     (LandingFitTitle) => { "Who it's for" };
-    (LandingFitText) => { "Individual entrepreneurs on turnover tax: IT specialists with clients abroad, people who have moved to Armenia, tutors, consultants and craftspeople. Kvartik doesn't do payroll, VAT or company (LLC) accounting." };
+    (LandingFitText) => { "Individual entrepreneurs on turnover tax: IT specialists with clients abroad, people who have moved to Armenia, tutors, consultants and craftspeople. Kvartik doesn't do payroll, VAT or company (LLC) accounting. Do you own 20% or more of a company? Then turnover tax is closed to you\u{A0}— check with your accountant." };
     (LandingDisclaimer) => { "Kvartik calculates taxes from the text of Armenian law as the app's author reads it. It helps with the calculation and is not tax advice: check the numbers with an accountant before you file a return or pay." };
     (LandingRulesChecked) => { "Tax rules checked against the law on {}." };
     (LandingLicenses) => { "Font and code licenses" };

@@ -1937,6 +1937,11 @@ fn Quarterly(
         })
         .collect();
     let this_year = tax.quarter.year();
+    // Доля 20 % и больше в фирме — резиденте Армении — закрывает налог с оборота при
+    // любом обороте (НК, ст. 30, ч. 1; ст. 254, ч. 3, п. 5; задача 152):
+    // доли программа не знает и говорит это словами, пока квартал — на налоге
+    // с оборота.
+    let turnover = tax.regime == Regime::Turnover;
     view! {
         <div class="hero-card" data-tilt="">
             <span class="hero-label">{tr(lang, Key::TaxTurnover)}</span>
@@ -1959,6 +1964,7 @@ fn Quarterly(
         {hints.into_iter().map(|hint| view! {
             <p class="hint">{move || hint.text(lang.get())}</p>
         }).collect_view()}
+        {turnover.then(|| view! { <p class="hint">{tr(lang, Key::RelatedShare)}</p> })}
         // Месяцы снимок не хранит: разошёлся — месяцы расчёта не сошлись бы
         // с доходом снимка.
         {(!changed).then(|| view! {

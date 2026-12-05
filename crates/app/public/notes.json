@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.247",
+      "date": "2026-12-05",
+      "hy": [
+        "Ունե՞ք 20% և ավելի բաժնեմաս կազմակերպությունում։ Այդ դեպքում դուք չեք կարող լինել շրջանառության հարկ վճարող. այժմ դա ասում են պրոֆիլի ձևը, հարկի էկրանն ու կայքը։ Ճշտեք հաշվապահի հետ. բաժնեմասի մասին ծրագիրը չի հարցնում։"
+      ],
+      "ru": [
+        "Есть доля 20 % и больше в фирме? Тогда налог с оборота вам закрыт — теперь это говорят форма профиля, экран налога и сайт. Сверьте с бухгалтером: о доле программа не спрашивает."
+      ],
+      "en": [
+        "Own 20% or more of a company? Then turnover tax is closed to you — the profile form, the tax screen and the website now say so. Check with your accountant: the app doesn't ask about shares."
+      ]
+    },
+    {
       "version": "0.0.246",
       "date": "2026-12-05",
       "hy": [
@@ -290,25 +303,6 @@
         "The phone menu has five tabs with larger labels: Home, Invoices, Ledger, Tax, Profile. Clients now live inside Invoices, in the “Clients” row above the search.",
         "Add a new client right from an invoice: tap “New client” on the first step, and the invoice goes on with them.",
         "On a phone, Settings are in Profile, in the “Settings” row."
-      ]
-    },
-    {
-      "version": "0.0.227",
-      "date": "2026-12-01",
-      "hy": [
-        "Միկրոձեռնարկատիրության տարում ծրագիրը զգուշացնում է, եթե ձեր կոդը նման է այն գործունեության տեսակին, որի համար Հարկային օրենսգիրքը փակում է համակարգը (առևտուր, ծրագրերի մշակում, իրավաբանական և հաշվապահական, դիզայն և այլն). ճշտեք հաշվապահի հետ։",
-        "Ամբողջությամբ դադարեցված և առանց եկամտի միկրոձեռնարկատիրության տարում դրոշմանիշային վճար չկա, ինչպես շրջանառության հարկի դեպքում։",
-        "Ռուսերեն և անգլերեն տարբերակներում տերմինն այժմ նույնն է, ինչ Հարկային օրենսգրքում։"
-      ],
-      "ru": [
-        "В году микропредпринимательства программа предупреждает, если ваш код похож на вид деятельности, которому Налоговый кодекс закрывает режим (торговля, разработка программ, юридические и бухгалтерские услуги, дизайн и другие): сверьте с бухгалтером.",
-        "Год микропредпринимательства целиком в остановке и без дохода — гербового сбора нет, как у налога с оборота.",
-        "Термин — как в Налоговом кодексе: «субъект микропредпринимательства» вместо «микропредприятие»."
-      ],
-      "en": [
-        "In a micro-entrepreneurship year the app warns if your code looks like an activity the Tax Code closes the regime to (trade, software development, legal and accounting services, design and others): check with your accountant.",
-        "A micro-entrepreneurship year stopped in full with no income has no stamp duty, just like turnover tax.",
-        "The app now uses the Tax Code's term: “micro-entrepreneurship entity” instead of “micro-enterprise”."
       ]
     }
   ]
