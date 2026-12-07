@@ -1352,6 +1352,8 @@ macro_rules! en {
     (LandingAuthorTitle) => { "Who makes Kvartik" };
     (LandingAuthorText) => { "Kvartik is made by Erik Cholakhyan, a QA engineer in Yerevan and an individual entrepreneur on turnover tax. It's built for entrepreneurs in the same position: invoices, the ledger and the quarterly tax in one place, with your data staying with you." };
     (LandingAuthorLink) => { "Erik Cholakhyan on LinkedIn" };
+    (LandingAuthorName) => { "Erik Cholakhyan" };
+    (LandingAuthorByline) => { "Prepared by Erik Cholakhyan, the author of Kvartik" };
 
     (TaxPageLink) => { "Turnover tax\u{A0}— rates and deadlines" };
     (TaxPageTitle) => { "Turnover tax for individual entrepreneurs in Armenia\u{A0}— rates, deadlines and an example" };
@@ -1582,6 +1584,7 @@ macro_rules! en {
     (AccountantsWrite) => { "Get “{}” for a month" };
     (AccountantsMailSubject) => { "Kvartik: “{}” trial key" };
     (AccountantsMailBody) => { "A Kvartik “{}” trial key, please.\n\nTIN (ՀՎՀՀ), if any:\nName or company:\nHow many IEs you keep the books of:\nWhere to send the key:\n{}\n\n{}" };
+    (AccountantsDisclaimer) => { "Kvartik calculates taxes from the text of Armenian law as the app's author reads it. It helps with the calculation and is not tax advice." };
     (GuideFileFree) => { "No Kvartik yet? The first month is free: how to get a trial key" };
     (FeedbackTelegram) => { "Message on Telegram" };
     (FeedbackMailHint) => { "The email opens in your mail app with lines left for you to fill in. If it doesn't open, write to {}." };

@@ -1308,9 +1308,26 @@ async function landing(browser) {
       await page.send("Fetch.disable");
       await page.eval(`localStorage.removeItem("kvartik.orders"); return true;`);
     }
+    // Кто подготовил страницу о налоге и руководство (задача 158): сразу под
+    // ответом — строка словами `LandingAuthorByline` ссылкой на блок «Кто
+    // делает Kvartik» страницы своего языка, с целью касания не ниже пальца,
+    // а `author` JSON-LD страницы — то же имя и та же ссылка. Что якорь
+    // `#author` на страницах языков есть, — шаг после руководств.
+    const byline = async (at, lang) => {
+      const home = lang === "hy" ? "/" : `/${lang}/`;
+      const got = await page.eval(`
+        const a = document.querySelector("h1 + p.answer + p.byline > a");
+        const blocks = document.querySelectorAll('script[type="application/ld+json"]');
+        const author = blocks.length === 1 ? JSON.parse(blocks[0].textContent)["@graph"]?.[0]?.author : null;
+        return a?.getAttribute("href") === "${home}#author" && a.textContent === ${JSON.stringify(t("LandingAuthorByline", lang))}
+          && author?.["@type"] === "Person" && author.url === "https://kvartik.com${home}#author"
+          && a.textContent.includes(author.name) && a.getBoundingClientRect().height >= 44
+          ? true : { href: a?.getAttribute("href"), text: a?.textContent, author, height: a?.getBoundingClientRect().height };`);
+      checks.check(`${at}: под ответом — кто подготовил, ссылкой на ${home}#author`, got);
+    };
     // Страница о налоге (задачи 118 и 126): своего языка, с оформлением окна;
-    // сразу под заголовком — ответ с процентами и днём срока, под ним —
-    // оглавление по якорям разделов; ставки всех строк налога — строками
+    // сразу под заголовком — ответ с процентами и днём срока, под ним — кто
+    // подготовил (задача 158) и оглавление по якорям разделов; ставки всех строк налога — строками
     // таблицы, у каждой — источник на arlis.am; сроки — у каждого источник
     // на arlis.am (сроков без записи правил нет: `deadlines::sources`);
     // пример калькулятора с суммой; описание для поисковиков — один блок
@@ -1330,7 +1347,7 @@ async function landing(browser) {
         const answer = article?.querySelector("h1 + p.answer");
         const rows = [...(article?.querySelectorAll("table.rates > tbody > tr") ?? [])];
         const terms = [...(article?.querySelectorAll("ul.deadlines > li") ?? [])];
-        const toc = [...(article?.querySelectorAll("p.answer + nav.contents a") ?? [])].map((a) => a.getAttribute("href"));
+        const toc = [...(article?.querySelectorAll("p.answer + p.byline + nav.contents a") ?? [])].map((a) => a.getAttribute("href"));
         const ok = document.documentElement.lang === ${JSON.stringify(lang)}
           && article.querySelector("h1")?.textContent === ${JSON.stringify(t("TaxPageTitle", lang))}
           && /\\d+([.,]\\d+)?\\s?%/.test(answer?.textContent ?? "") && /\\d{4}/.test(answer?.textContent ?? "")
@@ -1347,6 +1364,7 @@ async function landing(browser) {
           terms: a?.querySelectorAll("ul.deadlines > li").length,
           unsourced: [...(a?.querySelectorAll("ul.deadlines > li") ?? [])].filter((li) => !li.querySelector(${JSON.stringify(`.source ${arlis}`)})).length,
           refused: window.cspRefused };`));
+      await byline(`о налоге ${at}`, lang);
       verdict(`о налоге ${at}: описание для поисковиков — страница с днём изменения`, await page.eval(`
         const blocks = document.querySelectorAll('script[type="application/ld+json"]');
         const graph = blocks.length === 1 ? JSON.parse(blocks[0].textContent)["@graph"] : [];
@@ -1427,6 +1445,7 @@ async function landing(browser) {
             unsourced: [...(a?.querySelectorAll("table.terms > tbody > tr:not(.month)") ?? [])]
               .filter((tr) => !tr.querySelector(${JSON.stringify(`td.source ${arlis}`)})).length,
             sections: a?.querySelectorAll("h2[id]").length, refused: window.cspRefused };`));
+        await byline(`руководство ${at}`, lang);
         verdict(`руководство ${at}: описание для поисковиков — страница с днём изменения, превью`, await page.eval(`
           const blocks = document.querySelectorAll('script[type="application/ld+json"]');
           const graph = blocks.length === 1 ? JSON.parse(blocks[0].textContent)["@graph"] : [];
@@ -1460,6 +1479,20 @@ async function landing(browser) {
               ? true : { figures: figures.length, urls: urls.length, bad, captioned };`));
         }
       }
+    }
+    // Строки автора двенадцати страниц ведут на `#author` страницы языка
+    // (задача 158): переход по строке руководства подачи открывает блок «Кто
+    // делает Kvartik», и его заголовок — в окне.
+    for (const lang of ["hy", "ru", "en"]) {
+      const home = lang === "hy" ? "/" : `/${lang}/`;
+      await page.go(`${ORIGIN}${guidePath(lang, "file-turnover")}`);
+      await page.waitFor(`return document.readyState === "complete" ? true : null;`);
+      await page.eval(`document.querySelector("p.byline > a").click(); return true;`);
+      checks.check(`строка автора ${guidePath(lang, "file-turnover")}: ведёт на блок «Кто делает Kvartik» ${home}`, await page.waitFor(`
+        const h2 = document.getElementById("author");
+        const top = h2?.getBoundingClientRect().top;
+        return location.pathname === ${JSON.stringify(home)} && location.hash === "#author" && h2?.tagName === "H2"
+          && h2.textContent === ${JSON.stringify(t("LandingAuthorTitle", lang))} && top >= 0 && top < innerHeight ? true : null;`));
     }
     // «Отзывы и предложения» (задача 114): своего языка, с письмом продавцу,
     // в котором первая строка — версия программы и где её найти, и Telegram

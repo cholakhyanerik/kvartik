@@ -513,6 +513,26 @@ fn author(lang: Lang) -> String {
     )
 }
 
+/// Якорь блока «Кто делает Kvartik» страницы языка `lang` (`author`) — адрес
+/// навсегда, как якоря меню: на него ведут строки автора страницы о налоге
+/// и руководств (`byline`) и `author` их JSON-LD.
+fn author_link(lang: Lang) -> String {
+    format!("{}#author", url(lang))
+}
+
+/// Кто подготовил страницу о налоге и руководство (задача 158, решение
+/// человека 2026-12-07) — строкой сразу под ответом сверху, ссылкой на блок
+/// «Кто делает Kvartik» страницы своего языка. Дня сверки в ней нет: он у
+/// правил и вверху страницы. Оговорка о расчёте остаётся в подвале: строка
+/// не делает страницу налоговой консультацией. Тише текста (`.note`).
+fn byline(lang: Lang) -> String {
+    format!(
+        "        <p class=\"note byline\"><a href=\"{}\">{}</a></p>\n",
+        author_link(lang),
+        escape(t(lang, Key::LandingAuthorByline))
+    )
+}
+
 /// «Где ваши данные» (задача 134): устройство → копия под паролем → папка
 /// облака — карточками по порядку (`<ol>`), а стрелки между ними рисует
 /// оформление (`.flow`, без картинки и скрипта: CSP), на телефоне — столбцом.
@@ -1599,6 +1619,7 @@ fn described_tax(lang: Lang, app: &str, checked: Option<Date>) -> String {
         t(lang, Key::TaxPageTitle),
         t(lang, Key::TaxPageDescription),
         t(lang, Key::TaxPageLink),
+        true,
     )
 }
 
@@ -1607,6 +1628,12 @@ fn described_tax(lang: Lang, app: &str, checked: Option<Date>) -> String {
 /// заголовком `name`, описанием `description`, языком, днём последней
 /// сверки правил и издателем-продавцом, и хлебные крошки «страница языка →
 /// `crumb`». Строки — ещё не экранированные: экранирует `data_block`.
+///
+/// `byline` — на странице есть строка автора (`byline`, задача 158): тогда
+/// у `WebPage` и `author` — тот же человек, что продаёт ключи, только имя
+/// и ссылка на блок «Кто делает Kvartik», без реквизитов: они в подвале
+/// и у продавца. Без строки на странице нет и `author`: данные для
+/// поисковиков — только видимое.
 #[allow(clippy::too_many_arguments)]
 fn described_page(
     lang: Lang,
@@ -1616,6 +1643,7 @@ fn described_page(
     name: &str,
     description: &str,
     crumb: &str,
+    byline: bool,
 ) -> String {
     let page = format!("{SITE}{path}");
     let mut web_page = serde_json::json!({
@@ -1628,6 +1656,13 @@ fn described_page(
         "publisher": { "@id": seller_id() },
         "breadcrumb": { "@id": format!("{page}#breadcrumb") },
     });
+    if byline {
+        web_page["author"] = serde_json::json!({
+            "@type": "Person",
+            "name": t(lang, Key::LandingAuthorName),
+            "url": format!("{SITE}{}", author_link(lang)),
+        });
+    }
     if let Some(day) = checked {
         web_page["dateModified"] = serde_json::Value::from(iso(day));
     }
@@ -2351,7 +2386,8 @@ fn accountants_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<
             own,
             &name,
             &about,
-            t(lang, Key::AccountantsLink)
+            t(lang, Key::AccountantsLink),
+            false,
         ),
     );
     let cards: String = [
@@ -2417,7 +2453,7 @@ fn accountants_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<
 "#,
         head = head(lang, &title, accountants_path, &meta, css, js, app),
         top = top(lang, app, accountants_path),
-        footer = footer(lang, app, checked),
+        footer = footer_with(lang, app, checked, Key::AccountantsDisclaimer),
         lead = with_pro(Key::AccountantsLead),
         mail = escape(&accountants_mail(lang)),
         write = with_pro(Key::AccountantsWrite),
@@ -2483,6 +2519,7 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
             .collect();
         let answer = tax_answer(lang, all, day);
         body.push_str(&answer);
+        body.push_str(&byline(lang));
         if !present.is_empty() {
             body.push_str(&format!(
                 "        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
@@ -3080,7 +3117,8 @@ fn guide_page(
             &own,
             &name.title,
             &name.description,
-            &name.link
+            &name.link,
+            true,
         ),
     );
     let path = |other: Lang| guide_path(other, guide);
@@ -3139,6 +3177,7 @@ fn deadlines_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> 
     let text = |key: Key| escape(t(lang, key));
     let health = guide_name(lang, Guide::Health, Some(checked)).is_some();
     let mut out = deadlines_answer(lang, all, year, terms.len());
+    out.push_str(&byline(lang));
     out.push_str(&format!(
         "        <p>{}</p>\n",
         escape(&fill(
@@ -3356,7 +3395,7 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
         ],
     ));
     let mut out = format!(
-        "        <p class=\"answer\">{}</p>\n        <p class=\"note\">{reading}</p>\n",
+        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{reading}</p>\n",
         escape(&fill(
             t(lang, Key::GuideHealthAnswer),
             &[
@@ -3369,7 +3408,8 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
                 &i18n::date(lang, first.by_law),
                 &i18n::date(lang, safe),
             ],
-        ))
+        )),
+        byline(lang),
     );
     // Год до помесячного взноса — годовой ставкой одной суммой с порогом
     // дохода прошлого года (`HealthBy::Year`): раздел «чем отличается» есть,
@@ -3740,8 +3780,9 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
     // Под оговоркой — то же предложение, что на главной (задача 159): у кого
     // Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно» страницы языка.
     let mut out = format!(
-        "        <p class=\"answer\">{}</p>\n        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
+        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
         escape(&fill(t(lang, Key::GuideFileAnswer), &[&days])),
+        byline(lang),
         text(Key::GuideFileNotSrc),
         url(lang),
         text(Key::GuideFileFree),
@@ -4193,6 +4234,14 @@ fn top<P: std::fmt::Display>(lang: Lang, app: &str, path: impl Fn(Lang) -> P) ->
 /// в Telegram (`release::EMAIL`, `release::TELEGRAM`) и страницей «Отзывы
 /// и предложения» (задача 114).
 fn footer(lang: Lang, app: &str, checked: Option<Date>) -> String {
+    footer_with(lang, app, checked, Key::LandingDisclaimer)
+}
+
+/// Подвал (`footer`) с оговоркой `disclaimer`: у страницы для бухгалтеров
+/// она без совета сверить числа с бухгалтером — её читает сам бухгалтер
+/// (`AccountantsDisclaimer`, решение человека 2026-12-07); у остальных
+/// страниц — `LandingDisclaimer`.
+fn footer_with(lang: Lang, app: &str, checked: Option<Date>, disclaimer: Key) -> String {
     let text = |key: Key| escape(t(lang, key));
     // Руководства (задача 128) — сразу за страницей о налоге: о том же.
     let guides: String = Guide::ALL
@@ -4233,7 +4282,7 @@ fn footer(lang: Lang, app: &str, checked: Option<Date>) -> String {
         feedback_label = text(Key::FeedbackTitle),
         buy_label = text(Key::BuyLink),
         telegram = text(Key::ContactTelegram),
-        disclaimer = text(Key::LandingDisclaimer),
+        disclaimer = text(disclaimer),
         terms = Legal::Terms.path(lang),
         terms_label = text(Key::LegalTerms),
         privacy = Legal::Privacy.path(lang),
@@ -5370,7 +5419,8 @@ mod tests {
     /// в Telegram и страницей отзывов (задача 114), на страницу о налоге и оба
     /// руководства (задача 128) — с годом правил версии 2026.12, написанным
     /// рукой: сверка 25.11.2026 — сроки 2027 года, медстраховка помесячно
-    /// с 2027 года.
+    /// с 2027 года. Оговорка о расчёте — у каждой, а у страницы для
+    /// бухгалтеров — своя, без совета сверить с бухгалтером (задача 158).
     #[test]
     fn every_footer_leads_to_the_terms_and_the_seller() {
         let mut wrong = Vec::new();
@@ -5380,6 +5430,11 @@ mod tests {
                 .find(|lang| html.contains(&format!("<html lang=\"{}\">", lang.code())))
                 .expect("язык страницы");
             let footer = &html[html.find("<footer>").expect("подвал")..];
+            let disclaimer = if name == format!("{lang:?} {}", accountants_path(lang)) {
+                Key::AccountantsDisclaimer
+            } else {
+                Key::LandingDisclaimer
+            };
             for piece in [
                 format!(
                     "<a href=\"{}\">{}</a>",
@@ -5432,7 +5487,7 @@ mod tests {
                     guide_path(lang, Guide::Health),
                     escape(&fill(t(lang, Key::GuideHealthLink), &["2027"]))
                 ),
-                escape(t(lang, Key::LandingDisclaimer)),
+                format!("<p>{}</p>", escape(t(lang, disclaimer))),
             ] {
                 if !footer.contains(&piece) {
                     wrong.push(format!("{name}: в подвале нет {piece}"));
@@ -5578,9 +5633,11 @@ mod tests {
                     &and_list(lang, &days.iter().map(String::as_str).collect::<Vec<_>>()),
                 ],
             ));
+            // Под ответом — кто подготовил страницу (задача 158).
             need.push(format!(
-                "<h1>{}</h1>\n        <p class=\"answer\">{answer}</p>\n        <nav class=\"contents\" aria-label=\"{}\">",
+                "<h1>{}</h1>\n        <p class=\"answer\">{answer}</p>\n{}        <nav class=\"contents\" aria-label=\"{}\">",
                 text(Key::TaxPageTitle),
+                byline(lang),
                 text(Key::TaxPageContents)
             ));
             for (id, heading) in [
@@ -6543,7 +6600,8 @@ mod tests {
                 ),
                 format!("<meta property=\"og:url\" content=\"https://kvartik.com{path}\" />"),
                 format!(
-                    "<h1>{title}</h1>\n        <p class=\"answer\">{answer}</p>\n{reading}        <nav class=\"contents\" aria-label=\"{}\">",
+                    "<h1>{title}</h1>\n        <p class=\"answer\">{answer}</p>\n{}{reading}        <nav class=\"contents\" aria-label=\"{}\">",
+                    byline(lang),
                     text(Key::TaxPageContents)
                 ),
                 text(Key::GuideHealthPayer),
@@ -8470,6 +8528,154 @@ mod tests {
             };
             if !(faq < at && at < end) {
                 wrong.push(format!("{lang:?}: блок не между вопросами и подвалом"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Кто подготовил страницу о налоге и руководства (задача 158): сразу
+    /// под ответом каждой из двенадцати страниц — строка человека ссылкой на
+    /// блок «Кто делает Kvartik» страницы своего языка (`#author`), и такой
+    /// якорь там есть; `author` в JSON-LD страницы — то же имя, что в строке,
+    /// и та же ссылка, без реквизитов. У остальных страниц сайта нет ни
+    /// строки, ни `author`.
+    #[test]
+    fn the_tax_page_and_guides_name_who_prepared_them() {
+        let mut wrong = Vec::new();
+        // Слова человека (2026-12-07) — рукой, а не из таблицы строк.
+        if t(Lang::Ru, Key::LandingAuthorByline) != "Подготовил Эрик Чолахян, автор Kvartik"
+        {
+            wrong.push("Ru: строка не та, что утвердил человек".to_owned());
+        }
+        let prepared = |lang: Lang| {
+            let mut pages = vec![(tax_path(lang).to_owned(), tax_sample(lang))];
+            for guide in Guide::ALL {
+                pages.push((guide_path(lang, guide), guide_sample(lang, guide)));
+            }
+            pages
+        };
+        let mut with_byline = Vec::new();
+        for lang in Lang::ALL {
+            let link = format!("{}#author", url(lang));
+            if !sample(lang).contains("<h2 id=\"author\">") {
+                wrong.push(format!("{lang:?}: на странице языка нет якоря #author"));
+            }
+            let name = t(lang, Key::LandingAuthorName);
+            let byline = t(lang, Key::LandingAuthorByline);
+            if !byline.contains(name) {
+                wrong.push(format!("{lang:?}: в строке нет имени {name}"));
+            }
+            let line = format!(
+                "        <p class=\"note byline\"><a href=\"{link}\">{}</a></p>\n",
+                escape(byline)
+            );
+            for (path, html) in prepared(lang) {
+                with_byline.push(format!("{lang:?} {path}"));
+                if html.matches("class=\"note byline\"").count() != 1 {
+                    wrong.push(format!("{lang:?} {path}: строк автора не одна"));
+                }
+                let under_answer = piece(&html, "<p class=\"answer\">", "</p>\n")
+                    .and_then(|answer| html.find(answer).map(|at| at + answer.len()))
+                    .is_some_and(|after| html[after..].starts_with(&line));
+                if !under_answer {
+                    wrong.push(format!("{lang:?} {path}: нет {line:?} сразу под ответом"));
+                }
+                let data: serde_json::Value =
+                    serde_json::from_str(&json_ld(&html).unwrap_or_default()).unwrap_or_default();
+                let author = &data["@graph"][0]["author"];
+                let want = serde_json::json!({
+                    "@type": "Person",
+                    "name": name,
+                    "url": format!("https://kvartik.com{link}"),
+                });
+                if *author != want {
+                    wrong.push(format!("{lang:?} {path}: author JSON-LD {author}"));
+                }
+            }
+        }
+        for (name, html) in every_page() {
+            if with_byline.contains(&name) {
+                continue;
+            }
+            if html.contains("byline") {
+                wrong.push(format!("{name}: строка автора не на своей странице"));
+            }
+            let data: serde_json::Value =
+                serde_json::from_str(&json_ld(&html).unwrap_or_default()).unwrap_or_default();
+            let authored = data["@graph"]
+                .as_array()
+                .is_some_and(|nodes| nodes.iter().any(|node| node.get("author").is_some()));
+            if authored {
+                wrong.push(format!("{name}: author JSON-LD не на своей странице"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Оговорка о расчёте в подвале страницы для бухгалтеров — без совета
+    /// сверить числа с бухгалтером: её читает сам бухгалтер (решение человека
+    /// 2026-12-07). Слова до совета — те же, что у оговорки остальных
+    /// страниц, а у них она прежняя, с советом.
+    #[test]
+    fn the_bookkeepers_page_does_not_send_them_to_a_bookkeeper() {
+        // «С бухгалтером» на языке страницы — рукой, а не из таблицы строк.
+        let bookkeeper = |lang: Lang| match lang {
+            Lang::Am => "հաշվապահ",
+            Lang::Ru => "бухгалтер",
+            Lang::En => "accountant",
+        };
+        let disclaimer = |html: &str| {
+            html.find("<footer>")
+                .and_then(|at| piece(&html[at..], "<p>", "</p>"))
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let own = disclaimer(&accountants_sample(lang));
+            if own.contains(bookkeeper(lang)) {
+                wrong.push(format!("{lang:?}: в оговорке «с бухгалтером» — {own}"));
+            }
+            if !own.contains("налоговая консультация")
+                && !own.contains("հարկային խորհրդատվություն")
+                && !own.contains("not tax advice")
+            {
+                wrong.push(format!(
+                    "{lang:?}: в оговорке нет «не налоговая консультация» — {own}"
+                ));
+            }
+            if own != format!("<p>{}</p>", escape(t(lang, Key::AccountantsDisclaimer))) {
+                wrong.push(format!(
+                    "{lang:?}: оговорка не AccountantsDisclaimer — {own}"
+                ));
+            }
+            let words = t(lang, Key::AccountantsDisclaimer);
+            let before_advice = words
+                .char_indices()
+                .last()
+                .map_or(words, |(at, _)| &words[..at]);
+            if !t(lang, Key::LandingDisclaimer).starts_with(before_advice) {
+                wrong.push(format!(
+                    "{lang:?}: слова до совета разошлись с LandingDisclaimer"
+                ));
+            }
+        }
+        for (name, html) in every_page() {
+            let Some(lang) = Lang::ALL
+                .into_iter()
+                .find(|lang| html.contains(&format!("<html lang=\"{}\">", lang.code())))
+            else {
+                wrong.push(format!("{name}: язык страницы"));
+                continue;
+            };
+            if name == format!("{lang:?} {}", accountants_path(lang)) {
+                continue;
+            }
+            let general = disclaimer(&html);
+            if general != format!("<p>{}</p>", escape(t(lang, Key::LandingDisclaimer)))
+                || !general.contains(bookkeeper(lang))
+            {
+                wrong.push(format!("{name}: оговорка не прежняя — {general}"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
