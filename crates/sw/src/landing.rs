@@ -44,6 +44,10 @@
 //! как страница о налоге, — ответ сверху, разделы из того же файла правил,
 //! источник у каждого числа, своё описание для поисковиков. Год — только
 //! в заголовке, из дня сверки правил (`guide_year`), а адрес — навсегда.
+//! Третье (задача 156) — «Как подать расчёт самому» (`file-turnover/`):
+//! шаги по снимкам кабинета ՊԵԿ (`CABINET`) и экрану программы
+//! (`REPORT_SHOT`), номера строк и срок — из файла правил; его адрес знает
+//! и программа (`release::filing_path`).
 //!
 //! Рядом — оформление и скрипт, одним файлом каждый, с хэшем содержимого
 //! в имени (`kvartik-site-<хэш>.css` и `.js`): они кэшируются на год
@@ -142,6 +146,60 @@ const SHOTS: [(&str, Key, Key); 4] = [
     ("tax", Key::TaxTitle, Key::LandingShotTaxAlt),
 ];
 
+/// Экран программы на снимке руководства подачи (задача 156) — «Числа для
+/// расчёта» с доходом и налогом примера (`FILING_INCOME`, `FILING_TAX`),
+/// телефоном на языке страницы: `report-<язык>-360.webp`. Пишет его
+/// `tools/browser/media.mjs --only report` на demo-данных. Телефоном, а не
+/// компьютером: страница — посадочная для рекламы в Instagram и Facebook,
+/// и узкий снимок в колонке руководства читается целиком.
+const REPORT_SHOT: &str = "report";
+
+/// Снимки кабинета ՊԵԿ руководства подачи (задача 156) по порядку на
+/// странице: имя (`cabinet-<имя>.webp` во всю ширину вырезки, не шире 800
+/// точек, и `cabinet-<имя>-360.webp`), подпись — расшифровка номеров меток
+/// на снимке — и описание (`alt`). Один снимок на три языка: кабинет
+/// по-армянски, а слова — у подписи. Пишет их `tools/cabinet.py` из
+/// оригиналов 2026-12-07, которых в репозитории нет: на них имя, ՀՎՀՀ
+/// и адрес автора — скрипт закрывает их заливкой.
+const CABINET: [(&str, Key, Key); 7] = [
+    ("login", Key::GuideFileShotLogin, Key::GuideFileShotLoginAlt),
+    ("forms", Key::GuideFileShotForms, Key::GuideFileShotFormsAlt),
+    (
+        "period",
+        Key::GuideFileShotPeriod,
+        Key::GuideFileShotPeriodAlt,
+    ),
+    (
+        "period-change",
+        Key::GuideFileShotPeriodChange,
+        Key::GuideFileShotPeriodChangeAlt,
+    ),
+    (
+        "prefill",
+        Key::GuideFileShotPrefill,
+        Key::GuideFileShotPrefillAlt,
+    ),
+    (
+        "income",
+        Key::GuideFileShotIncome,
+        Key::GuideFileShotIncomeAlt,
+    ),
+    ("code", Key::GuideFileShotCode, Key::GuideFileShotCodeAlt),
+];
+
+/// День снимков кабинета (задача 156): кабинет и форма меняются без нас,
+/// и страница называет его под шагами (Правило 6). Новые снимки — новый
+/// день здесь.
+const CABINET_DAY: Date = Date::new(2026, 12, 7).expect("7 декабря 2026 года в календаре есть");
+
+/// Числа примера на снимках руководства подачи (задача 156): доход строки
+/// высоких технологий за IV квартал 2026 года и налог по ней — выдуманные,
+/// те, что вписаны в форму на снимках кабинета и лежат в demo-данных снимка
+/// программы. Что налог — ставка строки по правилам того квартала, держит
+/// тест: новые ставки без новых снимков не соберутся.
+const FILING_INCOME: i64 = 1_500_000;
+const FILING_TAX: i64 = 15_000;
+
 /// Папка логотипов платёжных систем рядом с `landing.css` (задача 90):
 /// их сборка кладёт в корень сайта под именем с хэшем содержимого, как
 /// снимки (`MEDIA`).
@@ -166,6 +224,7 @@ const REFUND_SECTION: u8 = 6;
 
 /// Снимок или ролик в корне сайта: адрес и размер в пикселях — размер
 /// пишется в разметку, чтобы место под картинкой было до её прихода.
+#[derive(Clone)]
 struct Picture {
     url: String,
     width: u32,
@@ -173,12 +232,17 @@ struct Picture {
 }
 
 /// Медиа страницы одного языка: ролик (WebM, MP4, постер) и снимки экранов
-/// — телефон и компьютер — по порядку [`SHOTS`].
+/// — телефон и компьютер — по порядку [`SHOTS`]; для руководства подачи
+/// (задача 156) — экран «Числа для расчёта» на телефоне ([`REPORT_SHOT`])
+/// и снимки кабинета — во всю ширину и на 360 — по порядку [`CABINET`],
+/// у всех языков одни.
 struct Media {
     webm: String,
     mp4: String,
     poster: Picture,
     shots: Vec<(Picture, Picture)>,
+    report: Picture,
+    cabinet: Vec<(Picture, Picture)>,
 }
 
 /// Ширина и высота картинки WebP по её заголовку (RIFF, чанк `VP8 `,
@@ -223,33 +287,28 @@ type Blobs = Vec<(String, Vec<u8>)>;
 /// страница с дырой вместо снимка.
 fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
     let mut files: Blobs = Vec::new();
-    let mut put = |name: &str| -> Result<(String, Vec<u8>), String> {
-        let path = dir.join(name);
-        let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-        let ext = name.rsplit('.').next().unwrap_or_default();
-        let url = format!("kvartik-site-{}.{ext}", digest([(name, bytes.as_slice())]));
-        files.push((url.clone(), bytes.clone()));
-        Ok((url, bytes))
-    };
+    // Кабинет — один на все языки: в корень он ложится один раз.
+    let mut cabinet = Vec::new();
+    for (name, _, _) in CABINET {
+        cabinet.push((
+            picture(dir, &mut files, &format!("cabinet-{name}.webp"))?,
+            picture(dir, &mut files, &format!("cabinet-{name}-360.webp"))?,
+        ));
+    }
     let mut pages = Vec::new();
     for lang in Lang::ALL {
         let code = lang.code();
-        let mut picture = |name: String| -> Result<Picture, String> {
-            let (url, bytes) = put(&name)?;
-            let (width, height) =
-                webp_size(&bytes).ok_or_else(|| format!("{MEDIA}/{name}: не WebP"))?;
-            Ok(Picture { url, width, height })
-        };
-        let poster = picture(format!("demo-{code}.webp"))?;
+        let poster = picture(dir, &mut files, &format!("demo-{code}.webp"))?;
         let mut shots = Vec::new();
         for (name, _, _) in SHOTS {
             shots.push((
-                picture(format!("{name}-{code}-360.webp"))?,
-                picture(format!("{name}-{code}-1280.webp"))?,
+                picture(dir, &mut files, &format!("{name}-{code}-360.webp"))?,
+                picture(dir, &mut files, &format!("{name}-{code}-1280.webp"))?,
             ));
         }
-        let webm = put(&format!("demo-{code}.webm"))?.0;
-        let mp4 = put(&format!("demo-{code}.mp4"))?.0;
+        let report = picture(dir, &mut files, &format!("{REPORT_SHOT}-{code}-360.webp"))?;
+        let webm = put(dir, &mut files, &format!("demo-{code}.webm"))?.0;
+        let mp4 = put(dir, &mut files, &format!("demo-{code}.mp4"))?.0;
         pages.push((
             lang,
             Media {
@@ -257,10 +316,31 @@ fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
                 mp4,
                 poster,
                 shots,
+                report,
+                cabinet: cabinet.clone(),
             },
         ));
     }
     Ok((files, pages))
+}
+
+/// Файл `name` папки медиа `dir` — в корень под именем с хэшем содержимого
+/// (`files`): его адрес и байты.
+fn put(dir: &Path, files: &mut Blobs, name: &str) -> Result<(String, Vec<u8>), String> {
+    let path = dir.join(name);
+    let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let ext = name.rsplit('.').next().unwrap_or_default();
+    let url = format!("kvartik-site-{}.{ext}", digest([(name, bytes.as_slice())]));
+    files.push((url.clone(), bytes.clone()));
+    Ok((url, bytes))
+}
+
+/// Снимок WebP `name` папки медиа — в корень (`put`) и с размером из
+/// заголовка. Не WebP — ошибка сборки.
+fn picture(dir: &Path, files: &mut Blobs, name: &str) -> Result<Picture, String> {
+    let (url, bytes) = put(dir, files, name)?;
+    let (width, height) = webp_size(&bytes).ok_or_else(|| format!("{MEDIA}/{name}: не WebP"))?;
+    Ok(Picture { url, width, height })
 }
 
 /// Ширина и высота логотипа (`MARKS`) по его файлу: PNG — из заголовка
@@ -522,16 +602,23 @@ pub enum Guide {
     Deadlines,
     /// Взнос медстраховки ИП с года, с которого его платят помесячно.
     Health,
+    /// Как подать расчёт налога с оборота самому (задача 156): шаги по
+    /// снимкам кабинета ՊԵԿ ([`CABINET`]). Адрес знает и программа
+    /// (`release::filing_path`): её открывают экран «Числа для расчёта»
+    /// и шаг «Подача расчёта». Года в заголовке нет: форма та же, пока её
+    /// не сменит приказ, а день снимков страница называет.
+    File,
 }
 
 impl Guide {
-    pub const ALL: [Guide; 2] = [Guide::Deadlines, Guide::Health];
+    pub const ALL: [Guide; 3] = [Guide::Deadlines, Guide::Health, Guide::File];
 
     /// Папка руководства — часть адреса навсегда.
     const fn slug(self) -> &'static str {
         match self {
             Guide::Deadlines => "deadlines",
             Guide::Health => "health-insurance",
+            Guide::File => "file-turnover",
         }
     }
 }
@@ -622,6 +709,14 @@ struct GuideName {
 fn guide_name(lang: Lang, guide: Guide, checked: Option<Date>) -> Option<GuideName> {
     let year = guide_year(checked?)?;
     match guide {
+        Guide::File => {
+            filing(rules::armenia(), checked?)?;
+            Some(GuideName {
+                title: t(lang, Key::GuideFileTitle).to_owned(),
+                link: t(lang, Key::GuideFileLink).to_owned(),
+                description: t(lang, Key::GuideFileDescription).to_owned(),
+            })
+        }
         Guide::Deadlines => Some(GuideName {
             title: fill(t(lang, Key::GuideDeadlinesTitle), &[&year.to_string()]),
             link: fill(t(lang, Key::GuideDeadlinesLink), &[&year.to_string()]),
@@ -749,8 +844,13 @@ pub fn write(
             page_file(tax_path(lang)),
             tax_page(lang, &css_name, &js_name, app, checked),
         ));
+        let own = media
+            .iter()
+            .find(|(of, _)| *of == lang)
+            .map(|(_, own)| own)
+            .ok_or_else(|| format!("нет медиа страницы {lang:?}"))?;
         for guide in Guide::ALL {
-            if let Some(html) = guide_page(lang, guide, &css_name, &js_name, app, checked) {
+            if let Some(html) = guide_page(lang, guide, &css_name, &js_name, app, checked, own) {
                 files.push((page_file(&guide_path(lang, guide)), html));
                 guides += 1;
             }
@@ -1098,7 +1198,7 @@ fn page(
         <h2 id="tax">{tax_title}</h2>
         <p>{tax_text}</p>
         <p class="actions"><a class="button secondary" href="{tax_link}"><span class="label">{tax_open}</span></a></p>
-      </section>
+{filing}      </section>
       <section class="card" aria-labelledby="calendar" data-tilt>
         <h2 id="calendar">{calendar_title}</h2>
         <p>{calendar_text}</p>
@@ -1138,7 +1238,23 @@ fn page(
         tax_text = text(Key::LandingTaxPage),
         tax_open = text(Key::LandingTaxPageOpen),
         tax_link = tax_path(lang),
+        filing = filing_button(lang, checked),
     )
+}
+
+/// Кнопка руководства подачи (задача 156) — в карточке страницы о налоге на
+/// лендинге и под сроками страницы о налоге: оно о том, что делать к сроку.
+/// Нет руководства — нет и кнопки.
+fn filing_button(lang: Lang, checked: Option<Date>) -> String {
+    guide_name(lang, Guide::File, checked)
+        .map(|name| {
+            format!(
+                "        <p class=\"actions\"><a class=\"button secondary\" href=\"{}\"><span class=\"label\">{}</span></a></p>\n",
+                guide_path(lang, Guide::File),
+                escape(&name.link)
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// Страница юридического текста `doc` на языке `lang` — рядом со страницей
@@ -2476,6 +2592,8 @@ fn tax_deadlines(lang: Lang, day: Date) -> String {
             escape(&fill(t(lang, Key::GuideDeadlinesAll), &[&year.to_string()]))
         ));
     }
+    // Как подать расчёт к этим срокам — руководство подачи (задача 156).
+    out.push_str(&filing_button(lang, Some(day)));
     out.push_str(&format!(
         "        <p class=\"actions\"><a class=\"button secondary\" href=\"{}#calendar\"><span class=\"label\">{}</span></a></p>\n",
         url(lang),
@@ -2730,7 +2848,8 @@ fn subscription(lang: Lang) -> String {
 /// о налоге (`article.tax`): заголовок с годом, ответ сверху, разделы
 /// (`guide_body`), «Открыть Kvartik» и пробный ключ. Всё — по правилам дня
 /// последней сверки `checked`. Нет дня или записи, о которой руководство,
-/// — нет и страницы (`guide_name`).
+/// — нет и страницы (`guide_name`). Снимки руководства подачи — из `media`
+/// страницы языка.
 fn guide_page(
     lang: Lang,
     guide: Guide,
@@ -2738,6 +2857,7 @@ fn guide_page(
     js: &str,
     app: &str,
     checked: Option<Date>,
+    media: &Media,
 ) -> Option<String> {
     let name = guide_name(lang, guide, checked)?;
     let day = checked?;
@@ -2771,7 +2891,7 @@ fn guide_page(
 "#,
         head = head(lang, &title, path, &meta, css, js, app),
         top = top(lang, app, path),
-        body = guide_body(lang, guide, day),
+        body = guide_body(lang, guide, day, media),
         footer = footer(lang, app, checked),
         link = app_link(app, lang),
         open = escape(t(lang, Key::LandingOpen)),
@@ -2781,7 +2901,7 @@ fn guide_page(
 }
 
 /// Разделы руководства `guide` по правилам дня сверки `day`.
-fn guide_body(lang: Lang, guide: Guide, day: Date) -> String {
+fn guide_body(lang: Lang, guide: Guide, day: Date, media: &Media) -> String {
     let all = rules::armenia();
     let Some(year) = guide_year(day) else {
         return String::new();
@@ -2789,6 +2909,7 @@ fn guide_body(lang: Lang, guide: Guide, day: Date) -> String {
     match guide {
         Guide::Deadlines => deadlines_guide(lang, all, year, day),
         Guide::Health => health_guide(lang, all, year, day),
+        Guide::File => filing_guide(lang, all, day, media),
     }
 }
 
@@ -3212,6 +3333,259 @@ fn health_months(
         ));
     }
     out
+}
+
+/// Что руководство подачи (задача 156) берёт из файла правил на день сверки:
+/// запись срока расчёта и уплаты (`turnover_due` — источник шага уплаты),
+/// запись формы (`turnover_form` — номера строк и источник полей) и строку
+/// высоких технологий в ней. Чего-то нет — нет и страницы: шаги без номеров
+/// строк и срока читались бы целым руководством.
+struct Filing<'a> {
+    due: &'a rules::Source,
+    form: &'a rules::TurnoverForm,
+    high_tech: &'a str,
+}
+
+fn filing(all: &rules::Rules, day: Date) -> Option<Filing<'_>> {
+    let due = rules::on(all.turnover_due(), day)?;
+    let form = rules::on(all.turnover_form(), day)?;
+    let high_tech = form
+        .lines
+        .iter()
+        .find(|line| line.kind == IncomeKind::HighTech)?;
+    Some(Filing {
+        due: &due.source,
+        form,
+        high_tech: &high_tech.row,
+    })
+}
+
+/// Источники слов руководства подачи (задача 156), которых нет в файле
+/// правил: программа по ним ничего не считает, а страница их говорит — что
+/// расчёт подают электронно (НК, ст. 53, ч. 5; ст. 261, ч. 1 отсылает к ней)
+/// с электронной подписью (ст. 4, ч. 1, п. 59), днём подачи — днём
+/// уведомления системы (ст. 53, ч. 7), и что налог платят на единый счёт:
+/// уплаченное учитывается днём зачисления, а в день срока гасится само
+/// (ст. 325, ч. 1 и 4.2). Записью файла правил они не стали (как условие
+/// о доле, `turnover::SHARE_CHECKED`, задача 154): версия правил от слов
+/// страницы не растёт. Тексты сверены дословно по arlis.am, редакция
+/// «Գործում է (01.09.2026-մինչ օրս)» (разведка задачи 156 и сверка
+/// скачанного `/print/act`); сверили снова — сдвинуть `FILING_CHECKED`.
+/// Носителей подписи — ID-карты и Mobile ID — закон не называет: их
+/// предлагает страница входа file-online (снимок 01), а Mobile ID
+/// подписывал в file-online сам автор (заявление 101, 2026-12-06).
+struct FilingSources {
+    /// Расчёт — электронно, с электронной подписью.
+    efiling: rules::Source,
+    /// Единый счёт и день уплаты.
+    account: rules::Source,
+}
+
+fn filing_sources() -> FilingSources {
+    let code = "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք";
+    let url = "https://www.arlis.am/hy/acts/230455";
+    let source = |article: &str| rules::Source {
+        law: code.to_owned(),
+        article: article.to_owned(),
+        url: url.to_owned(),
+        checked: FILING_CHECKED,
+        also: Vec::new(),
+        letters: Vec::new(),
+    };
+    FilingSources {
+        efiling: source(FILING_EFILING),
+        account: source(FILING_ACCOUNT),
+    }
+}
+
+/// Статьи НК для [`filing_sources`]: подача расчёта электронно
+/// с электронной подписью и единый счёт с днём уплаты — и день, когда их
+/// текст сверен по arlis.am (редакция на этот день).
+const FILING_CHECKED: Date = Date::new(2026, 12, 7).expect("7 декабря 2026 года в календаре есть");
+const FILING_EFILING: &str = "հոդված 53, մասեր 5, 7; հոդված 4, մաս 1, կետ 59; հոդված 261, մաս 1";
+const FILING_ACCOUNT: &str = "հոդված 325, մասեր 1, 4.2";
+
+/// Руководство «Как подать расчёт налога с оборота самому» (задача 156) по
+/// правилам дня сверки `checked`: ответ сверху — где подают, до какого дня
+/// (`turnover_days`, как у страницы о налоге), что вписывают и что нужно
+/// заранее; под ним — что это руководство Kvartik, а не ՊԵԿ, и что числа на
+/// снимках — пример; оглавление; шаги со снимками кабинета ([`CABINET`]) и
+/// программы ([`REPORT_SHOT`]) и источником у каждого правила — электронная
+/// подача и подпись (`filing_sources`), поля формы (запись `turnover_form`),
+/// срок уплаты (`turnover_due`) и единый счёт; раздел для тех, у кого
+/// бухгалтер; день снимков. Номера строк — из записи формы, а не текстом.
+fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) -> String {
+    let (Some(filing), Some(days)) = (filing(all, checked), turnover_days(lang, all, checked))
+    else {
+        return String::new();
+    };
+    let text = |key: Key| escape(t(lang, key));
+    let money = |drams: i64| i18n::money(lang, Money::new(drams, Currency::Amd));
+    let sources = filing_sources();
+    // Ставка строки высоких технологий на день снимков — в подписи снимка
+    // строки 19: налог примера посчитан по ней.
+    let rate = rates_on(all, CABINET_DAY)
+        .find(|rate| rate.kind == IncomeKind::HighTech)
+        .map(|rate| i18n::percent(lang, i64::from(rate.rate.hundredths())))
+        .unwrap_or_default();
+    let shot = |index: usize| {
+        let (_, caption, alt) = CABINET[index];
+        let caption = match caption {
+            Key::GuideFileShotIncome => fill(
+                t(lang, caption),
+                &[&money(FILING_INCOME), &rate, &money(FILING_TAX)],
+            ),
+            _ => t(lang, caption).to_owned(),
+        };
+        media
+            .cabinet
+            .get(index)
+            .map(|(full, phone)| cabinet_figure(full, phone, t(lang, alt), &caption))
+            .unwrap_or_default()
+    };
+    let report = format!(
+        r#"        <figure class="app">
+          <img src="/{url}" width="{w}" height="{h}" alt="{alt}" loading="lazy" decoding="async" />
+          <figcaption>{caption}</figcaption>
+        </figure>
+"#,
+        url = media.report.url,
+        w = media.report.width,
+        h = media.report.height,
+        alt = text(Key::GuideFileShotReportAlt),
+        caption = escape(&fill(
+            t(lang, Key::GuideFileShotReport),
+            &[&money(FILING_INCOME), &money(FILING_TAX)]
+        )),
+    );
+    let paragraph = |key: Key| format!("        <p>{}</p>\n", text(key));
+    let sourced = |words: &str, source: &rules::Source| {
+        format!(
+            "        <p>{}<br />\n{}        </p>\n",
+            escape(words),
+            tax_source(lang, source)
+        )
+    };
+    let fields = fill(
+        t(lang, Key::GuideFileFieldsText),
+        &[filing.high_tech, &filing.form.total, &filing.form.turnover],
+    );
+    let sections = [
+        (
+            "before",
+            Key::GuideFileBefore,
+            sourced(t(lang, Key::GuideFileBeforeText), &sources.efiling),
+        ),
+        (
+            "numbers",
+            Key::GuideFileNumbers,
+            format!("{}{report}", paragraph(Key::GuideFileNumbersText)),
+        ),
+        (
+            "form",
+            Key::GuideFileForm,
+            format!(
+                "{}{}{}{}{}{}",
+                paragraph(Key::GuideFileFormText),
+                shot(0),
+                shot(1),
+                paragraph(Key::GuideFilePeriodText),
+                shot(2),
+                shot(3),
+            ),
+        ),
+        (
+            "prefill",
+            Key::GuideFilePrefill,
+            format!("{}{}", paragraph(Key::GuideFilePrefillText), shot(4)),
+        ),
+        (
+            "fields",
+            Key::GuideFileFields,
+            format!(
+                "{}{}{}{}",
+                sourced(&fields, &filing.form.source),
+                shot(5),
+                paragraph(Key::GuideFileCodeText),
+                shot(6),
+            ),
+        ),
+        (
+            "send",
+            Key::GuideFileSend,
+            sourced(t(lang, Key::GuideFileSendText), &sources.efiling),
+        ),
+        (
+            "pay",
+            Key::GuideFilePay,
+            format!(
+                "{}{}",
+                sourced(&fill(t(lang, Key::GuideFilePayText), &[&days]), filing.due),
+                sourced(t(lang, Key::GuideFilePayHow), &sources.account),
+            ),
+        ),
+        (
+            "accountant",
+            Key::GuideFileAccountant,
+            paragraph(Key::GuideFileAccountantText),
+        ),
+    ];
+    let mut out = format!(
+        "        <p class=\"answer\">{}</p>\n        <p class=\"note\">{}</p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
+        escape(&fill(t(lang, Key::GuideFileAnswer), &[&days])),
+        text(Key::GuideFileNotSrc),
+        text(Key::TaxPageContents),
+    );
+    for (id, heading, _) in &sections {
+        out.push_str(&format!(
+            "            <li><a href=\"#{id}\">{}</a></li>\n",
+            text(*heading)
+        ));
+    }
+    out.push_str("          </ul>\n        </nav>\n");
+    out.push_str(&format!(
+        "        <p>{}</p>\n",
+        escape(&fill(
+            t(lang, Key::TaxPageLead),
+            &[&i18n::date(lang, checked)]
+        ))
+    ));
+    for (id, heading, html) in sections {
+        out.push_str(&format!(
+            "        <h2 id=\"{id}\">{}</h2>\n{html}",
+            text(heading)
+        ));
+    }
+    out.push_str(&format!(
+        "        <p class=\"hint\">{}</p>\n",
+        escape(&fill(
+            t(lang, Key::GuideFileShotsDay),
+            &[&i18n::date(lang, CABINET_DAY)]
+        ))
+    ));
+    out
+}
+
+/// Снимок кабинета (задача 156): ссылкой на полный файл — на телефоне его
+/// открывают и увеличивают, — с выбором ширины по плотности экрана
+/// (`srcset`: телефон с плотностью 2 и выше берёт полный, с 1 — 360 точек)
+/// и размером в разметке, по мере прокрутки; не шире своих точек — снимок
+/// не растягивается. Подпись — расшифровка номеров меток.
+fn cabinet_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str) -> String {
+    format!(
+        r#"        <figure class="cabinet">
+          <a href="/{full}"><img src="/{full}" srcset="/{phone} {pw}w, /{full} {fw}w" sizes="(max-width: {fw}px) 100vw, {fw}px" width="{fw}" height="{fh}" alt="{alt}" loading="lazy" decoding="async" /></a>
+          <figcaption>{caption}</figcaption>
+        </figure>
+"#,
+        full = full.url,
+        phone = phone.url,
+        pw = phone.width,
+        fw = full.width,
+        fh = full.height,
+        alt = escape(alt),
+        caption = escape(caption),
+    )
 }
 
 /// Вопрос раздела «Вопросы» и ответ на него частями (задачи 93 и 134). Из
@@ -4308,6 +4682,10 @@ mod tests {
             shots: (1..=4)
                 .map(|n| (picture(n, 720, 1560), picture(n + 10, 1280, 800)))
                 .collect(),
+            report: picture(20, 720, 1560),
+            cabinet: (0..u8::try_from(CABINET.len()).expect("снимков меньше 256"))
+                .map(|n| (picture(30 + n, 800, 400), picture(50 + n, 360, 180)))
+                .collect(),
         }
     });
 
@@ -5280,6 +5658,7 @@ mod tests {
             "kvartik-site-b.js",
             "/app/",
             checked(),
+            &MEDIA_SAMPLE,
         )
         .expect("руководство есть")
     }
@@ -5548,7 +5927,16 @@ mod tests {
             }
         }
         assert!(
-            guide_page(Lang::Ru, Guide::Deadlines, "a.css", "b.js", "/app/", None).is_none(),
+            guide_page(
+                Lang::Ru,
+                Guide::Deadlines,
+                "a.css",
+                "b.js",
+                "/app/",
+                None,
+                &MEDIA_SAMPLE
+            )
+            .is_none(),
             "без сверки — страница"
         );
         assert!(
@@ -5783,7 +6171,16 @@ mod tests {
             }
         }
         assert!(
-            guide_page(Lang::Ru, Guide::Health, "a.css", "b.js", "/app/", None).is_none(),
+            guide_page(
+                Lang::Ru,
+                Guide::Health,
+                "a.css",
+                "b.js",
+                "/app/",
+                None,
+                &MEDIA_SAMPLE
+            )
+            .is_none(),
             "без сверки — страница"
         );
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -5831,7 +6228,8 @@ mod tests {
                 wrong.push(format!("{lang:?}: нет дня с безопасной стороны: {answer}"));
             }
         }
-        for guide in Guide::ALL {
+        // У руководства подачи (задача 156) взноса медстраховки нет.
+        for guide in [Guide::Deadlines, Guide::Health] {
             let english = guide_sample(Lang::En, guide);
             if !english.contains("by the 20th of each month") {
                 wrong.push(format!("{guide:?}: нет «by the 20th of each month»"));
@@ -6912,8 +7310,11 @@ mod tests {
     }
 
     /// Снимков и роликов на язык: постер, четыре экрана на двух ширинах,
-    /// WebM и MP4.
-    const MEDIA_PER_LANG: usize = 1 + 2 * SHOTS.len() + 2;
+    /// экран «Числа для расчёта» руководства подачи, WebM и MP4.
+    const MEDIA_PER_LANG: usize = 1 + 2 * SHOTS.len() + 1 + 2;
+
+    /// Снимков кабинета — на все языки одни: во всю ширину и на 360.
+    const CABINET_FILES: usize = 2 * CABINET.len();
 
     impl Drop for Temp {
         fn drop(&mut self) {
@@ -7064,6 +7465,20 @@ mod tests {
                     &webp(1280, 800),
                 );
             }
+            temp.put_bytes(
+                &format!("site/{MEDIA}/{REPORT_SHOT}-{code}-360.webp"),
+                &webp(720, 1560),
+            );
+        }
+        for (name, _, _) in CABINET {
+            temp.put_bytes(
+                &format!("site/{MEDIA}/cabinet-{name}.webp"),
+                &webp(800, 400),
+            );
+            temp.put_bytes(
+                &format!("site/{MEDIA}/cabinet-{name}-360.webp"),
+                &webp(360, 180),
+            );
         }
         let real = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../app/site")
@@ -7178,7 +7593,7 @@ mod tests {
         }
         assert_eq!(
             written.len(),
-            pages.len() + 5 + MEDIA_PER_LANG * Lang::ALL.len() + MARKS.len(),
+            pages.len() + 5 + MEDIA_PER_LANG * Lang::ALL.len() + CABINET_FILES + MARKS.len(),
             "{written:?}"
         );
         assert_eq!(
@@ -7962,5 +8377,275 @@ mod tests {
             },
         )];
         assert!(edition_day(&broken).is_err());
+    }
+
+    /// Раздел руководства подачи с якорем `id` — от его заголовка до
+    /// следующего.
+    fn filing_section(html: &str, id: &str) -> String {
+        let start = format!("<h2 id=\"{id}\">");
+        let Some(at) = html.find(&start) else {
+            return String::new();
+        };
+        let rest = &html[at + start.len()..];
+        let end = rest
+            .find("<h2 id=")
+            .or_else(|| rest.find("<p class=\"hint\">"))
+            .unwrap_or(rest.len());
+        rest[..end].to_owned()
+    }
+
+    /// Руководство подачи (задача 156): ответ сверху называет дни срока
+    /// файла правил, номера строк полей — из записи формы, у каждого
+    /// правила — акт ссылкой на arlis.am и день сверки (электронная подача
+    /// и подпись, поля формы, срок уплаты, единый счёт), налог примера на
+    /// снимке — ставка строки высоких технологий по правилам дня снимков,
+    /// день снимков и что это не страница ՊԵԿ — на месте, минут подачи нет
+    /// (их ещё не мерили), а шагов — семь и раздел для тех, у кого бухгалтер.
+    #[test]
+    fn the_filing_guide_takes_every_number_from_the_core() {
+        let all = rules::armenia();
+        let day = checked().expect("правила сверены");
+        let found = filing(all, day).expect("правила формы и срока есть");
+        let rate = rates_on(all, CABINET_DAY)
+            .find(|rate| rate.kind == IncomeKind::HighTech)
+            .expect("ставка высоких технологий на день снимков");
+        assert_eq!(
+            rate.rate.of(FILING_INCOME),
+            FILING_TAX,
+            "налог на снимках не по ставке правил"
+        );
+        assert_eq!(
+            (
+                found.high_tech,
+                found.form.total.as_str(),
+                found.form.turnover.as_str()
+            ),
+            ("19", "22", "27"),
+            "номера строк формы сменились — снимки кабинета и подписи устарели"
+        );
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::File);
+            let days = turnover_days(lang, all, day).expect("дни срока");
+            let money = |drams| i18n::money(lang, Money::new(drams, Currency::Amd));
+            let checked_on = |date: Date| {
+                escape(&fill(
+                    t(lang, Key::TaxPageChecked),
+                    &[&i18n::date(lang, date)],
+                ))
+            };
+            let answer = piece(&html, "<p class=\"answer\">", "</p>").unwrap_or_default();
+            if !answer.contains(&escape(&days)) {
+                wrong.push(format!("{lang:?}: в ответе нет дней срока «{days}»"));
+            }
+            for (id, source, what) in [
+                ("before", &filing_sources().efiling, "электронная подача"),
+                ("fields", &found.form.source, "поля формы"),
+                ("send", &filing_sources().efiling, "подпись и отправка"),
+                ("pay", found.due, "срок уплаты"),
+                ("pay", &filing_sources().account, "единый счёт"),
+            ] {
+                let section = filing_section(&html, id);
+                if !section.contains(&source_links(source))
+                    || !section.contains(&checked_on(source.checked))
+                {
+                    wrong.push(format!("{lang:?}: у раздела «{what}» нет источника"));
+                }
+            }
+            let fields = filing_section(&html, "fields");
+            for row in ["19", "22", "27"] {
+                if !fields.contains(row) {
+                    wrong.push(format!("{lang:?}: в полях нет строки {row}"));
+                }
+            }
+            let income = escape(&fill(
+                t(lang, Key::GuideFileShotIncome),
+                &[
+                    &money(FILING_INCOME),
+                    &i18n::percent(lang, i64::from(rate.rate.hundredths())),
+                    &money(FILING_TAX),
+                ],
+            ));
+            let report = escape(&fill(
+                t(lang, Key::GuideFileShotReport),
+                &[&money(FILING_INCOME), &money(FILING_TAX)],
+            ));
+            for (want, what) in [
+                (income, "подпись строки 19"),
+                (report, "подпись экрана Kvartik"),
+                (escape(t(lang, Key::GuideFileNotSrc)), "не страница ՊԵԿ"),
+                (
+                    escape(&fill(
+                        t(lang, Key::GuideFileShotsDay),
+                        &[&i18n::date(lang, CABINET_DAY)],
+                    )),
+                    "день снимков",
+                ),
+                (
+                    escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)])),
+                    "день сверки правил",
+                ),
+            ] {
+                if !html.contains(&want) {
+                    wrong.push(format!("{lang:?}: нет — {what}"));
+                }
+            }
+            let steps = html.matches("<h2 id=").count();
+            if steps != 8 || filing_section(&html, "accountant").is_empty() {
+                wrong.push(format!(
+                    "{lang:?}: разделов {steps}, а не семь шагов и бухгалтер"
+                ));
+            }
+            let lower = html.to_lowercase();
+            if ["минут", "minute", "րոպե"]
+                .iter()
+                .any(|word| lower.contains(word))
+            {
+                wrong.push(format!("{lang:?}: минуты подачи до замера"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Снимки руководства подачи (задача 156): каждый снимок кабинета —
+    /// с описанием и подписью своего языка, телефоном и полным файлом
+    /// в `srcset`, размером, по мере прокрутки и ссылкой на полный файл;
+    /// экран Kvartik — тоже, а армянские имена кнопок в подписях — как
+    /// на экране, в кавычках языка страницы.
+    #[test]
+    fn the_filing_guide_shows_every_shot_captioned() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::File);
+            for ((name, caption, alt), (full, phone)) in CABINET.iter().zip(&MEDIA_SAMPLE.cabinet) {
+                let figure = html
+                    .find(&format!("<a href=\"/{}\">", full.url))
+                    .map(|at| &html[at..at + html[at..].find("</figure>").unwrap_or(0)])
+                    .unwrap_or("");
+                let words = if *caption == Key::GuideFileShotIncome {
+                    // Подпись с числами — проверяет тест чисел.
+                    String::new()
+                } else {
+                    escape(t(lang, *caption))
+                };
+                for (ok, what) in [
+                    (!figure.is_empty(), "нет снимка со ссылкой на полный файл"),
+                    (
+                        figure.contains(&format!(
+                            " srcset=\"/{} {}w, /{} {}w\"",
+                            phone.url, phone.width, full.url, full.width
+                        )),
+                        "нет srcset телефона и полного",
+                    ),
+                    (
+                        figure.contains(&format!(
+                            "width=\"{}\" height=\"{}\"",
+                            full.width, full.height
+                        )),
+                        "нет размера",
+                    ),
+                    (figure.contains("loading=\"lazy\""), "качается сразу"),
+                    (
+                        figure.contains(&format!("alt=\"{}\"", escape(t(lang, *alt)))),
+                        "нет описания",
+                    ),
+                    (figure.contains(&words), "нет подписи"),
+                ] {
+                    if !ok {
+                        wrong.push(format!("{lang:?} {name}: {what}"));
+                    }
+                }
+            }
+            if !html.contains(&format!(
+                "<img src=\"/{}\" width=\"720\" height=\"1560\" alt=\"{}\" loading=\"lazy\"",
+                MEDIA_SAMPLE.report.url,
+                escape(t(lang, Key::GuideFileShotReportAlt))
+            )) {
+                wrong.push(format!("{lang:?}: нет снимка экрана Kvartik"));
+            }
+            // Кнопки кабинета — армянскими словами, как на экране: человек
+            // ищет их там.
+            for button in ["«Գրանցել»", "«Այո»", "«Նախալրացման տեղեկատվություն»"]
+            {
+                let button = match lang {
+                    Lang::En => button.replace('«', "“").replace('»', "”"),
+                    Lang::Ru | Lang::Am => button.to_owned(),
+                };
+                if !html.contains(&button) {
+                    wrong.push(format!("{lang:?}: нет кнопки {button}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Файлы снимков в папке медиа сайта (задачи 119 и 156) — все, что
+    /// называют страницы, и WebP: сборка без них не пройдёт, а здесь это
+    /// видно без Trunk. Кабинет — не шире 800 точек (оригиналы 800, их не
+    /// растягивают), у телефона — 360, и он не шире полного.
+    #[test]
+    fn the_media_folder_has_every_shot() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../app/site")
+            .join(MEDIA);
+        let (_, pages) = media(&dir).expect("медиа сайта читаются");
+        let mut wrong = Vec::new();
+        for (lang, page) in &pages {
+            for ((name, _, _), (full, phone)) in CABINET.iter().zip(&page.cabinet) {
+                if full.width > 800 || phone.width != 360 || phone.width > full.width {
+                    wrong.push(format!(
+                        "{lang:?} {name}: {}×{} и {}×{}",
+                        full.width, full.height, phone.width, phone.height
+                    ));
+                }
+            }
+            if page.report.width != 720 || page.report.height != 1560 {
+                wrong.push(format!(
+                    "{lang:?}: экран Kvartik {}×{}, а не телефон 360 точек",
+                    page.report.width, page.report.height
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководство подачи открывают программа (экран «Числа для расчёта»
+    /// и шаг «Подача расчёта» — по `release::filing_path`), карточка
+    /// страницы о налоге на лендинге, сроки страницы о налоге и подвал
+    /// каждой страницы — по адресу, где сборка его пишет.
+    #[test]
+    fn every_link_leads_to_the_filing_guide() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let path = guide_path(lang, Guide::File);
+            if path != kvartik_core::release::filing_path(lang) {
+                wrong.push(format!(
+                    "{lang:?}: программа ведёт на {}, а страница — {path}",
+                    kvartik_core::release::filing_path(lang)
+                ));
+            }
+            if guide_name(lang, Guide::File, checked()).is_none() {
+                wrong.push(format!("{lang:?}: страницы руководства нет"));
+            }
+            let link = format!("href=\"{path}\"");
+            for (page, html) in [("лендинг", sample(lang)), ("о налоге", tax_sample(lang))]
+            {
+                if html.matches(&link).count() < 2 {
+                    wrong.push(format!(
+                        "{lang:?}: у страницы «{page}» нет кнопки и подвала"
+                    ));
+                }
+            }
+        }
+        for (page, html) in every_page() {
+            let lang = Lang::ALL
+                .into_iter()
+                .find(|lang| page.starts_with(&format!("{lang:?} ")))
+                .expect("язык страницы");
+            if !html.contains(&format!("href=\"{}\"", guide_path(lang, Guide::File))) {
+                wrong.push(format!("{page}: в подвале нет руководства подачи"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

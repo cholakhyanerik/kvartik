@@ -209,6 +209,20 @@ async fn the_numbers_follow_the_form() {
     if !screen.contains(&i18n::quarter(lang, previous)) {
         wrong.push("экран чисел — не на квартале экрана налога".to_owned());
     }
+    // Как вписать числа в кабинете — руководство подачи сайта своего языка,
+    // новой вкладкой (задача 156).
+    if host
+        .query_selector(&format!(
+            "#report a[href=\"{}\"][target=\"_blank\"]",
+            kvartik_core::release::filing_path(lang)
+        ))
+        .ok()
+        .flatten()
+        .and_then(|link| link.text_content())
+        .is_none_or(|text| text.trim() != t(lang, Key::GuideFileLink))
+    {
+        wrong.push("на экране чисел нет ссылки «Как подать расчёт самому»".to_owned());
+    }
     for (number, amount) in [
         ("9.1", 1_000_000),
         ("9.3", 100_000),

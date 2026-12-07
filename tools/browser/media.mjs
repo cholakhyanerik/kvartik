@@ -4,7 +4,7 @@
 //
 //   node tools/browser/media.mjs [--dist crates/app/dist] [--work C:/tmp/k119]
 //                                 [--out crates/app/site/media] [--langs hy,ru,en]
-//                                 [--key [файл]] [--only tax]
+//                                 [--key [файл]] [--only tax|report]
 //
 // Данные — пример: ИП «Ани Оринакян» с учебным ИНН 12345678, клиенты
 // «Example Studio Ltd», «Օրինակ» ՍՊԸ и ООО «Пример», банк «Example Bank»
@@ -32,6 +32,12 @@
 // `Page.startScreencast` по их времени, собранными ffmpeg в WebM (VP9)
 // и MP4 (H.264) с постером WebP. ffmpeg — из PATH (на машине автора —
 // пакет winget Gyan.FFmpeg); в CI сценария нет: снимки лежат в репозитории.
+//
+// `--only report` (задача 156) — только экран «Числа для расчёта» для
+// руководства подачи, `report-<язык>-360.webp`, на своих данных: IV квартал
+// 2026 года с доходом по высоким технологиям 1 500 000 ֏ — теми же числами,
+// что вписаны в форму на снимках кабинета (`landing::FILING_INCOME`), —
+// и ничего в III квартале, чтобы экран открылся на IV.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -54,7 +60,7 @@ const LANGS = opt("langs", "hy,ru,en").split(",");
 // `--only tax` — только снимки налога: остальные файлы и ролик остаются
 // прежними байтами, а не переснятыми без изменений в окне.
 const ONLY = opt("only", null);
-if (ONLY !== null && ONLY !== "tax") throw new Error(`--only: знаю только tax, а не ${ONLY}`);
+if (ONLY !== null && ONLY !== "tax" && ONLY !== "report") throw new Error(`--only: знаю tax и report, а не ${ONLY}`);
 // Последний день пробного периода demo-данных (`kvartik.trial` ниже).
 const TRIAL_LAST = "2026-12-04";
 // Файлы demo-ключа по порядку: основной — в папке писем продавца в OneDrive,
@@ -161,7 +167,8 @@ const EXPENSES = {
   en: { rent: "Desk rent", months: ["October", "November"] },
 };
 
-function records(lang) {
+/// ИП и клиенты demo-данных — общие у всех снимков.
+function people() {
   tick = 0;
   const out = [];
   out.push({ kind: "profile", record: { meta: meta(1), data: {
@@ -171,6 +178,27 @@ function records(lang) {
       registered: "2025-02-03", turnover_applied: "2025-02-05", stops: [] },
   } } });
   for (const c of Object.values(CLIENTS)) out.push({ kind: "client", record: { meta: meta(c.n), data: c.data } });
+  return out;
+}
+
+/// Записи базы — ключ `[вид, id]` и значение с версией формата.
+const stored = (list) => list.map(({ kind, record }) =>
+  ({ key: [kind, record.meta.id], value: JSON.stringify({ format_version: FORMAT, record }) }));
+
+/// Данные снимка «Числа для расчёта» (`--only report`): IV квартал 2026 года,
+/// два акта армянской фирме в драмах на 900 000 и 600 000 ֏ — 1 500 000 ֏
+/// по строке высоких технологий, налог 15 000 ֏ (1 %).
+function reportRecords() {
+  const out = people();
+  out.push(issued(40, { kind: "act", seq: 1, client: "hy", date: "2026-10-30", service: "2026-10-30", due: null,
+    items: [item("Ծրագրային ապահովման մշակում, հոկտեմբեր", 900_000)], signed: "2026-11-02" }));
+  out.push(issued(41, { kind: "act", seq: 2, client: "hy", date: "2026-11-27", service: "2026-11-27", due: null,
+    items: [item("Ծրագրային ապահովման մշակում, նոյեմբեր", 600_000)], signed: "2026-11-30" }));
+  return stored(out);
+}
+
+function records(lang) {
+  const out = people();
   out.push(issued(10, { seq: 1, client: "en", date: "2026-07-31", service: "2026-07-31", due: "2026-08-14",
     items: [item("Web app development, July 2026", 240_000)], paid: [{ date: "2026-08-11", amount: 240_000 }] }));
   out.push(issued(11, { seq: 2, client: "en", date: "2026-08-31", service: "2026-08-31", due: "2026-09-14",
@@ -195,7 +223,7 @@ function records(lang) {
   out.push(expense(31, "2026-10-17", 7_200, `Figma Professional, ${october}`, "Figma, Inc.", "foreign_document", "overhead"));
   out.push(expense(32, "2026-11-05", 60_000, `${rent}, ${november}`, "«Օրինակ» ՍՊԸ", "settlement_invoice", "overhead"));
   out.push(expense(33, "2026-11-17", 7_200, `Figma Professional, ${november}`, "Figma, Inc.", "foreign_document", "overhead"));
-  return out.map(({ kind, record }) => ({ key: [kind, record.meta.id], value: JSON.stringify({ format_version: FORMAT, record }) }));
+  return stored(out);
 }
 
 // ——— Окно ———
@@ -247,8 +275,8 @@ async function typeSlowly(page, label, text, ms = 55) {
   await page.eval(`const el = ${field}; el.dispatchEvent(new Event("change", { bubbles: true })); el.blur(); return true;`);
 }
 
-/// Программа с demo-данными на языке `lang` в своём контексте браузера.
-async function open(browser, lang) {
+/// Программа с demo-данными `rows` на языке `lang` в своём контексте браузера.
+async function open(browser, lang, rows) {
   const page = await browser.page({ context: true });
   await page.go(`${ORIGIN}/app/`);
   await page.eval(`localStorage.setItem("kvartik.lang", ${JSON.stringify(lang)});
@@ -258,7 +286,7 @@ async function open(browser, lang) {
     return true;`);
   await page.reload();
   await must(page, READY, "рабочий экран", 60000);
-  const put = await page.eval(`const rows = ${JSON.stringify(records(lang))};
+  const put = await page.eval(`const rows = ${JSON.stringify(rows)};
     const db = await new Promise((ok, no) => { const r = indexedDB.open("kvartik"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
     await new Promise((ok, no) => {
       const tx = db.transaction("records", "readwrite", { durability: "strict" });
@@ -361,6 +389,16 @@ async function taxShots(page, lang) {
     await sleep(1500);
     await shot(page, path.join(OUT, `tax-${lang}-${width}.webp`), "section.quarter-steps");
   }
+}
+
+/// «Числа для расчёта» руководства подачи (задача 156) — телефоном, от
+/// раздела строк: строка 19, итог 22 и оборот 27, ниже — код деятельности.
+/// Квартал — IV 2026 года: в III данных нет, и экран открывается на нём.
+async function reportShot(page, lang) {
+  await emulate(page, 360);
+  await go(page, "#/report", hasText(t("ReportRows", lang)));
+  await sleep(1500);
+  await shot(page, path.join(OUT, `report-${lang}-360.webp`), "section.report-section");
 }
 
 /// Что набирает ролик: клиент своего языка, услуга и цена.
@@ -472,12 +510,13 @@ try {
     // Язык Chrome — языком страницы: поле даты он пишет по своему языку.
     process.env.CHROME_ARGS = `--lang=${LOCALE[lang]} --force-device-scale-factor=2`;
     const browser = await Browser.launch({ work: WORK, name: `media-${lang}`, port: 9339 });
-    const page = await open(browser, lang);
+    const page = await open(browser, lang, ONLY === "report" ? reportRecords() : records(lang));
     await page.send("Emulation.setLocaleOverride", { locale: LOCALE[lang] });
     await emulate(page, 1280);
     if (KEY) await enterKey(page, lang, KEY);
-    await taxShots(page, lang);
-    if (ONLY !== "tax") {
+    if (ONLY === "report") await reportShot(page, lang);
+    else await taxShots(page, lang);
+    if (ONLY === null) {
       await emulate(page, 1280);
       await closeQuarter(page, lang);
       await shots(page, lang);

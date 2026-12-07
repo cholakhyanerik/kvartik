@@ -1454,6 +1454,21 @@ async fn closing_goes_by_steps_and_ends_in_a_summary() {
     if links != 1 || !in_step {
         wrong.push(format!("кнопок к числам — {links}, в шаге 2 — {in_step}"));
     }
+    // В шаге 3 — руководство подачи на сайте своего языка, новой вкладкой
+    // (задача 156): адрес — тот, где его пишет сборка (`landing::Guide::File`).
+    let guide = host
+        .query_selector(&format!(
+            "#tax .quarter-steps li:nth-child(3) a[href=\"{}\"][target=\"_blank\"]",
+            kvartik_core::release::filing_path(lang)
+        ))
+        .ok()
+        .flatten();
+    if guide
+        .and_then(|link| link.text_content())
+        .is_none_or(|text| text.trim() != t(lang, Key::GuideFileLink))
+    {
+        wrong.push("в шаге 3 нет ссылки «Как подать расчёт самому»".to_owned());
+    }
     // Флажок шага 2 — запись устройства, и шаг — сделанным.
     match host
         .query_selector("#tax .quarter-steps input[type=\"checkbox\"]")

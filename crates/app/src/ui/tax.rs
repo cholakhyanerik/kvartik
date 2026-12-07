@@ -35,6 +35,7 @@ use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::record::{RecordId, Timestamp};
+use kvartik_core::release;
 use kvartik_core::tax::annual::{self, Annual};
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::deadlines::{self, Kind, Reminder, When};
@@ -1365,6 +1366,13 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                                         }}
                                     </Step>
                                     <Step lang number=3 title=Key::TaxStepFiling done=Signal::stored(false) current=Signal::derive(move || current.get() == 3)>
+                                        // Как подать самому — руководство сайта
+                                        // на языке окна (задача 156), новой вкладкой.
+                                        <p class="hint">
+                                            <a href=move || release::filing_path(lang.get()) target="_blank" rel="noopener">
+                                                {tr(lang, Key::GuideFileLink)}
+                                            </a>
+                                        </p>
                                         {move || if closable() {
                                             view! {
                                                 <button type="button" disabled=move || busy.get() on:click=close_quarter>

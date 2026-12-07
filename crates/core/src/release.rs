@@ -251,6 +251,21 @@ pub const fn feedback_path(lang: Lang) -> &'static str {
     }
 }
 
+/// Руководство «Как подать расчёт налога с оборота самому» (задача 156) на
+/// языке `lang` от корня сайта — в папке страницы лендинга того же языка,
+/// как другие руководства (`crates/sw/src/landing.rs`, `Guide::File`: что
+/// адрес тот же, держит тест сборки). Здесь, а не только у сборки: его
+/// открывают экран «Числа для расчёта» и шаг «Подача расчёта» закрытия
+/// квартала. Адрес — навсегда: на него ведут прежние версии программы
+/// и реклама в окно подачи.
+pub const fn filing_path(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Am => "/file-turnover/",
+        Lang::Ru => "/ru/file-turnover/",
+        Lang::En => "/en/file-turnover/",
+    }
+}
+
 /// Цена ключа «Стандарт» на год (решение человека 2026-11-09, была задача
 /// 42): на старте продаётся только он, а помесячный — потом, с выдачей без
 /// рук, и так, чтобы год помесячно выходил дороже. Число одно на страницу
@@ -643,15 +658,20 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    /// Страницы «Купить» и «Отзывы и предложения» (задача 114) — у каждого
-    /// языка свои, в папке страницы этого языка, рядом с его юридическими
-    /// текстами, и ни одна не ложится на юридический текст или на другую.
+    /// Страницы «Купить», «Отзывы и предложения» (задача 114) и руководство
+    /// подачи расчёта (задача 156) — у каждого языка свои, в папке страницы
+    /// этого языка, рядом с его юридическими текстами, и ни одна не ложится
+    /// на юридический текст или на другую.
     #[test]
     fn buy_and_feedback_pages_sit_next_to_the_legal_texts() {
         /// Адрес страницы на языке.
         type Path = fn(Lang) -> &'static str;
         let mut wrong = Vec::new();
-        let pages: [(Path, &str); 2] = [(buy_path, "buy/"), (feedback_path, "feedback/")];
+        let pages: [(Path, &str); 3] = [
+            (buy_path, "buy/"),
+            (feedback_path, "feedback/"),
+            (filing_path, "file-turnover/"),
+        ];
         for (page, name) in pages {
             for lang in Lang::ALL {
                 let own = page(lang);
@@ -672,8 +692,11 @@ mod tests {
                 {
                     wrong.push(format!("{own} — у двух языков"));
                 }
-                if buy_path(lang) == feedback_path(lang) {
-                    wrong.push(format!("{lang:?}: «Купить» и отзывы — один адрес"));
+                if buy_path(lang) == feedback_path(lang)
+                    || filing_path(lang) == buy_path(lang)
+                    || filing_path(lang) == feedback_path(lang)
+                {
+                    wrong.push(format!("{lang:?}: у двух страниц один адрес"));
                 }
             }
         }

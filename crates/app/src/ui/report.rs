@@ -19,6 +19,7 @@
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::Date;
+use kvartik_core::release;
 use kvartik_core::tax::opening;
 use kvartik_core::tax::report::{
     self, Activities, Missing, Origin, Ready, Section, Share, Value, What,
@@ -112,6 +113,13 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
     view! {
         <QuarterBar ctx quarter />
         <p>{tr(lang, Key::ReportAbout)}</p>
+        // Как вписать эти числа в кабинете ՊԵԿ — руководство сайта на языке
+        // окна (задача 156), новой вкладкой: программа остаётся на числах.
+        <p class="hint">
+            <a href=move || release::filing_path(lang.get()) target="_blank" rel="noopener">
+                {tr(lang, Key::GuideFileLink)}
+            </a>
+        </p>
         {move || sources.failure().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
         {move || (unreadable.get() > 0).then(|| view! {
             <p role="alert">{move || {

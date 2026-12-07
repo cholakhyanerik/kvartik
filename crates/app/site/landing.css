@@ -1098,6 +1098,41 @@ main > .plans {
   min-height: var(--touch);
 }
 
+/* Снимки руководства подачи (задача 156). Кабинет — своим размером, не
+   шире колонки: снимок не растягивается, а на телефоне сжимается; рамкой
+   и на белом (--fill-paper), как бумага формы. Снимок ведёт на полный файл:
+   на телефоне его открывают и увеличивают. Экран программы — телефоном,
+   не шире карточки ролика лендинга (18rem). Подпись — тише текста, как
+   у снимков лендинга. */
+.guide figure {
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.guide figure a {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.guide figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--fill-paper);
+}
+
+.guide figure.app img {
+  width: min(100%, 18rem);
+  border-radius: var(--radius-lg);
+}
+
+.guide figcaption {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
 /* Ставки — таблицей (задача 126): строка налога, ставка, вычет и источник.
    На телефоне в 360 точек четыре столбца не помещаются, поэтому строки
    складываются в карточки — те же, что у лендинга (--surface-raised,
