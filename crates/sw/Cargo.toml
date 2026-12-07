@@ -30,7 +30,7 @@ wasm_split_cli_support = "0.2.5"
 wasmparser = "0.261.0"
 # Путь к собранному wasm — из сообщений `cargo build --message-format=json`.
 # Уже в дереве через ядро.
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # `integrity` у ссылок на wasm и JS (SRI: SHA-384 в base64), как ставил
 # Trunk. Оба уже в дереве: `sha2` 0.11 — у ядра (отпечаток логотипа) и
 # через `ed25519-dalek` 3, с теми же фичами — без `alloc` и `oid`: с ними

@@ -35,7 +35,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 # формата (`format/`). Без него каждую запись пришлось бы строить деревом
 # `serde_json::Value`. Своих зависимостей у фичи нет (по исходникам
 # serde_json 1.0.154, Cargo.toml; 2026-10-12).
-serde_json = { version = "1.0.154", features = ["raw_value"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
 # Сжатие deflate для PDF (`doc/`, задача 12): шрифты, страницы и логотип
 # ложатся в файл сжатыми (FlateDecode), а логотип PNG разжимается, чтобы
 # отделить прозрачность в свою маску. Им же с 0.0.27 сжимается файл копии

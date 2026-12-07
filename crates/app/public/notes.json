@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.254",
+      "date": "2026-12-07",
+      "hy": [
+        "«Ինչպես ինքնուրույն ներկայացնել հաշվարկը» ուղեցույցի 5-րդ քայլում այժմ նշված է, որ գործունեության կոդի «հատված»-ը ձևում երկու վանդակ է։ Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В руководстве «Как подать расчёт самому», в шаге 5, у частей кода деятельности теперь перевод: раздел, подраздел (две ячейки), группа, класс, подкласс. В программе ничего не изменилось."
+      ],
+      "en": [
+        "In the “How to file the return yourself” guide, step 5 now translates the parts of the activity code: section, division (two cells), group, class, subclass. Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.253",
       "date": "2026-12-07",
       "hy": [
@@ -275,19 +288,6 @@
       ],
       "en": [
         "The app now recognises the keys the site will issue by itself right after a card payment. Card payment is not switched on yet, and keys are sold as before."
-      ]
-    },
-    {
-      "version": "0.0.234",
-      "date": "2026-12-03",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]
