@@ -589,6 +589,17 @@ pub fn tax_path(lang: Lang) -> &'static str {
     }
 }
 
+/// Адрес страницы для бухгалтеров (задача 159) — в папке страницы языка, как
+/// «Купить» и «о налоге». Папка `accountants` — навсегда: на неё ведут
+/// реклама и посты, карточка главной (`#accountants`) и подвал.
+fn accountants_path(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Am => "/accountants/",
+        Lang::Ru => "/ru/accountants/",
+        Lang::En => "/en/accountants/",
+    }
+}
+
 /// Руководство (задача 128) — страница на трёх языках в папке страницы
 /// языка, устроенная, как страница о налоге: ответ сверху, разделы из файла
 /// правил ядра, у каждого числа — акт, статья и день сверки, своё описание
@@ -841,6 +852,10 @@ pub fn write(
             feedback_page(lang, &css_name, &js_name, app, checked),
         ));
         files.push((
+            page_file(accountants_path(lang)),
+            accountants_page(lang, &css_name, &js_name, app, checked),
+        ));
+        files.push((
             page_file(tax_path(lang)),
             tax_page(lang, &css_name, &js_name, app, checked),
         ));
@@ -884,7 +899,8 @@ pub fn write(
         fs::write(&target, bytes).map_err(|error| format!("{}: {error}", target.display()))?;
     }
     Ok(format!(
-        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, о налоге {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}",
+        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, для бухгалтеров {}, о налоге {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}",
+        Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
@@ -1189,7 +1205,7 @@ fn page(
         <p class="actions"><a class="button" href="{link}" data-handoff><span class="label">{open}</span></a></p>
         <p class="trial">{trial} {after_trial}</p>
       </section>
-{calculator}      <section aria-labelledby="features">
+{offers}{calculator}      <section aria-labelledby="features">
         <h2 id="features">{features_title}</h2>
         <ul class="cards">
 {features}        </ul>
@@ -1217,6 +1233,7 @@ fn page(
         head = head(lang, &title, url, &meta, css, js, app),
         top = top(lang, app, url),
         footer = footer(lang, app, checked),
+        offers = offers(lang),
         calculator = calculator(lang, calc, app),
         look = look(lang, media),
         link = app_link(app, lang),
@@ -1366,6 +1383,85 @@ fn free_documents(lang: Lang) -> String {
             Key::DocumentsMany,
         ),
         &[&count.to_string()],
+    )
+}
+
+/// Письмо пробного ключа ИП с сайта (задача 159): тема и строки письма
+/// программы (`TrialMailSubject`, `TrialMailBody`) — ՀՎՀՀ и имя пустые, их
+/// впишет человек, — а под ними «Откуда вы узнали о Kvartik:» (`TrialMailSource`)
+/// перед словами согласия (`BuyAccept`): пробный ключ — тот же договор
+/// (условия, п. 3). «Откуда» — только строкой письма, без меток в адресе
+/// (Правило 13). Адрес `mailto:`, не экранирован.
+fn trial_mail(lang: Lang) -> String {
+    let below = format!(
+        "{}\n\n{}",
+        t(lang, Key::TrialMailSource),
+        t(lang, Key::BuyAccept)
+    );
+    mailto(
+        t(lang, Key::TrialMailSubject),
+        &fill(t(lang, Key::TrialMailBody), &["", "", &below]),
+    )
+}
+
+/// Письмо пробного ключа «Pro» бухгалтеру (задача 159): ՀՎՀՀ — если есть
+/// (условия, п. 3: бухгалтеру «Pro» можно и без него), имя или название,
+/// сколько ИП он ведёт, куда прислать ключ, «откуда узнали» и слова
+/// согласия. Адрес `mailto:`, не экранирован.
+fn accountants_mail(lang: Lang) -> String {
+    let pro = t(lang, Key::PlanPro);
+    mailto(
+        &fill(t(lang, Key::AccountantsMailSubject), &[pro]),
+        &fill(
+            t(lang, Key::AccountantsMailBody),
+            &[pro, t(lang, Key::TrialMailSource), t(lang, Key::BuyAccept)],
+        ),
+    )
+}
+
+/// «Месяц бесплатно» на главной (задача 159; решение человека 2026-12-07):
+/// реклама до оплаты картой ведёт сюда — ИП к пробному ключу письмом
+/// продавцу (`trial_mail`), бухгалтера — на его страницу
+/// (`accountants_path`). Сразу под первым экраном: пришедший по рекламе
+/// видит предложение, не листая. Две карточки, как ключи (`plans`): на
+/// телефоне одна под другой, с 48rem — рядом (`.offers` в `site/landing.css`).
+/// Якоря `#free` и `#accountants` — навсегда: на них ведут реклама, посты
+/// и руководство подачи. Числа — из ядра (`TRIAL_KEY_DAYS`, `FREE_DOCUMENTS`,
+/// `PRO_SEATS`), как у первого экрана, и обещано только то, что в условиях
+/// (п. 3): ключ присылает продавец в течение рабочего дня, один раз на ՀՎՀՀ.
+fn offers(lang: Lang) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let pro = t(lang, Key::PlanPro);
+    format!(
+        r#"      <div class="offers">
+      <section class="card" aria-labelledby="free" data-tilt>
+        <h2 id="free">{free_title}</h2>
+        <p>{free_text}</p>
+        <p>{free_how}</p>
+        <p class="actions"><a class="button" href="{mail}"><span class="label">{write}</span></a></p>
+      </section>
+      <section class="card" aria-labelledby="accountants" data-tilt>
+        <h2 id="accountants">{accountants_title}</h2>
+        <p>{accountants_text}</p>
+        <p class="actions"><a class="button secondary" href="{accountants}"><span class="label">{accountants_open}</span></a></p>
+      </section>
+      </div>
+"#,
+        free_title = text(Key::LandingFreeTitle),
+        free_text = escape(&fill(
+            t(lang, Key::LandingFreeText),
+            &[&days(lang, TRIAL_KEY_DAYS), &free_documents(lang)]
+        )),
+        free_how = text(Key::LandingFreeHow),
+        mail = escape(&trial_mail(lang)),
+        write = text(Key::LandingFreeWrite),
+        accountants_title = escape(&fill(t(lang, Key::LandingAccountantsTitle), &[pro])),
+        accountants_text = escape(&fill(
+            t(lang, Key::LandingAccountantsText),
+            &[pro, &PRO_SEATS.to_string()]
+        )),
+        accountants = accountants_path(lang),
+        accountants_open = text(Key::AccountantsLink),
     )
 }
 
@@ -2220,6 +2316,117 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
         what = text(Key::FeedbackWhat),
         not = text(Key::FeedbackNot),
         not_text = text(Key::FeedbackNotText),
+    )
+}
+
+/// Страница для бухгалтеров на языке `lang` (задача 159; решение человека
+/// 2026-12-07) — рядом со страницей языка, с её шапкой, оформлением
+/// и подвалом: первый экран с письмом о пробном «Pro» (`accountants_mail`),
+/// что даёт «Pro» карточками, «Месяц «Pro» бесплатно» — как его получить —
+/// и карточка «Pro» с ценой, та же, что на главной и «Купить» (`plan_card`):
+/// слова и цены не разойдутся. Обещает только то, что есть: пробный «Pro» —
+/// на `TRIAL_KEY_DAYS` дней и `PRO_SEATS` мест (`kvartik-keygen issue --trial`
+/// без `--seats`), ключ присылает продавец в течение рабочего дня, бухгалтеру
+/// — и без ՀՎՀՀ (условия, п. 3); сводка — словами экрана ИП
+/// (`OfficeSummaryAbout`), а выгрузку лицензия не запирает (задача 30), и
+/// преимуществом «Pro» она не названа. Превью в чатах и JSON-LD — как у
+/// страницы о налоге (`preview`, `described_page`): на неё ведут посты
+/// и реклама. Дня изменения у неё нет: её слова — не правила налога.
+fn accountants_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let pro = t(lang, Key::PlanPro);
+    let seats = PRO_SEATS.to_string();
+    let with_pro = |key: Key| escape(&fill(t(lang, key), &[pro]));
+    let own = accountants_path(lang);
+    let name = fill(t(lang, Key::AccountantsTitle), &[pro]);
+    let about = fill(t(lang, Key::AccountantsDescription), &[pro, &seats]);
+    let (title, description) = (escape(&name), escape(&about));
+    let meta = format!(
+        "    <meta name=\"description\" content=\"{description}\" />\n{}{}",
+        preview(lang, &title, &description, own, app),
+        described_page(
+            lang,
+            app,
+            None,
+            own,
+            &name,
+            &about,
+            t(lang, Key::AccountantsLink)
+        ),
+    );
+    let cards: String = [
+        (
+            escape(&fill(t(lang, Key::AccountantsSeatsTitle), &[&seats])),
+            escape(&fill(
+                t(lang, Key::AccountantsSeatsText),
+                &[t(lang, Key::OfficeTitle)],
+            )),
+        ),
+        (
+            text(Key::AccountantsSummaryTitle),
+            text(Key::OfficeSummaryAbout),
+        ),
+        (
+            text(Key::AccountantsNumbersTitle),
+            text(Key::AccountantsNumbersText),
+        ),
+        (
+            text(Key::AccountantsBackupTitle),
+            text(Key::AccountantsBackupText),
+        ),
+    ]
+    .iter()
+    .map(|(title, about)| {
+        format!(
+            "          <li data-tilt>\n            <h3>{title}</h3>\n            <p>{about}</p>\n          </li>\n"
+        )
+    })
+    .collect();
+    let price = plan_card(
+        lang,
+        Tariff::Pro,
+        "price-pro",
+        &format!(
+            "        <p class=\"actions\"><a class=\"button secondary\" href=\"{}#{}\"><span class=\"label\">{}</span></a></p>\n",
+            buy_path(lang),
+            Tariff::Pro.buy_id(),
+            text(Key::BuyLink)
+        ),
+    );
+    format!(
+        r#"{head}  <body>
+{top}    <main>
+      <section class="hero">
+        <h1>{title}</h1>
+        <p class="lead">{lead}</p>
+        <p class="actions"><a class="button" href="{mail}"><span class="label">{write}</span></a></p>
+      </section>
+      <section aria-labelledby="pro">
+        <h2 id="pro">{what}</h2>
+        <ul class="cards pair">
+{cards}        </ul>
+      </section>
+      <section class="card" aria-labelledby="free" data-tilt>
+        <h2 id="free">{free_title}</h2>
+        <p>{free_text}</p>
+        <p class="actions"><a class="button" href="{mail}"><span class="label">{write}</span></a></p>
+      </section>
+{price}    </main>
+{footer}  </body>
+</html>
+"#,
+        head = head(lang, &title, accountants_path, &meta, css, js, app),
+        top = top(lang, app, accountants_path),
+        footer = footer(lang, app, checked),
+        lead = with_pro(Key::AccountantsLead),
+        mail = escape(&accountants_mail(lang)),
+        write = with_pro(Key::AccountantsWrite),
+        what = with_pro(Key::AccountantsWhatTitle),
+        free_title = with_pro(Key::AccountantsFreeTitle),
+        free_text = escape(&fill(
+            t(lang, Key::AccountantsFreeText),
+            &[pro, &days(lang, TRIAL_KEY_DAYS), &seats]
+        )),
     )
 }
 
@@ -3530,10 +3737,14 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
             paragraph(Key::GuideFileAccountantText),
         ),
     ];
+    // Под оговоркой — то же предложение, что на главной (задача 159): у кого
+    // Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно» страницы языка.
     let mut out = format!(
-        "        <p class=\"answer\">{}</p>\n        <p class=\"note\">{}</p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
+        "        <p class=\"answer\">{}</p>\n        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
         escape(&fill(t(lang, Key::GuideFileAnswer), &[&days])),
         text(Key::GuideFileNotSrc),
+        url(lang),
+        text(Key::GuideFileFree),
         text(Key::TaxPageContents),
     );
     for (id, heading, _) in &sections {
@@ -4004,7 +4215,7 @@ fn footer(lang: Lang, app: &str, checked: Option<Date>) -> String {
     format!(
         r#"    <footer>
       <p>{disclaimer}</p>
-{rules}      <p class="links"><a href="{tax}">{tax_label}</a>{guides} <a href="{buy}">{buy_label}</a> <a href="{terms}">{terms_label}</a> <a href="{privacy}">{privacy_label}</a> <a href="{app}{LICENSES}">{licenses}</a></p>
+{rules}      <p class="links"><a href="{tax}">{tax_label}</a>{guides} <a href="{buy}">{buy_label}</a> <a href="{accountants}">{accountants_label}</a> <a href="{terms}">{terms_label}</a> <a href="{privacy}">{privacy_label}</a> <a href="{app}{LICENSES}">{licenses}</a></p>
       <p class="links"><span>{contact}</span> <a class="phone" href="{PHONE_LINK}">{PHONE}</a> <a href="mailto:{EMAIL}">{EMAIL}</a> <a href="{TELEGRAM}">{telegram}</a> <a href="{feedback}">{feedback_label}</a></p>
       <p>{seller}</p>
     </footer>
@@ -4016,6 +4227,8 @@ fn footer(lang: Lang, app: &str, checked: Option<Date>) -> String {
         tax = tax_path(lang),
         tax_label = text(Key::TaxPageLink),
         buy = buy_path(lang),
+        accountants = accountants_path(lang),
+        accountants_label = text(Key::AccountantsLink),
         feedback = feedback_path(lang),
         feedback_label = text(Key::FeedbackTitle),
         buy_label = text(Key::BuyLink),
@@ -4069,6 +4282,7 @@ fn sitemap(checked: Option<Date>) -> String {
     }
     pages.extend([
         (fixed(buy_path), ""),
+        (fixed(accountants_path), ""),
         (fixed(feedback_path), ""),
         (fixed(terms), ""),
         (fixed(privacy), ""),
@@ -4333,6 +4547,10 @@ mod tests {
             out.push((
                 format!("{lang:?} {}", feedback_path(lang)),
                 feedback_sample(lang),
+            ));
+            out.push((
+                format!("{lang:?} {}", accountants_path(lang)),
+                accountants_sample(lang),
             ));
             out.push((format!("{lang:?} {}", tax_path(lang)), tax_sample(lang)));
             for guide in Guide::ALL {
@@ -4630,6 +4848,195 @@ mod tests {
             "/app/",
             checked(),
         )
+    }
+
+    /// Страница для бухгалтеров (задача 159).
+    fn accountants_sample(lang: Lang) -> String {
+        accountants_page(
+            lang,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
+        )
+    }
+
+    /// «Месяц бесплатно» на главной (задача 159): блок для ИП с числами ядра
+    /// и письмом пробного ключа — тема и строки письма программы, «откуда
+    /// узнали» и слова согласия, — и карточка для бухгалтеров со ссылкой на
+    /// их страницу; оба — сразу под первым экраном, до калькулятора.
+    #[test]
+    fn the_landing_offers_a_free_month_to_ies_and_bookkeepers() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = sample(lang);
+            let mail = trial_mail(lang);
+            let pro = t(lang, Key::PlanPro);
+            let need = [
+                "<div class=\"offers\">".to_owned(),
+                format!(
+                    "<h2 id=\"free\">{}</h2>",
+                    escape(t(lang, Key::LandingFreeTitle))
+                ),
+                format!(
+                    "<p>{}</p>",
+                    escape(&fill(
+                        t(lang, Key::LandingFreeText),
+                        &[&days(lang, TRIAL_KEY_DAYS), &free_documents(lang)]
+                    ))
+                ),
+                format!("<p>{}</p>", escape(t(lang, Key::LandingFreeHow))),
+                format!(
+                    "<a class=\"button\" href=\"{}\"><span class=\"label\">{}</span></a>",
+                    escape(&mail),
+                    escape(t(lang, Key::LandingFreeWrite))
+                ),
+                format!(
+                    "<h2 id=\"accountants\">{}</h2>",
+                    escape(&fill(t(lang, Key::LandingAccountantsTitle), &[pro]))
+                ),
+                format!(
+                    "<p>{}</p>",
+                    escape(&fill(
+                        t(lang, Key::LandingAccountantsText),
+                        &[pro, &PRO_SEATS.to_string()]
+                    ))
+                ),
+                format!(
+                    "<a class=\"button secondary\" href=\"{}\"><span class=\"label\">{}</span></a>",
+                    accountants_path(lang),
+                    escape(t(lang, Key::AccountantsLink))
+                ),
+            ];
+            for piece in need {
+                if !html.contains(&piece) {
+                    wrong.push(format!("{lang:?}: нет {piece}"));
+                }
+            }
+            for words in [
+                t(lang, Key::TrialMailSubject),
+                t(lang, Key::TrialMailSource),
+                t(lang, Key::BuyAccept),
+            ] {
+                if !mail.contains(&mailto_part(words)) {
+                    wrong.push(format!("{lang:?}: в письме нет «{words}»"));
+                }
+            }
+            let at = |piece: &str| html.find(piece);
+            if !(at("class=\"hero\"") < at("<div class=\"offers\">")
+                && at("<div class=\"offers\">") < at("data-module"))
+            {
+                wrong.push(format!("{lang:?}: блоки не сразу под первым экраном"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// Страница для бухгалтеров (задача 159) — на своём языке, рядом со
+    /// страницей языка: заголовок, описание, превью и JSON-LD, что даёт
+    /// «Pro» карточками со словами сводки экрана ИП, месяц «Pro» бесплатно —
+    /// дни и места из ядра — с письмом продавцу (ՀՎՀՀ, если есть, «откуда
+    /// узнали» и слова согласия) и карточка «Pro» с ценой и «Купить». На неё
+    /// ведут карточка главной и подвал каждой страницы.
+    #[test]
+    fn the_bookkeepers_page_offers_the_pro_month_in_the_core_s_numbers() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = accountants_sample(lang);
+            let pro = t(lang, Key::PlanPro);
+            let mail = accountants_mail(lang);
+            let at = accountants_path(lang);
+            let need = [
+                format!("<html lang=\"{}\">", lang.code()),
+                format!(
+                    "<title>{}</title>",
+                    escape(&fill(t(lang, Key::AccountantsTitle), &[pro]))
+                ),
+                format!(
+                    "<h1>{}</h1>",
+                    escape(&fill(t(lang, Key::AccountantsTitle), &[pro]))
+                ),
+                format!(
+                    "<meta name=\"description\" content=\"{}\" />",
+                    escape(&fill(
+                        t(lang, Key::AccountantsDescription),
+                        &[pro, &PRO_SEATS.to_string()]
+                    ))
+                ),
+                format!("<link rel=\"canonical\" href=\"https://kvartik.com{at}\" />"),
+                "<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://kvartik.com/accountants/\" />"
+                    .to_owned(),
+                format!("<meta property=\"og:url\" content=\"https://kvartik.com{at}\" />"),
+                "\"@type\":\"WebPage\"".to_owned(),
+                format!(
+                    "<h3>{}</h3>",
+                    escape(&fill(
+                        t(lang, Key::AccountantsSeatsTitle),
+                        &[&PRO_SEATS.to_string()]
+                    ))
+                ),
+                format!("<p>{}</p>", escape(t(lang, Key::OfficeSummaryAbout))),
+                format!(
+                    "<p>{}</p>",
+                    escape(&fill(
+                        t(lang, Key::AccountantsFreeText),
+                        &[pro, &days(lang, TRIAL_KEY_DAYS), &PRO_SEATS.to_string()]
+                    ))
+                ),
+                format!("href=\"{}\"", escape(&mail)),
+                format!("href=\"{}#{}\"", buy_path(lang), Tariff::Pro.buy_id()),
+                escape(&i18n::money(lang, PRO_PRICE)),
+            ];
+            for piece in need {
+                if !html.contains(&piece) {
+                    wrong.push(format!("{lang:?}: нет {piece}"));
+                }
+            }
+            if html.matches(&format!("href=\"{}\"", escape(&mail))).count() != 2 {
+                wrong.push(format!(
+                    "{lang:?}: письмо не у первого экрана и не у месяца «Pro»"
+                ));
+            }
+            for words in [
+                fill(t(lang, Key::AccountantsMailSubject), &[pro]),
+                t(lang, Key::TrialMailSource).to_owned(),
+                t(lang, Key::BuyAccept).to_owned(),
+            ] {
+                if !mail.contains(&mailto_part(&words)) {
+                    wrong.push(format!("{lang:?}: в письме нет «{words}»"));
+                }
+            }
+            let link = format!(
+                "<a href=\"{at}\">{}</a>",
+                escape(t(lang, Key::AccountantsLink))
+            );
+            for (name, page) in [("лендинг", sample(lang)), ("отзывы", feedback_sample(lang))]
+            {
+                if !page.contains(&link) {
+                    wrong.push(format!("{lang:?} {name}: подвал не ведёт к бухгалтерам"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// Руководство подачи (задача 159): под оговоркой — строка «Месяц
+    /// бесплатно» ссылкой на блок главной своего языка.
+    #[test]
+    fn the_filing_guide_offers_the_free_month() {
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::File);
+            let line = format!(
+                "<p class=\"free\"><a href=\"{}#free\">{}</a></p>",
+                url(lang),
+                escape(t(lang, Key::GuideFileFree))
+            );
+            assert!(html.contains(&line), "{lang:?}: нет {line}");
+            assert!(
+                sample(lang).contains("<h2 id=\"free\">"),
+                "{lang:?}: нет #free"
+            );
+        }
     }
 
     /// Страница «Отзывы и предложения» (задача 114) — на своём языке, рядом
@@ -7157,16 +7564,18 @@ mod tests {
             }
         }
         // Блок — у страниц языков, страниц о налоге (задача 126, у неё свой:
-        // `the_tax_page_describes_itself_for_search_engines`) и руководств
-        // (задача 128, `guides_describe_themselves_for_search_engines`), а
-        // программа — только у страниц языков. У остальных — ни блока, ни
-        // превью.
+        // `the_tax_page_describes_itself_for_search_engines`), руководств
+        // (задача 128, `guides_describe_themselves_for_search_engines`)
+        // и страницы для бухгалтеров (задача 159: на неё ведут посты
+        // и реклама), а программа — только у страниц языков. У остальных —
+        // ни блока, ни превью.
         for (page, html) in every_page() {
             let language_page = Lang::ALL
                 .into_iter()
                 .any(|lang| page == format!("{lang:?} {}", url(lang)));
             let tax_page = Lang::ALL.into_iter().any(|lang| {
                 page == format!("{lang:?} {}", tax_path(lang))
+                    || page == format!("{lang:?} {}", accountants_path(lang))
                     || Guide::ALL
                         .into_iter()
                         .any(|guide| page == format!("{lang:?} {}", guide_path(lang, guide)))
@@ -7318,6 +7727,13 @@ mod tests {
                 "отзывы {lang:?}"
             );
             assert!(
+                map.contains(&format!(
+                    "<loc>https://kvartik.com{}</loc>",
+                    accountants_path(lang)
+                )),
+                "бухгалтерам {lang:?}"
+            );
+            assert!(
                 map.contains(&format!("<loc>https://kvartik.com{}</loc>", tax_path(lang))),
                 "о налоге {lang:?}"
             );
@@ -7330,7 +7746,7 @@ mod tests {
         }
         assert_eq!(
             map.matches("<url>").count(),
-            Lang::ALL.len() * (4 + Guide::ALL.len() + Legal::ALL.len())
+            Lang::ALL.len() * (5 + Guide::ALL.len() + Legal::ALL.len())
         );
         assert!(robots().contains("Sitemap: https://kvartik.com/sitemap.xml\n"));
     }
@@ -7622,6 +8038,11 @@ mod tests {
             Lang::ALL
                 .into_iter()
                 .map(|lang| page_file(feedback_path(lang))),
+        );
+        pages.extend(
+            Lang::ALL
+                .into_iter()
+                .map(|lang| page_file(accountants_path(lang))),
         );
         pages.extend(Lang::ALL.into_iter().map(|lang| page_file(tax_path(lang))));
         for guide in Guide::ALL {

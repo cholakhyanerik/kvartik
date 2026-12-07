@@ -3690,6 +3690,71 @@ strings! {
     /// абзац страницы остаётся целым (тест
     /// `landing::every_description_fits_the_snippet`).
     FeedbackDescription;
+    /// Задача 159 (решение человека 2026-12-07): «Месяц бесплатно» на главной
+    /// сайта — блок для ИП (`#free`, якорь навсегда: на него ведут реклама
+    /// и руководство подачи) и карточка для бухгалтеров (`#accountants`).
+    /// Числа — из ядра: дни пробного ключа (`license::TRIAL_KEY_DAYS`),
+    /// первые документы без ключа (`FREE_DOCUMENTS`), места «Pro»
+    /// (`release::PRO_SEATS`). Как получить — как в условиях, п. 3: письмо
+    /// продавцу, ключ в течение рабочего дня, один раз на ՀՎՀՀ.
+    LandingFreeTitle;
+    /// Шаблон: срок пробного ключа («30 дней») и первые документы без ключа
+    /// («3 документа»).
+    LandingFreeText;
+    LandingFreeHow;
+    LandingFreeWrite;
+    /// Строка письма пробного ключа на сайте — под строками письма программы
+    /// (`TrialMailBody`), перед словами согласия: откуда человек узнал
+    /// о Kvartik, — словами в письме, без меток и счётчиков (Правило 13).
+    TrialMailSource;
+    /// Шаблон: имя тарифа «Pro» (`PlanPro`).
+    LandingAccountantsTitle;
+    /// Шаблоны: имя тарифа «Pro» и число мест (`release::PRO_SEATS`).
+    LandingAccountantsText;
+    /// Ссылка на страницу для бухгалтеров — кнопкой карточки главной и в
+    /// подвале каждой страницы сайта.
+    AccountantsLink;
+    /// Страница для бухгалтеров (задача 159): `/accountants/`… —
+    /// `landing::accountants_path`. Шаблон: имя тарифа «Pro».
+    AccountantsTitle;
+    /// Описание для поисковиков (25–160 знаков, тест
+    /// `landing::every_description_fits_the_snippet`). Шаблоны: имя тарифа
+    /// «Pro» и число мест.
+    AccountantsDescription;
+    /// Шаблон: имя тарифа «Pro».
+    AccountantsLead;
+    /// Шаблон: имя тарифа «Pro».
+    AccountantsWhatTitle;
+    /// Шаблон: число мест «Pro».
+    AccountantsSeatsTitle;
+    /// Шаблон: название списка ИП (`OfficeTitle`) — как у `OfficeKeyPro`.
+    AccountantsSeatsText;
+    /// Текст карточки — строка экрана ИП (`OfficeSummaryAbout`): одни слова
+    /// у программы и сайта.
+    AccountantsSummaryTitle;
+    AccountantsNumbersTitle;
+    /// Выгрузку лицензия не запирает (задача 30): это возможность программы,
+    /// а не «Pro», и текст не говорит, что она только у «Pro».
+    AccountantsNumbersText;
+    AccountantsBackupTitle;
+    AccountantsBackupText;
+    /// Шаблон: имя тарифа «Pro».
+    AccountantsFreeTitle;
+    /// Шаблоны: имя тарифа «Pro», срок пробного ключа («30 дней») и число
+    /// мест. Пробный «Pro» — без `--seats`, то есть на `PRO_SEATS` мест
+    /// (`kvartik-keygen issue --trial`); бухгалтеру — и без ՀՎՀՀ (условия, п. 3).
+    AccountantsFreeText;
+    /// Шаблон: имя тарифа «Pro».
+    AccountantsWrite;
+    /// Шаблон: имя тарифа «Pro».
+    AccountantsMailSubject;
+    /// Шаблоны: имя тарифа «Pro», строка «откуда узнали» (`TrialMailSource`)
+    /// и слова согласия (`BuyAccept`): пробный ключ — тот же договор
+    /// (условия, п. 3).
+    AccountantsMailBody;
+    /// Строка руководства подачи (задача 159) — ссылкой на блок «Месяц
+    /// бесплатно» страницы своего языка (`#free`).
+    GuideFileFree;
     FeedbackTelegram;
     /// Шаблон: почта продавца (`release::EMAIL`) — ссылкой. Без почтовой
     /// программы на устройстве (частый случай на Windows) `mailto:` не

@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.256",
+      "date": "2026-12-07",
+      "hy": [
+        "kvartik.com կայքի գլխավոր էջում, առաջին էկրանի տակ, այժմ «Kvartik-ը մեկ ամիս անվճար» բլոկն է՝ փորձնական բանալու նամակով վաճառողին, իսկ հաշվապահների համար նոր էջ կա՝ «Pro» բանալին մեկ ամիս անվճար։ Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "На главной kvartik.com под первым экраном теперь «Месяц Kvartik бесплатно» с письмом продавцу о пробном ключе, а для бухгалтеров — своя страница: месяц «Pro» бесплатно. В программе ничего не изменилось."
+      ],
+      "en": [
+        "The kvartik.com home page now has “A month of Kvartik free” right below the first screen, with an email to the seller for a trial key, and bookkeepers get their own page: a month of “Pro” free. Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.255",
       "date": "2026-12-07",
       "hy": [
@@ -266,19 +279,6 @@
     },
     {
       "version": "0.0.237",
-      "date": "2026-12-03",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.236",
       "date": "2026-12-03",
       "hy": [
         "Ծրագրում ոչինչ չի փոխվել։"

@@ -104,6 +104,8 @@ const buyPath = (lang) => (lang === "hy" ? "/buy/" : `/${lang}/buy/`);
 // Страница «Отзывы и предложения» (задача 114) — `release::feedback_path`,
 // а почта и Telegram продавца — `release::EMAIL` и `TELEGRAM`.
 const feedbackPath = (lang) => (lang === "hy" ? "/feedback/" : `/${lang}/feedback/`);
+// Страница для бухгалтеров (задача 159) — `landing::accountants_path`.
+const accountantsPath = (lang) => (lang === "hy" ? "/accountants/" : `/${lang}/accountants/`);
 // Страница о налоге с оборота (задача 118) — `landing::tax_path`.
 const taxPath = (lang) => (lang === "hy" ? "/tax/" : `/${lang}/tax/`);
 // Руководства (задача 128) — `landing::guide_path`: папка руководства в папке
@@ -1477,6 +1479,41 @@ async function landing(browser) {
       checks.check(`отзывы ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;
         return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth ? true : null;`));
     }
+    // «Месяц бесплатно» (задача 159): на странице языка под первым экраном —
+    // блок для ИП с письмом пробного ключа («откуда узнали» и слова
+    // согласия) и карточка для бухгалтеров со ссылкой на их страницу; сама
+    // страница бухгалтеров — своего языка, что даёт «Pro» карточками, письмо
+    // о пробном «Pro» у первого экрана и у месяца, «Купить» у карточки «Pro»,
+    // без прокрутки вбок на 360; руководство подачи ведёт на блок главной.
+    for (const lang of ["hy", "ru", "en"]) {
+      const home = lang === "hy" ? "/" : `/${lang}/`;
+      const mailHas = (selector, keys) => `(() => { const mail = decodeURIComponent(document.querySelector(${JSON.stringify(selector)})?.href ?? "");
+        return mail.startsWith("mailto:${EMAIL}?subject=") && ${JSON.stringify(keys.map((key) => t(key, lang)))}.every((words) => mail.includes(words)); })()`;
+      await page.go(`${ORIGIN}${home}`);
+      checks.check(`лендинг ${home}: «Месяц бесплатно» под первым экраном — письмо и бухгалтеры`, await page.waitFor(`const hero = document.querySelector("main > .hero");
+        const offers = document.querySelector("main > .offers");
+        return hero && offers && hero.nextElementSibling === offers
+        && offers.querySelector("h2#free")?.textContent === ${JSON.stringify(t("LandingFreeTitle", lang))}
+        && ${mailHas("#free ~ .actions a.button", ["TrialMailSource", "BuyAccept"])}
+        && offers.querySelector('h2#accountants ~ .actions a.button[href="${accountantsPath(lang)}"]') ? true : null;`));
+      const at = accountantsPath(lang);
+      await page.go(`${ORIGIN}${at}`);
+      checks.check(`бухгалтерам ${at}: свой язык, что даёт «Pro», письмо о пробном «Pro» и «Купить»`, await page.waitFor(`return document.documentElement.lang
+        === ${JSON.stringify(lang)} && document.querySelector("main > .hero h1")?.textContent.includes(${JSON.stringify(t("PlanPro", lang))})
+        && document.querySelectorAll("main .cards li h3").length === 4
+        && [...document.querySelectorAll('main a.button[href^="mailto:"]')].length === 2
+        && ${mailHas('main > .hero a.button[href^="mailto:"]', ["TrialMailSource", "BuyAccept"])}
+        && ${mailHas('#free ~ .actions a.button[href^="mailto:"]', ["TrialMailSource", "BuyAccept"])}
+        && document.querySelector('section.plan a.button[href="${buyPath(lang)}#plan-pro"]')
+        && document.querySelector('meta[name="description"]')?.content.length <= 160
+        && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif") ? true : null;`));
+      checks.check(`бухгалтерам ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;
+        return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth ? true : null;`));
+      const filing = `${home}file-turnover/`;
+      await page.go(`${ORIGIN}${filing}`);
+      checks.check(`руководство ${filing}: строка «Месяц бесплатно» ведёт на блок главной`, await page.waitFor(`return document
+        .querySelector('p.free a[href="${home}#free"]')?.textContent === ${JSON.stringify(t("GuideFileFree", lang))} ? true : null;`));
+    }
     // Юридические тексты (задача 32): у каждого языка — свои условия
     // и политика, страницами из утверждённых файлов docs/legal/*.md, с тем же
     // оформлением, а подвал страницы языка ведёт к ним.
@@ -1533,6 +1570,10 @@ async function landing(browser) {
     await page.eval(`document.querySelector('footer a[href="/ru/feedback/"]').click(); return true;`);
     checks.check("«Купить»: подвал ведёт на отзывы своего языка", await page.waitFor(`return location.pathname
       === "/ru/feedback/" && document.querySelector("article.feedback") ? true : null;`));
+    // И к бухгалтерам (задача 159) — тоже ссылкой подвала.
+    await page.eval(`document.querySelector('footer a[href="/ru/accountants/"]').click(); return true;`);
+    checks.check("отзывы: подвал ведёт к бухгалтерам своего языка", await page.waitFor(`return location.pathname
+      === "/ru/accountants/" && document.querySelector("main > .hero h1") ? true : null;`));
     // Калькулятор (задача 34, этап 2): wasm ядра грузится при первом касании
     // формы и отвечает словами страницы. IT 1 000 000 ֏ — 1 % (НК, ст. 258,
     // ч. 1, строка 8): 10 000 ֏; поля, нужные не всегда, не видны, пока ответ

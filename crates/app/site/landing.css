@@ -784,8 +784,33 @@ main > .plans {
   grid-column: 1 / -1;
 }
 
+/* «Месяц бесплатно» (задача 159): ИП и бухгалтерам — сразу под первым
+   экраном, карточками, как ключи: на телефоне одна под другой, с 48rem —
+   рядом, одной высоты, а кнопка у обеих внизу карточки, вровень. Отступ
+   сверху даёт первый экран (`.hero`, padding снизу), а следующий раздел
+   отходит, как после ключей. */
+main > .offers {
+  display: grid;
+  gap: var(--space-4);
+}
+
+main > .offers + section {
+  margin-top: var(--space-8);
+}
+
+.offers > .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.offers > .card .actions {
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
 @media (min-width: 48rem) {
-  main > .plans {
+  main > .plans,
+  main > .offers {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1296,6 +1321,12 @@ main > .plans {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  /* Четыре карточки «Что даёт «Pro»» (страница для бухгалтеров, задача
+     159) — две на две, а не три и одна под ними. */
+  .cards.pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   h1 {
     font-size: var(--font-size-hero);
   }
@@ -1403,6 +1434,15 @@ main > .plans {
 
       .cards li:nth-child(3n) {
         animation-range: entry calc(2 * var(--motion-step)) entry calc(var(--motion-reveal) + 2 * var(--motion-step));
+      }
+
+      /* Две колонки и тут (`.cards.pair`): вторая — чуть позже первой. */
+      .cards.pair li:nth-child(n) {
+        animation-range: entry 0% entry var(--motion-reveal);
+      }
+
+      .cards.pair li:nth-child(2n) {
+        animation-range: entry var(--motion-step) entry calc(var(--motion-reveal) + var(--motion-step));
       }
     }
   }
