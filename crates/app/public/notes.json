@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.255",
+      "date": "2026-12-07",
+      "hy": [
+        "kvartik.com կայքի էջերի նկարագրությունները որոնողական համակարգերի համար կարճացել են, որպեսզի որոնման արդյունքներում ամբողջությամբ երևան։ Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "Описания страниц сайта kvartik.com для поисковиков стали короче, чтобы в выдаче они были видны целиком. В программе ничего не изменилось."
+      ],
+      "en": [
+        "The kvartik.com page descriptions for search engines are now shorter, so search results show them in full. Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.254",
       "date": "2026-12-07",
       "hy": [
@@ -275,19 +288,6 @@
       ],
       "en": [
         "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.235",
-      "date": "2026-12-03",
-      "hy": [
-        "Ծրագիրն այժմ ճանաչում է այն բանալիները, որոնք կայքը կտա ինքը՝ քարտով վճարելուց անմիջապես հետո։ Քարտով վճարումը դեռ միացված չէ, և բանալիները վաճառվում են ինչպես առաջ։"
-      ],
-      "ru": [
-        "Программа теперь узнаёт ключи, которые сайт будет выдавать сам сразу после оплаты картой. Оплата картой ещё не включена, и ключи продаются, как прежде."
-      ],
-      "en": [
-        "The app now recognises the keys the site will issue by itself right after a card payment. Card payment is not switched on yet, and keys are sold as before."
       ]
     }
   ]

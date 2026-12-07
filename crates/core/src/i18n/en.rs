@@ -1298,7 +1298,7 @@ macro_rules! en {
     (BackupFilesParts) => { "It comes in {} files, each no larger than {}\u{A0}MB." };
 
     (LandingTitle) => { "Kvartik\u{A0}— invoices, ledger and tax for individual entrepreneurs in Armenia" };
-    (LandingDescription) => { "Invoices and acts in three languages, income and expenses in drams and foreign currency, quarterly turnover tax and deadlines for individual entrepreneurs in Armenia. Your data stays on your device." };
+    (LandingDescription) => { "Invoices and acts in three languages, income and expenses, turnover tax and deadlines for individual entrepreneurs in Armenia. Data stays on your device." };
     (LandingLead) => { "For individual entrepreneurs (IE) on turnover tax. Kvartik issues invoices and acts, keeps your income and expense ledger, works out the quarterly tax and annual payments, and keeps track of deadlines." };
     (LandingOpen) => { "Open Kvartik" };
     (LandingFeaturesTitle) => { "What Kvartik does" };
@@ -1355,7 +1355,7 @@ macro_rules! en {
 
     (TaxPageLink) => { "Turnover tax\u{A0}— rates and deadlines" };
     (TaxPageTitle) => { "Turnover tax for individual entrepreneurs in Armenia\u{A0}— rates, deadlines and an example" };
-    (TaxPageDescription) => { "Turnover tax rates by type of activity, the turnover threshold, deadlines for returns and payments for the year, a worked example and the CBA rate for income in foreign currency\u{A0}— with articles of the Tax Code of Armenia." };
+    (TaxPageDescription) => { "Turnover tax rates by activity, the threshold, return and payment deadlines, a worked example and the CBA rate\u{A0}— with articles of the Tax Code of Armenia." };
     (TaxPageAnswer) => { "Turnover tax is a regime an individual entrepreneur in Armenia opts into by applying to the SRC, if turnover for both the previous and the current year is no more than {} and they carry out no activity the law excludes from it (Art.\u{A0}254 of the Tax Code; among others, since {}, codes {}). {} The rate is {} to {} of the quarter's income, depending on the activity (Art.\u{A0}258 of the Tax Code). The return is filed and the tax paid no later than {}\u{A0}— for the quarter that ended before that month." };
     (TaxPageShare) => { "Do you own 20% or more of a company? Then you can't be a turnover tax payer (Art.\u{A0}30(1) and Art.\u{A0}254(3)(5) of the Tax Code)\u{A0}— check with your accountant." };
     (TaxPageContents) => { "Contents" };
@@ -1388,7 +1388,7 @@ macro_rules! en {
     (GuideDeadlinesLink) => { "IE deadlines for {}" };
     (GuideDeadlinesAll) => { "All deadlines for {}" };
     (GuideDeadlinesTitle) => { "Armenia sole proprietor tax and filing deadlines for {}" };
-    (GuideDeadlinesDescription) => { "Every {} deadline for individual entrepreneurs on turnover tax in Armenia, month by month: the turnover tax return and payment, the turnover tax application, profit tax, social payment and stamp duty, the health insurance premium and the income declaration\u{A0}— moved off non-working days, with the articles of law." };
+    (GuideDeadlinesDescription) => { "Every {} deadline for individual entrepreneurs on turnover tax in Armenia, month by month: returns, the application, annual payments and health insurance." };
     (GuideDeadlinesAnswer) => { "In {}, an IE on turnover tax has {}; whom each applies to is in the table below. The main ones are the turnover tax return and payment for the quarter, no later than {}; the turnover tax application for {}, no later than {}; and profit tax, social payment and stamp duty for {}, no later than {}. From {}, an IE pays the health insurance premium whatever the income\u{A0}— by the {} of each month after the month in which they became a payer." };
     (GuideTermsOne) => { "{} deadline" };
     (GuideTermsFew) => { "{} deadlines" };
@@ -1405,7 +1405,7 @@ macro_rules! en {
     (GuideDeadlinesDecember) => { "The health insurance premium for December {} is paid in the following year\u{A0}— no later than {}." };
     (GuideHealthLink) => { "IE health insurance from {}" };
     (GuideHealthTitle) => { "Health insurance for individual entrepreneurs in Armenia from {}: how much and when" };
-    (GuideHealthDescription) => { "The universal health insurance premium of an individual entrepreneur in Armenia from {}: {} a month, by the {} of each month, who pays it and for whom the state pays\u{A0}— with the articles of Law ՀՕ-459-Ն." };
+    (GuideHealthDescription) => { "The health insurance premium of an IE in Armenia from {}: {} a month, by the {} of each month; who pays and for whom the state pays\u{A0}— Law ՀՕ-459-Ն." };
     (GuideHealthAnswer) => { "From {}, an IE who is an Armenian citizen or a foreigner with residence status pays the universal health insurance premium whatever the income: {} a month, {} a year, by the {} of each month after the month in which they became a payer. For an Armenian citizen aged {} or over who is a resident, the state pays. The law doesn't say which month each payment is for: in Kvartik's reading, the premium for January {} is due by {}, but it's safer to pay it in January, by {}. The SRC's reply to the program author's request, ԿՊ//3-3/16168-2026 of 01.12.2026, repeats the law and doesn't name the month directly." };
     (GuideHealthReading) => { "The law says the premium is paid by the {} of each month following the month in which the IE became a payer (Art.\u{A0}14(4)), but doesn't say directly which month each payment covers. The deadlines here are Kvartik's reading: each month's premium by the {} of the following month; check with your accountant." };
     (GuideHealthFirstSafe) => { "Safer to pay in January, by {}\u{A0}— see {}" };
@@ -1426,7 +1426,7 @@ macro_rules! en {
     (GuideHealthBillText) => { "The National Assembly passed the bill amending Law ՀՕ-459-Ն (Կ-50-30.10.2026-ԱռՀ-011/0) in the first reading on Nov 18, 2026; it hasn't been finally adopted (checked Nov 26, 2026). The amendments also touch Articles 14, 45 and 46, on which this page relies, and what will become law isn't known yet: this page will be updated once they are adopted." };
     (GuideFileLink) => { "How to file the return yourself" };
     (GuideFileTitle) => { "How to file your turnover tax return yourself: form 286 in the SRC (ՊԵԿ) e-filing system, step by step" };
-    (GuideFileDescription) => { "How an individual entrepreneur in Armenia files the quarterly turnover tax return alone: signing in to file-online, the period, the pre-fill summary, the fields of form 286, signing and paying the tax\u{A0}— step by step, with screenshots and the articles of law." };
+    (GuideFileDescription) => { "How an individual entrepreneur in Armenia files the turnover tax return alone: file-online, the fields of form 286, signing and paying\u{A0}— step by step." };
     (GuideFileAnswer) => { "An individual entrepreneur on turnover tax files the quarterly return in file-online, the SRC's e-filing system\u{A0}— it's form 286\u{A0}— and pays the tax by {}. You enter the quarter's income on the row for your type of income and your activity code, and the form works out the tax itself. You'll need a file-online login and an electronic signature beforehand\u{A0}— an ID card with a card reader or Mobile ID. Kvartik's “Numbers for the return” screen gives you the numbers for the form." };
     (GuideFileNotSrc) => { "This is a Kvartik guide, not an SRC (ՊԵԿ) page: the system and the form may change. The numbers in the screenshots are examples." };
     (GuideFileBefore) => { "1. What you need beforehand" };
@@ -1476,7 +1476,7 @@ macro_rules! en {
 
     (BuyLink) => { "Buy" };
     (BuyTitle) => { "Buy Kvartik" };
-    (BuyDescription) => { "Kvartik keys for a year: “{}” for one individual entrepreneur, {}; “{}” for {} entrepreneurs, {}. Pay by bank transfer to the seller's account and get the key within a business day." };
+    (BuyDescription) => { "Kvartik keys for a year: “{}” for one IE, {}; “{}” for {} IEs, {}. Pay by bank transfer, get the key within a business day." };
     (BuyPlan) => { "“{}” key for a year" };
     (BuyPlanText) => { "Every feature of the app for one individual entrepreneur: the key is issued to their TIN (ՀՎՀՀ) and works on any number of their devices. The term is one year, paid up front for the whole term." };
     (BuyPlanProText) => { "For a bookkeeper: {} entrepreneurs in one app, {} per entrepreneur. The key is issued to your TIN (ՀՎՀՀ), and seats go to the entrepreneurs on the “{}” list in the order they were added; one with their own “{}” key takes no seat. The term is one year, paid up front for the whole term." };
@@ -1557,6 +1557,7 @@ macro_rules! en {
 
     (FeedbackTitle) => { "Feedback and suggestions" };
     (FeedbackAbout) => { "If you've found a bug or know how to make Kvartik better, please write. The app's author reads every message, and fixes and improvements arrive in the next versions: the app updates itself." };
+    (FeedbackDescription) => { "Found a bug or know how to make Kvartik better? Please write: the app's author reads every message." };
     (FeedbackTelegram) => { "Message on Telegram" };
     (FeedbackMailHint) => { "The email opens in your mail app with lines left for you to fill in. If it doesn't open, write to {}." };
     (FeedbackPhone) => { "Or call {}." };

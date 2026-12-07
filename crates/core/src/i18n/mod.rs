@@ -3685,6 +3685,11 @@ strings! {
     /// человека (Правило 13).
     FeedbackTitle;
     FeedbackAbout;
+    /// Описание страницы отзывов для поисковиков — короче `FeedbackAbout`:
+    /// Bing называет описание длиннее 160 знаков ошибкой (2026-12-07), а
+    /// абзац страницы остаётся целым (тест
+    /// `landing::every_description_fits_the_snippet`).
+    FeedbackDescription;
     FeedbackTelegram;
     /// Шаблон: почта продавца (`release::EMAIL`) — ссылкой. Без почтовой
     /// программы на устройстве (частый случай на Windows) `mailto:` не

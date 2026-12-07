@@ -2159,7 +2159,7 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
     let where_version = [t(lang, Key::NavProfile), t(lang, Key::AboutTitle)];
     let meta = format!(
         "    <meta name=\"description\" content=\"{}\" />\n",
-        text(Key::FeedbackAbout)
+        text(Key::FeedbackDescription)
     );
     let mail = mailto(
         t(lang, Key::FeedbackMailSubject),
@@ -4357,6 +4357,65 @@ mod tests {
         out
     }
 
+    /// Описание для поисковиков — не длиннее `DESCRIPTION_MAX` знаков и не
+    /// короче `DESCRIPTION_MIN` у каждой страницы, которую поисковики
+    /// показывают (Bing Webmaster Tools, «Meta Description too long or too
+    /// short»: 25–160; ошибка у главной 2026-12-07, при 174 знаках; Google
+    /// обрезает длиннее в выдаче на полуслове). Длина — в знаках текста, а не
+    /// в байтах и не в сущностях HTML. Без описания — только юридические
+    /// тексты (`legal_page`: его заменит сам текст) и страницы с `noindex`.
+    /// Числа в описаниях — из ядра (год, взнос, цены): выросли они — тест
+    /// напомнит укоротить слова.
+    #[test]
+    fn every_description_fits_the_snippet() {
+        const DESCRIPTION_MIN: usize = 25;
+        const DESCRIPTION_MAX: usize = 160;
+        let legal: Vec<String> = Lang::ALL
+            .into_iter()
+            .flat_map(|lang| {
+                Legal::ALL
+                    .into_iter()
+                    .map(move |doc| doc.path(lang).to_owned())
+            })
+            .collect();
+        let mut wrong = Vec::new();
+        for (name, html) in every_page() {
+            if html.contains("<meta name=\"robots\" content=\"noindex\" />") {
+                continue;
+            }
+            let found = html
+                .split_once("<meta name=\"description\" content=\"")
+                .and_then(|(_, rest)| rest.split_once('"'))
+                .map(|(content, _)| {
+                    content
+                        .replace("&quot;", "\"")
+                        .replace("&#39;", "'")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">")
+                        .replace("&amp;", "&")
+                });
+            let is_legal = legal.iter().any(|path| name.ends_with(&format!(" {path}")));
+            match found {
+                None if is_legal => {}
+                None => wrong.push(format!("{name}: нет описания")),
+                Some(_) if is_legal => {
+                    wrong.push(format!("{name}: у юридического текста описание"))
+                }
+                Some(text) => {
+                    let len = text.chars().count();
+                    if !(DESCRIPTION_MIN..=DESCRIPTION_MAX).contains(&len) {
+                        wrong.push(format!("{name}: {len} знаков — {text}"));
+                    }
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "описания не по длине:\n{}",
+            wrong.join("\n")
+        );
+    }
+
     /// Прежняя редакция (задача 93; условия, п. 11) — по своему адресу на
     /// каждом языке: канонический адрес и переводы — её же, а не
     /// действующей; страница говорит, что она прежняя, ведёт на действующую
@@ -4589,7 +4648,7 @@ mod tests {
                 format!("<html lang=\"{}\">", lang.code()),
                 format!("<title>{}</title>", text(Key::FeedbackTitle)),
                 format!("<h1>{}</h1>", text(Key::FeedbackTitle)),
-                format!("<meta name=\"description\" content=\"{}\" />", text(Key::FeedbackAbout)),
+                format!("<meta name=\"description\" content=\"{}\" />", text(Key::FeedbackDescription)),
                 format!("<link rel=\"canonical\" href=\"https://kvartik.com{}\" />", feedback_path(lang)),
                 "<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://kvartik.com/feedback/\" />".to_owned(),
                 format!("<a class=\"brand\" href=\"{}\">", url(lang)),
