@@ -258,6 +258,7 @@ macro_rules! ru {
     (ProfileNameHy) => { "Имя ИП по-армянски" };
     (ProfileNameRu) => { "Имя ИП по-русски" };
     (ProfileNameEn) => { "Имя ИП по-английски" };
+    (LlcName) => { "ООО\u{A0}«{}»" };
     (ProfileTin) => { "ИНН (ՀՎՀՀ)" };
     (ProfileTinHint) => { "8 цифр." };
     (TinInvalid) => { "ИНН (ՀՎՀՀ)\u{A0}— ровно 8 цифр." };

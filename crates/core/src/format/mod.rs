@@ -161,7 +161,20 @@ use crate::model::record::RecordMeta;
 ///   заявления о налоге с оборота после ухода с микропредпринимательства по
 ///   порогу), задача 139. Записи версий 1–28 читаются как есть: без полей дни
 ///   не отмечены.
-pub const FORMAT_VERSION: u32 = 29;
+/// - 30 (0.0.258) — у профиля поля `form` (правовая форма: `ie` — ԱՁ, `llc` —
+///   ՍՊԸ) и `director` (директор ՍՊԸ — подписант: имя и должность на трёх
+///   языках), задача 148, этап 1. Записи версий 1–29 читаются как есть: без
+///   полей профиль — ԱՁ без директора, каким он и был. Перевод — значение по
+///   умолчанию, а не функция миграции: поля не переименованы и не убраны
+///   (Правило 2), — и держит его тест на образце копии 0.0.243
+///   (`tests/backups.rs`). Вариант `llc` формат знает с 30, а программа —
+///   ещё нет: окно ՍՊԸ не заводит, документ пишет его название без формы,
+///   годовые платежи спросят год рождения. **Версия, которая первой даст
+///   завести или править ՍՊԸ в окне (этап 5 задачи 148), поднимает
+///   `FORMAT_VERSION`, даже без новых полей:** иначе версии с 0.0.258 до неё
+///   примут копию или код с базой ՍՊԸ как свои и выпустят счёт без формы
+///   и подписанта, а выпущенный не правится (ревью этапа 1).
+pub const FORMAT_VERSION: u32 = 30;
 
 /// Первая версия формата: старше не бывает.
 pub(crate) const FIRST_VERSION: u32 = 1;
@@ -263,7 +276,7 @@ fn split_raw(text: &str) -> Result<(u32, &RawValue), FormatError> {
 /// и файл копии.
 fn decode_record<T: DeserializeOwned>(version: u32, record: &str) -> Result<T, FormatError> {
     match version {
-        // Версии 2–27 прибавили виды записей и поля со значением по
+        // Версии 2–30 прибавили виды записей и поля со значением по
         // умолчанию, а не переименовали и не убрали прежние (шапка
         // `FORMAT_VERSION`): записи прошлых версий читаются как есть.
         FIRST_VERSION..=FORMAT_VERSION => serde_json::from_str(record).map_err(damaged),
@@ -641,11 +654,21 @@ mod tests {
         r#"}}"#
     );
 
-    /// Та же запись в версии 29 — так её пишет эта программа. Выписана
-    /// человеком: версия 29 прибавила поля профилю (задача 139), а не этой
-    /// записи, и запись отличается только номером.
+    /// Та же запись в версии 29 — так её писала 0.0.243.
     const SAMPLE_V29: &str = concat!(
         r#"{"format_version":29,"record":{"#,
+        r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
+        r#""day":"2026-10-12","#,
+        r#""sum":{"minor":150000,"currency":"USD"},"#,
+        r#""rate":{"currency":"USD","per_unit_e4":3619300,"date":"2026-10-09","source":"central_bank"}"#,
+        r#"}}"#
+    );
+
+    /// Та же запись в версии 30 — так её пишет эта программа. Выписана
+    /// человеком: версия 30 прибавила поля профилю (задача 148), а не этой
+    /// записи, и запись отличается только номером.
+    const SAMPLE_V30: &str = concat!(
+        r#"{"format_version":30,"record":{"#,
         r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
         r#""day":"2026-10-12","#,
         r#""sum":{"minor":150000,"currency":"USD"},"#,
@@ -669,8 +692,8 @@ mod tests {
     /// значений — слово в слово образец. Поменялась запись — это новая
     /// версия формата с миграцией (Правило 5), а не правка образца.
     #[test]
-    fn sample_v29_is_pinned() {
-        let record: Probe = decode(SAMPLE_V29).expect("образец версии 29 читается");
+    fn sample_v30_is_pinned() {
+        let record: Probe = decode(SAMPLE_V30).expect("образец версии 30 читается");
         assert_eq!(
             record.meta.id().to_string(),
             "0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a"
@@ -683,14 +706,14 @@ mod tests {
         assert_eq!(record.day, day(2026, 10, 12));
         assert_eq!(record.sum, Money::new(150_000, Currency::Usd));
         assert_eq!(record.rate, probe().rate);
-        assert_eq!(encode(&record), SAMPLE_V29);
+        assert_eq!(encode(&record), SAMPLE_V30);
     }
 
-    /// Записи версий 1–28 читаются той же записью, а пишутся уже версией 29:
+    /// Записи версий 1–29 читаются той же записью, а пишутся уже версией 30:
     /// данные прошлых версий не теряются (Правило 2).
     #[test]
     fn older_samples_still_read() {
-        let current: Probe = decode(SAMPLE_V29).expect("образец версии 29 читается");
+        let current: Probe = decode(SAMPLE_V30).expect("образец версии 30 читается");
         let older = [
             (1, SAMPLE_V1),
             (2, SAMPLE_V2),
@@ -720,12 +743,13 @@ mod tests {
             (26, SAMPLE_V26),
             (27, SAMPLE_V27),
             (28, SAMPLE_V28),
+            (29, SAMPLE_V29),
         ];
         for (version, sample) in older {
             let old: Probe = decode(sample)
                 .unwrap_or_else(|error| panic!("образец версии {version}: {error:?}"));
             assert_eq!(old, current, "версия {version}");
-            assert_eq!(encode(&old), SAMPLE_V29, "версия {version}");
+            assert_eq!(encode(&old), SAMPLE_V30, "версия {version}");
         }
     }
 

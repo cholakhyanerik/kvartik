@@ -15,7 +15,9 @@
 //! базы ([`Ip::merged`]).
 //!
 //! Имя и ՀՎՀՀ в записи — копия из профиля базы для списка: открывать
-//! каждую базу ради имён незачем (Правило 1). Её обновляет окно, когда
+//! каждую базу ради имён незачем (Правило 1). Имя — с правовой формой
+//! (`ProfileData::full_names`, с 0.0.258, задача 148): ՍՊԸ в списке рядом с ԱՁ
+//! названо «Կվարտիկ» ՍՊԸ, а не голым названием; у ԱՁ это имя профиля как есть. Её обновляет окно, когда
 //! профиль открытой базы прочитан или сохранён ([`Ip::copy_profile`]);
 //! расхождение — устаревший список, а не порча. Идентификатор профиля —
 //! чтобы копию одного ИП узнать среди всех ИП программы.
@@ -207,7 +209,7 @@ impl Ip {
     /// становится «новее» без настоящей правки.
     pub fn copy_profile(&mut self, profile: &Profile, now: Timestamp) -> bool {
         let same = self.profile == Some(profile.id())
-            && self.name == profile.data().name
+            && self.name == profile.data().full_names()
             && self.tin == profile.data().tin;
         if !same {
             self.fill(profile);
@@ -218,7 +220,7 @@ impl Ip {
 
     fn fill(&mut self, profile: &Profile) {
         self.profile = Some(profile.id());
-        self.name = profile.data().name.clone();
+        self.name = profile.data().full_names();
         self.tin = profile.data().tin.clone();
     }
 

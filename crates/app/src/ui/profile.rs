@@ -24,7 +24,8 @@ use kvartik_core::model::money::{Currency, Money};
 // Год рождения разбирает ядро: его же поле — у калькулятора лендинга
 // (задача 34).
 use kvartik_core::model::profile::{
-    Email, Localized, Person, Profile, ProfileData, Regime, Residency, Stop, birth_year,
+    Director, Email, LegalForm, Localized, Person, Profile, ProfileData, Regime, Residency, Stop,
+    birth_year,
 };
 use kvartik_core::model::text::{Line, Lines};
 use kvartik_core::model::tin::Tin;
@@ -1094,11 +1095,15 @@ impl Form {
             kinds,
             regime: self.regime.get_untracked(),
             micro: self.micro.get_untracked(),
-            // Дни подачи заявлений года микропредпринимательства форма не
-            // правит: их берёт `save` из профиля, прочитанного в транзакции
-            // записи (задача 139).
+            // Дни подачи заявлений года микропредпринимательства, правовую
+            // форму и директора форма не правит: их берёт `save` из профиля,
+            // прочитанного в транзакции записи (`ProfileData::keep_unshown`;
+            // задачи 139 и 148). Новый профиль — ԱՁ: ՍՊԸ в окне пока не
+            // выбрать (задача 148, этап 1; тест `tests/llc_hidden.rs`).
+            form: LegalForm::Ie,
             micro_applied: BTreeMap::new(),
             turnover_after_micro: BTreeMap::new(),
+            director: Director::default(),
             person: Person {
                 birth_year,
                 pension_joined: self.pension_joined.get_untracked(),
@@ -1347,17 +1352,13 @@ async fn save(
 ) -> Result<Profile, StoreError> {
     let tx = store.write()?;
     let existing = Profile::current(tx.all::<Profile>().await?);
-    // Дни подачи заявлений года микропредпринимательства правит экран сроков
-    // (задача 139), и форма, открытая раньше отметки, её не сотрёт: дни — из
-    // профиля этой транзакции, как есть. И день года, с которого форма сняла
-    // отметку, остаётся: расчёт его не читает, а правка карты формой, которой
-    // человек не просил, получила бы момент правки и при слиянии по полям
-    // перекрыла бы отметку другого года с другого устройства (ревью задачи
-    // 139).
+    // Чего форма не правит — дни заявлений года микропредпринимательства
+    // (экран сроков, задача 139), правовую форму и директора (задача 148), —
+    // из профиля этой транзакции, как есть: форма, открытая раньше отметки,
+    // её не сотрёт, а ՍՊԸ не станет ԱՁ.
     let mut data = data;
     if let Some(existing) = &existing {
-        data.micro_applied = existing.data().micro_applied.clone();
-        data.turnover_after_micro = existing.data().turnover_after_micro.clone();
+        data.keep_unshown(existing.data());
     }
     let now = clock::now();
     let unchanged = existing.clone();
@@ -1372,7 +1373,10 @@ async fn save(
         }
         // Данные не изменились: записывать профиль нечего.
         Ok(None) => unchanged.ok_or(StoreError::Failed)?,
-        // Списки длиннее предела — форма до него не доходит.
+        // Списки длиннее предела — форма до него не доходит. Данные чужой
+        // формы (`ProfileError::NotOfForm`) — только у ՍՊԸ, которого окно
+        // не заводит: год рождения в форме профиля ՍՊԸ из чужой копии. Пока
+        // формы ՍՊԸ в окне нет, её слов нет и здесь — этап 5 задачи 148.
         Err(_) => return Err(StoreError::Failed),
     };
     let logo = match choice {

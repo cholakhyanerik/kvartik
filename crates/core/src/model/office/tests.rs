@@ -182,6 +182,50 @@ fn profile_copy_and_removal() {
     assert_eq!(ip.name(Lang::Ru), "IE Aram Petrosyan");
 }
 
+/// ՍՊԸ в списке ИП конторы — с формой у названия на каждом языке, рядом
+/// с ԱՁ, чьё имя — как в профиле (задача 148: несколько ՍՊԸ и ԱՁ в одной
+/// программе). Сменилось только название — копия обновляется.
+#[test]
+fn an_llc_is_listed_with_its_form_next_to_an_ie() {
+    use crate::model::profile::LegalForm;
+    let aram = profile("IE Aram Petrosyan", Some("12345678"), 1_000);
+    let mut data = ProfileData {
+        form: LegalForm::Llc,
+        ..ProfileData::default()
+    };
+    data.name.hy = Line::new("Օրինակ").expect("в тесте — годное имя");
+    data.name.ru = Line::new("Пример").expect("в тесте — годное имя");
+    data.name.en = Line::new("Example").expect("в тесте — годное имя");
+    data.tin = Some(Tin::parse("02345678").expect("в тесте — годный ՀՎՀՀ"));
+    let llc = Profile::save(None, data.clone(), at(1_500))
+        .expect("годный профиль")
+        .expect("новый профиль");
+    let mut ie = Ip::first(Some(&aram), day(2026, 12, 8), at(2_000));
+    let mut firm = Ip::new(day(2026, 12, 8), at(2_500));
+    assert!(firm.copy_profile(&llc, at(3_000)));
+    assert!(!ie.copy_profile(&aram, at(3_000)), "ԱՁ — имя как было");
+    let names = [
+        (Lang::Am, "«Օրինակ»\u{A0}ՍՊԸ"),
+        (Lang::Ru, "ООО\u{A0}«Пример»"),
+        (Lang::En, "“Example”\u{A0}LLC"),
+    ];
+    for (lang, expected) in names {
+        assert_eq!(firm.name(lang), expected, "{lang:?}");
+    }
+    assert_eq!(ie.name(Lang::En), "IE Aram Petrosyan");
+    assert_eq!(firm.tin().map(Tin::as_str), Some("02345678"));
+    assert!(
+        !firm.copy_profile(&llc, at(4_000)),
+        "тот же профиль — записывать нечего"
+    );
+    data.name.ru = Line::new("Новый пример").expect("в тесте — годное имя");
+    let renamed = Profile::save(Some(llc), data, at(5_000))
+        .expect("годный профиль")
+        .expect("правка");
+    assert!(firm.copy_profile(&renamed, at(6_000)));
+    assert_eq!(firm.name(Lang::Ru), "ООО\u{A0}«Новый пример»");
+}
+
 /// Открывается запомненная вкладкой база, потом устройством — если она
 /// у живого ИП списка; иначе — ИП, добавленного раньше всех. Убранный,
 /// чужой и негодный — не открываются; пустой список — первая база.

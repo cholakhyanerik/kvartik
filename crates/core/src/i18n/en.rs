@@ -258,6 +258,7 @@ macro_rules! en {
     (ProfileNameHy) => { "Name in Armenian" };
     (ProfileNameRu) => { "Name in Russian" };
     (ProfileNameEn) => { "Name in English" };
+    (LlcName) => { "“{}”\u{A0}LLC" };
     (ProfileTin) => { "TIN (ՀՎՀՀ)" };
     (ProfileTinHint) => { "8 digits." };
     (TinInvalid) => { "A TIN (ՀՎՀՀ) is exactly 8 digits." };

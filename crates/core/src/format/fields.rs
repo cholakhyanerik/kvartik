@@ -96,6 +96,7 @@ const APART: &[(&str, &[&str])] = &[
     (
         Profile::KIND,
         &[
+            "form",
             "name",
             "tin",
             "registration",
@@ -107,6 +108,7 @@ const APART: &[(&str, &[&str])] = &[
             "micro",
             "micro_applied",
             "turnover_after_micro",
+            "director",
             "person",
         ],
     ),

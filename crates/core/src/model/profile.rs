@@ -5,6 +5,15 @@
 //! запись. Записи две, если у профиля есть логотип: картинка лежит отдельно
 //! (`model/logo.rs`), чтобы не тащить её с каждым чтением профиля.
 //!
+//! **Правовая форма** (задача 148, с версии формата 30): профиль — ԱՁ или
+//! ՍՊԸ ([`LegalForm`]), и у каждой базы конторы своя, поэтому бухгалтер с
+//! «Pro» ведёт ՍՊԸ рядом с ԱՁ, как сейчас несколько ԱՁ. У ՍՊԸ — название без
+//! формы ([`ProfileData::name`]; форму к нему пишет программа,
+//! [`ProfileData::full_name`]) и директор-подписант ([`Director`]), а данных
+//! человека для годовых платежей ԱՁ — года рождения, пенсии, проживания —
+//! нет ([`Person::is_personal`]). Пока задача 148 не дошла до последнего
+//! этапа, ՍՊԸ в окне не выбрать: профиль формы ՍՊԸ пишут только тесты.
+//!
 //! Меняется профиль одной командой — [`Profile::save`] (CLAUDE.md, «Данные
 //! меняются одним путём»): окно собирает из полей формы [`ProfileData`],
 //! а момент изменения ставит команда.
@@ -27,7 +36,7 @@ use super::record::{RecordId, RecordMeta, Timestamp};
 use super::text::{Line, Lines};
 use super::tin::Tin;
 use crate::format::Stored;
-use crate::i18n::Lang;
+use crate::i18n::{Key, Lang, fill, t};
 
 /// Текст на трёх языках документов: имя ИП и адрес. В счёте по-английски
 /// имя и адрес пишутся латиницей, в акте местной фирме — по-армянски,
@@ -120,6 +129,56 @@ impl<'de> Deserialize<'de> for Email {
 pub enum Regime {
     /// Налог с оборота.
     Turnover,
+}
+
+/// Правовая форма продавца (задача 148). У ԱՁ и ՍՊԸ на налоге с оборота
+/// налог квартала, порог, ставки и срок до 20-го одни, без различия формы
+/// (НК, ст. 254, ч. 1–2; ст. 258, 259, 261, 262 — разведка задачи 148,
+/// сверено 2026-12-04), а разное — имя в документах, подписант и годовые
+/// платежи «за себя»: они только у ԱՁ.
+///
+/// Расширяется (другие формы — по запросу, каждая своим вариантом), а смысл
+/// существующих вариантов не меняется (Правило 2): `match` — без `_`.
+/// Новый вариант — новая версия формата: прежняя назвала бы его порчей,
+/// а не записью новее себя. Так же — версия, которая первой даст выбрать
+/// вариант в окне: прежние версии знают его с формата 30, но с ним не
+/// работают (шапка `format::FORMAT_VERSION`, версия 30). В данных — `"ie"`,
+/// `"llc"`; профиль до версии формата 30 — ԱՁ.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LegalForm {
+    /// Индивидуальный предприниматель — ԱՁ (ГК ՀՕ-239, ст. 26, ч. 2: не
+    /// юрлицо). Имя в документах человек пишет сам, с «ԱՁ».
+    #[default]
+    Ie,
+    /// Общество с ограниченной ответственностью — ՍՊԸ, ООО, LLC (ГК, ст. 72,
+    /// ч. 3; закон ՀՕ-252; названия — как пишет ՊԵԿ, разведка задачи 148).
+    Llc,
+}
+
+/// Директор ՍՊԸ — исполнительный орган, который «առանց լիազորագրի գործում է
+/// ընկերության անունից» (закон ՀՕ-252, ст. 43, ч. 3; разведка задачи 148),
+/// и потому подписант счёта и акта: имя и должность на трёх языках
+/// документов, как имя продавца. У ԱՁ пусто: подписывает он сам.
+///
+/// В данных — `{"name":{"hy":…,"ru":…,"en":…},"position":{…}}`.
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Director {
+    /// Имя: «Արամ Պետրոսյան», «Арам Петросян», «Aram Petrosyan».
+    pub name: Localized<Line>,
+    /// Должность, как в уставе: «Տնօրեն», «Директор», «Director», бывает
+    /// и «Գլխավոր տնօրեն». Пусто — не указана.
+    pub position: Localized<Line>,
+}
+
+impl Director {
+    /// Не заполнено ни одно поле.
+    pub fn is_empty(&self) -> bool {
+        Lang::ALL
+            .into_iter()
+            .all(|lang| self.name.get(lang).is_empty() && self.position.get(lang).is_empty())
+    }
 }
 
 /// Гражданство и право проживания — от них зависят соцплатёж, гербовый
@@ -264,6 +323,23 @@ pub struct Person {
     pub stops: Vec<Stop>,
 }
 
+impl Person {
+    /// Заполнено ли что-то о самом человеке — год рождения, пенсия,
+    /// проживание: их спрашивают только годовые платежи ԱՁ «за себя», и у
+    /// ՍՊԸ их не бывает (задача 148: «без `Person`»). День регистрации
+    /// и заявления о налоге с оборота — не о человеке: они есть и у
+    /// организации (НК, ст. 254, ч. 1, п. 2 — заявление новой организации),
+    /// а что у ՍՊԸ значат остановки, решит этап 2 задачи 148 (налоги
+    /// и сроки ՍՊԸ).
+    pub fn is_personal(&self) -> bool {
+        self.birth_year.is_some()
+            || self.pension_joined.is_some()
+            || self.pension_applied.is_some()
+            || self.residency.is_some()
+            || self.resident.is_some()
+    }
+}
+
 /// Самый ранний год рождения, который программа принимает: человеку,
 /// родившемуся раньше, было бы больше ста двадцати лет.
 pub const FIRST_BIRTH_YEAR: u16 = 1900;
@@ -284,8 +360,15 @@ pub fn birth_year(text: &str, today: Option<Date>) -> Option<u16> {
 /// Профиль, как его заполнил человек, — то, что меняет форма.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default, Serialize)]
 pub struct ProfileData {
-    /// Имя ИП на трёх языках: «ԱՁ Արամ Պետրոսյան», «ИП Арам Петросян»,
-    /// «IE Aram Petrosyan».
+    /// Правовая форма. Форма профиля в окне её не правит (задача 148: ՍՊԸ
+    /// в окне пока не выбрать) — сохранение берёт её из прежнего профиля
+    /// ([`Self::keep_unshown`]). С версии формата 30.
+    pub form: LegalForm,
+    /// Имя на трёх языках. У ԱՁ — как его пишут счёт и акт, с формой:
+    /// «ԱՁ Արամ Պետրոսյան», «ИП Арам Петросян», «IE Aram Petrosyan». У ՍՊԸ —
+    /// название без формы и кавычек: «Օրինակ», «Пример», «Example», а форму
+    /// к нему пишет программа ([`Self::full_name`]) — словами, как пишет
+    /// ՊԵԿ, одними у всех ՍՊԸ.
     pub name: Localized<Line>,
     /// ՀՎՀՀ; `None` — не указан.
     pub tin: Option<Tin>,
@@ -332,6 +415,9 @@ pub struct ProfileData {
     /// правила года (`tax::turnover`). Не больше
     /// [`ProfileData::MAX_MICRO_YEARS`]. С версии формата 29.
     pub turnover_after_micro: BTreeMap<u16, Date>,
+    /// Директор ՍՊԸ — подписант; у ԱՁ пусто. Форма профиля в окне его не
+    /// правит, как и [`Self::form`]. С версии формата 30.
+    pub director: Director,
     pub person: Person,
 }
 
@@ -339,6 +425,9 @@ pub struct ProfileData {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProfileDataFields {
+    /// С версии формата 30 (задача 148): профиль прежних версий — ԱՁ.
+    #[serde(default)]
+    form: LegalForm,
     name: Localized<Line>,
     tin: Option<Tin>,
     registration: Line,
@@ -362,6 +451,10 @@ struct ProfileDataFields {
     micro_applied: BTreeMap<u16, Date>,
     #[serde(default)]
     turnover_after_micro: BTreeMap<u16, Date>,
+    /// С версии формата 30 (задача 148): у профиля прежних версий директора
+    /// нет — они все ԱՁ.
+    #[serde(default)]
+    director: Director,
     person: Person,
 }
 
@@ -377,7 +470,18 @@ pub enum ProfileError {
     /// Год микропредпринимательства вне календаря дат: форма такого не пишет —
     /// это порча.
     StrayYear,
+    /// Данные не той правовой формы: у ՍՊԸ — год рождения, пенсия или
+    /// проживание ([`Person::is_personal`]), у ԱՁ — директор. Программа
+    /// такого не пишет — это порча, а не повод молча не читать поле.
+    NotOfForm,
+    /// Название ՍՊԸ длиннее [`ProfileData::MAX_LLC_NAME_CHARS`]: с формой оно
+    /// не уместилось бы в строку имени.
+    LongName,
 }
+
+/// Кавычки, которые человек мог вписать вокруг названия ՍՊԸ сам: их пишет
+/// форма ([`ProfileData::full_name`]), и второй парой они не встают.
+const QUOTES: &[char] = &['«', '»', '"', '“', '”', '„'];
 
 impl ProfileData {
     /// Счетов — с запасом: у ИП их обычно два-три, по одному на валюту.
@@ -388,6 +492,10 @@ impl ProfileData {
     pub const MAX_STOPS: usize = 100;
     /// Лет микропредпринимательства — с запасом на годы работы.
     pub const MAX_MICRO_YEARS: usize = 100;
+    /// Самое длинное название ՍՊԸ: с формой ([`Self::full_name`]) оно
+    /// остаётся строкой имени ([`Line::MAX_CHARS`]); что слова формы каждого
+    /// языка влезают в запас, держит тест.
+    pub const MAX_LLC_NAME_CHARS: usize = Line::MAX_CHARS - 20;
 
     /// Не длиннее ли списки пределов. Списки ограничены, чтобы испорченная
     /// копия не положила в окно миллион строк (Правило 13). И строки налога
@@ -420,7 +528,71 @@ impl ProfileData {
         {
             return Err(ProfileError::StrayYear);
         }
+        // Данные — той же формы, что профиль (шапка модуля). Строже, чем дни
+        // заявлений года без отметки выше: форму не снимает ни одна правка
+        // окна, и слиянию по полям смешать две формы не из чего.
+        let foreign = match self.form {
+            LegalForm::Ie => !self.director.is_empty(),
+            LegalForm::Llc => self.person.is_personal(),
+        };
+        if foreign {
+            return Err(ProfileError::NotOfForm);
+        }
+        let long =
+            |lang: Lang| self.name.get(lang).as_str().chars().count() > Self::MAX_LLC_NAME_CHARS;
+        if self.form == LegalForm::Llc && Lang::ALL.into_iter().any(long) {
+            return Err(ProfileError::LongName);
+        }
         Ok(())
+    }
+
+    /// Имя продавца на языке `lang`, как его пишут счёт и акт и список ИП
+    /// конторы: у ԱՁ — имя как есть, у ՍՊԸ — название с формой словами
+    /// программы (`Key::LlcName`): «Օրինակ» ՍՊԸ, ООО «Пример», “Example” LLC.
+    /// Кавычки, вписанные человеком вокруг названия, второй парой не встают.
+    /// Пустое название — пустое имя: формы без названия не пишет никто.
+    pub fn full_name(&self, lang: Lang) -> Line {
+        let name = self.name.get(lang);
+        match self.form {
+            LegalForm::Ie => name.clone(),
+            LegalForm::Llc => {
+                let bare = name.as_str().trim_matches(QUOTES).trim();
+                if bare.is_empty() {
+                    return Line::default();
+                }
+                // Влезает всегда: длину названия держит `check`, а запас на
+                // слова формы — тест. Не влезло бы — название как есть, без
+                // формы, а не обрезанное.
+                Line::new(&fill(t(lang, Key::LlcName), &[bare])).unwrap_or_else(|_| name.clone())
+            }
+        }
+    }
+
+    /// [`Self::full_name`] на всех трёх языках — копия для списка ИП конторы
+    /// (`office::Ip`).
+    pub fn full_names(&self) -> Localized<Line> {
+        Localized {
+            hy: self.full_name(Lang::Am),
+            ru: self.full_name(Lang::Ru),
+            en: self.full_name(Lang::En),
+        }
+    }
+
+    /// Перенести из прежнего профиля `existing` поля, которых форма профиля
+    /// в окне не правит: дни заявлений года микропредпринимательства — их
+    /// правит экран сроков (задача 139), — правовую форму и директора — их
+    /// пока не правит никто (задача 148, этап 1: ՍՊԸ в окне не выбрать).
+    /// Форма, открытая раньше отметки, иначе стёрла бы её, а сохранённая
+    /// форма профиля ՍՊԸ сделала бы его ԱՁ. Дни года, с которого форма
+    /// сняла отметку, остаются: расчёт их не читает, а правка карты, которой
+    /// человек не просил, получила бы момент правки и при слиянии по полям
+    /// перекрыла бы отметку другого года с другого устройства (ревью задачи
+    /// 139).
+    pub fn keep_unshown(&mut self, existing: &ProfileData) {
+        self.micro_applied = existing.micro_applied.clone();
+        self.turnover_after_micro = existing.turnover_after_micro.clone();
+        self.form = existing.form;
+        self.director = existing.director.clone();
     }
 
     /// Микропредприятие ли ИП в году `year` — подано ли заявление на этот
@@ -453,6 +625,7 @@ impl ProfileData {
 impl<'de> Deserialize<'de> for ProfileData {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let ProfileDataFields {
+            form,
             name,
             tin,
             registration,
@@ -466,9 +639,11 @@ impl<'de> Deserialize<'de> for ProfileData {
             micro,
             micro_applied,
             turnover_after_micro,
+            director,
             person,
         } = ProfileDataFields::deserialize(deserializer)?;
         let data = Self {
+            form,
             name,
             tin,
             registration,
@@ -482,6 +657,7 @@ impl<'de> Deserialize<'de> for ProfileData {
             micro,
             micro_applied,
             turnover_after_micro,
+            director,
             person,
         };
         data.check().map_err(|error| match error {
@@ -492,6 +668,8 @@ impl<'de> Deserialize<'de> for ProfileData {
             ProfileError::StrayYear => {
                 de::Error::custom("год микропредпринимательства вне календаря")
             }
+            ProfileError::NotOfForm => de::Error::custom("данные не той правовой формы"),
+            ProfileError::LongName => de::Error::custom("название ՍՊԸ длиннее предела"),
         })?;
         Ok(data)
     }

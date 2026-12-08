@@ -1598,6 +1598,73 @@ async fn profile_is_saved_and_read_back() {
     assert!(wrong.is_empty(), "профиль: {wrong:#?}");
 }
 
+/// Профиль ՍՊԸ (задача 148, этап 1) окно не заводит — его кладёт в базу копия
+/// или код другого устройства, — но форма профиля окна его не портит:
+/// сохранённая с правкой телефона, она оставляет правовую форму, название
+/// и директора как были (`ProfileData::keep_unshown`), а не делает ՍՊԸ
+/// ԱՁ без директора.
+#[wasm_bindgen_test]
+async fn an_llc_profile_keeps_its_form_through_the_profile_form() {
+    use kvartik_core::model::profile::LegalForm;
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let line = |text: &str| Line::new(text).expect("в тесте — годный текст");
+    let mut data = ProfileData {
+        form: LegalForm::Llc,
+        ..ProfileData::default()
+    };
+    data.name.hy = line("Օրինակ");
+    data.name.ru = line("Пример");
+    data.name.en = line("Example");
+    data.tin = Some(Tin::parse("02345678").expect("в тесте — годный ՀՎՀՀ"));
+    data.director.name.ru = line("Анна Акопян");
+    data.director.position.ru = line("Директор");
+    let saved = Profile::save(None, data.clone(), crate::platform::clock::now())
+        .expect("годный профиль")
+        .expect("новый профиль");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    documents::commit(writes).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/profile");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::ProfileEdit)).await {
+        wrong.push("экран профиля не открылся".to_owned());
+    }
+    match button(&host, &[t(lang, Key::ProfileEdit)]) {
+        Some(open) => open.click(),
+        None => wrong.push("нет «Изменить профиль»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::ProfileSave)).await {
+        wrong.push("форма профиля не открылась".to_owned());
+    }
+    match field(&host, t(lang, Key::ProfilePhone), 0) {
+        Some(input) => type_into(&input, "+374 10 000000"),
+        None => wrong.push("в форме нет поля телефона".to_owned()),
+    }
+    match button(&host, &[t(lang, Key::ProfileSave)]) {
+        Some(save) => save.click(),
+        None => wrong.push("в форме нет «Сохранить»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::ProfileSaved)).await {
+        wrong.push("сохранение не подтвердилось".to_owned());
+    }
+    match stored_profile().await {
+        Ok(Some(profile))
+            if profile.data().phone.as_str() == "+374 10 000000"
+                && profile.data().form == LegalForm::Llc
+                && profile.data().director == data.director
+                && profile.data().name == data.name => {}
+        other => wrong.push(format!("форма профиля переделала ՍՊԸ: {other:?}")),
+    }
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    documents::forget_device();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    assert!(wrong.is_empty(), "профиль ՍՊԸ в форме окна: {wrong:#?}");
+}
+
 /// Названия живых клиентов в списке — по порядку.
 fn client_names(host: &HtmlElement) -> Vec<String> {
     let Ok(names) = host.query_selector_all("ul.clients:not(.deleted) .client-name") else {

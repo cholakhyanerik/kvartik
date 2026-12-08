@@ -258,6 +258,7 @@ macro_rules! hy {
     (ProfileNameHy) => { "Անվանումը հայերեն" };
     (ProfileNameRu) => { "Անվանումը ռուսերեն" };
     (ProfileNameEn) => { "Անվանումն անգլերեն" };
+    (LlcName) => { "«{}»\u{A0}ՍՊԸ" };
     (ProfileTin) => { "Հարկ վճարողի հաշվառման համար (ՀՎՀՀ)" };
     (ProfileTinHint) => { "8 թվանշան։" };
     (TinInvalid) => { "ՀՎՀՀ-ն ճիշտ 8 թվանշան է։" };

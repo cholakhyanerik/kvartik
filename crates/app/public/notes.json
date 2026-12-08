@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.258",
+      "date": "2026-12-08",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։ Այս տարբերակով արված պահուստային պատճենը նախորդ տարբերակները չեն բացի և կասեն ինչու, իսկ նախորդ պատճենները բացվում են, ինչպես առաջ։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось. Резервную копию, сделанную этой версией, прежние версии не откроют и скажут почему, а прежние копии открываются, как раньше."
+      ],
+      "en": [
+        "Nothing changed in the app. Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
+      ]
+    },
+    {
       "version": "0.0.257",
       "date": "2026-12-07",
       "hy": [
@@ -275,19 +288,6 @@
         "You can now mark the quarter's tax as paid: the “How to close the quarter” card has a fourth step, “Paying the tax”, and the same sits under the summary of a closed quarter. Enter the day paid and tap “Tax paid”.",
         "A closed quarter whose tax payment isn't marked no longer counts as done: the home screen reminds you of its deadline, and the Deadlines screen says “payment not marked”.",
         "When both the closing and the marked day paid are no later than the last day by law, the summary says: “No deadline missed”."
-      ]
-    },
-    {
-      "version": "0.0.238",
-      "date": "2026-12-03",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]

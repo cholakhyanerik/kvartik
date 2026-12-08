@@ -23,7 +23,7 @@ fn lines(text: &str) -> Lines {
 /// Профиль, в котором заполнено всё.
 const SAMPLE: &str = concat!(
     r#"{"meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
-    r#""data":{"#,
+    r#""data":{"form":"ie","#,
     r#""name":{"hy":"ԱՁ Արամ Պետրոսյան","ru":"ИП Арам Петросян","en":"IE Aram Petrosyan"},"#,
     r#""tin":"07654321","registration":"271.1234567","#,
     r#""address":{"hy":"ք. Երևան, Աբովյան 1, բն. 5","ru":"г. Ереван, ул. Абовяна 1, кв. 5","#,
@@ -34,6 +34,7 @@ const SAMPLE: &str = concat!(
     r#""activities":["62.01.0","70.22.0"],"kinds":{"70.22.0":"other"},"regime":"turnover","#,
     r#""micro":[2027,2028],"micro_applied":{"2027":"2027-02-10"},"#,
     r#""turnover_after_micro":{"2027":"2027-09-08"},"#,
+    r#""director":{"name":{"hy":"","ru":"","en":""},"position":{"hy":"","ru":"","en":""}},"#,
     r#""person":{"birth_year":1970,"pension_joined":true,"pension_applied":"2019-03-14","#,
     r#""residency":"foreign_with_status","resident":false,"registered":"2022-05-12","#,
     r#""turnover_applied":"2022-05-30","#,
@@ -44,13 +45,37 @@ const SAMPLE: &str = concat!(
 /// Пустой профиль — ничего не заполнено.
 const EMPTY: &str = concat!(
     r#"{"meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
-    r#""data":{"name":{"hy":"","ru":"","en":""},"tin":null,"registration":"","#,
+    r#""data":{"form":"ie","name":{"hy":"","ru":"","en":""},"tin":null,"registration":"","#,
     r#""address":{"hy":"","ru":"","en":""},"phone":"","email":null,"accounts":[],"#,
     r#""activities":[],"kinds":{},"regime":null,"micro":[],"micro_applied":{},"#,
     r#""turnover_after_micro":{},"#,
+    r#""director":{"name":{"hy":"","ru":"","en":""},"position":{"hy":"","ru":"","en":""}},"#,
     r#""person":{"birth_year":null,"pension_joined":null,"pension_applied":null,"residency":null,"#,
     r#""resident":null,"registered":null,"turnover_applied":null,"stops":[]}}}"#
 );
+
+/// Профиль ՍՊԸ (задача 148): название без формы, директор-подписант, о самом
+/// человеке — ничего, а день регистрации и заявления о налоге с оборота —
+/// есть. ՀՎՀՀ выдуманный, с нулём впереди, как у организаций.
+const LLC: &str = concat!(
+    r#"{"meta":{"id":"3b9e6d14-7c2a-4f80-a5d1-8e0c4b2f6a97","modified":1765000000000,"deleted":null},"#,
+    r#""data":{"form":"llc","#,
+    r#""name":{"hy":"Օրինակ","ru":"Пример","en":"Example"},"#,
+    r#""tin":"02345678","registration":"222.110.1234567","#,
+    r#""address":{"hy":"ք. Երևան, Աբովյան 1","ru":"г. Ереван, ул. Абовяна 1","#,
+    r#""en":"Abovyan St 1, Yerevan 0001, Armenia"},"#,
+    r#""phone":"","email":null,"accounts":[],"#,
+    r#""activities":["62.01.0"],"kinds":{},"regime":"turnover","#,
+    r#""micro":[],"micro_applied":{},"turnover_after_micro":{},"#,
+    r#""director":{"name":{"hy":"Աննա Հակոբյան","ru":"Анна Акопян","en":"Anna Hakobyan"},"#,
+    r#""position":{"hy":"Տնօրեն","ru":"Директор","en":"Director"}},"#,
+    r#""person":{"birth_year":null,"pension_joined":null,"pension_applied":null,"residency":null,"#,
+    r#""resident":null,"registered":"2026-12-01","turnover_applied":"2026-12-10","stops":[]}}}"#
+);
+
+/// Директор образца [`SAMPLE`] — пустой, как у каждого ԱՁ.
+const NO_DIRECTOR: &str =
+    r#""director":{"name":{"hy":"","ru":"","en":""},"position":{"hy":"","ru":"","en":""}},"#;
 
 /// Образцы читаются в ожидаемые значения, а их запись — слово в слово
 /// образцы. Поменялась запись — это новая версия формата (Правило 5),
@@ -106,6 +131,231 @@ fn data_shape_is_pinned() {
     let empty: Profile = serde_json::from_str(EMPTY).expect("пустой читается");
     assert_eq!(empty.data(), &ProfileData::default());
     assert_eq!(serde_json::to_string(&empty).ok().as_deref(), Some(EMPTY));
+    assert_eq!(data.form, LegalForm::Ie, "ԱՁ");
+    assert!(data.director.is_empty());
+}
+
+/// Профиль ՍՊԸ читается в ожидаемые значения, его запись — слово в слово
+/// образец, а имя с формой — словами программы на каждом языке (задача 148).
+#[test]
+fn an_llc_profile_is_pinned_and_named_with_its_form() {
+    let profile: Profile = serde_json::from_str(LLC).expect("профиль ՍՊԸ читается");
+    let data = profile.data();
+    assert_eq!(data.form, LegalForm::Llc);
+    assert_eq!(data.director.name.get(Lang::Ru).as_str(), "Анна Акопян");
+    assert_eq!(data.director.position.get(Lang::Am).as_str(), "Տնօրեն");
+    assert_eq!(data.director.position.get(Lang::En).as_str(), "Director");
+    assert!(!data.director.is_empty());
+    assert!(!data.person.is_personal());
+    assert_eq!(data.person.registered, Some(day(2026, 12, 1)));
+    assert_eq!(data.person.turnover_applied, Some(day(2026, 12, 10)));
+    assert_eq!(serde_json::to_string(&profile).ok().as_deref(), Some(LLC));
+    // Выписано рукой, а не шаблоном ключа: тест, собирающий имя тем же
+    // шаблоном, проверял бы сам себя.
+    let names = [
+        (Lang::Am, "«Օրինակ»\u{A0}ՍՊԸ"),
+        (Lang::Ru, "ООО\u{A0}«Пример»"),
+        (Lang::En, "“Example”\u{A0}LLC"),
+    ];
+    let mut wrong = Vec::new();
+    for (lang, expected) in names {
+        let got = data.full_name(lang);
+        if got.as_str() != expected {
+            wrong.push(format!("{lang:?}: «{}»", got.as_str()));
+        }
+        if data.full_names().get(lang) != &got {
+            wrong.push(format!("{lang:?}: в full_names другое"));
+        }
+    }
+    assert!(wrong.is_empty(), "имя ՍՊԸ: {wrong:#?}");
+}
+
+/// У ԱՁ имя — как его вписал человек, с «ԱՁ»: форма к нему не пишется.
+#[test]
+fn an_ie_name_is_as_typed() {
+    let profile: Profile = serde_json::from_str(SAMPLE).expect("образец читается");
+    let data = profile.data();
+    for lang in Lang::ALL {
+        assert_eq!(&data.full_name(lang), data.name.get(lang), "{lang:?}");
+    }
+    assert_eq!(data.full_names(), data.name);
+}
+
+/// Кавычки, вписанные вокруг названия ՍՊԸ, второй парой не встают; пустое
+/// название — пустое имя, а не одна форма.
+#[test]
+fn llc_quotes_are_not_doubled_and_no_name_is_no_name() {
+    let mut data = ProfileData {
+        form: LegalForm::Llc,
+        ..ProfileData::default()
+    };
+    data.name.hy = line("«Օրինակ»");
+    data.name.ru = line("\"Пример\"");
+    data.name.en = line("“ Example ”");
+    let mut wrong = Vec::new();
+    for (lang, expected) in [
+        (Lang::Am, "«Օրինակ»\u{A0}ՍՊԸ"),
+        (Lang::Ru, "ООО\u{A0}«Пример»"),
+        (Lang::En, "“Example”\u{A0}LLC"),
+    ] {
+        let got = data.full_name(lang);
+        if got.as_str() != expected {
+            wrong.push(format!("{lang:?}: «{}»", got.as_str()));
+        }
+    }
+    data.name.ru = line("«»");
+    data.name.en = Line::default();
+    for lang in [Lang::Ru, Lang::En] {
+        let got = data.full_name(lang);
+        if !got.is_empty() {
+            wrong.push(format!("{lang:?} без названия: «{}»", got.as_str()));
+        }
+    }
+    assert!(wrong.is_empty(), "кавычки и пустое название: {wrong:#?}");
+}
+
+/// Название ՍՊԸ в предел длиной с формой остаётся строкой имени, и форма
+/// в нём есть: запас на слова формы каждого языка влезает. Длиннее предела —
+/// порча при чтении и отказ команды.
+#[test]
+fn the_longest_llc_name_keeps_its_form() {
+    let longest = "Ա".repeat(ProfileData::MAX_LLC_NAME_CHARS);
+    let mut data = ProfileData {
+        form: LegalForm::Llc,
+        ..ProfileData::default()
+    };
+    data.name = Localized {
+        hy: line(&longest),
+        ru: line(&longest),
+        en: line(&longest),
+    };
+    assert_eq!(data.check(), Ok(()));
+    let mut wrong = Vec::new();
+    for lang in Lang::ALL {
+        let full = data.full_name(lang);
+        if full.as_str() == longest || !full.as_str().contains(&longest) {
+            wrong.push(format!("{lang:?}: без формы"));
+        }
+    }
+    assert!(wrong.is_empty(), "длинное название: {wrong:?}");
+
+    data.name.ru = line(&format!("{longest}Ա"));
+    assert_eq!(
+        Profile::save(None, data.clone(), at(1_000)),
+        Err(ProfileError::LongName)
+    );
+    let mut long: serde_json::Value = serde_json::from_str(LLC).expect("образец читается");
+    long["data"]["name"]["ru"] = serde_json::Value::String(data.name.ru.as_str().to_owned());
+    assert!(
+        serde_json::from_value::<Profile>(long).is_err(),
+        "длинное название прочитано"
+    );
+    // А у ԱՁ предела сверх строки нет: формы к имени не пишут.
+    data.form = LegalForm::Ie;
+    assert_eq!(data.check(), Ok(()));
+}
+
+/// Профиль версии формата 29 — без формы и директора — читается ԱՁ без
+/// директора, каким он и был, а записывается с ними (Правило 2, задача 148).
+#[test]
+fn profiles_without_form_still_read() {
+    let old = SAMPLE
+        .replacen(r#""form":"ie","#, "", 1)
+        .replacen(NO_DIRECTOR, "", 1);
+    assert!(
+        !old.contains(r#""form""#) && !old.contains(r#""director""#),
+        "{old}"
+    );
+    let profile: Profile = serde_json::from_str(&old).expect("профиль версии 29 читается");
+    assert_eq!(profile.data().form, LegalForm::Ie);
+    assert!(profile.data().director.is_empty());
+    assert_eq!(
+        serde_json::to_string(&profile).ok().as_deref(),
+        Some(SAMPLE)
+    );
+}
+
+/// Данные чужой правовой формы — порча при чтении и отказ команды: у ՍՊԸ —
+/// данные человека для годовых платежей ԱՁ, у ԱՁ — директор; незнакомая
+/// форма — тоже порча, а не ԱՁ (задача 148).
+#[test]
+fn data_of_the_other_form_is_corruption() {
+    let director = r#""director":{"name":{"hy":"","ru":"Анна Акопян","en":""},"position":{"hy":"","ru":"","en":""}},"#;
+    let cases = [
+        LLC.replace(r#""birth_year":null"#, r#""birth_year":1980"#),
+        LLC.replace(r#""pension_joined":null"#, r#""pension_joined":false"#),
+        LLC.replace(
+            r#""pension_applied":null"#,
+            r#""pension_applied":"2020-01-10""#,
+        ),
+        LLC.replace(r#""residency":null"#, r#""residency":"citizen""#),
+        LLC.replace(r#""resident":null"#, r#""resident":true"#),
+        LLC.replace(r#""form":"llc""#, r#""form":"ie""#),
+        LLC.replace(r#""form":"llc""#, r#""form":"cjsc""#),
+        LLC.replace(r#""form":"llc""#, r#""form":"LLC""#),
+        SAMPLE.replace(r#""form":"ie""#, r#""form":"llc""#),
+        SAMPLE.replace(NO_DIRECTOR, director),
+        LLC.replace(r#""position":{"#, r#""title":{"#),
+    ];
+    let mut wrong = Vec::new();
+    for (index, text) in cases.iter().enumerate() {
+        if text == LLC || text == SAMPLE {
+            wrong.push(format!("случай {index} не изменил образец"));
+        } else if serde_json::from_str::<Profile>(text).is_ok() {
+            wrong.push(format!("случай {index} прочитан"));
+        }
+    }
+
+    let llc: Profile = serde_json::from_str(LLC).expect("образец читается");
+    let mut personal = llc.data().clone();
+    personal.person.birth_year = Some(1980);
+    let mut directed = ProfileData::default();
+    directed.director.position.en = line("Director");
+    for (name, data) in [
+        ("ՍՊԸ с годом рождения", personal),
+        ("ԱՁ с директором", directed),
+    ] {
+        if Profile::save(Some(llc.clone()), data, at(1_000)) != Err(ProfileError::NotOfForm) {
+            wrong.push(format!("команда приняла {name}"));
+        }
+    }
+    assert!(wrong.is_empty(), "чужая форма: {wrong:#?}");
+}
+
+/// Сохранение формы профиля берёт из прежнего профиля то, чего форма не
+/// правит, — дни заявлений года микропредпринимательства, правовую форму
+/// и директора, — а остальное — из формы: сохранённая форма профиля ՍՊԸ не
+/// делает его ԱՁ (задачи 139 и 148).
+#[test]
+fn the_form_keeps_what_it_does_not_show() {
+    let llc: Profile = serde_json::from_str(LLC).expect("образец читается");
+    let mut existing = llc.data().clone();
+    existing.micro = BTreeSet::from([2027]);
+    existing.micro_applied = BTreeMap::from([(2027, day(2027, 2, 10))]);
+    existing.turnover_after_micro = BTreeMap::from([(2027, day(2027, 9, 8))]);
+    // Так собирает данные форма окна: ԱՁ, без директора и дней.
+    let mut typed = ProfileData {
+        phone: line("+374 10 123456"),
+        micro: BTreeSet::from([2027]),
+        ..ProfileData::default()
+    };
+    typed.name.hy = line("Նոր անուն");
+    typed.keep_unshown(&existing);
+    assert_eq!(typed.form, LegalForm::Llc);
+    assert_eq!(typed.director, existing.director);
+    assert_eq!(typed.micro_applied, existing.micro_applied);
+    assert_eq!(typed.turnover_after_micro, existing.turnover_after_micro);
+    assert_eq!(typed.name.hy.as_str(), "Նոր անուն", "имя — из формы");
+    assert_eq!(typed.phone.as_str(), "+374 10 123456", "телефон — из формы");
+    assert!(typed.tin.is_none(), "ՀՎՀՀ — из формы, а форма его стёрла");
+    let saved = Profile::save(Some(llc), typed, at(2_000))
+        .expect("годно")
+        .expect("правка записывается");
+    assert_eq!(saved.data().form, LegalForm::Llc);
+    assert_eq!(
+        saved.data().full_name(Lang::Am).as_str(),
+        "«Նոր անուն»\u{A0}ՍՊԸ"
+    );
 }
 
 /// Профиль версии формата 20 — без лет микропредпринимательства — читается:
