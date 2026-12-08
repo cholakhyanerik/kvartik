@@ -61,6 +61,26 @@ const SELLER: &str = concat!(
     r#"{"currency":"AMD","number":"1570012345678902","bank":"Ameriabank CJSC","swift":null,"correspondent":""}]}"#
 );
 
+/// Реквизиты ՍՊԸ (задача 148, этап 3): те же, что у ИП, а имя — название
+/// с формой, как его пишет выпуск (`ProfileData::full_names`), и директор —
+/// подписант акта. Выписаны руками, а не собраны кодом выпуска (Правило 2).
+fn llc_seller() -> String {
+    let named = SELLER.replacen(
+        r#""name":{"hy":"ԱՁ Արամ Պետրոսյան","ru":"ИП Арам Петросян","en":"IE Aram Petrosyan"}"#,
+        r#""name":{"hy":"«Օրինակ»\u00a0ՍՊԸ","ru":"ООО\u00a0«Пример»","en":"“Example”\u00a0LLC"}"#,
+        1,
+    );
+    assert_ne!(named, SELLER, "подмена имени не сработала");
+    let body = named.strip_suffix('}').expect("реквизиты — объект");
+    format!(
+        concat!(
+            r#"{},"director":{{"name":{{"hy":"Արամ Պետրոսյան","ru":"Арам Петросян","en":"Aram Petrosyan"}},"#,
+            r#""position":{{"hy":"Տնօրեն","ru":"Директор","en":"Director"}}}}}}"#
+        ),
+        body
+    )
+}
+
 /// Выпущенный счёт на языке `lang`: иностранный клиент, две строки,
 /// итого 5 500,00 $.
 fn invoice(lang: Lang) -> Document {
@@ -100,6 +120,11 @@ fn invoice_with(lang: Lang, seller: &str) -> Document {
 
 /// Выпущенный акт в драмах армянской фирме — по счёту `2026-007`.
 fn act(lang: Lang) -> Document {
+    act_with(lang, SELLER)
+}
+
+/// Тот же акт с реквизитами продавца `seller`.
+fn act_with(lang: Lang, seller: &str) -> Document {
     let json = format!(
         concat!(
             r#"{{"meta":{{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae8","modified":1760000000500,"deleted":null}},"#,
@@ -113,7 +138,7 @@ fn act(lang: Lang) -> Document {
             r#""annulled":null,"payments":[]}}"#
         ),
         lang = lang.code(),
-        seller = SELLER
+        seller = seller
     );
     serde_json::from_str(&json).expect("акт читается")
 }
@@ -452,6 +477,49 @@ fn act_has_basis_statement_and_signatures() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Акт ՍՊԸ (задача 148, этап 3): продавец и получатель платежа — название
+/// с формой, а под линией подписи исполнителя — директор должностью и именем
+/// на языке документа и от чьего имени он подписывает; места для печати нет.
+/// У ԱՁ под линией — только его имя, и слов о директоре нет; в счёте
+/// подписей нет вовсе. Ожидаемые слова выписаны руками.
+#[test]
+fn an_llc_act_is_signed_by_its_director() {
+    let mut wrong = Vec::new();
+    let seller = llc_seller();
+    for lang in Lang::ALL {
+        let (name, signatory) = match lang {
+            Lang::Am => ("«Օրինակ» ՍՊԸ", "Տնօրեն՝ Արամ Պետրոսյան"),
+            Lang::Ru => ("ООО «Пример»", "Директор Арам Петросян"),
+            Lang::En => ("“Example” LLC", "Director Aram Petrosyan"),
+        };
+        let text = |document: &Document, basis: Option<Number>| {
+            let (_, bytes, _) = make(document, basis, None);
+            all_text(&read_text(&bytes)).replace(['\n', '\u{a0}'], " ")
+        };
+        let llc_act = text(&act_with(lang, &seller), Some(number(2026, 7)));
+        if llc_act.matches(name).count() < 2 {
+            wrong.push(format!("{lang:?}: в акте «{name}» не у стороны и подписи"));
+        }
+        if !llc_act.contains(signatory) {
+            wrong.push(format!("{lang:?}: в акте нет «{signatory}»"));
+        }
+        let invoice = text(&invoice_with(lang, &seller), None);
+        if invoice.matches(name).count() < 2 {
+            wrong.push(format!(
+                "{lang:?}: в счёте «{name}» не у стороны и получателя"
+            ));
+        }
+        if invoice.contains(signatory) {
+            wrong.push(format!("{lang:?}: в счёте подпись директора"));
+        }
+        let ie = text(&act(lang), Some(number(2026, 7)));
+        if ie.contains(signatory) {
+            wrong.push(format!("{lang:?}: у акта ИП слова о директоре"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Сто строк — несколько страниц: у каждой страницы своя шапка таблицы
 /// и номер «N / M», а итог — один, на последней.
 #[test]
@@ -603,6 +671,10 @@ fn look_pdf() {
         fs::write(dir.join(format!("invoice-{}.pdf", lang.code())), bytes).expect("запись");
         let (_, bytes, _) = make(&act(lang), Some(number(2026, 7)), None);
         fs::write(dir.join(format!("act-{}.pdf", lang.code())), bytes).expect("запись");
+        let (_, bytes, _) = make(&act_with(lang, &llc_seller()), Some(number(2026, 7)), None);
+        fs::write(dir.join(format!("act-llc-{}.pdf", lang.code())), bytes).expect("запись");
+        let (_, bytes, _) = make(&invoice_with(lang, &llc_seller()), None, Some(&logo()));
+        fs::write(dir.join(format!("invoice-llc-{}.pdf", lang.code())), bytes).expect("запись");
         let (_, bytes, _) = make(&invoice_with(lang, &latin_seller()), None, Some(&logo()));
         fs::write(
             dir.join(format!("invoice-latin-bank-{}.pdf", lang.code())),

@@ -219,7 +219,7 @@ fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joi
         // года — с 1 января, и месяцев года нет вовсе.
         Regime::Left {
             from,
-            why: why @ (Leaving::Code(_) | Leaving::Related),
+            why: why @ (Leaving::Code(_) | Leaving::Related(_)),
         } if from.day() == 1 => (
             Some(from.month() - 1).filter(|month| *month >= 1),
             Some((from, why)),
@@ -238,7 +238,9 @@ fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joi
         .map(|joined| joined.from)
         .or(registered.filter(|day| day.year() == year));
     let last = match (start, left) {
-        (Some(start), Some((from, Leaving::Code(_) | Leaving::Related))) if from <= start => None,
+        (Some(start), Some((from, Leaving::Code(_) | Leaving::Related(_)))) if from <= start => {
+            None
+        }
         _ => last,
     };
     let span = first.zip(last).filter(|(first, last)| first <= last);
@@ -1050,6 +1052,19 @@ pub struct Annual {
     /// годовых платежей и медстраховки нет (`tax::deadlines`). Без профиля —
     /// `true`: о ком год, неизвестно, и пропуски называют профиль.
     pub own: bool,
+}
+
+impl Annual {
+    /// Стоит ли за этот год срок годового расчёта налога на прибыль ՍՊԸ
+    /// (`deadlines::Kind::ProfitReturn`, задача 148, этап 3; решение человека
+    /// 2026-12-08, вариант А): у организации (`own` — нет) за год, в котором
+    /// она хоть день была на налоге с оборота. Один признак у списка сроков
+    /// и экрана годовых платежей: экран не обещает срока, которого в списке
+    /// нет (ревью этапа 3), — в годы общего режима, микропредпринимательства
+    /// и до регистрации его нет.
+    pub fn profit_return(&self) -> bool {
+        !self.own && self.status == Status::Turnover && self.months.span.is_some()
+    }
 }
 
 /// Сумма платежей года, которые платятся в срок налога на прибыль: налог

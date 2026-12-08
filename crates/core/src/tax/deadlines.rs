@@ -57,11 +57,13 @@
 //! а остановка снимает расчёты полных кварталов внутри неё у любого
 //! плательщика (ст. 53, ч. 8: «հարկ վճարողը»). Годовых платежей,
 //! медстраховки и декларации у организации нет (`annual::Annual::own`).
-//! Годового расчёта налога на прибыль (ст. 134, ч. 1) в списке нет: подаёт
-//! ли его ՍՊԸ на налоге с оборота — всегда, как «резидентный плательщик
-//! налога на прибыль» (ст. 103, ч. 1, п. 1), или только с доходом вне
-//! объекта ст. 256 (ответ бухгалтера 2026-12-07), — закон прямо не говорит,
-//! и это решает человек (запись задачи 148). Взаимосвязанные лица (ст. 254,
+//! Годовой расчёт налога на прибыль (ст. 134, ч. 1) — срок у каждого ՍՊԸ
+//! за год на налоге с оборота, на всякий случай ([`profit_return`]): подаёт
+//! ли его такое ՍՊԸ — всегда, как «резидентный плательщик налога на
+//! прибыль» (ст. 103, ч. 1, п. 1), или только с доходом вне объекта ст. 256
+//! (ответ бухгалтера 2026-12-07), — закон прямо не говорит, и строка под
+//! сроком говорит это (решение человека 2026-12-08, вариант А; письмо ՊԵԿ —
+//! запись задачи 148). Взаимосвязанные лица (ст. 254,
 //! ч. 3, п. 5) — с дня, когда связь появилась (ст. 255, ч. 1, п. 3), сроков
 //! налога с оборота нет, а кварталы до него остаются
 //! (`turnover::Leaving::Related`).
@@ -114,6 +116,9 @@ pub enum Kind {
     MicroApplication(u16),
     /// Подать отчёт микропредприятия об обороте за год (задача 100).
     MicroReport(u16),
+    /// Подать годовой расчёт налога на прибыль за год — ՍՊԸ на налоге
+    /// с оборота, на всякий случай (задача 148; [`profit_return`]).
+    ProfitReturn(u16),
     /// Заплатить налог на прибыль, соцплатёж и гербовый сбор за год.
     Annual(u16),
     /// Заплатить гербовый сбор за год микропредпринимательства: налога на
@@ -233,6 +238,7 @@ pub fn what(lang: Lang, kind: Kind) -> String {
             fill(t(lang, Key::DeadlineMicroApplication), &[&year.to_string()])
         }
         Kind::MicroReport(year) => fill(t(lang, Key::DeadlineMicroReport), &[&year.to_string()]),
+        Kind::ProfitReturn(year) => fill(t(lang, Key::DeadlineProfitReturn), &[&year.to_string()]),
         Kind::Annual(year) => fill(t(lang, Key::DeadlineAnnual), &[&year.to_string()]),
         Kind::MicroAnnual(year) => fill(t(lang, Key::DeadlineMicroAnnual), &[&year.to_string()]),
         Kind::HealthYear(year) => fill(t(lang, Key::DeadlineHealthYear), &[&year.to_string()]),
@@ -288,6 +294,9 @@ pub fn sources(kind: Kind) -> Vec<&'static Source> {
         }
         Kind::MicroReport(year) => {
             vec![rules::for_year(all.micro_report(), year).map(Rule::source)]
+        }
+        Kind::ProfitReturn(year) => {
+            vec![rules::for_year(all.profit_return(), year).map(Rule::source)]
         }
         // Без налога на прибыль года нет и дня срока: остальным двум
         // источникам не к чему стоять.
@@ -363,6 +372,7 @@ const fn pays(kind: Kind) -> bool {
         Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
+        | Kind::ProfitReturn(_)
         | Kind::Declaration(_) => false,
     }
 }
@@ -396,7 +406,14 @@ pub fn moved(lang: Lang, kind: Kind, by_law: Date) -> Option<String> {
 /// остальных — слова переноса ([`moved`]).
 pub fn notes(lang: Lang, kind: Kind, by_law: Date, today: Option<Date>) -> Vec<String> {
     let Some(safe) = safe(kind) else {
-        return moved(lang, kind, by_law).into_iter().collect();
+        let mut lines: Vec<String> = moved(lang, kind, by_law).into_iter().collect();
+        // Годовой расчёт ՍՊԸ — на всякий случай, и строка под ним говорит
+        // почему (решение человека 2026-12-08): иначе срок читался бы как
+        // обязанность, которой закон прямо не называет.
+        if matches!(kind, Kind::ProfitReturn(_)) {
+            lines.push(t(lang, Key::DeadlineProfitReturnWhy).to_owned());
+        }
+        return lines;
     };
     let mut lines = Vec::new();
     if today.is_none_or(|today| today <= safe) {
@@ -653,6 +670,11 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
         if annual.joined.is_some() {
             found.extend(micro_report(all, year));
         }
+        // Годовой расчёт налога на прибыль ՍՊԸ за год на налоге с оборота
+        // (ст. 134, ч. 1) — тоже на всякий случай ([`profit_return`]).
+        if annual.profit_return() {
+            found.extend(profit_return(all, year));
+        }
         // За год до регистрации ИП взноса нет: `tax::annual` смотрит
         // регистрацию только в самом году.
         let health = if annual.status == Status::NotYet {
@@ -784,6 +806,23 @@ fn micro_report(all: &Rules, year: u16) -> Option<Deadline> {
     let rule = rules::for_year(all.micro_report(), year)?;
     Some(Deadline::new(
         Kind::MicroReport(year),
+        rule.due.after(year)?,
+    ))
+}
+
+/// Годовой расчёт налога на прибыль за год `year` — до дня следующего года
+/// по записи `profit_return` (НК, ст. 134, ч. 1). Зовёт его только ՍՊԸ,
+/// бывший в этом году на налоге с оборота (`annual::Annual::profit_return`): подаёт ли такой расчёт, закон
+/// прямо не говорит — «резидентный плательщик налога на прибыль» (ст. 103,
+/// ч. 1, п. 1) или налог с оборота вместо него (ст. 253, ч. 2), — и срок
+/// стоит на всякий случай, а строка под ним говорит это (`notes`; решение
+/// человека 2026-12-08, вариант А). Ушедшему с режима по связанности с 1
+/// января налоги года считает бухгалтер (`turnover::Leaving::Related`), и
+/// у него срока здесь нет, как нет и кварталов.
+fn profit_return(all: &Rules, year: u16) -> Option<Deadline> {
+    let rule = rules::for_year(all.profit_return(), year)?;
+    Some(Deadline::new(
+        Kind::ProfitReturn(year),
         rule.due.after(year)?,
     ))
 }

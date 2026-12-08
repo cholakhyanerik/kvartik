@@ -8,6 +8,7 @@ use crate::model::client::{Client, ClientData};
 use crate::model::date::Date;
 use crate::model::document::DocumentData;
 use crate::model::money::{ExchangeRate, RateSource};
+use crate::model::profile::{LegalForm, Related};
 use crate::model::record::Timestamp;
 use crate::model::tin::Tin;
 
@@ -503,6 +504,78 @@ fn what_is_missing_is_named() {
 }
 
 /// Числа `xs:decimal` — без лишних нулей справа и без потери знаков.
+/// ՍՊԸ (задача 148, этап 3; находка 7 ревью этапа 2): продавец в файле —
+/// название с формой, как в документе, а вид сделки «Հարկման հատուկ
+/// համակարգ» — только пока режим идёт: связь с дня после услуги — файл
+/// есть, связь с дня услуги или раньше — режима нет (`Related`), ответа нет —
+/// «нет значения» (`RelatedUnknown`), а «нет связи» — файл. У ԱՁ ответа не
+/// бывает, и файл — как раньше.
+#[test]
+fn an_llc_file_follows_its_related_answer() {
+    let mut llc = profile();
+    llc.form = LegalForm::Llc;
+    llc.name.hy = line("Օրինակ");
+    llc.name.en = line("Example");
+    llc.related = Some(Related::No);
+    let client = armenian();
+    let act = |profile: &ProfileData| {
+        issued(
+            data(
+                &client,
+                DocKind::Act,
+                Currency::Amd,
+                vec![item("Ծառայություն", 1_000, 10_000)],
+            ),
+            &client,
+            profile,
+        )
+    };
+    let mut wrong = Vec::new();
+    let document = act(&llc);
+    match accdoc(&document, Some(&llc)) {
+        Ok(xml) => {
+            if !xml.contains("<Name>«Օրինակ»\u{a0}ՍՊԸ</Name>") {
+                wrong.push(format!("продавец без формы: {xml}"));
+            }
+            if !xml.contains("<DealType>SPECIAL_TAX_SYSTEM</DealType>") {
+                wrong.push(format!("вид сделки: {xml}"));
+            }
+        }
+        Err(error) => wrong.push(format!("«нет связи»: {error:?}")),
+    }
+    // Услуга — 13 ноября 2026 года.
+    let cases = [
+        (None, Some(AccDocError::RelatedUnknown)),
+        (Some(Related::Since(day(2026, 11, 14))), None),
+        (
+            Some(Related::Since(day(2026, 11, 13))),
+            Some(AccDocError::Related),
+        ),
+        (
+            Some(Related::Since(day(2025, 3, 1))),
+            Some(AccDocError::Related),
+        ),
+    ];
+    for (related, want) in cases {
+        let mut profile = llc.clone();
+        profile.related = related;
+        check(
+            &mut wrong,
+            &format!("связь {related:?}"),
+            accdoc(&document, Some(&profile)),
+            want,
+        );
+    }
+    let ie = profile();
+    check(
+        &mut wrong,
+        "ԱՁ без ответа",
+        accdoc(&act(&ie), Some(&ie)),
+        None,
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn decimals_are_written_exactly() {
     let mut wrong = Vec::new();

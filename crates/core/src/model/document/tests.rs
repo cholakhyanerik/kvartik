@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::model::country::Country;
-use crate::model::profile::Profile;
+use crate::model::profile::{LegalForm, Profile, Related};
 
 fn at(millis: i64) -> Timestamp {
     Timestamp::from_unix_millis(millis)
@@ -822,6 +822,68 @@ fn number_is_written_with_its_year() {
     for (year, seq, expected) in cases {
         assert_eq!(Number { year, seq }.to_string(), expected);
     }
+}
+
+/// ՍՊԸ (задача 148, этап 3): выпуск пишет продавцом название с формой на
+/// трёх языках и директора на день выпуска, и документ читается обратно тем
+/// же. Директор встаёт в данные только у ՍՊԸ: у ԱՁ его ключа нет, и копия —
+/// те же байты, что у прежних версий (`data_shape_is_pinned`). Название из
+/// одних кавычек — не имя: выпуска нет, а не документ, который не прочитается.
+/// Ожидаемые имена выписаны руками.
+#[test]
+fn an_llc_issues_with_its_form_and_its_director() {
+    let client = client();
+    let mut llc = ProfileData {
+        form: LegalForm::Llc,
+        related: Some(Related::No),
+        tin: Tin::parse("00054321").ok(),
+        ..ProfileData::default()
+    };
+    llc.name.hy = line("Օրինակ");
+    llc.name.ru = line("«Пример»");
+    llc.name.en = line("Example");
+    llc.director.name.hy = line("Արամ Պետրոսյան");
+    llc.director.name.ru = line("Арам Петросян");
+    llc.director.position.hy = line("Տնօրեն");
+    llc.director.position.ru = line("Директор");
+    let draft = Document::create(data(DocKind::Act, &client, day(2026, 10, 1)), at(2_000))
+        .expect("черновик");
+    let document = draft
+        .issue(&[], 0, Some(&llc), Some(None), &client, at(3_000))
+        .expect("выпускается");
+    let seller = document.issued().expect("выпущен").seller();
+    let names = [
+        seller.name.get(Lang::Am).as_str(),
+        seller.name.get(Lang::Ru).as_str(),
+        seller.name.get(Lang::En).as_str(),
+    ];
+    assert_eq!(
+        names,
+        [
+            "«Օրինակ»\u{a0}ՍՊԸ",
+            "ООО\u{a0}«Пример»",
+            "“Example”\u{a0}LLC"
+        ]
+    );
+    assert_eq!(seller.director, llc.director);
+    let json = serde_json::to_string(&document).expect("в JSON");
+    assert!(json.contains(r#""director":{"#), "{json}");
+    let back: Document = serde_json::from_str(&json).expect("читается обратно");
+    assert_eq!(serde_json::to_string(&back).ok(), Some(json));
+
+    let ie = draft
+        .issue(&[], 0, Some(&profile()), Some(None), &client, at(3_000))
+        .expect("выпускается");
+    let json = serde_json::to_string(&ie).expect("в JSON");
+    assert!(!json.contains("director"), "{json}");
+
+    llc.name.hy = line("«»");
+    assert_eq!(
+        draft
+            .issue(&[], 0, Some(&llc), Some(None), &client, at(3_000))
+            .err(),
+        Some(DocError::NoSellerName)
+    );
 }
 
 /// Выпуск копирует реквизиты ИП и клиента на этот день, и правка клиента

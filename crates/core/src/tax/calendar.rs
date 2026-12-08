@@ -176,6 +176,7 @@ fn uid(kind: Kind) -> String {
         Kind::Application(year) => format!("application-{year}"),
         Kind::MicroApplication(year) => format!("micro-application-{year}"),
         Kind::MicroReport(year) => format!("micro-report-{year}"),
+        Kind::ProfitReturn(year) => format!("profit-return-{year}"),
         Kind::Annual(year) => format!("annual-{year}"),
         Kind::MicroAnnual(year) => format!("micro-annual-{year}"),
         Kind::HealthYear(year) => format!("health-{year}"),
@@ -195,6 +196,7 @@ const fn tax_payment(kind: Kind) -> bool {
         Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
+        | Kind::ProfitReturn(_)
         | Kind::MicroAnnual(_)
         | Kind::HealthYear(_)
         | Kind::HealthMonth { .. }
@@ -242,12 +244,13 @@ fn public_lines(lang: Lang, deadline: Deadline) -> Vec<String> {
                 lines.push(fill(t(lang, Key::CalendarHealthOver), &[&over]));
             }
         }
-        // Общий календарь — налог с оборота: сроков микропредпринимательства
-        // в нём нет (`deadlines::general`).
+        // Общий календарь — налог с оборота ԱՁ: сроков микропредпринимательства
+        // и ՍՊԸ в нём нет (`deadlines::general`).
         Kind::Turnover(_)
         | Kind::Annual(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
+        | Kind::ProfitReturn(_)
         | Kind::MicroAnnual(_)
         | Kind::HealthMonth { .. }
         | Kind::Declaration(_) => {}
@@ -364,6 +367,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
         | Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
+        | Kind::ProfitReturn(_)
         | Kind::Declaration(_) => None,
     }
 }

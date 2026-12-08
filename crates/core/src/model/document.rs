@@ -104,7 +104,7 @@ use super::money::{
     Currency, ExchangeRate, Lumas, Money, MoneyError, RateError, RateSource,
     div_round_half_away_from_zero,
 };
-use super::profile::{Email, Localized, ProfileData};
+use super::profile::{Director, Email, Localized, ProfileData};
 use super::record::{RecordId, RecordMeta, Timestamp};
 use super::text::{Line, Lines, fold};
 use super::tin::Tin;
@@ -477,9 +477,24 @@ impl<'de> Deserialize<'de> for DocumentData {
 /// Реквизиты ИП в выпущенном документе — копия профиля на день выпуска.
 /// Имя и адрес — на всех трёх языках, как в профиле: копия не теряет
 /// ничего, что могло бы понадобиться документу.
+///
+/// У ՍՊԸ (задача 148, этап 3) — имя с формой и директор-подписант: см. поля.
+/// Формат данных для этого не растёт (решение агента 2026-12-08 по решению
+/// человека того же дня «формат меняется один раз» — на этапе 5): у ԱՁ копия
+/// пишется байт в байт как раньше — имя то же, а директора в данных нет, —
+/// и прежние версии читают её как свою. Директор встаёт в данные только
+/// у ՍՊԸ, а ՍՊԸ окно не заведёт до этапа 5, который формат и поднимет
+/// (шапка `format::FORMAT_VERSION`, версии 30 и 31): тогда документ ՍՊԸ для
+/// прежних версий — запись новее них, а не порча.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Seller {
+    /// Имя, как его пишут счёт и акт (`ProfileData::full_name`): у ԱՁ — как
+    /// вписал человек, с «ԱՁ», у ՍՊԸ — название с формой словами программы
+    /// («Օրինակ» ՍՊԸ, ООО «Пример», “Example” LLC; с 0.0.261, задача 148,
+    /// этап 3). Копия — с формой, а не голое название: в документе форма —
+    /// та, что была в день выпуска, а файл ՊԵԿ и строка получателя платежа
+    /// берут имя отсюда же.
     pub name: Localized<Line>,
     pub tin: Option<Tin>,
     pub registration: Line,
@@ -490,6 +505,12 @@ pub struct Seller {
     /// в валюте документа, а нет таких — все (`doc::sheet`, решение человека
     /// 2026-10-14).
     pub accounts: Vec<BankAccount>,
+    /// Директор ՍՊԸ на день выпуска — подписант акта (`doc::sheet`; закон
+    /// ՀՕ-252, ст. 43, ч. 3: действует от имени общества без доверенности;
+    /// задача 148, этап 3). У ԱՁ пусто — подписывает он сам, — и в данных
+    /// ключа нет: документы ԱՁ — те же байты, что до 0.0.261 (шапка типа).
+    #[serde(default, skip_serializing_if = "Director::is_empty")]
+    pub director: Director,
 }
 
 impl Seller {
@@ -499,13 +520,14 @@ impl Seller {
     /// одной записью на все документы с ней (`logo::IssuedLogo`, задача 63).
     pub fn from_profile(profile: &ProfileData) -> Self {
         Self {
-            name: profile.name.clone(),
+            name: profile.full_names(),
             tin: profile.tin.clone(),
             registration: profile.registration.clone(),
             address: profile.address.clone(),
             phone: profile.phone.clone(),
             email: profile.email.clone(),
             accounts: profile.accounts.clone(),
+            director: profile.director.clone(),
         }
     }
 }
@@ -839,8 +861,11 @@ impl Document {
         if client.is_deleted() {
             return Err(DocError::ClientDeleted);
         }
+        // Имя — с формой, как его запишет копия реквизитов: у ՍՊԸ из одних
+        // кавычек оно пусто, и выпущенный документ без имени не прочитался бы
+        // (`Document::deserialize`).
         let profile = profile
-            .filter(|profile| !profile.name.get(self.data.lang).is_empty())
+            .filter(|profile| !profile.full_name(self.data.lang).is_empty())
             .ok_or(DocError::NoSellerName)?;
         if unreadable > 0 {
             return Err(DocError::NumbersUnknown);

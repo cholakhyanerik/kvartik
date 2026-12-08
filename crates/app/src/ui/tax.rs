@@ -2199,8 +2199,10 @@ impl Alert {
                         t(lang, Key::TaxLeftMicroCode),
                         &[&i18n::date(lang, *from), &code.to_string()],
                     ),
-                    Leaving::Related => {
-                        fill(t(lang, Key::TaxLeftRelated), &[&i18n::date(lang, *from)])
+                    // День связи из профиля, а не день ухода: в следующие годы
+                    // уход — с 1 января (ревью этапа 3 задачи 148).
+                    Leaving::Related(since) => {
+                        fill(t(lang, Key::TaxLeftRelated), &[&i18n::date(lang, *since)])
                     }
                 }
             }

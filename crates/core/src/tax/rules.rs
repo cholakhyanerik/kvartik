@@ -1354,6 +1354,48 @@ impl Rule for MicroReport {
     }
 }
 
+/// Годовой расчёт налога на прибыль (`tax::deadlines`, задача 148):
+/// последний день — день `due` следующего года (НК, ст. 134, ч. 1: «մինչև
+/// հաշվետու ժամանակաշրջանին հաջորդող հարկային տարվա ապրիլի 20-ը ներառյալ»;
+/// по закону, сверено по тексту arlis 230455 и 219122 2026-12-08). Срок —
+/// у ՍՊԸ на налоге с оборота на всякий случай: подаёт ли его такое ՍՊԸ, закон
+/// прямо не говорит (решение человека 2026-12-08, вариант А — «лишний срок
+/// безопаснее пропущенного», как у отчёта микропредприятия), а у ԱՁ его нет:
+/// налог на прибыль ԱՁ на налоге с оборота — твёрдой суммой за месяц, без
+/// расчёта (ст. 125, ч. 3). Запись — об отчётном годе, как у отчёта.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfitReturn {
+    pub due: NextYearDay,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl Rule for ProfitReturn {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Срок один на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    fn usable(&self) -> bool {
+        self.due.usable()
+    }
+}
+
 /// Когда выписать расчётный документ по услуге (`tax::settlement`, задача
 /// 23): через `after_days` дней после дня оказания услуги, `0` — в тот же
 /// день. Слова окна называют правило сами (`Key::SettleAbout`: день
@@ -1609,6 +1651,8 @@ pub struct Rules {
     micro_doubts: Vec<Exclusion>,
     micro_application: Vec<TurnoverApplication>,
     micro_report: Vec<MicroReport>,
+    /// Годовой расчёт налога на прибыль — срок ՍՊԸ (задача 148).
+    profit_return: Vec<ProfitReturn>,
     turnover_expenses: Vec<Expenses>,
     turnover_carry: Vec<QuarterKinds>,
     turnover_place: Vec<QuarterKinds>,
@@ -1671,6 +1715,7 @@ impl Rules {
         check("micro_doubts", &rules.micro_doubts)?;
         check("micro_application", &rules.micro_application)?;
         check("micro_report", &rules.micro_report)?;
+        check("profit_return", &rules.profit_return)?;
         check("turnover_expenses", &rules.turnover_expenses)?;
         check("turnover_carry", &rules.turnover_carry)?;
         check("turnover_place", &rules.turnover_place)?;
@@ -1774,6 +1819,7 @@ impl Rules {
             micro_doubts,
             micro_application,
             micro_report,
+            profit_return,
             turnover_expenses,
             turnover_carry,
             turnover_place,
@@ -1802,6 +1848,7 @@ impl Rules {
         all.extend(of(micro_doubts));
         all.extend(of(micro_application));
         all.extend(of(micro_report));
+        all.extend(of(profit_return));
         all.extend(of(turnover_expenses));
         all.extend(of(turnover_carry));
         all.extend(of(turnover_place));
@@ -1884,6 +1931,11 @@ impl Rules {
     /// Срок отчёта микропредприятия об обороте (задача 100).
     pub fn micro_report(&self) -> &[MicroReport] {
         &self.micro_report
+    }
+
+    /// Срок годового расчёта налога на прибыль ՍՊԸ (задача 148).
+    pub fn profit_return(&self) -> &[ProfitReturn] {
+        &self.profit_return
     }
 
     /// Какие расходы идут в вычет.

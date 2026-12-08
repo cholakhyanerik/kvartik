@@ -78,8 +78,8 @@ pub(super) fn when(lang: Lang, when: When, day: Date) -> String {
 }
 
 /// Где дело срока в программе: квартал — экран налога, годовые платежи
-/// и медстраховка — их экран, заявление и декларация — экран сроков: их
-/// подают в системе ՊԵԿ, а не здесь.
+/// и медстраховка — их экран, заявление, отчёт, годовой расчёт и декларация
+/// — экран сроков: их подают в системе ՊԵԿ, а не здесь.
 const fn place(kind: Kind) -> Screen {
     match kind {
         Kind::Turnover(_) => Screen::Tax,
@@ -89,6 +89,7 @@ const fn place(kind: Kind) -> Screen {
         Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
+        | Kind::ProfitReturn(_)
         | Kind::Declaration(_) => Screen::Deadlines,
     }
 }
@@ -108,6 +109,7 @@ fn filing(data: Option<&ProfileData>, kind: Kind) -> Option<Filing> {
         Kind::Application(_)
         | Kind::Turnover(_)
         | Kind::MicroReport(_)
+        | Kind::ProfitReturn(_)
         | Kind::Annual(_)
         | Kind::MicroAnnual(_)
         | Kind::HealthYear(_)
@@ -357,6 +359,7 @@ fn Row(
                             Kind::Turnover(_) if !deadline.paid => Key::DeadlineFiledUnpaid,
                             Kind::Turnover(_)
                             | Kind::MicroReport(_)
+                            | Kind::ProfitReturn(_)
                             | Kind::MicroAnnual(_)
                             | Kind::Annual(_)
                             | Kind::HealthYear(_)
@@ -569,6 +572,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                     Kind::Application(_)
                     | Kind::MicroApplication(_)
                     | Kind::MicroReport(_)
+                    | Kind::ProfitReturn(_)
                     | Kind::Annual(_)
                     | Kind::MicroAnnual(_)
                     | Kind::HealthYear(_)

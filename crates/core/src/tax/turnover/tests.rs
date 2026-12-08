@@ -3840,7 +3840,7 @@ fn related_parties_close_turnover_tax_to_an_llc() {
     let related = tax(Some(&llc(Some(since))), &rows, &[], q);
     let left = Regime::Left {
         from: day(2026, 8, 20),
-        why: Leaving::Related,
+        why: Leaving::Related(day(2026, 8, 20)),
     };
     if related.regime != left
         || related.tax != 10_000
@@ -3853,12 +3853,14 @@ fn related_parties_close_turnover_tax_to_an_llc() {
             related.regime, related.tax, related.gaps
         ));
     }
-    // Следующий год — с 1 января, и без единого дохода: связь, а не оборот.
+    // Следующий год — с 1 января, и без единого дохода: связь, а не оборот;
+    // день связи в уходе — из профиля, а не 1 января (ревью этапа 3: слова
+    // называют его и срок заявления от него).
     let next = tax(Some(&llc(Some(since))), &[], &[], quarter(2027, 1));
     if next.regime
         != (Regime::Left {
             from: day(2027, 1, 1),
-            why: Leaving::Related,
+            why: Leaving::Related(day(2026, 8, 20)),
         })
     {
         wrong.push(format!("следующий год: {:?}", next.regime));

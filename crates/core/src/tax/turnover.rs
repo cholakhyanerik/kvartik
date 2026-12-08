@@ -547,8 +547,12 @@ pub enum Leaving {
     /// года (ст. 255, ч. 1, п. 3; ст. 268, ч. 1, п. 3), а в следующие годы —
     /// с 1 января (задача 148, этап 2). Доход с этого дня в налог не идёт,
     /// как после дохода по закрывающему коду. Одним вариантом и в году
-    /// микропредпринимательства: слова называют оба режима.
-    Related,
+    /// микропредпринимательства: слова называют оба режима. В варианте —
+    /// день связи из профиля, а не день ухода: в следующие годы уход —
+    /// с 1 января, а слова называют день, когда связь появилась, и от него
+    /// — 20 дней на заявление ст. 255, ч. 2 (ревью этапа 3: 1 января в словах
+    /// было бы неправдой о профиле и о сроке заявления).
+    Related(Date),
 }
 
 impl Leaving {
@@ -556,7 +560,7 @@ impl Leaving {
     pub const fn micro(self) -> bool {
         match self {
             Self::MicroThreshold | Self::MicroPreviousYear | Self::MicroCode(_) => true,
-            Self::Threshold | Self::Code(_) | Self::PreviousYear | Self::Related => false,
+            Self::Threshold | Self::Code(_) | Self::PreviousYear | Self::Related(_) => false,
         }
     }
 }
@@ -1548,11 +1552,11 @@ fn year(
     // или коду — тот уход и остаётся.
     let related = profile
         .and_then(|profile| match profile.related {
-            Some(Related::Since(day)) => Some(day.max(start)),
+            Some(Related::Since(day)) => Some((day, day.max(start))),
             Some(Related::No) | None => None,
         })
-        .filter(|day| *day <= quarter.last_day());
-    if let Some(since) = related {
+        .filter(|(_, since)| *since <= quarter.last_day());
+    if let Some((day, since)) = related {
         let earlier = match regime {
             Regime::Left { from, .. } => from <= since,
             Regime::Turnover | Regime::Micro => false,
@@ -1560,7 +1564,7 @@ fn year(
         if !earlier {
             regime = Regime::Left {
                 from: since,
-                why: Leaving::Related,
+                why: Leaving::Related(day),
             };
             for (date, id, _, _) in &rows {
                 if *date >= since {

@@ -1,5 +1,5 @@
 {
-  "version": "2026.13",
+  "version": "2026.14",
   "turnover_exclusions": [
     {
       "codes": ["69", "70", "78.2", "78.3"],
@@ -280,6 +280,19 @@
         "article": "հոդված 270, մաս 1",
         "url": "https://www.arlis.am/hy/acts/230455",
         "checked": "2026-11-25"
+      }
+    }
+  ],
+  "profit_return": [
+    {
+      "due": {"month": 4, "day": 20},
+      "from": "2025-01-01",
+      "until": null,
+      "source": {
+        "law": "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք",
+        "article": "հոդված 134, մաս 1",
+        "url": "https://www.arlis.am/hy/acts/230455",
+        "checked": "2026-12-08"
       }
     }
   ],

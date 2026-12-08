@@ -113,6 +113,10 @@ struct Party {
     label: String,
     name: String,
     lines: Vec<String>,
+    /// Кто подписывает акт за сторону, если это не она сама: директор ՍՊԸ —
+    /// должностью и именем (задача 148, этап 3). `None` — подписывает сама
+    /// сторона, ԱՁ или клиент: под линией — только имя, как раньше.
+    signatory: Option<String>,
 }
 
 /// Строка таблицы услуг: номер, услуга, количество, цена и сумма.
@@ -238,6 +242,7 @@ impl Sheet {
             [party.label.as_str(), party.name.as_str()]
                 .into_iter()
                 .chain(party.lines.iter().map(String::as_str))
+                .chain(party.signatory.as_deref())
         });
         let payment = self.payment.iter().flat_map(|(title, pairs)| {
             std::iter::once(title.as_str())
@@ -680,16 +685,23 @@ impl Sheet {
                 width: RULE,
             }));
             y += 4 * PT;
-            for line in wrap(pen.fonts, Face::Regular, SIZE_LABEL, &party.name, column) {
-                block.text(
-                    x,
-                    baseline(y, SIZE_LABEL),
-                    SIZE_LABEL,
-                    Face::Regular,
-                    Ink::Muted,
-                    line,
-                );
-                y += leading(SIZE_LABEL);
+            // Под линией — кто подписал: директор ՍՊԸ, а под ним — от чьего
+            // имени; у ԱՁ и клиента — только имя стороны, как раньше. Печати
+            // нет: её не требуют ни ГК, ни закон об ООО (разведка задачи 148,
+            // 2026-12-04), и места под неё акт не оставляет.
+            let under = party.signatory.iter().chain([&party.name]);
+            for text in under {
+                for line in wrap(pen.fonts, Face::Regular, SIZE_LABEL, text, column) {
+                    block.text(
+                        x,
+                        baseline(y, SIZE_LABEL),
+                        SIZE_LABEL,
+                        Face::Regular,
+                        Ink::Muted,
+                        line,
+                    );
+                    y += leading(SIZE_LABEL);
+                }
             }
             block.height = block.height.max(y);
         }
@@ -733,7 +745,8 @@ fn localized<'s>(lang: Lang, get: impl Fn(Lang) -> &'s str) -> &'s str {
         .unwrap_or_default()
 }
 
-/// ИП: имя, адрес, ՀՎՀՀ, номер регистрации, телефон и почта.
+/// ИП: имя, адрес, ՀՎՀՀ, номер регистрации, телефон и почта, а у ՍՊԸ —
+/// и директор-подписант акта.
 fn seller_party(lang: Lang, seller: &Seller) -> Party {
     let mut lines = Vec::new();
     let address = localized(lang, |l| seller.address.get(l).as_str());
@@ -763,6 +776,24 @@ fn seller_party(lang: Lang, seller: &Seller) -> Party {
         label: t(lang, Key::PdfSeller).to_owned(),
         name: seller.name.get(lang).as_str().to_owned(),
         lines,
+        signatory: signatory(lang, seller),
+    }
+}
+
+/// Директор ՍՊԸ под линией подписи акта: должность и имя на языке документа
+/// (`Key::PdfSignatory`), а нет записи на нём — на первом языке, где она
+/// есть, как адрес. Нет должности или имени — то, что есть; нет ничего
+/// (ԱՁ, директор не вписан) — `None`: под линией останется имя продавца,
+/// а подписант впишет себя рукой.
+fn signatory(lang: Lang, seller: &Seller) -> Option<String> {
+    let director = &seller.director;
+    let position = localized(lang, |l| director.position.get(l).as_str());
+    let name = localized(lang, |l| director.name.get(l).as_str());
+    match (position.is_empty(), name.is_empty()) {
+        (false, false) => Some(fill(t(lang, Key::PdfSignatory), &[position, name])),
+        (true, false) => Some(name.to_owned()),
+        (false, true) => Some(position.to_owned()),
+        (true, true) => None,
     }
 }
 
@@ -784,6 +815,7 @@ fn buyer_party(lang: Lang, buyer: &ClientData) -> Party {
         label: t(lang, Key::PdfBuyer).to_owned(),
         name: buyer.name.as_str().to_owned(),
         lines,
+        signatory: None,
     }
 }
 

@@ -61,6 +61,13 @@
 //!   в году заявления о микропредпринимательстве, его (`turnover::excluded`,
 //!   `micro_excluded`): с этого дня — к бухгалтеру, и файла нет. Переход порога
 //!   года программа узнаёт по книге, а её здесь нет: о нём окно говорит словами.
+//! - У ՍՊԸ особый режим решает ещё ответ профиля о взаимосвязанных лицах
+//!   (`ProfileData::related`; задача 148, этап 3 — находка 7 ревью этапа 2):
+//!   с дня связи и раньше дня услуги налога с оборота у него нет (НК, ст. 254,
+//!   ч. 3, п. 5; ст. 255, ч. 1, п. 3 — `turnover::Leaving::Related`), и вида
+//!   «Հարկման հատուկ համակարգ» тоже, — файла нет; без ответа — «нет
+//!   значения», а не файл (Правило 6). У ԱՁ ответа не бывает: ему о доле
+//!   говорят слова (задача 152).
 
 use std::fmt::Write as _;
 
@@ -70,7 +77,7 @@ use crate::model::country::Country;
 use crate::model::document::{DocKind, Document, DocumentData, Item};
 use crate::model::ledger::{Flow, Row, Source};
 use crate::model::money::{Currency, Lumas, MoneyError, div_round_half_away_from_zero};
-use crate::model::profile::{Localized, ProfileData};
+use crate::model::profile::{LegalForm, Localized, ProfileData, Related};
 use crate::model::text::{Line, Lines};
 use crate::tax::{rules, turnover};
 
@@ -120,6 +127,12 @@ pub enum AccDocError {
     KindUnknown,
     /// Код документа закрывает особый режим: с дня услуги — к бухгалтеру.
     Closed,
+    /// ՍՊԸ не ответил, есть ли у него взаимосвязанные лица: особый ли у него
+    /// режим в день услуги, не узнать (шапка модуля).
+    RelatedUnknown,
+    /// У ՍՊԸ взаимосвязанные лица с дня услуги или раньше: налога с оборота
+    /// и особого режима нет — к бухгалтеру (шапка модуля).
+    Related,
     /// Сумма в валюте без курса: сумм в драмах нет.
     NoRate,
     /// Услуга в валюте до 2026-07-01: курс — на день выписки расчётного
@@ -327,6 +340,18 @@ fn supply(document: &Document, profile: Option<&ProfileData>) -> Result<(), AccD
         };
         if closes.is_some() {
             return Err(AccDocError::Closed);
+        }
+    }
+    // ՍՊԸ: связь с дня, не позже дня услуги, — с этого дня режима нет, как
+    // в налоге квартала (`turnover::Leaving::Related`: доход с дня связи в
+    // налог не идёт). Без ответа — не «нет связи», а «нет значения».
+    if let Some(profile) = profile
+        && profile.form == LegalForm::Llc
+    {
+        match profile.related {
+            None => return Err(AccDocError::RelatedUnknown),
+            Some(Related::Since(since)) if since <= day => return Err(AccDocError::Related),
+            Some(Related::Since(_) | Related::No) => {}
         }
     }
     // Строка, выбранная у самого дохода, говорит сама: продажа имущества —

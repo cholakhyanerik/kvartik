@@ -273,10 +273,15 @@ fn Payments(
     // этап 2), а годовой расчёт налога на прибыль — вопрос к бухгалтеру:
     // подаёт ли его ՍՊԸ на налоге с оборота, закон прямо не говорит.
     if !annual.own {
+        // Срок годового расчёта — на экране сроков только за год, где он стоит
+        // (`Annual::profit_return`): слова не обещают срока, которого в списке
+        // нет (ревью этапа 3 задачи 148).
+        let deadline = annual.profit_return();
         return view! {
             <div class="notice">
                 <p>{tr(lang, Key::AnnualOrganization)}</p>
                 <p>{tr(lang, Key::AnnualProfitReturn)}</p>
+                {deadline.then(|| view! { <p>{tr(lang, Key::AnnualProfitReturnDeadline)}</p> })}
             </div>
         }
         .into_any();
@@ -300,7 +305,7 @@ fn Payments(
                     | Leaving::MicroThreshold
                     | Leaving::MicroPreviousYear
                     | Leaving::MicroCode(_)
-                    | Leaving::Related,
+                    | Leaving::Related(_),
                 ))
                 | None => None,
             };
