@@ -228,6 +228,10 @@ async fn install_comes_after_the_cards_where_data_is_shared() {
     if !wait_for(&host, t(lang, Key::HomeAwaiting)).await {
         wrong.push("на главном нет «Ждут оплаты»".to_owned());
     }
+    // Раздел — из части wasm (задача 161): ждать его кнопку, а не время.
+    if wait_install(&host, lang).await.is_none() {
+        wrong.push("на главном нет кнопки «Установить»".to_owned());
+    }
     let install = host.query_selector("#home .install").ok().flatten();
     let awaiting = host
         .query_selector_all("#home h2")

@@ -729,24 +729,59 @@ fn check(main: &Module, parts: &[(String, Module)], loader: &str) -> Result<(), 
 /// 0.0.58). Канарейка — строка, которую рисует только экран чисел для
 /// расчёта в части книги: в главном модуле её нет, а в одной из частей —
 /// есть. Нет её нигде — строку убрали, и канарейку пора сменить.
+///
+/// Так же — то, что задача 161 вынесла из главного модуля: слова раздела
+/// «Установка» и окна «Что нового» (часть `pwa_part`, `ui/pwa.rs`) и разбор
+/// записей документов и клиентов (часть книги, `Documents::load`
+/// и `Clients::load`) — по имени поля, которое есть только у них. Вернись
+/// они в главный модуль — рабочий экран первого захода снова оплатил бы их
+/// (docs/measurements.md, 0.0.260).
 fn strings_in_parts(main: &[u8], parts: &[(String, Vec<u8>)]) -> Result<(), String> {
-    let canary = t(Lang::Ru, Key::ReportSplit).as_bytes();
-    let holds = |bytes: &[u8]| bytes.windows(canary.len()).any(|window| window == canary);
-    if holds(main) {
-        return Err(
-            "строка экрана чисел для расчёта (Key::ReportSplit) — в главном модуле: строки частей \
-             легли в него, первый заход потяжелел (crates/core/src/i18n/, Key)"
-                .into(),
-        );
-    }
-    if !parts.iter().any(|(_, bytes)| holds(bytes)) {
-        return Err(
-            "строки Key::ReportSplit нет ни в одной части: смените канарейку в \
-             crates/sw/src/wasm.rs на строку, которую рисует только часть"
-                .into(),
-        );
+    for (canary, what) in canaries() {
+        let holds = |bytes: &[u8]| bytes.windows(canary.len()).any(|window| window == canary);
+        if holds(main) {
+            return Err(format!("{what} — в главном модуле: первый заход потяжелел"));
+        }
+        if !parts.iter().any(|(_, bytes)| holds(bytes)) {
+            return Err(format!(
+                "{what}: этих байтов нет ни в одной части — смените канарейку в \
+                 crates/sw/src/wasm.rs (`canaries`) на то, что есть только у этого кода"
+            ));
+        }
     }
     Ok(())
+}
+
+/// Байты, которые есть только у кода частей, и что значит их появление
+/// в главном модуле ([`strings_in_parts`]).
+fn canaries() -> [(&'static [u8], &'static str); 5] {
+    [
+        (
+            t(Lang::Ru, Key::ReportSplit).as_bytes(),
+            "строка экрана чисел для расчёта (Key::ReportSplit): строки частей легли в главный \
+             модуль (crates/core/src/i18n/, Key)",
+        ),
+        (
+            t(Lang::Ru, Key::InstallStepsChrome).as_bytes(),
+            "слова раздела «Установка» (Key::InstallStepsChrome): раздел вернулся из части \
+             pwa_part (crates/app/src/ui/pwa.rs, задача 161)",
+        ),
+        (
+            t(Lang::Ru, Key::UpdateKeepsData).as_bytes(),
+            "слова окна «Что нового» (Key::UpdateKeepsData): окно вернулось из части pwa_part \
+             (crates/app/src/ui/pwa.rs, задача 161)",
+        ),
+        (
+            b"service_date",
+            "имя поля документа service_date: разбор записей документов вернулся из части книги \
+             (Documents::load, crates/app/src/ui/documents/mod.rs, задача 161)",
+        ),
+        (
+            b"payment_days",
+            "имя поля клиента payment_days: разбор записей клиентов вернулся из части книги \
+             (Clients::load, crates/app/src/ui/clients.rs, задача 161)",
+        ),
+    ]
 }
 
 /// У каждой части ровно одна точка разреза. Точка разреза импортирует
@@ -978,25 +1013,41 @@ mod tests {
         }
     }
 
-    /// Строка части — только в части: в главном модуле она — провал, и нет
-    /// её ни в одной части — тоже, канарейка пропала.
+    /// Байты частей — только в частях: каждая канарейка в главном модуле —
+    /// провал, и нет её ни в одной части — тоже, канарейка пропала. Провалы
+    /// собираются по всем канарейкам, а не до первого (Правило 2).
     #[test]
     fn strings_of_parts_stay_in_parts() {
-        let canary = t(Lang::Ru, Key::ReportSplit).as_bytes();
         let wasm = |text: &[u8]| [b"\0asm".as_slice(), text, b"\x01\x02"].concat();
-        let other = |name: &str| (name.to_owned(), wasm(b"other"));
-        let with = |name: &str| (name.to_owned(), wasm(canary));
-        assert_eq!(
-            strings_in_parts(
-                &wasm(b"main"),
-                &[other("chunk_1.wasm"), with("split_book.wasm")]
-            ),
-            Ok(())
-        );
-        let in_main = strings_in_parts(&wasm(canary), &[with("split_book.wasm")]);
-        assert!(in_main.is_err_and(|error| error.contains("в главном модуле")));
-        let nowhere = strings_in_parts(&wasm(b"main"), &[other("split_book.wasm")]);
-        assert!(nowhere.is_err_and(|error| error.contains("ни в одной части")));
+        let all = canaries();
+        let parts_with = |skip: Option<usize>| -> Vec<(String, Vec<u8>)> {
+            let mut parts = vec![("chunk_1.wasm".to_owned(), wasm(b"other"))];
+            for (at, (canary, _)) in all.iter().enumerate() {
+                if Some(at) != skip {
+                    parts.push((format!("split_{at}.wasm"), wasm(canary)));
+                }
+            }
+            parts
+        };
+        let mut wrong = Vec::new();
+        if strings_in_parts(&wasm(b"main"), &parts_with(None)) != Ok(()) {
+            wrong.push("все канарейки в частях — а проверка провалилась".to_owned());
+        }
+        for (at, (canary, what)) in all.iter().enumerate() {
+            let in_main = strings_in_parts(&wasm(canary), &parts_with(None));
+            if !in_main
+                .is_err_and(|error| error.contains("в главном модуле") && error.contains(what))
+            {
+                wrong.push(format!("в главном модуле не замечено: {what}"));
+            }
+            let nowhere = strings_in_parts(&wasm(b"main"), &parts_with(Some(at)));
+            if !nowhere
+                .is_err_and(|error| error.contains("ни в одной части") && error.contains(what))
+            {
+                wrong.push(format!("пропажа из частей не замечена: {what}"));
+            }
+        }
+        assert!(wrong.is_empty(), "канарейки: {wrong:#?}");
     }
 
     /// Импорты и экспорты читаются из настоящего wasm.

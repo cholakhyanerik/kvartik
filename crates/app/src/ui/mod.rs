@@ -246,8 +246,15 @@ pub fn App() -> impl IntoView {
                 // (ревью 2026-11-06).
                 backups.opened(has_data || crate::store::device::Device::new().office());
                 profiles.load(&store).await;
-                clients.load(&store).await;
-                documents.load(&store, clock::today()).await;
+                // Клиентов и документы читает часть книги (задача 161), а в
+                // пустой базе их нет: первому заходу часть не нужна.
+                if empty == Some(true) {
+                    clients.none();
+                    documents.none();
+                } else {
+                    clients.load(base).await;
+                    documents.load(base, clock::today()).await;
+                }
                 let persistence = store::persistence().await;
                 storage.update(|state| state.opened(persistence));
             }

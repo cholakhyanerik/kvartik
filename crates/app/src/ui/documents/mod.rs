@@ -65,7 +65,9 @@ use super::cba::{self, CbaHint};
 use super::clients::Clients;
 use super::form::{CURRENCIES, Forms, TextField, WizardHead, currency_code, currency_key};
 use super::icon::{Icon, icon};
-use super::ledger::{IncomeActivity, IncomeKindChoice, equivalent, rate_problem};
+use super::ledger::{
+    BookView, IncomeActivity, IncomeKindChoice, book_view, equivalent, rate_problem,
+};
 use super::license::{self, IssueFree, IssueLocked, Licenses};
 use super::paper::{PaperPanel, Request};
 use super::profile::Profiles;
@@ -88,6 +90,7 @@ use list::*;
 use marks::*;
 
 pub(super) use form::{DateField, number_problem, shown_problem};
+pub(super) use list::awaiting_list;
 pub(super) use list::documents_count;
 pub use list::{Awaiting, SettlementReminder};
 // Выпуск без формы зовёт только браузерный тест документов.
@@ -146,7 +149,7 @@ impl Documents {
     /// Открыть форму нового счёта — из меню и с главного экрана. Без живого
     /// клиента формы нет: раздел скажет, что сначала нужен клиент.
     pub fn new_invoice(&self, clients: Clients) {
-        if clients.alive().is_empty() {
+        if !clients.any_alive() {
             return;
         }
         self.notice.set(None);
@@ -190,54 +193,31 @@ impl Documents {
     }
 
     /// Прочитать документы и повторы: когда база открылась и когда её
-    /// заменило восстановление из копии. Повторам, которым к дню `today`
-    /// пора, — создать черновики: транзакция записи открывается, только
-    /// когда пора. Где выпуск этого ИП выключен (задачи 41 и 116), — нет:
-    /// черновик месяца создаст устройство, которое выпускает, а созданный
-    /// и там, и здесь лёг бы после слияния копий вторым — и счёт за месяц
-    /// выпустили бы дважды. Запись устройства — напрямую, а не сигналом
-    /// настроек: этот код в главном wasm (Правило 1).
-    pub async fn load(&self, store: &Store, today: Option<Date>) {
-        let today =
-            today.filter(|_| !crate::store::device::Device::new().issue_elsewhere(store.name()));
-        let read = async {
-            let tx = store.read()?;
-            Ok::<_, StoreError>((tx.list::<Document>().await?, tx.list::<Recurring>().await?))
-        };
-        let (documents, recurrings) = match read.await {
-            Ok(read) => read,
-            Err(error) => {
-                self.state.set(State::Failed(error));
-                return;
-            }
-        };
-        let due = today.filter(|today| {
-            recurrings.records.iter().any(|recurring| {
-                documents
-                    .records
-                    .iter()
-                    .find(|document| document.id() == recurring.data().source)
-                    .is_some_and(|source| recurring.due(source, *today))
-            })
-        });
-        self.state.set(State::Ready {
-            documents: Arc::new(documents.records),
-            recurrings: Arc::new(recurrings.records),
-            unreadable: documents.unreadable + recurrings.unreadable,
-        });
-        if let Some(today) = due {
-            // Не вышло — черновики появятся при следующем открытии, а об
-            // ошибке хранилище скажет на первом же действии.
-            if let Ok((drafts, moved)) = create_due(store, today).await {
-                self.created.set(drafts.len());
-                for recurring in moved {
-                    self.put_recurring(recurring);
-                }
-                for draft in drafts {
-                    self.put(draft);
-                }
-            }
+    /// заменило восстановление из копии, — частью книги ([`read`]): разбор,
+    /// проверка и запись документов и повторов были в главном wasm, и рабочий
+    /// экран первого захода оплачивал их байтами (задача 161: вместе с частью
+    /// новой версии, клиентами и списком «Ждут оплаты» — 57,6 КБ после
+    /// brotli, docs/measurements.md, 0.0.260; Правило 1). Окно ждёт и саму часть, и чтение. Часть не
+    /// загрузилась — документы так и «читаются»: главный экран не говорит
+    /// «неоплаченных нет», а выпуск сверит документы без ключа в своей
+    /// транзакции; прочитает их следующее открытие. В пустой базе читать
+    /// нечего, и части не нужно ([`Documents::none`]).
+    pub async fn load(&self, base: Base, today: Option<Date>) {
+        if let Ok(super::split::Done::Work(work)) =
+            super::ledger::book_work(super::ledger::BookView::Documents(*self, base, today)).await
+        {
+            work.await;
         }
+    }
+
+    /// Документов нет: база пуста — первый заход, — и читать их незачем.
+    /// Без части книги: на первом заходе она делила бы канал со шрифтами.
+    pub fn none(&self) {
+        self.state.set(State::Ready {
+            documents: Arc::default(),
+            recurrings: Arc::default(),
+            unreadable: 0,
+        });
     }
 
     /// Записанный документ — на место прежнего или в конец списка.
@@ -310,6 +290,56 @@ impl Documents {
     }
 }
 
+/// Прочитать документы и повторы в `documents` — работа части книги
+/// ([`Documents::load`]). Повторам, которым к дню `today` пора, — создать
+/// черновики: транзакция записи открывается, только когда пора. Где выпуск
+/// этого ИП выключен (задачи 41 и 116), — нет: черновик месяца создаст
+/// устройство, которое выпускает, а созданный и там, и здесь лёг бы после
+/// слияния копий вторым — и счёт за месяц выпустили бы дважды. Запись
+/// устройства — напрямую, а не сигналом настроек: тот — в части настроек.
+pub(super) async fn read(documents: Documents, store: &Store, today: Option<Date>) {
+    let today =
+        today.filter(|_| !crate::store::device::Device::new().issue_elsewhere(store.name()));
+    let read = async {
+        let tx = store.read()?;
+        Ok::<_, StoreError>((tx.list::<Document>().await?, tx.list::<Recurring>().await?))
+    };
+    let (listed, recurrings) = match read.await {
+        Ok(read) => read,
+        Err(error) => {
+            documents.state.set(State::Failed(error));
+            return;
+        }
+    };
+    let due = today.filter(|today| {
+        recurrings.records.iter().any(|recurring| {
+            listed
+                .records
+                .iter()
+                .find(|document| document.id() == recurring.data().source)
+                .is_some_and(|source| recurring.due(source, *today))
+        })
+    });
+    documents.state.set(State::Ready {
+        documents: Arc::new(listed.records),
+        recurrings: Arc::new(recurrings.records),
+        unreadable: listed.unreadable + recurrings.unreadable,
+    });
+    if let Some(today) = due {
+        // Не вышло — черновики появятся при следующем открытии, а об
+        // ошибке хранилище скажет на первом же действии.
+        if let Ok((drafts, moved)) = create_due(store, today).await {
+            documents.created.set(drafts.len());
+            for recurring in moved {
+                documents.put_recurring(recurring);
+            }
+            for draft in drafts {
+                documents.put(draft);
+            }
+        }
+    }
+}
+
 /// Черновики повторов, которым к дню `today` пора, — одной транзакцией
 /// с повторами, у которых сдвинут счётчик: иначе вторая вкладка или сбой
 /// посреди записи создали бы черновик дважды.
@@ -332,9 +362,10 @@ async fn create_due(
             .iter()
             .any(|client| client.id() == source.data().client && !client.is_deleted());
         if let Some((recurring, new)) = recurring.generate(source, client_alive, today, now) {
-            // Без моментов полей, как есть: этот код — в главном wasm, а разбор
-            // моментов стоил бы первому заходу 4,6 КБ после brotli (замер задачи
-            // 116; Правило 1). Сдвигает повтор только устройство, которое
+            // Без моментов полей, как есть: так с задачи 116, когда этот код
+            // был в главном wasm и разбор моментов стоил бы первому заходу
+            // 4,6 КБ после brotli (с задачи 161 он в части книги). И моменты
+            // ему не нужны: сдвигает повтор только устройство, которое
             // выпускает (задача 41), — двух правок счётчика с двух устройств не
             // бывает, и слияние такого повтора — прежнее, по записи целиком.
             writes.put(&recurring);
@@ -550,10 +581,10 @@ pub fn DocumentsScreen(
     Effect::watch(
         move || base.replacements(),
         move |_, _, _| {
-            if let Some(store) = base.get() {
+            if base.get().is_some() {
                 ctx.mode.set(Mode::List);
                 ctx.notice.set(None);
-                leptos::task::spawn_local(async move { documents.load(&store, None).await });
+                leptos::task::spawn_local(async move { documents.load(base, None).await });
             }
         },
         false,
@@ -769,7 +800,7 @@ fn act(
             }
             // Документ уже в этом состоянии или пропал — его поменяла другая
             // вкладка: окно показывает, что в базе.
-            Ok(None) => ctx.documents.load(&store, ctx.today).await,
+            Ok(None) => ctx.documents.load(ctx.base, ctx.today).await,
             Err(problem) => failure.set(Some(problem)),
         }
     });

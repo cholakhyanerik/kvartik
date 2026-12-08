@@ -37,8 +37,9 @@ use super::form::{
     optional,
 };
 use super::icon::{Icon, icon};
+use super::ledger::BookView;
 use super::route::{Router, Screen};
-use super::split::{screen, split};
+use super::split::{Done, screen, split};
 use super::storage::error_key;
 use super::{Base, tr};
 use crate::platform::clock;
@@ -105,19 +106,30 @@ impl Clients {
     }
 
     /// Прочитать клиентов из базы: когда она открылась и когда её
-    /// заменило восстановление из копии.
-    pub async fn load(&self, store: &Store) {
-        let read = match store.read() {
-            Ok(tx) => tx.list::<Client>().await,
-            Err(error) => Err(error),
-        };
-        self.state.set(match read {
-            Ok(listed) => State::Ready {
-                clients: Arc::new(listed.records),
-                unreadable: listed.unreadable,
-            },
-            Err(error) => State::Failed(error),
+    /// заменило восстановление из копии, — частью книги ([`read`], задача
+    /// 161), как документы (`Documents::load`): их разбор в главном wasm
+    /// рабочему экрану первого захода не нужен — в пустой базе читать
+    /// нечего ([`Clients::none`]), а с данными часть книги и так грузит
+    /// карточка налога. Часть не загрузилась — клиенты так и «читаются».
+    pub async fn load(&self, base: Base) {
+        if let Ok(Done::Work(work)) = super::ledger::book_work(BookView::Clients(*self, base)).await
+        {
+            work.await;
+        }
+    }
+
+    /// Клиентов нет: база пуста, и читать их незачем — без части книги.
+    pub fn none(&self) {
+        self.state.set(State::Ready {
+            clients: Arc::default(),
+            unreadable: 0,
         });
+    }
+
+    /// Есть ли живой клиент — без поиска и сортировки [`Clients::alive`]:
+    /// «Новый счёт» из меню и главного экрана — в главном wasm.
+    pub fn any_alive(&self) -> bool {
+        self.with(|list, _| list.iter().any(|client| !client.is_deleted()))
     }
 
     /// Записанный клиент — на место прежнего или в конец списка: перечитывать
@@ -171,6 +183,21 @@ impl Clients {
             State::Loading | State::Failed(_) => T::default(),
         })
     }
+}
+
+/// Прочитать клиентов в `clients` — работа части книги ([`Clients::load`]).
+pub(super) async fn read(clients: Clients, store: &Store) {
+    let read = match store.read() {
+        Ok(tx) => tx.list::<Client>().await,
+        Err(error) => Err(error),
+    };
+    clients.state.set(match read {
+        Ok(listed) => State::Ready {
+            clients: Arc::new(listed.records),
+            unreadable: listed.unreadable,
+        },
+        Err(error) => State::Failed(error),
+    });
 }
 
 /// Что показывает раздел: список или форму.
@@ -244,10 +271,10 @@ pub fn ClientsSection(
     Effect::watch(
         move || base.replacements(),
         move |_, _, _| {
-            if let Some(store) = base.get() {
+            if base.get().is_some() {
                 ctx.mode.set(Mode::List);
                 ctx.notice.set(None);
-                leptos::task::spawn_local(async move { clients.load(&store).await });
+                leptos::task::spawn_local(async move { clients.load(base).await });
             }
         },
         false,
@@ -339,7 +366,7 @@ fn act(
             // Клиент уже в этом состоянии или пропал — его поменяла
             // другая вкладка: окно показывает, что в базе.
             Ok(None) => {
-                ctx.clients.load(&store).await;
+                ctx.clients.load(ctx.base).await;
                 ctx.mode.set(Mode::List);
             }
             Err(error) => failure.set(Some(error)),

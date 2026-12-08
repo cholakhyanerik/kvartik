@@ -474,6 +474,11 @@ pub(in crate::ui) fn documents_count(lang: Lang, count: usize) -> String {
 /// Design»): кому, номер и срок, сколько осталось и статус словом.
 /// Строка — ссылка на карточку счёта. Пока база открывается — пусто, а не
 /// «неоплаченных нет»: это было бы неправдой.
+///
+/// Сам список — из части книги ([`awaiting_list`], задача 161): документы
+/// есть, только когда в базе есть данные, а тогда часть книги и так грузит
+/// карточка налога над ним. Без живых документов неоплаченных нет — это
+/// окно говорит само, без части: первому заходу она не нужна.
 #[component]
 pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) -> impl IntoView {
     // Сегодня — один раз (Архитектура, «Время — параметр»); часы без даты —
@@ -484,7 +489,32 @@ pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) 
             .state
             .with(|state| matches!(state, State::Ready { .. }))
     });
-    // Пересчитывается, только когда меняются документы (Правило 1).
+    let any = Memo::new(move |_| documents.with(|list, _, _| list.iter().any(|d| !d.is_deleted())));
+    let none = move || view! { <p class="hint">{tr(lang, Key::HomeNoneAwaiting)}</p> };
+    view! {
+        <Show when=move || ready.get() && today.is_some()>
+            <h2>{tr(lang, Key::HomeAwaiting)}</h2>
+            {move || {
+                if any.get() {
+                    let view = BookView::Awaiting(lang, documents, clients, today);
+                    Suspend::new(async move { book_view(view).await.ok() }).into_any()
+                } else {
+                    none().into_any()
+                }
+            }}
+        </Show>
+    }
+}
+
+/// Список «ждут оплаты» или слова, что их нет, — уже в части книги
+/// ([`Awaiting`]). Пересчитывается, только когда меняются документы
+/// (Правило 1).
+pub(in crate::ui) fn awaiting_list(
+    lang: ReadSignal<Lang>,
+    documents: Documents,
+    clients: Clients,
+    today: Option<Date>,
+) -> AnyView {
     let awaiting = Memo::new(move |_| {
         let Some(today) = today else {
             return Vec::new();
@@ -497,20 +527,18 @@ pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) 
         })
     });
     view! {
-        <Show when=move || ready.get() && today.is_some()>
-            <h2>{tr(lang, Key::HomeAwaiting)}</h2>
-            <Show
-                when=move || !awaiting.with(Vec::is_empty)
-                fallback=move || view! { <p class="hint">{tr(lang, Key::HomeNoneAwaiting)}</p> }
-            >
-                <ul class="list">
-                    <For each=move || awaiting.get() key=|document| (document.id(), document.meta().modified()) let(document)>
-                        <AwaitingRow lang document clients today />
-                    </For>
-                </ul>
-            </Show>
+        <Show
+            when=move || !awaiting.with(Vec::is_empty)
+            fallback=move || view! { <p class="hint">{tr(lang, Key::HomeNoneAwaiting)}</p> }
+        >
+            <ul class="list">
+                <For each=move || awaiting.get() key=|document| (document.id(), document.meta().modified()) let(document)>
+                    <AwaitingRow lang document clients today />
+                </For>
+            </ul>
         </Show>
     }
+    .into_any()
 }
 
 /// Напоминание на главном экране (задача 23): документы, по которым пора

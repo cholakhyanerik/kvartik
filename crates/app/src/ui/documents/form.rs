@@ -434,7 +434,7 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                 // их создаёт открытие программы), и форма встанет со словами
                 // о ключе (ревью задачи 135).
                 Err(Problem::KeyNeeded) => {
-                    documents.load(&store, None).await;
+                    documents.load(ctx.base, None).await;
                     failure.set(Some(Problem::KeyNeeded));
                 }
                 Err(problem) => failure.set(Some(problem)),

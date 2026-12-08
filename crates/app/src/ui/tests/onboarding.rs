@@ -808,12 +808,9 @@ async fn install_comes_before_data_where_the_app_does_not_see_them() {
                 Some(found) => found.click(),
                 None => wrong.push(format!("{case}: нет кнопки")),
             }
-            sleep(50).await;
-            if !host
-                .text_content()
-                .unwrap_or_default()
-                .contains(t(lang, Key::InstallTitle))
-            {
+            // Раздел установки — из части wasm (задача 161): ждать его, а не
+            // время.
+            if !wait_for(&host, t(lang, Key::InstallTitle)).await {
                 wrong.push(format!("{case}: нет шага установки"));
             }
             if host

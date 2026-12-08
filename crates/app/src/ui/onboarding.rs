@@ -62,6 +62,11 @@ pub fn Welcome(
     let lang = window_lang.signal();
     // Шаг установки — и экран, на который идти после него; `None` — шаг языка.
     let installing = RwSignal::new(None::<Option<Screen>>);
+    // Раздел установки — из части wasm (задача 161): там, где он следующий
+    // шаг, часть грузится, пока человек выбирает язык, — и шаг встаёт сразу.
+    if program.install_first() {
+        leptos::task::spawn_local(super::pwa::preload());
+    }
     let close = move |screen: Option<Screen>| {
         window_lang.keep();
         open.set(false);

@@ -19,6 +19,17 @@
 //! его, а где нет — раскрывает слова, как установить в этом браузере
 //! руками. На iPhone, iPad и Mac от установки зависит, увидит ли программа
 //! данные (Правило 6), поэтому раздел стоит выше разделов о данных.
+//!
+//! В главном wasm — только то, что слушает браузер и решает, пора ли
+//! включить версию: состояния и `Program`. Разбор заметок, окно «Что нового»,
+//! слова над экраном и раздел «Установка» — своей частью wasm ([`pwa_part`],
+//! задача 161): рабочему экрану они не нужны, а в главном wasm он оплачивал
+//! их байтами (вместе с чтением клиентов и документов и списком «Ждут
+//! оплаты», ушедшими в часть книги, — 57,6 КБ после brotli;
+//! docs/measurements.md, 0.0.260; Правило 1).
+//! Пока часть грузится, раздела и окна нет; не загрузилась — тоже: заметки
+//! не прочитались, и версию браузер включит сам, когда закроют все вкладки,
+//! как и раньше при заметках, которые не читаются.
 
 use std::sync::Arc;
 
@@ -30,6 +41,7 @@ use web_sys::{HtmlElement, KeyboardEvent};
 
 use super::form::Forms;
 use super::route::Screen;
+use super::split::{Done, split};
 use super::tr;
 use crate::platform::pwa::{self as browser, Browser, Event, Pwa};
 use crate::store::device::Device;
@@ -408,18 +420,21 @@ async fn notes_on_device() -> Option<Arc<Notes>> {
 }
 
 /// Прочитать заметки пришедшей версии, чтобы узнать, новее ли она
-/// ([`NewVersion::due`]). Прочитанное прежде остаётся, пока не прочитано
-/// новое.
+/// ([`NewVersion::due`]), — частью. Прочитанное прежде остаётся, пока не
+/// прочитано новое; часть не загрузилась — заметки не прочитались.
 fn read_news(news: RwSignal<Option<Arc<Notes>>>) {
     leptos::task::spawn_local(async move {
-        news.set(notes_on_device().await);
+        if let Ok(Done::Work(work)) = pwa_part(Job::News(news)).await {
+            work.await;
+        }
     });
 }
 
 /// Заработала версия новее той, о которой человек знает, — поднять окно «Что
 /// нового». Записи о ней нет — это первый запуск или переход с версии до
 /// 0.0.63: о том, что в этой нового, сказало окно прежней. На обычном
-/// открытии здесь только чтение записи: кэши читаются после обновления.
+/// открытии здесь только чтение записи, и часть не нужна: кэши читаются
+/// после обновления.
 fn read_updated(updated: RwSignal<Option<Updated>>) {
     let Some(seen) = Device::new().seen_version() else {
         Device::new().set_seen_version(Version::CURRENT);
@@ -429,17 +444,78 @@ fn read_updated(updated: RwSignal<Option<Updated>>) {
         return;
     }
     leptos::task::spawn_local(async move {
-        // Не прочитались — запись не тронута, и окно встанет при следующем
-        // открытии.
-        let Some(notes) = notes_on_device().await else {
-            return;
-        };
-        if notes.between(seen, Version::CURRENT).next().is_some() {
-            updated.set(Some(Updated { seen, notes }));
-        } else {
-            Device::new().set_seen_version(Version::CURRENT);
+        // Часть не загрузилась — запись не тронута, и окно встанет при
+        // следующем открытии.
+        if let Ok(Done::Work(work)) = pwa_part(Job::Updated(updated, seen)).await {
+            work.await;
         }
     });
+}
+
+/// Что делает часть [`pwa_part`].
+#[derive(Clone, Copy)]
+enum Job {
+    /// Раздел «Установка».
+    Install(ReadSignal<Lang>, Program),
+    /// Окно «Что нового».
+    Dialog(ReadSignal<Lang>, Program),
+    /// Слова над экраном о новой версии.
+    Notice(ReadSignal<Lang>, Key),
+    /// Прочитать заметки пришедшей версии.
+    News(RwSignal<Option<Arc<Notes>>>),
+    /// Прочитать заметки после обновления: есть ли что сказать о версиях
+    /// новее `seen`.
+    Updated(RwSignal<Option<Updated>>, Version),
+}
+
+split! {
+    /// Новая версия и установка — своей частью wasm (`ui/split.rs`, задача
+    /// 161): разбор заметок, окно «Что нового», слова над экраном и раздел
+    /// «Установка» с его словами для каждого браузера. Нужна она после
+    /// обновления, у новой версии и в браузере, а не у рабочего экрана.
+    fn pwa_part(job: Job) -> Done, preload preload_pwa {
+        match job {
+            Job::Install(lang, program) => Done::View(view! { <InstallBody lang program /> }.into_any()),
+            Job::Dialog(lang, program) => Done::View(view! { <UpdateCard lang program /> }.into_any()),
+            Job::Notice(lang, key) => Done::View(
+                view! {
+                    <div class="notice" role="status">
+                        <p>{tr(lang, key)}</p>
+                    </div>
+                }
+                .into_any(),
+            ),
+            Job::News(news) => Done::Work(Box::pin(async move {
+                news.set(notes_on_device().await);
+            })),
+            Job::Updated(updated, seen) => Done::Work(Box::pin(async move {
+                // Не прочитались — запись не тронута, и окно встанет при
+                // следующем открытии.
+                let Some(notes) = notes_on_device().await else {
+                    return;
+                };
+                if notes.between(seen, Version::CURRENT).next().is_some() {
+                    updated.set(Some(Updated { seen, notes }));
+                } else {
+                    Device::new().set_seen_version(Version::CURRENT);
+                }
+            })),
+        }
+    }
+}
+
+/// Загрузить часть новой версии и установки в память — заранее, со всеми
+/// частями (`split::preload`): весть о новой версии из другой вкладки
+/// приходит, когда новый service worker уже удалил кэш прежнего, и часть
+/// этой сборки пришлось бы просить у сайта, где её уже нет. И на экране
+/// первого запуска, где следующий шаг — установка (`ui/onboarding.rs`).
+pub(super) async fn preload() {
+    let _ = preload_pwa().await;
+}
+
+/// Вид из части: пока она грузится или если не загрузилась — ничего.
+fn from_part(job: Job) -> impl IntoView {
+    Suspend::new(async move { pwa_part(job).await.ok().map(Done::view) })
 }
 
 /// Окно «Что нового» на языке окна (задача 67): уже после обновления, поверх
@@ -449,11 +525,12 @@ fn read_updated(updated: RwSignal<Option<Updated>>) {
 ///
 /// Рисуется заново, только когда окно встаёт или уходит (`Memo`): иначе
 /// любая весть браузера пересобрала бы его, и фокус с кнопки прыгал бы на
-/// заголовок.
+/// заголовок. Само окно — из части: встаёт оно, только когда часть уже
+/// прочитала заметки, и рисуется в том же кадре.
 #[component]
 pub fn UpdateDialog(lang: ReadSignal<Lang>, program: Program) -> impl IntoView {
     let shown = Memo::new(move |_| program.blocks());
-    move || shown.get().then(|| view! { <UpdateCard lang program /> })
+    move || shown.get().then(|| from_part(Job::Dialog(lang, program)))
 }
 
 /// Само окно. Фокус — на его заголовке, после кадра: к нему окно уже
@@ -531,63 +608,65 @@ fn UpdateNews(lang: ReadSignal<Lang>, program: Program) -> impl IntoView {
 
 /// Слова над экраном о новой версии: пришла, пока открыта форма, — и включится
 /// сама, когда форму сохранят или закроют; или включается прямо сейчас. Пусто
-/// в остальное время.
+/// в остальное время. Слова — из части: о версии окно знает, только когда
+/// часть прочитала её заметки, и рисуются они в том же кадре.
 #[component]
 pub fn UpdateNotice(lang: ReadSignal<Lang>, program: Program, forms: Forms) -> impl IntoView {
     let shown = Memo::new(move |_| program.notice(forms));
-    move || {
-        shown.get().map(|key| {
-            view! {
-                <div class="notice" role="status">
-                    <p>{tr(lang, key)}</p>
-                </div>
-            }
-        })
-    }
+    move || shown.get().map(|key| from_part(Job::Notice(lang, key)))
 }
 
 /// Раздел «Установка» на языке окна — блоком, как карточки под ним (стиль
 /// `.install`). Есть всегда, пока программа не установлена (задача 55):
 /// кнопка задаёт вопрос браузера, а нет его — раскрывает слова, как
 /// установить программу в этом браузере руками. Пусто в установленной.
+/// Сам раздел — из части ([`InstallBody`]): его слова для каждого браузера
+/// рабочему экрану не нужны.
 ///
 /// Рисуется заново, только когда программу установили (`Memo`): вопрос
 /// браузера приходит, когда раздел уже на экране, и фокус с кнопки не
-/// должен пропадать. Слова раскрываются под кнопкой, а не заменяют её:
-/// второе нажатие их прячет (`aria-expanded`). Спрятанных слов нет и в
-/// разметке: в армянских — английские названия пунктов меню, и проверка
-/// смены языка (`ui/tests.rs`) приняла бы их за непереведённые строки.
+/// должен пропадать.
 #[component]
 pub fn InstallSection(lang: ReadSignal<Lang>, program: Program) -> impl IntoView {
     let offered = Memo::new(move |_| program.install.get() != Install::Installed);
-    let words = Words::of(program.browser);
     move || {
-        offered.get().then(|| {
-            let state = move || program.install.get();
-            let open = move || state() == Install::Manual && program.steps.get();
-            // Раскрывает слова кнопка, только пока вопроса браузера нет.
-            let expanded = move || (state() == Install::Manual).then(|| open().to_string());
-            view! {
-                <section class="install">
-                    <h2>{tr(lang, Key::InstallTitle)}</h2>
-                    <p>{tr(lang, words.about)}</p>
-                    <button
-                        type="button"
-                        aria-expanded=expanded
-                        disabled=move || state() == Install::Asking
-                        on:click=move |_| program.press_install()
-                    >
-                        <span class="label">{tr(lang, Key::InstallButton)}</span>
-                    </button>
-                    {move || open().then(|| view! {
-                        <div class="install-steps">
-                            <p>{tr(lang, words.steps)}</p>
-                            <p class="hint">{tr(lang, words.hint)}</p>
-                        </div>
-                    })}
-                </section>
-            }
-        })
+        offered
+            .get()
+            .then(|| from_part(Job::Install(lang, program)))
+    }
+}
+
+/// Раздел «Установка» — уже в части. Слова раскрываются под кнопкой, а не
+/// заменяют её: второе нажатие их прячет (`aria-expanded`). Спрятанных слов
+/// нет и в разметке: в армянских — английские названия пунктов меню,
+/// и проверка смены языка (`ui/tests.rs`) приняла бы их за непереведённые
+/// строки.
+#[component]
+fn InstallBody(lang: ReadSignal<Lang>, program: Program) -> impl IntoView {
+    let words = Words::of(program.browser);
+    let state = move || program.install.get();
+    let open = move || state() == Install::Manual && program.steps.get();
+    // Раскрывает слова кнопка, только пока вопроса браузера нет.
+    let expanded = move || (state() == Install::Manual).then(|| open().to_string());
+    view! {
+        <section class="install">
+            <h2>{tr(lang, Key::InstallTitle)}</h2>
+            <p>{tr(lang, words.about)}</p>
+            <button
+                type="button"
+                aria-expanded=expanded
+                disabled=move || state() == Install::Asking
+                on:click=move |_| program.press_install()
+            >
+                <span class="label">{tr(lang, Key::InstallButton)}</span>
+            </button>
+            {move || open().then(|| view! {
+                <div class="install-steps">
+                    <p>{tr(lang, words.steps)}</p>
+                    <p class="hint">{tr(lang, words.hint)}</p>
+                </div>
+            })}
+        </section>
     }
 }
 

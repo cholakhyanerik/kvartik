@@ -60,6 +60,10 @@ pub fn Home(
     // и отодвигала их (полный прогон 2026-11-10, п. 21). С главного экрана
     // она не уходит (Правило 2).
     let first = program.install_first();
+    // Раздел — из части wasm (задача 161), и пока стоит экран первого
+    // запуска, главного не видно: часть не делит первый заход со шрифтами.
+    // На iPhone, iPad и Mac её загрузил шаг установки того экрана.
+    let install = move || (!welcome.get()).then(|| view! { <InstallSection lang program /> });
     view! {
         // Заголовок — сам день, без «Здравствуйте» (задача 132): строкой
         // приветствия под днём он отодвигал главное за первый экран телефона,
@@ -84,7 +88,7 @@ pub fn Home(
             <BackupChip lang backups home=true />
         </div>
         <BackupReminder lang backups />
-        {first.then(|| view! { <InstallSection lang program /> })}
+        {first.then_some(install)}
         // Введённое в калькуляторе лендинга — до первых шагов: первый шаг —
         // тот же профиль.
         <HandoffOffer card welcome />
@@ -97,7 +101,7 @@ pub fn Home(
             </div>
         </Show>
         <Awaiting lang documents clients />
-        {(!first).then(|| view! { <InstallSection lang program /> })}
+        {(!first).then_some(install)}
         // «Новый счёт» — главное действие (задача 132): на телефоне круглой
         // кнопкой над вкладками, как у счетов, — на первом экране, а не
         // после всего, что ждёт внимания; на компьютере — как было, в конце

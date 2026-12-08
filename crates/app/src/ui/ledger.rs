@@ -51,7 +51,7 @@ use super::icon::{Icon, icon};
 use super::office;
 use super::profile::Profiles;
 use super::route::{Router, Screen};
-use super::split::{screen, split};
+use super::split::{Done, screen, split};
 use super::storage::error_key;
 use super::tax;
 use super::{Base, tr};
@@ -142,7 +142,7 @@ pub fn LedgerScreen(
     view! {
         <h1 tabindex="-1">{tr(lang, Key::LedgerTitle)}</h1>
         <BackupChip lang backups nudge=true />
-        {screen(lang, router, Screen::Ledger, move || book_part(BookView::Ledger(ctx)))}
+        {screen(lang, router, Screen::Ledger, move || book_view(BookView::Ledger(ctx)))}
     }
 }
 
@@ -163,6 +163,17 @@ pub(super) enum BookView {
     /// открытии программы, у всех: подсказка курса — в части книги
     /// и документов, и своя часть ради запроса умножила бы общие куски.
     Rates,
+    /// Прочитать документы и повторы (`Documents::load`, задача 161): их
+    /// разбор в главном wasm стоил рабочему экрану байтов, а нужны они, только
+    /// когда в базе есть данные, — тогда эту часть и так грузит карточка
+    /// налога главного экрана. Отдаёт работу (`Done::Work`), а не вид.
+    Documents(Documents, Base, Option<Date>),
+    /// Прочитать клиентов (`Clients::load`, задача 161) — так же, работой.
+    Clients(Clients, Base),
+    /// Список «ждут оплаты» главного экрана (`documents::Awaiting`, задача
+    /// 161): он есть, только когда есть документы, — тогда эту часть и так
+    /// грузит карточка налога над ним. Сегодня — тот же день, что у карточки.
+    Awaiting(ReadSignal<Lang>, Documents, Clients, Option<Date>),
 }
 
 split! {
@@ -171,19 +182,44 @@ split! {
     /// частями: правила — с формами, книгу — с копией, — и программа разреза
     /// завела бы 28 лишних кусков (замер 0.0.47; CLAUDE.md, Правило 6).
     /// Автокопия на экране копии — тоже здесь: своя часть у неё завела 13
-    /// лишних кусков (замер задачи 29).
-    pub(super) fn book_part(view: BookView) -> AnyView, preload preload_book {
+    /// лишних кусков (замер задачи 29). И чтение документов и клиентов
+    /// (задача 161).
+    pub(super) fn book_part(view: BookView) -> Done, preload preload_book {
         match view {
-            BookView::Ledger(ctx) => view! { <LedgerBody ctx /> }.into_any(),
-            BookView::Tax(ctx, part) => tax::content(ctx, part),
-            BookView::Auto(view) => backup::auto_view(view),
-            BookView::Office(view) => office::view(view),
+            BookView::Ledger(ctx) => Done::View(view! { <LedgerBody ctx /> }.into_any()),
+            BookView::Tax(ctx, part) => Done::View(tax::content(ctx, part)),
+            BookView::Auto(view) => Done::View(backup::auto_view(view)),
+            BookView::Office(view) => Done::View(office::view(view)),
             BookView::Rates => {
                 super::cba::start();
-                ().into_any()
+                Done::View(().into_any())
             }
+            BookView::Documents(documents, base, today) => Done::Work(Box::pin(async move {
+                if let Some(store) = base.get() {
+                    super::documents::read(documents, &store, today).await;
+                }
+            })),
+            BookView::Awaiting(lang, documents, clients, today) => Done::View(
+                super::documents::awaiting_list(lang, documents, clients, today),
+            ),
+            BookView::Clients(clients, base) => Done::Work(Box::pin(async move {
+                if let Some(store) = base.get() {
+                    super::clients::read(clients, &store).await;
+                }
+            })),
         }
     }
+}
+
+/// Вид из части книги.
+pub(super) async fn book_view(view: BookView) -> Result<AnyView, SplitLoaderError> {
+    book_part(view).await.map(Done::view)
+}
+
+/// Работа из части книги — чтение клиентов и документов (`Clients::load`,
+/// `Documents::load`).
+pub(super) async fn book_work(view: BookView) -> Result<Done, SplitLoaderError> {
+    book_part(view).await
 }
 
 /// Начать обновлять курсы ЦБ — частью книги. Зовёт загрузка частей
@@ -195,17 +231,17 @@ pub(super) async fn start_rates() {
 /// Налог — карточку или экран — из части книги (`ui/tax.rs`). В тестах
 /// функция части видна только своему модулю (`split!`).
 pub(super) async fn tax_part(ctx: tax::Ctx, part: tax::Part) -> Result<AnyView, SplitLoaderError> {
-    book_part(BookView::Tax(ctx, part)).await
+    book_view(BookView::Tax(ctx, part)).await
 }
 
 /// Автокопия на экране копии — из части книги.
 pub(super) async fn auto_part(view: AutoView) -> Result<AnyView, SplitLoaderError> {
-    book_part(BookView::Auto(view)).await
+    book_view(BookView::Auto(view)).await
 }
 
 /// Полоса открытого ИП и экран списка ИП — из части книги.
 pub(super) async fn office_view(view: office::OfficeView) -> Result<AnyView, SplitLoaderError> {
-    book_part(BookView::Office(view)).await
+    book_view(BookView::Office(view)).await
 }
 
 /// Где записи книги.

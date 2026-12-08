@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.260",
+      "date": "2026-12-08",
+      "hy": [
+        "Առաջին բացման ժամանակ ծրագիրն ավելի արագ է պատրաստ աշխատանքի. դրա հիմնական մասը, որը ներբեռնում է յուրաքանչյուր նոր օգտատեր, գրեթե մեկ քառորդով փոքր է։ Նոր տարբերակի պատուհանը, «Տեղադրում» բաժինը և «Սպասում են վճարման» ցանկը բեռնվում են առանձին և աշխատում են նախկինի պես։"
+      ],
+      "ru": [
+        "На первом заходе программа готова к работе быстрее: её главная часть, которую скачивает каждый новый человек, стала почти на четверть меньше. Окно о новой версии, раздел «Установка» и список «Ждут оплаты» загружаются отдельно и работают, как раньше."
+      ],
+      "en": [
+        "On a first visit, the app is ready to work sooner: its main part, which every new user downloads, is almost a quarter smaller. The new-version window, the “Installing the app” section and the “Awaiting payment” list load separately and work as before."
+      ]
+    },
+    {
       "version": "0.0.259",
       "date": "2026-12-08",
       "hy": [
@@ -269,22 +282,6 @@
       ],
       "en": [
         "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.240",
-      "date": "2026-12-04",
-      "hy": [
-        "Եթե վճարումը նշելուց հետո եռամսյակը կրկին բացվել և փակվել է ավելի մեծ հարկով, նշումն այլևս այն չի ծածկում. հարկի էկրանը խնդրում է վճարել տարբերությունը և կրկին նշել օրը, իսկ գլխավոր էկրանը կրկին հիշեցնում է ժամկետի մասին։",
-        "Եռամսյակը, որը փակվել է, երբ ծրագիրը դեռ չէր կարող նշել վճարումը, այլևս «Ժամկետն անցել է» չի գրում. փոխարենը՝ «Նշեք վճարման օրը»։"
-      ],
-      "ru": [
-        "Если после отметки уплаты квартал открыли снова и закрыли с налогом больше, отметка его больше не покрывает: экран налога просит заплатить разницу и отметить день ещё раз, а главная снова напоминает о сроке.",
-        "Квартал, закрытый, когда программа ещё не умела отмечать уплату, больше не пишет «Срок прошёл»: вместо этого — «Отметьте день уплаты»."
-      ],
-      "en": [
-        "If a quarter was reopened after you marked its tax paid and then closed again with a bigger tax, the mark no longer covers it: the Tax screen asks you to pay the difference and mark the day again, and the home screen reminds you of the deadline again.",
-        "A quarter closed before the app could mark payments no longer says “The deadline was …”: instead it says “Mark the day you paid”."
       ]
     }
   ]
