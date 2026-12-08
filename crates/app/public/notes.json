@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.259",
+      "date": "2026-12-08",
+      "hy": [
+        "Եթե նախորդ տարվա շրջանառությունը գերազանցում է շրջանառության հարկի շեմը, «Գլխավոր» էկրանի հարկի քարտում այլևս չի գրվում «Վճարելու հարկ 0 ֏». այդ հարկը հաշվարկում է հաշվապահը։",
+        "Այս տարբերակով արված պահուստային պատճենը նախորդ տարբերակները չեն բացի և կասեն ինչու, իսկ նախորդ պատճենները բացվում են, ինչպես առաջ։"
+      ],
+      "ru": [
+        "Если оборот прошлого года больше порога налога с оборота, карточка налога на «Главной» больше не пишет «Налог к уплате 0 ֏»: этот налог считает бухгалтер.",
+        "Резервную копию, сделанную этой версией, прежние версии не откроют и скажут почему, а прежние копии открываются, как раньше."
+      ],
+      "en": [
+        "If last year’s turnover is over the turnover tax threshold, the tax card on Home no longer says “Tax to pay 0 ֏”: that tax is for your accountant to calculate.",
+        "Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
+      ]
+    },
+    {
       "version": "0.0.258",
       "date": "2026-12-08",
       "hy": [
@@ -269,25 +285,6 @@
       "en": [
         "If a quarter was reopened after you marked its tax paid and then closed again with a bigger tax, the mark no longer covers it: the Tax screen asks you to pay the difference and mark the day again, and the home screen reminds you of the deadline again.",
         "A quarter closed before the app could mark payments no longer says “The deadline was …”: instead it says “Mark the day you paid”."
-      ]
-    },
-    {
-      "version": "0.0.239",
-      "date": "2026-12-04",
-      "hy": [
-        "Եռամսյակի հարկի վճարումն այժմ կարելի է նշել. «Ինչպես փակել եռամսյակը» քարտում կա չորրորդ քայլը՝ «Հարկի վճարում», իսկ փակված եռամսյակի ամփոփման տակ՝ նույնը։ Նշեք վճարման օրը, հետո սեղմեք «Հարկը վճարված է»։",
-        "Եթե փակված եռամսյակի հարկի վճարումը նշված չէ, եռամսյակն այլևս ավարտված չի համարվում. գլխավոր էկրանը հիշեցնում է նրա ժամկետի մասին, իսկ «Ժամկետներ» էկրանը գրում է՝ «վճարումը նշված չէ»։",
-        "Երբ եռամսյակի փակման և նշված վճարման օրերն ուշ չեն օրենքով վերջին օրից, ամփոփումն ասում է՝ «Ոչ մի ժամկետ բաց չի թողնվել»։"
-      ],
-      "ru": [
-        "Уплату налога квартала теперь можно отметить: в карточке «Как закрыть квартал» — четвёртый шаг «Уплата налога», и то же под итогом закрытого квартала. Укажите день уплаты и нажмите «Налог оплачен».",
-        "Закрытый квартал, у которого уплата налога не отмечена, больше не считается сделанным: главная напоминает о его сроке, а экран «Сроки» пишет «уплата не отмечена».",
-        "Когда и закрытие, и отмеченный день уплаты не позже последнего дня по закону, итог говорит: «Ни один срок не пропущен»."
-      ],
-      "en": [
-        "You can now mark the quarter's tax as paid: the “How to close the quarter” card has a fourth step, “Paying the tax”, and the same sits under the summary of a closed quarter. Enter the day paid and tap “Tax paid”.",
-        "A closed quarter whose tax payment isn't marked no longer counts as done: the home screen reminds you of its deadline, and the Deadlines screen says “payment not marked”.",
-        "When both the closing and the marked day paid are no later than the last day by law, the summary says: “No deadline missed”."
       ]
     }
   ]

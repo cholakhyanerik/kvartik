@@ -3772,3 +3772,109 @@ fn the_joined_quarter_keeps_the_gaps_of_the_micro_period() {
     }
     assert!(wrong.is_empty(), "пропуски периода микро: {wrong:#?}");
 }
+
+/// ՍՊԸ с кодом 62.01.0, зарегистрированный давно; `related` — его ответ
+/// о взаимосвязанных лицах (задача 148, этап 2).
+fn llc(related: Option<Related>) -> ProfileData {
+    ProfileData {
+        form: crate::model::profile::LegalForm::Llc,
+        related,
+        ..profile(&["62.01.0"])
+    }
+}
+
+/// Взаимосвязанные лица ՍՊԸ (НК, ст. 30, ч. 1): без ответа в профиле
+/// квартал неполон и не закрывается; «нет» — обычный квартал налога
+/// с оборота; «есть с 20 августа 2026 года» — с этого дня до конца года
+/// налога с оборота нет, а доход до него — в налоге (ст. 255, ч. 1, п. 3):
+/// квартал до связи — обычный и закрывается, в следующие годы режима нет
+/// с 1 января при любом обороте (ст. 254, ч. 3, п. 5), и в году
+/// микропредпринимательства тоже (ст. 267, ч. 5, п. 6; ст. 268, ч. 1, п. 3).
+/// У ԱՁ ответа не бывает, и пропуска нет (задача 148, этап 2). Ожидаемое —
+/// по тексту статей и вручную: 1 % от 1 000 000 ֏ — 10 000 ֏.
+#[test]
+fn related_parties_close_turnover_tax_to_an_llc() {
+    let q = quarter(2026, 3);
+    let after = day(2026, 10, 25);
+    let since = Related::Since(day(2026, 8, 20));
+    let rows = [
+        income(day(2026, 5, 15), 1_000_000, None),
+        income(day(2026, 8, 10), 1_000_000, None),
+        income(day(2026, 8, 25), 500_000, None),
+    ];
+    let mut wrong = Vec::new();
+
+    let unanswered = tax(Some(&llc(None)), &rows, &[], q);
+    if !unanswered.gaps.related || unanswered.complete() || unanswered.closable(after) {
+        wrong.push(format!("без ответа: {:?}", unanswered.gaps));
+    }
+    if unanswered.regime != Regime::Turnover || unanswered.known().is_some() {
+        wrong.push(format!("без ответа режим: {:?}", unanswered.regime));
+    }
+
+    let unrelated = tax(Some(&llc(Some(Related::No))), &rows, &[], q);
+    let ie = tax(Some(&profile(&["62.01.0"])), &rows, &[], q);
+    if unrelated.gaps.related || !unrelated.closable(after) {
+        wrong.push(format!("«нет»: {:?}", unrelated.gaps));
+    }
+    // Тот же квартал, что у ԱՁ с тем же кодом: 1 % от 1 500 000 ֏.
+    if unrelated.known() != Some(15_000) || ie.known() != Some(15_000) || ie.gaps.related {
+        wrong.push(format!(
+            "«нет» и ԱՁ: {:?} {:?} {:?}",
+            unrelated.known(),
+            ie.known(),
+            ie.gaps
+        ));
+    }
+
+    // Квартал до связи — обычный: налог с оборота, закрывается.
+    let before = tax(Some(&llc(Some(since))), &rows, &[], quarter(2026, 2));
+    if before.regime != Regime::Turnover || before.known() != Some(10_000) || before.gaps.related {
+        wrong.push(format!(
+            "квартал до связи: {:?} {:?}",
+            before.regime,
+            before.known()
+        ));
+    }
+    // Квартал связи: с 20 августа — нет, доход 10 августа — в налоге.
+    let related = tax(Some(&llc(Some(since))), &rows, &[], q);
+    let left = Regime::Left {
+        from: day(2026, 8, 20),
+        why: Leaving::Related,
+    };
+    if related.regime != left
+        || related.tax != 10_000
+        || related.known().is_some()
+        || related.closable(after)
+        || related.gaps.related
+    {
+        wrong.push(format!(
+            "квартал связи: {:?} {} {:?}",
+            related.regime, related.tax, related.gaps
+        ));
+    }
+    // Следующий год — с 1 января, и без единого дохода: связь, а не оборот.
+    let next = tax(Some(&llc(Some(since))), &[], &[], quarter(2027, 1));
+    if next.regime
+        != (Regime::Left {
+            from: day(2027, 1, 1),
+            why: Leaving::Related,
+        })
+    {
+        wrong.push(format!("следующий год: {:?}", next.regime));
+    }
+    // И в году микропредпринимательства.
+    let mut micro = llc(Some(since));
+    micro.micro.insert(2026);
+    let micro = tax(Some(&micro), &rows, &[], q);
+    if micro.regime != left || micro.micro() {
+        wrong.push(format!("связь в году микро: {:?}", micro.regime));
+    }
+    let mut micro = llc(None);
+    micro.micro.insert(2026);
+    let micro = tax(Some(&micro), &rows, &[], q);
+    if !micro.gaps.related || micro.regime != Regime::Micro {
+        wrong.push(format!("без ответа в году микро: {:?}", micro.gaps));
+    }
+    assert!(wrong.is_empty(), "взаимосвязанные лица ՍՊԸ: {wrong:#?}");
+}

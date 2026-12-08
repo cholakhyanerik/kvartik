@@ -35,6 +35,7 @@ const SAMPLE: &str = concat!(
     r#""micro":[2027,2028],"micro_applied":{"2027":"2027-02-10"},"#,
     r#""turnover_after_micro":{"2027":"2027-09-08"},"#,
     r#""director":{"name":{"hy":"","ru":"","en":""},"position":{"hy":"","ru":"","en":""}},"#,
+    r#""related":null,"#,
     r#""person":{"birth_year":1970,"pension_joined":true,"pension_applied":"2019-03-14","#,
     r#""residency":"foreign_with_status","resident":false,"registered":"2022-05-12","#,
     r#""turnover_applied":"2022-05-30","#,
@@ -50,13 +51,15 @@ const EMPTY: &str = concat!(
     r#""activities":[],"kinds":{},"regime":null,"micro":[],"micro_applied":{},"#,
     r#""turnover_after_micro":{},"#,
     r#""director":{"name":{"hy":"","ru":"","en":""},"position":{"hy":"","ru":"","en":""}},"#,
+    r#""related":null,"#,
     r#""person":{"birth_year":null,"pension_joined":null,"pension_applied":null,"residency":null,"#,
     r#""resident":null,"registered":null,"turnover_applied":null,"stops":[]}}}"#
 );
 
 /// Профиль ՍՊԸ (задача 148): название без формы, директор-подписант, о самом
 /// человеке — ничего, а день регистрации и заявления о налоге с оборота —
-/// есть. ՀՎՀՀ выдуманный, с нулём впереди, как у организаций.
+/// есть, и ответ «взаимосвязанных лиц нет» (этап 2). ՀՎՀՀ выдуманный, с нулём
+/// впереди, как у организаций.
 const LLC: &str = concat!(
     r#"{"meta":{"id":"3b9e6d14-7c2a-4f80-a5d1-8e0c4b2f6a97","modified":1765000000000,"deleted":null},"#,
     r#""data":{"form":"llc","#,
@@ -69,6 +72,7 @@ const LLC: &str = concat!(
     r#""micro":[],"micro_applied":{},"turnover_after_micro":{},"#,
     r#""director":{"name":{"hy":"Աննա Հակոբյան","ru":"Анна Акопян","en":"Anna Hakobyan"},"#,
     r#""position":{"hy":"Տնօրեն","ru":"Директор","en":"Director"}},"#,
+    r#""related":"no","#,
     r#""person":{"birth_year":null,"pension_joined":null,"pension_applied":null,"residency":null,"#,
     r#""resident":null,"registered":"2026-12-01","turnover_applied":"2026-12-10","stops":[]}}}"#
 );
@@ -133,6 +137,11 @@ fn data_shape_is_pinned() {
     assert_eq!(serde_json::to_string(&empty).ok().as_deref(), Some(EMPTY));
     assert_eq!(data.form, LegalForm::Ie, "ԱՁ");
     assert!(data.director.is_empty());
+    assert_eq!(
+        data.related, None,
+        "у ԱՁ ответа о взаимосвязанных лицах нет"
+    );
+    assert!(data.pays_for_self());
 }
 
 /// Профиль ՍՊԸ читается в ожидаемые значения, его запись — слово в слово
@@ -147,6 +156,11 @@ fn an_llc_profile_is_pinned_and_named_with_its_form() {
     assert_eq!(data.director.position.get(Lang::En).as_str(), "Director");
     assert!(!data.director.is_empty());
     assert!(!data.person.is_personal());
+    assert_eq!(data.related, Some(Related::No));
+    assert!(
+        !data.pays_for_self(),
+        "у ՍՊԸ годовых платежей «за себя» нет"
+    );
     assert_eq!(data.person.registered, Some(day(2026, 12, 1)));
     assert_eq!(data.person.turnover_applied, Some(day(2026, 12, 10)));
     assert_eq!(serde_json::to_string(&profile).ok().as_deref(), Some(LLC));
@@ -261,9 +275,12 @@ fn the_longest_llc_name_keeps_its_form() {
 fn profiles_without_form_still_read() {
     let old = SAMPLE
         .replacen(r#""form":"ie","#, "", 1)
-        .replacen(NO_DIRECTOR, "", 1);
+        .replacen(NO_DIRECTOR, "", 1)
+        .replacen(r#""related":null,"#, "", 1);
     assert!(
-        !old.contains(r#""form""#) && !old.contains(r#""director""#),
+        !old.contains(r#""form""#)
+            && !old.contains(r#""director""#)
+            && !old.contains(r#""related""#),
         "{old}"
     );
     let profile: Profile = serde_json::from_str(&old).expect("профиль версии 29 читается");
@@ -275,9 +292,43 @@ fn profiles_without_form_still_read() {
     );
 }
 
+/// Профиль ՍՊԸ версии формата 30 — без ответа о взаимосвязанных лицах —
+/// читается без ответа, а не «нет»: «нет значения» — не ответ (Правило 6),
+/// и записывается уже с полем (Правило 2; задача 148, этап 2).
+#[test]
+fn llc_profiles_without_an_answer_still_read() {
+    let old = LLC.replacen(r#""related":"no","#, "", 1);
+    assert!(!old.contains(r#""related""#), "{old}");
+    let profile: Profile = serde_json::from_str(&old).expect("профиль версии 30 читается");
+    assert_eq!(profile.data().form, LegalForm::Llc);
+    assert_eq!(profile.data().related, None);
+    assert_eq!(
+        serde_json::to_string(&profile).ok().as_deref(),
+        Some(
+            LLC.replacen(r#""related":"no""#, r#""related":null"#, 1)
+                .as_str()
+        )
+    );
+    let related = LLC.replacen(
+        r#""related":"no""#,
+        r#""related":{"since":"2026-12-05"}"#,
+        1,
+    );
+    let profile: Profile = serde_json::from_str(&related).expect("ответ «есть с дня» читается");
+    assert_eq!(
+        profile.data().related,
+        Some(Related::Since(day(2026, 12, 5)))
+    );
+    assert_eq!(
+        serde_json::to_string(&profile).ok().as_deref(),
+        Some(related.as_str())
+    );
+}
+
 /// Данные чужой правовой формы — порча при чтении и отказ команды: у ՍՊԸ —
-/// данные человека для годовых платежей ԱՁ, у ԱՁ — директор; незнакомая
-/// форма — тоже порча, а не ԱՁ (задача 148).
+/// данные человека для годовых платежей ԱՁ, у ԱՁ — директор и ответ
+/// о взаимосвязанных лицах; незнакомая форма — тоже порча, а не ԱՁ (задача
+/// 148).
 #[test]
 fn data_of_the_other_form_is_corruption() {
     let director = r#""director":{"name":{"hy":"","ru":"Анна Акопян","en":""},"position":{"hy":"","ru":"","en":""}},"#;
@@ -296,6 +347,13 @@ fn data_of_the_other_form_is_corruption() {
         SAMPLE.replace(r#""form":"ie""#, r#""form":"llc""#),
         SAMPLE.replace(NO_DIRECTOR, director),
         LLC.replace(r#""position":{"#, r#""title":{"#),
+        SAMPLE.replace(r#""related":null"#, r#""related":"no""#),
+        SAMPLE.replace(r#""related":null"#, r#""related":{"since":"2026-12-05"}"#),
+        LLC.replace(r#""related":"no""#, r#""related":true"#),
+        LLC.replace(r#""related":"no""#, r#""related":"yes""#),
+        LLC.replace(r#""related":"no""#, r#""related":{"since":"2026-13-01"}"#),
+        LLC.replace(r#""related":"no""#, r#""related":{"since":null}"#),
+        LLC.replace(r#""related":"no""#, r#""related":{"from":"2026-12-05"}"#),
     ];
     let mut wrong = Vec::new();
     for (index, text) in cases.iter().enumerate() {
@@ -311,9 +369,14 @@ fn data_of_the_other_form_is_corruption() {
     personal.person.birth_year = Some(1980);
     let mut directed = ProfileData::default();
     directed.director.position.en = line("Director");
+    let related = ProfileData {
+        related: Some(Related::No),
+        ..ProfileData::default()
+    };
     for (name, data) in [
         ("ՍՊԸ с годом рождения", personal),
         ("ԱՁ с директором", directed),
+        ("ԱՁ с ответом о взаимосвязанных лицах", related),
     ] {
         if Profile::save(Some(llc.clone()), data, at(1_000)) != Err(ProfileError::NotOfForm) {
             wrong.push(format!("команда приняла {name}"));
@@ -333,7 +396,9 @@ fn the_form_keeps_what_it_does_not_show() {
     existing.micro = BTreeSet::from([2027]);
     existing.micro_applied = BTreeMap::from([(2027, day(2027, 2, 10))]);
     existing.turnover_after_micro = BTreeMap::from([(2027, day(2027, 9, 8))]);
-    // Так собирает данные форма окна: ԱՁ, без директора и дней.
+    existing.related = Some(Related::Since(day(2026, 12, 5)));
+    // Так собирает данные форма окна: ԱՁ, без директора, дней и ответа
+    // о взаимосвязанных лицах.
     let mut typed = ProfileData {
         phone: line("+374 10 123456"),
         micro: BTreeSet::from([2027]),
@@ -343,6 +408,10 @@ fn the_form_keeps_what_it_does_not_show() {
     typed.keep_unshown(&existing);
     assert_eq!(typed.form, LegalForm::Llc);
     assert_eq!(typed.director, existing.director);
+    assert_eq!(
+        typed.related, existing.related,
+        "ответ — из профиля (этап 2)"
+    );
     assert_eq!(typed.micro_applied, existing.micro_applied);
     assert_eq!(typed.turnover_after_micro, existing.turnover_after_micro);
     assert_eq!(typed.name.hy.as_str(), "Նոր անուն", "имя — из формы");

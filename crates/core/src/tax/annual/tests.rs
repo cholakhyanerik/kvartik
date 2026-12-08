@@ -1678,3 +1678,81 @@ fn a_closing_code_on_the_registration_day_leaves_no_turnover_month() {
     }
     assert!(wrong.is_empty(), "код в день регистрации: {wrong:#?}");
 }
+
+/// ՍՊԸ, зарегистрированный 1 марта 2026 года: года рождения, пенсии
+/// и проживания у него нет и быть не может.
+fn llc() -> ProfileData {
+    ProfileData {
+        form: crate::model::profile::LegalForm::Llc,
+        related: Some(crate::model::profile::Related::No),
+        person: Person {
+            registered: Some(day(2026, 3, 1)),
+            ..Person::default()
+        },
+        ..ProfileData::default()
+    }
+}
+
+/// Годовых платежей «за себя» у ՍՊԸ нет (НК, ст. 125, ч. 3 — только ԱՁ;
+/// ՀՕ-245-Ն, ст. 11, ч. 1 — физлица, ԱՁ и нотариусы; задача 148, этап 2):
+/// ни платежа, ни итога, ни срока, ни «откладывайте», — а режим и месяцы
+/// года те же, что у ԱՁ: по ним идут сроки кварталов. Без года рождения
+/// и проживания расчёт не «неполон» — ему не о чем спрашивать.
+#[test]
+fn an_llc_has_no_annual_payments_for_itself() {
+    let profile = llc();
+    let rows = [income(day(2026, 5, 10), 2_000_000)];
+    let got = annual(Some(&profile), &rows, 2026);
+    let mut wrong = Vec::new();
+    if got.own {
+        wrong.push("own у ՍՊԸ".to_owned());
+    }
+    if got.status != Status::Turnover || got.months.span != Some((3, 12)) {
+        wrong.push(format!(
+            "режим и месяцы: {:?} {:?}",
+            got.status, got.months.span
+        ));
+    }
+    if got.profit != Fixed::NoRule
+        || got.social != Social::NoRule
+        || got.stamp != Stamp::NoRule
+        || got.health != Health::NoRule
+    {
+        wrong.push(format!(
+            "платежи: {:?} {:?} {:?} {:?}",
+            got.profit, got.social, got.stamp, got.health
+        ));
+    }
+    let total = Total::of(&got);
+    if total
+        != (Total {
+            due: None,
+            sum: None,
+            complete: true,
+        })
+    {
+        wrong.push(format!("итог: {total:?}"));
+    }
+    if saving(&got, day(2026, 6, 1)).is_some() {
+        wrong.push("«откладывайте» у ՍՊԸ".to_owned());
+    }
+    // ԱՁ с тем же днём регистрации — платит, как прежде.
+    let ie = ProfileData {
+        form: crate::model::profile::LegalForm::Ie,
+        related: None,
+        ..person_profile(day(2026, 3, 1))
+    };
+    let ie = annual(Some(&ie), &rows, 2026);
+    if !ie.own || Total::of(&ie).due.is_none() || ie.profit == Fixed::NoRule {
+        wrong.push(format!("ԱՁ: {:?} {:?}", ie.own, ie.profit));
+    }
+    assert!(wrong.is_empty(), "годовые ՍՊԸ: {wrong:#?}");
+}
+
+/// Профиль ԱՁ — гражданина 1990 года рождения — с этим днём регистрации.
+fn person_profile(registered: Date) -> ProfileData {
+    profile(Person {
+        registered: Some(registered),
+        ..person()
+    })
+}

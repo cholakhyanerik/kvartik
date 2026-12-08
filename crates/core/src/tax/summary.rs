@@ -35,8 +35,9 @@ pub struct Row {
     pub previous: Option<Previous>,
     /// Годовые платежи года, чей срок ближе всех (`annual::due_year`);
     /// `None` — платить в срок нечего, как и у карточки главного экрана:
-    /// весь год общий режим (их считает бухгалтер) или ИП в том году ещё не
-    /// был.
+    /// весь год общий режим (их считает бухгалтер), ИП в том году ещё не
+    /// был или это ՍՊԸ — у него годовых платежей «за себя» нет
+    /// (`annual::Annual::own`, задача 148, этап 2).
     pub annual: Option<Yearly>,
 }
 
@@ -131,11 +132,13 @@ pub fn row(books: Books<'_>, today: Date) -> Row {
         next,
         previous,
         // Год микропредпринимательства — тоже: к сроку — гербовый сбор
-        // (задача 100), как у карточки годовых платежей.
-        annual: matches!(annual.status, Status::Turnover | Status::Micro).then(|| Yearly {
-            year,
-            total: Total::of(&annual),
-        }),
+        // (задача 100), как у карточки годовых платежей. У ՍՊԸ платежей нет.
+        annual: (annual.own && matches!(annual.status, Status::Turnover | Status::Micro)).then(
+            || Yearly {
+                year,
+                total: Total::of(&annual),
+            },
+        ),
     }
 }
 

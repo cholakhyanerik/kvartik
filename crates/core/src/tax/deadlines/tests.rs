@@ -1832,3 +1832,107 @@ fn a_closing_code_before_leaving_micro_has_no_turnover_deadlines() {
     ];
     assert_eq!(got, expected);
 }
+
+/// ՍՊԸ с давней регистрацией и ответом «взаимосвязанных лиц нет» (задача
+/// 148, этап 2): о человеке в профиле ничего.
+fn llc() -> ProfileData {
+    ProfileData {
+        form: crate::model::profile::LegalForm::Llc,
+        related: Some(crate::model::profile::Related::No),
+        person: Person {
+            registered: Some(day(2022, 5, 12)),
+            ..Person::default()
+        },
+        ..ProfileData::default()
+    }
+}
+
+/// Сроки ՍՊԸ на налоге с оборота — кварталы и заявление 20 февраля
+/// (суббота — 22-е), как у ԱՁ, а годовых платежей, медстраховки и декларации
+/// нет: у организации их не бывает (задача 148, этап 2). Без проживания
+/// в профиле список не «неполон». Годового расчёта налога на прибыль в списке
+/// нет: подаёт ли его ՍՊԸ на налоге с оборота, закон прямо не говорит, и это
+/// решает человек.
+#[test]
+fn an_llc_has_quarters_and_the_application_only() {
+    let profile = llc();
+    let got = listed(&between(
+        books(Some(&profile), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    ));
+    let expected = vec![
+        (day(2026, 10, 20), Kind::Turnover(quarter(2026, 3))),
+        (day(2027, 1, 20), Kind::Turnover(quarter(2026, 4))),
+        (day(2027, 2, 22), Kind::Application(2027)),
+        (day(2027, 4, 20), Kind::Turnover(quarter(2027, 1))),
+        (day(2027, 7, 20), Kind::Turnover(quarter(2027, 2))),
+        (day(2027, 10, 20), Kind::Turnover(quarter(2027, 3))),
+    ];
+    assert_eq!(got, expected);
+    let gaps = gaps(
+        books(Some(&profile), &[]),
+        day(2026, 10, 20),
+        day(2027, 10, 20),
+    );
+    assert_eq!(gaps, Gaps::default(), "у ՍՊԸ нечего спрашивать о человеке");
+}
+
+/// Остановка у ՍՊԸ — как у ԱՁ: за квартал целиком внутри неё расчёта нет
+/// (НК, ст. 53, ч. 8: «հարկ վճարողը» — любой плательщик); новая
+/// организация подаёт заявление о налоге с оборота до 20-го дня после дня
+/// госрегистрации (ст. 254, ч. 1, п. 2): 1 декабря 2026 года — 21 декабря,
+/// понедельник; взаимосвязанные лица с 5 октября 2026 года — расчёты
+/// III и IV кварталов остаются (в октябре до 5-го — налог с оборота), а
+/// с 2027 года сроков налога с оборота нет вовсе (ст. 255, ч. 1, п. 3;
+/// ст. 254, ч. 3, п. 5); с 1 октября — нет и IV квартала. Задача 148, этап 2;
+/// дни недели — по Python.
+#[test]
+fn an_llc_stops_applies_and_closes_like_the_law_says() {
+    let kinds = |profile: &ProfileData| -> Vec<Kind> {
+        between(
+            books(Some(profile), &[]),
+            day(2026, 10, 20),
+            day(2027, 6, 30),
+        )
+        .into_iter()
+        .map(|deadline| deadline.kind)
+        .collect()
+    };
+    let mut wrong = Vec::new();
+    let mut stopped = llc();
+    stopped.person.stops = vec![Stop::new(day(2026, 12, 15), None).expect("годный период")];
+    let got = kinds(&stopped);
+    if got
+        != [
+            Kind::Turnover(quarter(2026, 3)),
+            Kind::Turnover(quarter(2026, 4)),
+        ]
+    {
+        wrong.push(format!("остановлен с 15 декабря: {got:?}"));
+    }
+    let mut new = llc();
+    new.person.registered = Some(day(2026, 12, 1));
+    match applying(books(Some(&new), &[]), day(2026, 12, 5)) {
+        Some(Applying::Due(deadline))
+            if deadline.by_law == day(2026, 12, 21) && deadline.day == day(2026, 12, 21) => {}
+        other => wrong.push(format!("новая организация: {other:?}")),
+    }
+    let mut related = llc();
+    related.related = Some(crate::model::profile::Related::Since(day(2026, 10, 5)));
+    let got = kinds(&related);
+    if got
+        != [
+            Kind::Turnover(quarter(2026, 3)),
+            Kind::Turnover(quarter(2026, 4)),
+        ]
+    {
+        wrong.push(format!("связь с 5 октября: {got:?}"));
+    }
+    related.related = Some(crate::model::profile::Related::Since(day(2026, 10, 1)));
+    let got = kinds(&related);
+    if got != [Kind::Turnover(quarter(2026, 3))] {
+        wrong.push(format!("связь с 1 октября: {got:?}"));
+    }
+    assert!(wrong.is_empty(), "сроки ՍՊԸ: {wrong:#?}");
+}

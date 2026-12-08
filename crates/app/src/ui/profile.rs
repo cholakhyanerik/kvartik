@@ -1096,14 +1096,16 @@ impl Form {
             regime: self.regime.get_untracked(),
             micro: self.micro.get_untracked(),
             // Дни подачи заявлений года микропредпринимательства, правовую
-            // форму и директора форма не правит: их берёт `save` из профиля,
-            // прочитанного в транзакции записи (`ProfileData::keep_unshown`;
-            // задачи 139 и 148). Новый профиль — ԱՁ: ՍՊԸ в окне пока не
-            // выбрать (задача 148, этап 1; тест `tests/llc_hidden.rs`).
+            // форму, директора и ответ о взаимосвязанных лицах форма не
+            // правит: их берёт `save` из профиля, прочитанного в транзакции
+            // записи (`ProfileData::keep_unshown`; задачи 139 и 148). Новый
+            // профиль — ԱՁ: ՍՊԸ в окне пока не выбрать (задача 148, этапы
+            // 1–2; тест `tests/llc_hidden.rs`).
             form: LegalForm::Ie,
             micro_applied: BTreeMap::new(),
             turnover_after_micro: BTreeMap::new(),
             director: Director::default(),
+            related: None,
             person: Person {
                 birth_year,
                 pension_joined: self.pension_joined.get_untracked(),

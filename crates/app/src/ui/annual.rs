@@ -74,7 +74,8 @@ fn residency(ctx: tax::Ctx) -> Option<Residency> {
 /// Карточка на главном экране: годовые платежи ближайшего срока и сколько
 /// откладывать в месяц. Вся карточка — ссылка на экран годовых платежей.
 /// Без профиля, пока данные читаются и когда платить в срок нечего
-/// (общий режим весь год, ИП ещё не был) — карточки нет.
+/// (общий режим весь год, ИП ещё не был, у ՍՊԸ платежей «за себя» нет —
+/// задача 148, этап 2) — карточки нет.
 #[component]
 pub fn AnnualCard(ctx: tax::Ctx) -> impl IntoView {
     let lang = ctx.lang;
@@ -83,7 +84,7 @@ pub fn AnnualCard(ctx: tax::Ctx) -> impl IntoView {
         let annual = ctx.sources.annual(year)?;
         // Год микропредпринимательства — тоже: к сроку — гербовый сбор
         // (задача 100).
-        if !matches!(annual.status, Status::Turnover | Status::Micro) {
+        if !annual.own || !matches!(annual.status, Status::Turnover | Status::Micro) {
             return None;
         }
         let saving = ctx.today.and_then(|today| annual::saving(&annual, today));
@@ -112,19 +113,20 @@ pub fn AnnualCard(ctx: tax::Ctx) -> impl IntoView {
 }
 
 /// Строка на экране налога — к экрану годовых платежей: год, срок и сумма,
-/// а когда посчитано не всё — и это.
+/// а когда посчитано не всё — и это. У ՍՊԸ — что платежей у него нет:
+/// экран говорит почему (задача 148, этап 2).
 #[component]
 pub fn AnnualEntry(ctx: tax::Ctx) -> impl IntoView {
     let lang = ctx.lang;
     let shown = Memo::new(move |_| {
         let year = due_year(ctx)?;
         let annual = ctx.sources.annual(year)?;
-        let total =
-            matches!(annual.status, Status::Turnover | Status::Micro).then(|| Total::of(&annual));
-        Some((year, total, due_kind(&annual)))
+        let total = (annual.own && matches!(annual.status, Status::Turnover | Status::Micro))
+            .then(|| Total::of(&annual));
+        Some((year, total, due_kind(&annual), annual.own))
     });
     move || {
-        shown.get().map(|(year, total, kind)| {
+        shown.get().map(|(year, total, kind, own)| {
             view! {
                 <ul class="list annual-entry">
                     <li>
@@ -141,6 +143,9 @@ pub fn AnnualEntry(ctx: tax::Ctx) -> impl IntoView {
                                         })}
                                         {(!total.complete).then(|| view! { <span>{tr(lang, Key::AnnualPartialShort)}</span> })}
                                     </span>
+                                })}
+                                {(!own).then(|| view! {
+                                    <span class="entry-meta"><span>{tr(lang, Key::AnnualOrganizationShort)}</span></span>
                                 })}
                             </span>
                             {total.and_then(|total| total.sum).map(|sum| view! {
@@ -264,6 +269,18 @@ fn Payments(
     today: Option<Date>,
 ) -> impl IntoView {
     let year = annual.year;
+    // Годовых платежей «за себя» у ՍՊԸ нет ни в каком году (задача 148,
+    // этап 2), а годовой расчёт налога на прибыль — вопрос к бухгалтеру:
+    // подаёт ли его ՍՊԸ на налоге с оборота, закон прямо не говорит.
+    if !annual.own {
+        return view! {
+            <div class="notice">
+                <p>{tr(lang, Key::AnnualOrganization)}</p>
+                <p>{tr(lang, Key::AnnualProfitReturn)}</p>
+            </div>
+        }
+        .into_any();
+    }
     let head = match annual.status {
         Status::NotYet => {
             return view! {
@@ -282,7 +299,8 @@ fn Payments(
                     | Leaving::PreviousYear
                     | Leaving::MicroThreshold
                     | Leaving::MicroPreviousYear
-                    | Leaving::MicroCode(_),
+                    | Leaving::MicroCode(_)
+                    | Leaving::Related,
                 ))
                 | None => None,
             };

@@ -57,6 +57,19 @@
 //! просит указать день. Без ответа о резидентстве взнос гражданина в возрасте,
 //! с которого за резидента платит государство, не посчитан
 //! ([`HealthUnclear::Elderly`]).
+//!
+//! # ՍՊԸ
+//!
+//! Годовых платежей «за себя» у ՍՊԸ нет (задача 148, этап 2): налог на
+//! прибыль 5 000 ֏ в месяц — только у ԱՁ (НК, ст. 125, ч. 3), гербовый сбор
+//! платят физлица, ԱՁ и нотариусы (ՀՕ-245-Ն, ст. 11, ч. 1), соцплатёж —
+//! наёмные работники, нотариусы и ԱՁ (ՀՕ-244-Ն, ст. 5, ч. 1, п. 1), а взнос
+//! медстраховки — «մեկ անձի հաշվով», на человека (ՀՕ-459-Ն, ст. 13, ч. 1);
+//! по закону, сверено по тексту arlis 230455, 230046, 224823 и 230432
+//! 2026-12-08. Год ՍՊԸ считается ради месяцев и режима — их
+//! берут сроки кварталов (`tax::deadlines`), — а платежей у него нет
+//! ([`Annual::own`]): поля платежей — «правила нет», итога нет, и окно
+//! и сроки смотрят `own` первым.
 
 use std::collections::BTreeMap;
 
@@ -201,10 +214,12 @@ fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joi
         } => (None, Some((from, Leaving::PreviousYear))),
         // День дохода по закрывающему коду — весь вне режима
         // (`tax::turnover`): ушёл 1-го числа — в этом месяце нет ни дня
-        // налога с оборота.
+        // налога с оборота. Так же — день, с которого у ՍՊԸ взаимосвязанные
+        // лица (`Leaving::Related`, задача 148, этап 2), а связь с прошлого
+        // года — с 1 января, и месяцев года нет вовсе.
         Regime::Left {
             from,
-            why: why @ Leaving::Code(_),
+            why: why @ (Leaving::Code(_) | Leaving::Related),
         } if from.day() == 1 => (
             Some(from.month() - 1).filter(|month| *month >= 1),
             Some((from, why)),
@@ -223,7 +238,7 @@ fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joi
         .map(|joined| joined.from)
         .or(registered.filter(|day| day.year() == year));
     let last = match (start, left) {
-        (Some(start), Some((from, Leaving::Code(_)))) if from <= start => None,
+        (Some(start), Some((from, Leaving::Code(_) | Leaving::Related))) if from <= start => None,
         _ => last,
     };
     let span = first.zip(last).filter(|(first, last)| first <= last);
@@ -1029,6 +1044,12 @@ pub struct Annual {
     /// Режим или оборот года не узнать: данные испорчены так, что суммы
     /// переполнились.
     pub broken: bool,
+    /// Платит ли продавец годовые платежи «за себя» (`ProfileData::pays_for_self`):
+    /// ԱՁ — да, ՍՊԸ — нет (шапка модуля, «ՍՊԸ»). `false` — поля платежей
+    /// — «правила нет», а не расчёт, итога нет ([`Total::of`]), и сроков
+    /// годовых платежей и медстраховки нет (`tax::deadlines`). Без профиля —
+    /// `true`: о ком год, неизвестно, и пропуски называют профиль.
+    pub own: bool,
 }
 
 /// Сумма платежей года, которые платятся в срок налога на прибыль: налог
@@ -1059,8 +1080,16 @@ pub fn micro_due(annual: &Annual) -> Option<Date> {
 }
 
 impl Total {
-    /// Итог года `annual`.
+    /// Итог года `annual`. У ՍՊԸ платежей нет ([`Annual::own`]): ни срока,
+    /// ни суммы, и не посчитать здесь нечего.
     pub fn of(annual: &Annual) -> Self {
+        if !annual.own {
+            return Self {
+                due: None,
+                sum: None,
+                complete: true,
+            };
+        }
         let due = match annual.profit {
             _ if annual.status == Status::Micro => micro_due(annual),
             Fixed::Due { due, .. } => Some(due),
@@ -1230,34 +1259,50 @@ pub fn year(books: Books<'_>, year: u16) -> Annual {
         _ => None,
     };
     let all = rules::armenia();
+    let own = books.profile.is_none_or(ProfileData::pays_for_self);
     Annual {
         year,
         rules: all.version(),
         status,
         joined,
-        profit: fixed(
-            rules::for_year(all.profit_tax(), year),
-            year,
-            months.count(),
-        ),
-        social: if status == Status::Micro {
+        profit: if own {
+            fixed(
+                rules::for_year(all.profit_tax(), year),
+                year,
+                months.count(),
+            )
+        } else {
+            Fixed::NoRule
+        },
+        social: if !own {
+            Social::NoRule
+        } else if status == Status::Micro {
             Social::SelfEmployed
         } else {
             social(person, year, &months)
         },
-        stamp: stamp(
-            person,
-            year,
-            &months,
-            base.unwrap_or_default(),
-            regime == Ok(Regime::Micro),
-        ),
-        health: health(books, person, year, previous),
+        stamp: if own {
+            stamp(
+                person,
+                year,
+                &months,
+                base.unwrap_or_default(),
+                regime == Ok(Regime::Micro),
+            )
+        } else {
+            Stamp::NoRule
+        },
+        health: if own {
+            health(books, person, year, previous)
+        } else {
+            Health::NoRule
+        },
         months,
         regime_unrated,
         stop_income,
         unreadable: books.unreadable,
         broken,
+        own,
     }
 }
 

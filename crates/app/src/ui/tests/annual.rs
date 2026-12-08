@@ -848,3 +848,111 @@ async fn a_micro_application_is_marked_filed_on_the_deadlines_screen() {
         "«Подано» у заявления о микропредпринимательстве: {wrong:#?}"
     );
 }
+
+/// ՍՊԸ (задача 148, этап 2): его профиль кладёт копия или код другого
+/// устройства, а не окно. Годовых платежей «за себя» у него нет: на главном
+/// их карточки нет, строка экрана налога говорит «у ООО их нет», а экран
+/// годовых платежей — почему, и что о годовом расчёте налога на прибыль
+/// закон прямо не говорит, без карточек платежей. О взаимосвязанных лицах
+/// он не ответил — экран налога называет это пропуском, а слов ԱՁ о доле
+/// в фирме у него нет.
+#[wasm_bindgen_test]
+async fn an_llc_has_no_annual_payments_and_is_asked_about_related_parties() {
+    use kvartik_core::model::activity::ActivityCode;
+    use kvartik_core::model::profile::{LegalForm, ProfileData, Regime};
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let now = clock::now();
+    let line = |text: &str| Line::new(text).expect("в тесте — годный текст");
+    let mut data = ProfileData {
+        form: LegalForm::Llc,
+        activities: vec![ActivityCode::parse("62.01.0").expect("годный код")],
+        regime: Some(Regime::Turnover),
+        person: Person {
+            registered: Date::new(2022, 5, 12),
+            ..Person::default()
+        },
+        ..ProfileData::default()
+    };
+    data.name.ru = line("Пример");
+    data.director.name.ru = line("Анна Акопян");
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
+    let income = Operation::create(
+        OperationData {
+            flow: Flow::Income,
+            date: today.quarter().first_day(),
+            paid: None,
+            amount: Money::new(1_000_000, Currency::Amd),
+            rate: None,
+            text: Line::new("Разработка").expect("текст"),
+            client: None,
+            supplier: Line::default(),
+            proof: None,
+            nature: None,
+            cost: None,
+            activity: None,
+            income_kind: None,
+            attachments: Vec::new(),
+        },
+        now,
+    )
+    .expect("годная запись");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&income);
+    commit(writes).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/");
+    let mut wrong = Vec::new();
+    let mut home = false;
+    for _ in 0..100 {
+        if text_of(&host, "#home .hero-card").is_some() {
+            home = true;
+            break;
+        }
+        sleep(50).await;
+    }
+    if !home {
+        wrong.push("на главном нет карточки налога".to_owned());
+    }
+    if let Some(card) = text_of(&host, "#home .annual-card") {
+        wrong.push(format!("на главном карточка годовых у ՍՊԸ: {card}"));
+    }
+
+    match tax_entry(&host).await {
+        Some(entry) if entry.contains(t(lang, Key::AnnualOrganizationShort)) => {}
+        other => wrong.push(format!("строка годовых на экране налога: {other:?}")),
+    }
+    if !wait_for(&host, t(lang, Key::TaxRelatedUnknown)).await {
+        wrong.push("экран налога не назвал ответ о взаимосвязанных лицах".to_owned());
+    }
+    if text_of(&host, "#tax").is_some_and(|tax| tax.contains(t(lang, Key::RelatedShare))) {
+        wrong.push("у ՍՊԸ слова ԱՁ о доле в фирме".to_owned());
+    }
+
+    set_hash(ANNUAL);
+    if !wait_for(&host, t(lang, Key::AnnualOrganization)).await {
+        wrong.push("экран годовых не сказал, что у ՍՊԸ их нет".to_owned());
+    }
+    match text_of(&host, "#annual") {
+        Some(screen) if screen.contains(t(lang, Key::AnnualProfitReturn)) => {}
+        other => wrong.push(format!("о годовом расчёте налога на прибыль: {other:?}")),
+    }
+    if host
+        .query_selector("#annual .annual-line")
+        .ok()
+        .flatten()
+        .is_some()
+    {
+        wrong.push("у ՍՊԸ карточки платежей".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    assert!(wrong.is_empty(), "ՍՊԸ на экранах налога: {wrong:#?}");
+}

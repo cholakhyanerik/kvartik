@@ -85,6 +85,13 @@
 //!   прошлого года больше порога — весь год (ст. 254, ч. 2).
 //! - Доход по коду, который закрывает налог с оборота (`excluded`), — со
 //!   дня этой услуги до конца года (ст. 255, ч. 1, п. 3).
+//! - У ՍՊԸ есть взаимосвязанные лица (НК, ст. 30, ч. 1; ст. 254, ч. 3, п. 5)
+//!   — ответ профиля «есть с такого-то дня» (`ProfileData::related`): с этого
+//!   дня до конца года (ст. 255, ч. 1, п. 3), а в следующие годы — весь год,
+//!   при любом обороте ([`Leaving::Related`]). Нет ответа — квартал ՍՊԸ
+//!   неполон ([`Gaps::related`]): без него не узнать, идёт ли режим (задача
+//!   148, этап 2). У ԱՁ доли программа не спрашивает — только слова (задача
+//!   152).
 //!
 //! Общий режим программа не считает: окно говорит «к бухгалтеру».
 //!
@@ -175,7 +182,7 @@ use crate::model::date::{Date, Quarter};
 use crate::model::document::Document;
 use crate::model::ledger::{self, Cost, Flow, Nature, Operation, Proof, Row};
 use crate::model::money::{Lumas, MoneyError};
-use crate::model::profile::ProfileData;
+use crate::model::profile::{ProfileData, Related};
 use crate::model::record::RecordId;
 
 /// С какой доли порога оборота года окно предупреждает, что он близко,
@@ -197,7 +204,7 @@ pub const NEAR_THRESHOLD_PERCENT: i64 = 80;
 /// сверка законов его не видит. Называет его строка над разделами страницы
 /// о налоге (`Key::TaxPageLeadShare`); сверили статьи снова — сдвинуть день.
 pub const SHARE_CHECKED: Date =
-    Date::new(2026, 12, 5).expect("5 декабря 2026 года в календаре есть");
+    Date::new(2026, 12, 8).expect("8 декабря 2026 года в календаре есть");
 
 /// Закрывает ли код налог с оборота в день `on`: правило, по которому
 /// закрывает, или `None`.
@@ -470,6 +477,12 @@ pub struct Gaps {
     /// может со дня такого договора (НК, ст. 267, ч. 5, п. 11; ст. 268, ч. 1,
     /// п. 3), а проценты ли это на остаток, программа не знает.
     pub micro_rent: usize,
+    /// ՍՊԸ не ответил, есть ли у него взаимосвязанные лица
+    /// (`ProfileData::related`, задача 148, этап 2): с ними налог с оборота
+    /// и микропредпринимательство ему закрыты при любом обороте (НК, ст. 254,
+    /// ч. 3, п. 5; ст. 267, ч. 5, п. 6), и без ответа не узнать, идёт ли
+    /// режим. У ԱՁ — никогда: ему о доле говорят слова (задача 152).
+    pub related: bool,
 }
 
 impl Gaps {
@@ -527,6 +540,15 @@ pub enum Leaving {
     /// Доход по коду, который закрывает микропредпринимательство (ст. 267,
     /// ч. 5, п. 2.1; ст. 268, ч. 1, п. 3).
     MicroCode(ActivityCode),
+    /// У ՍՊԸ есть взаимосвязанные лица (`ProfileData::related`,
+    /// `Related::Since`; НК, ст. 30, ч. 1): плательщиком налога с оборота
+    /// и субъектом микропредпринимательства он быть не может (ст. 254, ч. 3,
+    /// п. 5; ст. 267, ч. 5, п. 6) — с дня, когда связь появилась, до конца
+    /// года (ст. 255, ч. 1, п. 3; ст. 268, ч. 1, п. 3), а в следующие годы —
+    /// с 1 января (задача 148, этап 2). Доход с этого дня в налог не идёт,
+    /// как после дохода по закрывающему коду. Одним вариантом и в году
+    /// микропредпринимательства: слова называют оба режима.
+    Related,
 }
 
 impl Leaving {
@@ -534,7 +556,7 @@ impl Leaving {
     pub const fn micro(self) -> bool {
         match self {
             Self::MicroThreshold | Self::MicroPreviousYear | Self::MicroCode(_) => true,
-            Self::Threshold | Self::Code(_) | Self::PreviousYear => false,
+            Self::Threshold | Self::Code(_) | Self::PreviousYear | Self::Related => false,
         }
     }
 }
@@ -1142,6 +1164,14 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
         }
     }
     let mut tax = compute(books, span, quarter, &carry);
+    // ՍՊԸ без ответа о взаимосвязанных лицах — неполон каждый его квартал,
+    // в котором он уже был (`Gaps::related`). Здесь, а не в `compute`:
+    // кварталы цепочки до этого неполны тем же ответом, и называть их ещё
+    // и «неполным прошлым кварталом» было бы вторым словом о том же.
+    tax.gaps.related = tax.not_yet.is_none()
+        && books
+            .profile
+            .is_some_and(|profile| !profile.pays_for_self() && profile.related.is_none());
     // Перенос из неполного квартала — тоже неполный (ст. 258, ч. 7); важен
     // он только строкам с вычетом.
     if tax.lines.iter().any(|line| line.deduction.is_some()) {
@@ -1506,6 +1536,35 @@ fn year(
                     if !micro_now {
                         taxed.insert(id, lumas);
                     }
+                }
+            }
+        }
+    }
+    // Взаимосвязанные лица ՍՊԸ (`Leaving::Related`, задача 148, этап 2)
+    // кончают оба режима при любом обороте — с дня, когда связь появилась
+    // (ст. 255, ч. 1, п. 3; ст. 268, ч. 1, п. 3), а с прошлого года — с 1
+    // января: если режим идёт к этому дню, уход — с него, и доход с него
+    // в налог не идёт, как после закрывающего кода. Ушёл раньше — по порогу
+    // или коду — тот уход и остаётся.
+    let related = profile
+        .and_then(|profile| match profile.related {
+            Some(Related::Since(day)) => Some(day.max(start)),
+            Some(Related::No) | None => None,
+        })
+        .filter(|day| *day <= quarter.last_day());
+    if let Some(since) = related {
+        let earlier = match regime {
+            Regime::Left { from, .. } => from <= since,
+            Regime::Turnover | Regime::Micro => false,
+        };
+        if !earlier {
+            regime = Regime::Left {
+                from: since,
+                why: Leaving::Related,
+            };
+            for (date, id, _, _) in &rows {
+                if *date >= since {
+                    taxed.remove(id);
                 }
             }
         }

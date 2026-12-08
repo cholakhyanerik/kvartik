@@ -174,7 +174,15 @@ use crate::model::record::RecordMeta;
 ///   `FORMAT_VERSION`, даже без новых полей:** иначе версии с 0.0.258 до неё
 ///   примут копию или код с базой ՍՊԸ как свои и выпустят счёт без формы
 ///   и подписанта, а выпущенный не правится (ревью этапа 1).
-pub const FORMAT_VERSION: u32 = 30;
+/// - 31 (0.0.259) — у профиля поле `related` (ответ ՍՊԸ о взаимосвязанных
+///   лицах, из-за которых налог с оборота ему закрыт, — НК, ст. 30, ч. 1;
+///   ст. 254, ч. 3, п. 5: `"no"`, `{"since":"<день>"}` — есть с этого дня —
+///   или `null` — не ответил; `model::profile::Related`), задача 148, этап 2. Записи версий 1–30 читаются как есть: без поля ответа нет,
+///   а у ԱՁ его не бывает. Перевод — значение по умолчанию, как у версии 30;
+///   держит его тест на образце копии 0.0.258 (`tests/backups.rs`). Окно ՍՊԸ
+///   по-прежнему не заводит, и обязательство версии 30 остаётся: этап 5
+///   поднимет формат снова.
+pub const FORMAT_VERSION: u32 = 31;
 
 /// Первая версия формата: старше не бывает.
 pub(crate) const FIRST_VERSION: u32 = 1;
@@ -276,7 +284,7 @@ fn split_raw(text: &str) -> Result<(u32, &RawValue), FormatError> {
 /// и файл копии.
 fn decode_record<T: DeserializeOwned>(version: u32, record: &str) -> Result<T, FormatError> {
     match version {
-        // Версии 2–30 прибавили виды записей и поля со значением по
+        // Версии 2–31 прибавили виды записей и поля со значением по
         // умолчанию, а не переименовали и не убрали прежние (шапка
         // `FORMAT_VERSION`): записи прошлых версий читаются как есть.
         FIRST_VERSION..=FORMAT_VERSION => serde_json::from_str(record).map_err(damaged),
@@ -664,11 +672,21 @@ mod tests {
         r#"}}"#
     );
 
-    /// Та же запись в версии 30 — так её пишет эта программа. Выписана
-    /// человеком: версия 30 прибавила поля профилю (задача 148), а не этой
-    /// записи, и запись отличается только номером.
+    /// Та же запись в версии 30 — так её писала 0.0.258.
     const SAMPLE_V30: &str = concat!(
         r#"{"format_version":30,"record":{"#,
+        r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
+        r#""day":"2026-10-12","#,
+        r#""sum":{"minor":150000,"currency":"USD"},"#,
+        r#""rate":{"currency":"USD","per_unit_e4":3619300,"date":"2026-10-09","source":"central_bank"}"#,
+        r#"}}"#
+    );
+
+    /// Та же запись в версии 31 — так её пишет эта программа. Выписана
+    /// человеком: версия 31 прибавила поле профилю (задача 148, этап 2),
+    /// а не этой записи, и запись отличается только номером.
+    const SAMPLE_V31: &str = concat!(
+        r#"{"format_version":31,"record":{"#,
         r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
         r#""day":"2026-10-12","#,
         r#""sum":{"minor":150000,"currency":"USD"},"#,
@@ -692,8 +710,8 @@ mod tests {
     /// значений — слово в слово образец. Поменялась запись — это новая
     /// версия формата с миграцией (Правило 5), а не правка образца.
     #[test]
-    fn sample_v30_is_pinned() {
-        let record: Probe = decode(SAMPLE_V30).expect("образец версии 30 читается");
+    fn sample_v31_is_pinned() {
+        let record: Probe = decode(SAMPLE_V31).expect("образец версии 31 читается");
         assert_eq!(
             record.meta.id().to_string(),
             "0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a"
@@ -706,14 +724,14 @@ mod tests {
         assert_eq!(record.day, day(2026, 10, 12));
         assert_eq!(record.sum, Money::new(150_000, Currency::Usd));
         assert_eq!(record.rate, probe().rate);
-        assert_eq!(encode(&record), SAMPLE_V30);
+        assert_eq!(encode(&record), SAMPLE_V31);
     }
 
-    /// Записи версий 1–29 читаются той же записью, а пишутся уже версией 30:
+    /// Записи версий 1–30 читаются той же записью, а пишутся уже версией 31:
     /// данные прошлых версий не теряются (Правило 2).
     #[test]
     fn older_samples_still_read() {
-        let current: Probe = decode(SAMPLE_V30).expect("образец версии 30 читается");
+        let current: Probe = decode(SAMPLE_V31).expect("образец версии 31 читается");
         let older = [
             (1, SAMPLE_V1),
             (2, SAMPLE_V2),
@@ -744,12 +762,13 @@ mod tests {
             (27, SAMPLE_V27),
             (28, SAMPLE_V28),
             (29, SAMPLE_V29),
+            (30, SAMPLE_V30),
         ];
         for (version, sample) in older {
             let old: Probe = decode(sample)
                 .unwrap_or_else(|error| panic!("образец версии {version}: {error:?}"));
             assert_eq!(old, current, "версия {version}");
-            assert_eq!(encode(&old), SAMPLE_V30, "версия {version}");
+            assert_eq!(encode(&old), SAMPLE_V31, "версия {version}");
         }
     }
 

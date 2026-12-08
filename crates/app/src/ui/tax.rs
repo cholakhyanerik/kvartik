@@ -34,6 +34,7 @@ use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::money::{Currency, Money};
+use kvartik_core::model::profile::ProfileData;
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::release;
 use kvartik_core::tax::annual::{self, Annual};
@@ -686,7 +687,13 @@ fn Card(ctx: Ctx, home: Home) -> impl IntoView {
             // Год микропредпринимательства (задача 100): налога нет, и на
             // карточке — оборот года, по которому кончается режим.
             let micro = tax.micro();
-            let sum = if micro { tax.year_turnover } else { tax.tax };
+            // Квартал целиком вне налога с оборота — оборот прошлого года
+            // больше порога или взаимосвязанные лица ՍՊԸ (задача 148, этап 2):
+            // налог считает бухгалтер, и «0 ֏ к уплате» было бы неправдой
+            // (Правило 6) — суммы нет, а почему — в строке под ней.
+            let outside = !micro
+                && matches!(tax.regime, Regime::Left { from, .. } if from <= quarter.first_day());
+            let sum = (!outside).then_some(if micro { tax.year_turnover } else { tax.tax });
             let note = Note::of(&tax, due);
             let chosen = ctx.quarter;
             let label = if tax.regime == Regime::Micro {
@@ -724,7 +731,7 @@ fn Card(ctx: Ctx, home: Home) -> impl IntoView {
                             None => t(lang, label).to_owned(),
                         }
                     }}</span>
-                    <span class="hero-sum">{move || drams(lang.get(), sum)}</span>
+                    {sum.map(|sum| view! { <span class="hero-sum">{move || drams(lang.get(), sum)}</span> })}
                     {when.map(|when| view! { <span class="hero-note reminder">{move || due_words(lang.get(), when)}</span> })}
                     {deadline.filter(|_| !due).map(|deadline| view! {
                         <span class="hero-note">{move || {
@@ -1272,10 +1279,15 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
         })}
         // Квартал до регистрации ИП — словами, без налога и без закрытия;
         // закрытый человеком раньше — как любой закрытый: это его снимок.
-        {move || tax.get().map(|tax| match (tax.not_yet, closing.get()) {
-            (Some(not_yet), None) => view! { <NotYetNotice lang not_yet /> }.into_any(),
-            (None, None) if tax.micro() => view! { <MicroQuarter lang tax today=ctx.today /> }.into_any(),
-            (_, closing) => view! { <Quarterly lang tax closing today=ctx.today /> }.into_any(),
+        {move || tax.get().map(|tax| {
+            // О доле в фирме ԱՁ окно говорит словами (задача 152), а ՍՊԸ
+            // отвечает о ней в профиле (задача 148, этап 2).
+            let ie = ctx.sources.profiles.with(|profile| profile.is_none_or(ProfileData::pays_for_self));
+            match (tax.not_yet, closing.get()) {
+                (Some(not_yet), None) => view! { <NotYetNotice lang not_yet /> }.into_any(),
+                (None, None) if tax.micro() => view! { <MicroQuarter lang tax today=ctx.today ie /> }.into_any(),
+                (_, closing) => view! { <Quarterly lang tax closing today=ctx.today ie /> }.into_any(),
+            }
         })}
         <OpeningEntry ctx quarter tax />
         // Числа для расчёта — кнопкой, как в дизайне (экран 10); у квартала
@@ -1869,7 +1881,12 @@ fn NotYetNotice(lang: ReadSignal<Lang>, not_yet: NotYet) -> impl IntoView {
 /// нет — на карточке оборот года, по которому режим кончается, — что не так
 /// с порогом и уходом с режима, и что программа по записям не узнаёт.
 #[component]
-fn MicroQuarter(lang: ReadSignal<Lang>, tax: QuarterTax, today: Option<Date>) -> impl IntoView {
+fn MicroQuarter(
+    lang: ReadSignal<Lang>,
+    tax: QuarterTax,
+    today: Option<Date>,
+    ie: bool,
+) -> impl IntoView {
     let alerts = alerts(&tax);
     let near = near(&tax, today);
     let hints = hints(&tax, near.is_some());
@@ -1903,8 +1920,10 @@ fn MicroQuarter(lang: ReadSignal<Lang>, tax: QuarterTax, today: Option<Date>) ->
         // Доля 20 % и больше в фирме закрывает и микропредпринимательство
         // (НК, ст. 267, ч. 5, п. 6; задача 153, решение человека 2026-12-05):
         // доли программа не знает и говорит это словами, пока квартал —
-        // в режиме; после ухода с него — нет, как у налога с оборота.
-        {left.is_none().then(|| view! { <p class="hint">{tr(lang, Key::MicroRelatedShare)}</p> })}
+        // в режиме; после ухода с него — нет, как у налога с оборота. ՍՊԸ
+        // отвечает о долях в профиле (задача 148, этап 2): ему — пропуск или
+        // уход, а не слова ԱՁ.
+        {(ie && left.is_none()).then(|| view! { <p class="hint">{tr(lang, Key::MicroRelatedShare)}</p> })}
     }
 }
 
@@ -1920,6 +1939,7 @@ fn Quarterly(
     tax: QuarterTax,
     closing: Option<Closing>,
     today: Option<Date>,
+    ie: bool,
 ) -> impl IntoView {
     let snapshot = closing.as_ref().map(Closing::data);
     let sum = snapshot.map_or(tax.tax, |data| data.tax);
@@ -1953,8 +1973,9 @@ fn Quarterly(
     // Доля 20 % и больше в фирме — резиденте Армении — закрывает налог с оборота при
     // любом обороте (НК, ст. 30, ч. 1; ст. 254, ч. 3, п. 5; задача 152):
     // доли программа не знает и говорит это словами, пока квартал — на налоге
-    // с оборота.
-    let turnover = tax.regime == Regime::Turnover;
+    // с оборота. ՍՊԸ отвечает о долях в профиле (задача 148, этап 2): у него
+    // слов ԱՁ нет.
+    let turnover = ie && tax.regime == Regime::Turnover;
     view! {
         <div class="hero-card" data-tilt="">
             <span class="hero-label">{tr(lang, Key::TaxTurnover)}</span>
@@ -2124,6 +2145,9 @@ pub(super) enum Alert {
     MicroNoCodes,
     MicroRent(usize),
     CateringPlace,
+    /// ՍՊԸ не ответил, есть ли у него взаимосвязанные лица
+    /// (`Gaps::related`, задача 148, этап 2).
+    RelatedUnknown,
 }
 
 impl Alert {
@@ -2175,6 +2199,9 @@ impl Alert {
                         t(lang, Key::TaxLeftMicroCode),
                         &[&i18n::date(lang, *from), &code.to_string()],
                     ),
+                    Leaving::Related => {
+                        fill(t(lang, Key::TaxLeftRelated), &[&i18n::date(lang, *from)])
+                    }
                 }
             }
             Self::Unrated(rows) => fill(t(lang, Key::TaxUnrated), &[&count(*rows)]),
@@ -2207,6 +2234,7 @@ impl Alert {
             Self::MicroNoCodes => t(lang, Key::TaxMicroNoCodes).to_owned(),
             Self::MicroRent(rows) => fill(t(lang, Key::TaxMicroRent), &[&count(*rows)]),
             Self::CateringPlace => t(lang, Key::TaxCateringPlace).to_owned(),
+            Self::RelatedUnknown => t(lang, Key::TaxRelatedUnknown).to_owned(),
         }
     }
 }
@@ -2224,6 +2252,11 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
         });
     }
     let gaps = &tax.gaps;
+    // Без ответа ՍՊԸ о взаимосвязанных лицах не узнать, идёт ли режим
+    // вовсе, — первым из пропусков (задача 148, этап 2).
+    if gaps.related {
+        alerts.push(Alert::RelatedUnknown);
+    }
     // У года микропредпринимательства налога нет: пропуски говорят о пороге
     // и режиме (задача 100).
     let micro = tax.micro();

@@ -396,3 +396,32 @@ fn summary_timing() {
         got.previous
     );
 }
+
+/// В сводке конторы у ՍՊԸ годовых платежей нет — у него их не бывает
+/// (задача 148, этап 2), — а прошлый квартал и ближайший срок — те же, что
+/// у ԱՁ.
+#[test]
+fn an_llc_row_has_no_annual_payments() {
+    let profile = ProfileData {
+        form: crate::model::profile::LegalForm::Llc,
+        related: Some(crate::model::profile::Related::No),
+        person: Person {
+            registered: Some(day(2022, 5, 12)),
+            ..Person::default()
+        },
+        ..ProfileData::default()
+    };
+    let operations = [income(day(2026, 8, 5), 1_000_000)];
+    let row = row(books(&profile, &operations, &[]), day(2026, 10, 14));
+    assert_eq!(row.annual, None, "годовые у ՍՊԸ");
+    assert!(
+        matches!(row.previous, Some(Previous::ToPay { quarter: q, .. }) if q == quarter(2026, 3)),
+        "прошлый квартал: {:?}",
+        row.previous
+    );
+    assert!(
+        matches!(row.next, Some(Next { deadline, .. }) if deadline.kind == Kind::Turnover(quarter(2026, 3))),
+        "ближайший срок: {:?}",
+        row.next
+    );
+}
