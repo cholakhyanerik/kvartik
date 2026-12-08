@@ -89,7 +89,8 @@ const fn place(kind: Kind) -> Screen {
         Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
+        | Kind::Payroll { .. }
         | Kind::Declaration(_) => Screen::Deadlines,
     }
 }
@@ -109,11 +110,12 @@ fn filing(data: Option<&ProfileData>, kind: Kind) -> Option<Filing> {
         Kind::Application(_)
         | Kind::Turnover(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
         | Kind::Annual(_)
         | Kind::MicroAnnual(_)
         | Kind::HealthYear(_)
         | Kind::HealthMonth { .. }
+        | Kind::Payroll { .. }
         | Kind::Declaration(_) => None,
     }
 }
@@ -359,11 +361,12 @@ fn Row(
                             Kind::Turnover(_) if !deadline.paid => Key::DeadlineFiledUnpaid,
                             Kind::Turnover(_)
                             | Kind::MicroReport(_)
-                            | Kind::ProfitReturn(_)
+                            | Kind::ProfitReturn { .. }
                             | Kind::MicroAnnual(_)
                             | Kind::Annual(_)
                             | Kind::HealthYear(_)
                             | Kind::HealthMonth { .. }
+                            | Kind::Payroll { .. }
                             | Kind::Declaration(_) => Key::DeadlineDone,
                         };
                         view! { <span class="deadline-done">{tr(lang, done)}</span> }
@@ -572,11 +575,12 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                     Kind::Application(_)
                     | Kind::MicroApplication(_)
                     | Kind::MicroReport(_)
-                    | Kind::ProfitReturn(_)
+                    | Kind::ProfitReturn { .. }
                     | Kind::Annual(_)
                     | Kind::MicroAnnual(_)
                     | Kind::HealthYear(_)
                     | Kind::HealthMonth { .. }
+                    | Kind::Payroll { .. }
                     | Kind::Declaration(_) => None,
                 })
                 .filter(|quarter| {

@@ -4454,3 +4454,39 @@ fn files_add_up() {
     );
     assert_eq!(Files::default().plus(one), one);
 }
+
+/// Работник и зарплата (задача 131 — этап 4 задачи 148) — виды базы: копия
+/// собирает и читает их, как остальные, а испорченную запись работника
+/// называет нечитаемой, а не берёт молча. У людей этих записей пока нет:
+/// окно их не заводит (шапка `model::payroll`).
+#[test]
+fn employees_and_salaries_are_kinds_of_a_base() {
+    const EMPLOYEE_ID: &str = "3a1f6e20-8b4c-4d2e-9f10-2b3c4d5e6f70";
+    const SALARY_ID: &str = "3a1f6e20-8b4c-4d2e-9f10-2b3c4d5e6f71";
+    let employee = format!(
+        r#"{{"format_version":{FORMAT_VERSION},"record":{{"meta":{{"id":"{EMPLOYEE_ID}","modified":1796000000000,"deleted":null}},"data":{{"name":"Արամ Պետրոսյան","hired":"2026-01-15","left":null,"social":"graded"}}}}}}"#
+    );
+    let salary = format!(
+        r#"{{"format_version":{FORMAT_VERSION},"record":{{"meta":{{"id":"{SALARY_ID}","modified":1796000000001,"deleted":null}},"data":{{"employee":"{EMPLOYEE_ID}","year":2026,"month":1,"gross":300000}}}}}}"#
+    );
+    let collected = collect(
+        KINDS,
+        [
+            raw("employee", EMPLOYEE_ID, &employee),
+            raw("salary", SALARY_ID, &salary),
+        ],
+    )
+    .expect("собраны");
+    let kinds: Vec<&str> = collected.entries.iter().map(Entry::kind).collect();
+    assert_eq!(kinds, ["employee", "salary"]);
+    assert!(
+        collected.unreadable.is_empty(),
+        "{:?}",
+        collected.unreadable
+    );
+
+    let nameless = employee.replace("Արամ Պետրոսյան", "");
+    let collected = collect(KINDS, [raw("employee", EMPLOYEE_ID, &nameless)]).expect("собраны");
+    assert!(collected.entries.is_empty());
+    assert_eq!(collected.unreadable.len(), 1, "{:?}", collected.unreadable);
+}

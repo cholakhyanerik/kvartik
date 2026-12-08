@@ -82,6 +82,7 @@ use super::rules::{self, HealthBy, Rule, Rules, Source};
 use super::turnover::{self, AfterMicro, Books, Leaving};
 use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::date::{Date, Quarter};
+use crate::model::payroll::Employee;
 use crate::model::profile::{Person, Residency};
 
 /// За сколько дней до срока напоминать: модуль «Календарь» из описания
@@ -116,9 +117,13 @@ pub enum Kind {
     MicroApplication(u16),
     /// Подать отчёт микропредприятия об обороте за год (задача 100).
     MicroReport(u16),
-    /// Подать годовой расчёт налога на прибыль за год — ՍՊԸ на налоге
-    /// с оборота, на всякий случай (задача 148; [`profit_return`]).
-    ProfitReturn(u16),
+    /// Подать годовой расчёт налога на прибыль за год `year` — ՍՊԸ на налоге
+    /// с оборота, на всякий случай (задача 148; [`profit_return`]). `payer` —
+    /// день, с которого ՍՊԸ в этом году ушло с налога с оборота (связь,
+    /// порог, закрывающий код) и стало плательщиком налога на прибыль: у такого
+    /// года под сроком — не «на всякий случай», а что расчёт подают
+    /// (решение человека 2026-12-08 по ревью этапа 3).
+    ProfitReturn { year: u16, payer: Option<Date> },
     /// Заплатить налог на прибыль, соцплатёж и гербовый сбор за год.
     Annual(u16),
     /// Заплатить гербовый сбор за год микропредпринимательства: налога на
@@ -129,6 +134,10 @@ pub enum Kind {
     HealthYear(u16),
     /// Заплатить взнос медстраховки за месяц `month` года `year`.
     HealthMonth { year: u16, month: u8 },
+    /// Подать месячный расчёт подоходного налога и соцплатежа за месяц
+    /// `month` года `year` и перечислить удержанное с зарплаты работников —
+    /// подоходный налог, соцплатёж и гербовый сбор (задача 131; [`payroll`]).
+    Payroll { year: u16, month: u8 },
     /// Подать всеобщую декларацию о доходах за год — гражданину (решение
     /// человека 2026-10-20: доход ИП в ней подоходным налогом не облагается,
     /// но декларацию гражданин подаёт, и о ней спрашивают).
@@ -238,7 +247,9 @@ pub fn what(lang: Lang, kind: Kind) -> String {
             fill(t(lang, Key::DeadlineMicroApplication), &[&year.to_string()])
         }
         Kind::MicroReport(year) => fill(t(lang, Key::DeadlineMicroReport), &[&year.to_string()]),
-        Kind::ProfitReturn(year) => fill(t(lang, Key::DeadlineProfitReturn), &[&year.to_string()]),
+        Kind::ProfitReturn { year, .. } => {
+            fill(t(lang, Key::DeadlineProfitReturn), &[&year.to_string()])
+        }
         Kind::Annual(year) => fill(t(lang, Key::DeadlineAnnual), &[&year.to_string()]),
         Kind::MicroAnnual(year) => fill(t(lang, Key::DeadlineMicroAnnual), &[&year.to_string()]),
         Kind::HealthYear(year) => fill(t(lang, Key::DeadlineHealthYear), &[&year.to_string()]),
@@ -248,6 +259,10 @@ pub fn what(lang: Lang, kind: Kind) -> String {
         // (глазной прогон задачи 21): здесь он неразрывный.
         Kind::HealthMonth { year, month } => fill(
             t(lang, Key::DeadlineHealthMonth),
+            &[&i18n::month_heading(lang, year, month, 0).replace(" г.", "\u{a0}г.")],
+        ),
+        Kind::Payroll { year, month } => fill(
+            t(lang, Key::DeadlinePayroll),
             &[&i18n::month_heading(lang, year, month, 0).replace(" г.", "\u{a0}г.")],
         ),
         Kind::Declaration(year) => fill(t(lang, Key::DeadlineDeclaration), &[&year.to_string()]),
@@ -295,7 +310,7 @@ pub fn sources(kind: Kind) -> Vec<&'static Source> {
         Kind::MicroReport(year) => {
             vec![rules::for_year(all.micro_report(), year).map(Rule::source)]
         }
-        Kind::ProfitReturn(year) => {
+        Kind::ProfitReturn { year, .. } => {
             vec![rules::for_year(all.profit_return(), year).map(Rule::source)]
         }
         // Без налога на прибыль года нет и дня срока: остальным двум
@@ -312,6 +327,16 @@ pub fn sources(kind: Kind) -> Vec<&'static Source> {
         Kind::HealthYear(year) | Kind::HealthMonth { year, .. } => {
             vec![rules::for_year(all.health_insurance(), year).map(Rule::source)]
         }
+        // Месячный расчёт — подоходный налог и в нём соцплатёж (НК, ст. 156,
+        // ч. 1), а гербовый сбор — в тот же срок (ՀՕ-245-Ն, ст. 14, ч. 2).
+        Kind::Payroll { year, month } => match Date::new(year, month, 1) {
+            Some(day) => vec![
+                rules::on(all.payroll_tax(), day).map(Rule::source),
+                rules::on(all.payroll_social(), day).map(Rule::source),
+                rules::on(all.payroll_stamp(), day).map(Rule::source),
+            ],
+            None => Vec::new(),
+        },
         Kind::Declaration(year) => {
             vec![rules::for_year(all.income_declaration(), year).map(Rule::source)]
         }
@@ -368,11 +393,12 @@ const fn pays(kind: Kind) -> bool {
         | Kind::Annual(_)
         | Kind::MicroAnnual(_)
         | Kind::HealthYear(_)
-        | Kind::HealthMonth { .. } => true,
+        | Kind::HealthMonth { .. }
+        | Kind::Payroll { .. } => true,
         Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
         | Kind::Declaration(_) => false,
     }
 }
@@ -409,9 +435,17 @@ pub fn notes(lang: Lang, kind: Kind, by_law: Date, today: Option<Date>) -> Vec<S
         let mut lines: Vec<String> = moved(lang, kind, by_law).into_iter().collect();
         // Годовой расчёт ՍՊԸ — на всякий случай, и строка под ним говорит
         // почему (решение человека 2026-12-08): иначе срок читался бы как
-        // обязанность, которой закон прямо не называет.
-        if matches!(kind, Kind::ProfitReturn(_)) {
-            lines.push(t(lang, Key::DeadlineProfitReturnWhy).to_owned());
+        // обязанность, которой закон прямо не называет. Год, в котором ՍՊԸ
+        // ушло с налога с оборота, — с дня ухода оно плательщик налога на
+        // прибыль, и строка говорит, что расчёт подают (то же решение, п. 3).
+        if let Kind::ProfitReturn { payer, .. } = kind {
+            lines.push(match payer {
+                Some(day) => fill(
+                    t(lang, Key::DeadlineProfitReturnPayer),
+                    &[&i18n::date(lang, day)],
+                ),
+                None => t(lang, Key::DeadlineProfitReturnWhy).to_owned(),
+            });
         }
         return lines;
     };
@@ -673,7 +707,7 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
         // Годовой расчёт налога на прибыль ՍՊԸ за год на налоге с оборота
         // (ст. 134, ч. 1) — тоже на всякий случай ([`profit_return`]).
         if annual.profit_return() {
-            found.extend(profit_return(all, year));
+            found.extend(profit_return(all, year, annual.profit_payer()));
         }
         // За год до регистрации ИП взноса нет: `tax::annual` смотрит
         // регистрацию только в самом году.
@@ -818,11 +852,13 @@ fn micro_report(all: &Rules, year: u16) -> Option<Deadline> {
 /// стоит на всякий случай, а строка под ним говорит это (`notes`; решение
 /// человека 2026-12-08, вариант А). Ушедшему с режима по связанности с 1
 /// января налоги года считает бухгалтер (`turnover::Leaving::Related`), и
-/// у него срока здесь нет, как нет и кварталов.
-fn profit_return(all: &Rules, year: u16) -> Option<Deadline> {
+/// у него срока здесь нет, как нет и кварталов. `payer` — день ухода
+/// с налога с оборота в этом году (`Annual::profit_payer`): с него расчёт
+/// подают, и слова под сроком это говорят.
+fn profit_return(all: &Rules, year: u16, payer: Option<Date>) -> Option<Deadline> {
     let rule = rules::for_year(all.profit_return(), year)?;
     Some(Deadline::new(
-        Kind::ProfitReturn(year),
+        Kind::ProfitReturn { year, payer },
         rule.due.after(year)?,
     ))
 }
@@ -857,6 +893,46 @@ fn applying_by(
         None => due,
     };
     Some(Deadline::new(kind, by_law))
+}
+
+/// Сроки месячного расчёта и перечисления удержанного с зарплаты работников
+/// `employees` (задача 131 — этап 4 задачи 148), которые с переносом
+/// кончаются с `from` по `until` включительно: за каждый месяц, в котором
+/// хоть один работник работал хоть день (`EmployeeData::employed_in`), — до
+/// числа `due_day` следующего месяца по записи `payroll_tax` на первый день
+/// месяца зарплаты (НК, ст. 156, ч. 1; ст. 158, ч. 1; ՀՕ-244-Ն, ст. 7, ч. 2;
+/// ՀՕ-245-Ն, ст. 14, ч. 2). Срок — по работе, а не по внесённой зарплате:
+/// подаёт ли агент расчёт за месяц, в котором работнику ничего не начислено,
+/// ст. 156, ч. 1 прямо не говорит, а лишний срок безопаснее пропущенного
+/// (выбор программы, ревью этапа 4). Отдельно от [`between`]: работники —
+/// не книга налога с оборота, и окно их пока не заводит (задача 148, этап 5).
+pub fn payroll(employees: &[Employee], from: Date, until: Date) -> Vec<Deadline> {
+    let all = rules::armenia();
+    let mut found = Vec::new();
+    let first = from.year().saturating_sub(1).max(Date::MIN_YEAR);
+    for year in first..=until.year() {
+        for month in 1..=12 {
+            let employed = employees
+                .iter()
+                .any(|employee| !employee.is_deleted() && employee.data().employed_in(year, month));
+            if !employed {
+                continue;
+            }
+            let Some(day) = Date::new(year, month, 1) else {
+                continue;
+            };
+            let Some(rule) = rules::on(all.payroll_tax(), day) else {
+                continue;
+            };
+            let Some(next) = day.last_of_month().add_days(1) else {
+                continue;
+            };
+            if let Some(due) = Date::new(next.year(), next.month(), rule.due_day) {
+                found.push(Deadline::new(Kind::Payroll { year, month }, due));
+            }
+        }
+    }
+    window(found, from, until)
 }
 
 /// Последний день заявления нового ИП, учтённого в день `registered`, —

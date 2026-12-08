@@ -131,6 +131,7 @@ use crate::model::document::Document;
 use crate::model::ledger::Operation;
 use crate::model::logo::{IssuedLogo, Logo};
 use crate::model::office::Ip;
+use crate::model::payroll::{Employee, Salary};
 use crate::model::profile::{Localized, Profile};
 use crate::model::record::{RecordId, RecordMeta, Timestamp};
 use crate::model::recurring::Recurring;
@@ -358,6 +359,11 @@ pub const KINDS: &[Kind] = &[
     Kind::of::<Opening>(),
     Kind::of::<IssuedLogo>(),
     Kind::of::<Paid>(),
+    // Работник и зарплата (задача 131 — этап 4 задачи 148): без нового номера
+    // формата — у людей их нет, пока окно их не заводит; номер поднимет этап
+    // 5 (шапка `format::FORMAT_VERSION`, версия 31).
+    Kind::of::<Employee>(),
+    Kind::of::<Salary>(),
 ];
 
 /// Виды записей конторы (задача 38): то, что копия всех ИП берёт из базы
@@ -382,6 +388,8 @@ pub const FILE_KINDS: &[Kind] = &[
     Kind::of::<Opening>(),
     Kind::of::<IssuedLogo>(),
     Kind::of::<Paid>(),
+    Kind::of::<Employee>(),
+    Kind::of::<Salary>(),
     Kind::of::<Ip>(),
     Kind::of::<OfficeLicense>(),
 ];

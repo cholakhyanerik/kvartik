@@ -2947,11 +2947,12 @@ fn deadline_what(lang: Lang, kind: Kind, health: bool) -> String {
         | Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
         | Kind::Annual(_)
         | Kind::MicroAnnual(_)
         | Kind::HealthYear(_)
         | Kind::HealthMonth { .. }
+        | Kind::Payroll { .. }
         | Kind::Declaration(_) => what,
     }
 }
@@ -3009,7 +3010,8 @@ fn deadline_who(lang: Lang, all: &rules::Rules, kind: Kind) -> String {
         // нет (`deadlines::general`): этих слов страница не пишет.
         Kind::MicroApplication(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
+        | Kind::Payroll { .. }
         | Kind::MicroAnnual(_) => String::new(),
     }
 }

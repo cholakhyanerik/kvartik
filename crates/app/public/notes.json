@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.262",
+      "date": "2026-12-08",
+      "hy": [
+        "Ծրագրում ԱՁ-ի համար ոչինչ չի փոխվել։",
+        "Հարկային կանոնները՝ նոր տարբերակ 2026.15. դրանում նոր գրառումներ կան, որոնք ԱՁ-ին դեռ չեն վերաբերում, իսկ ԱՁ-ի դրույքաչափերը, շեմն ու ժամկետները նույնն են։ Ավելի վաղ փակված եռամսյակների վերևում ծրագիրը գրում է «նախկին կանոններով» — դրանց թվերը չեն փոխվել։"
+      ],
+      "ru": [
+        "Для ИП в программе ничего не изменилось.",
+        "Налоговые правила — новая версия 2026.15: в ней новые записи, которые ИП пока не касаются, а ставки, порог и сроки ИП те же. Над кварталами, закрытыми раньше, программа пишет «по прежним правилам» — их числа не изменились."
+      ],
+      "en": [
+        "Nothing has changed in the app for individual entrepreneurs.",
+        "The tax rules are a new version, 2026.15: it adds records that don't apply to individual entrepreneurs yet, while their rates, threshold and deadlines stay the same. Quarters closed earlier say “closed under earlier rules” — their numbers haven't changed."
+      ]
+    },
+    {
       "version": "0.0.261",
       "date": "2026-12-08",
       "hy": [
@@ -272,19 +288,6 @@
         "You can mark the micro-entrepreneurship application “Filed” with the day you filed it on the Deadlines screen — and its reminder stops.",
         "Left micro-entrepreneurship over the threshold and filed the turnover tax application within 20 days? Mark the day on the Deadlines screen: the app will calculate turnover tax from that day, the annual payments and the deadlines. Where the law doesn't say outright, the Tax screen tells you how the app reads it — check that with your accountant.",
         "If a deduction was carried forward before a micro-entrepreneurship year, the Tax screen says the app doesn't bring it over and suggests checking with your accountant."
-      ]
-    },
-    {
-      "version": "0.0.242",
-      "date": "2026-12-04",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]

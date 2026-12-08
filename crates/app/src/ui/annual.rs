@@ -276,12 +276,21 @@ fn Payments(
         // Срок годового расчёта — на экране сроков только за год, где он стоит
         // (`Annual::profit_return`): слова не обещают срока, которого в списке
         // нет (ревью этапа 3 задачи 148).
+        // В год ухода с налога с оборота посреди года — что с этого дня
+        // расчёт подают, а не «на всякий случай» (решение человека
+        // 2026-12-08), теми же словами, что под сроком.
         let deadline = annual.profit_return();
+        let payer = annual.profit_payer();
         return view! {
             <div class="notice">
                 <p>{tr(lang, Key::AnnualOrganization)}</p>
                 <p>{tr(lang, Key::AnnualProfitReturn)}</p>
-                {deadline.then(|| view! { <p>{tr(lang, Key::AnnualProfitReturnDeadline)}</p> })}
+                {match payer {
+                    Some(day) => Some(view! {
+                        <p>{move || fill(t(lang.get(), Key::DeadlineProfitReturnPayer), &[&i18n::date(lang.get(), day)])}</p>
+                    }.into_any()),
+                    None => deadline.then(|| view! { <p>{tr(lang, Key::AnnualProfitReturnDeadline)}</p> }.into_any()),
+                }}
             </div>
         }
         .into_any();

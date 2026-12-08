@@ -92,6 +92,39 @@ fn the_window_and_the_site_know_only_the_ie() {
     );
 }
 
+/// Зарплата работника (задача 131 — этап 4 задачи 148) людям пока не видна:
+/// окно и сайт не зовут ни записей работника и зарплаты (`model::payroll`),
+/// ни расчёта удержаний (`tax::payroll`), ни сроков месячного расчёта
+/// (`deadlines::payroll`). Срок `Kind::Payroll` окно разбирает только веткой
+/// `match` — его слова пишет ядро, а встать на экран он может, лишь когда
+/// работники есть, а завести их окну нечем. Показывать ли зарплату ԱՁ
+/// раньше запуска ՍՊԸ — решает человек (отчёт этапа 4); тогда этот тест
+/// правится вместе с окном.
+#[test]
+fn the_window_and_the_site_keep_no_payroll() {
+    let mut files = Vec::new();
+    for dir in SOURCES {
+        sources(&root().join(dir), &mut files);
+    }
+    let mut wrong = Vec::new();
+    for path in &files {
+        let text = fs::read_to_string(path).expect("файл кода читается");
+        let shown = path.strip_prefix(root()).unwrap_or(path).display();
+        for (number, line) in text.lines().enumerate() {
+            let named = ["payroll::", "Employee", "Salary", "Withholding"]
+                .iter()
+                .any(|name| line.contains(name));
+            if named {
+                wrong.push(format!("{shown}:{}: {}", number + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "зарплату видно до решения человека (задача 148, этап 4): {wrong:#?}"
+    );
+}
+
 /// Заметки «Что нового» — их читает человек в окне — не называют ООО ни на
 /// одном языке, пока его нельзя выбрать.
 #[test]

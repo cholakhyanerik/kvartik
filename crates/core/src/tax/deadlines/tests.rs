@@ -52,6 +52,10 @@ fn shift_rules() -> Rules {
         "micro_application": [],
         "micro_report": [],
         "profit_return": [],
+        "payroll_tax": [],
+        "payroll_social": [],
+        "minimum_wage": [],
+        "payroll_stamp": [],
         "turnover_expenses": [],
         "turnover_carry": [],
         "turnover_place": [],
@@ -1868,7 +1872,13 @@ fn an_llc_has_quarters_the_application_and_the_profit_return() {
         (day(2027, 1, 20), Kind::Turnover(quarter(2026, 4))),
         (day(2027, 2, 22), Kind::Application(2027)),
         (day(2027, 4, 20), Kind::Turnover(quarter(2027, 1))),
-        (day(2027, 4, 20), Kind::ProfitReturn(2026)),
+        (
+            day(2027, 4, 20),
+            Kind::ProfitReturn {
+                year: 2026,
+                payer: None,
+            },
+        ),
         (day(2027, 7, 20), Kind::Turnover(quarter(2027, 2))),
         (day(2027, 10, 20), Kind::Turnover(quarter(2027, 3))),
     ];
@@ -1913,7 +1923,10 @@ fn an_llc_stops_applies_and_closes_like_the_law_says() {
         != [
             Kind::Turnover(quarter(2026, 3)),
             Kind::Turnover(quarter(2026, 4)),
-            Kind::ProfitReturn(2026),
+            Kind::ProfitReturn {
+                year: 2026,
+                payer: None,
+            },
         ]
     {
         wrong.push(format!("остановлен с 15 декабря: {got:?}"));
@@ -1932,14 +1945,25 @@ fn an_llc_stops_applies_and_closes_like_the_law_says() {
         != [
             Kind::Turnover(quarter(2026, 3)),
             Kind::Turnover(quarter(2026, 4)),
-            Kind::ProfitReturn(2026),
+            Kind::ProfitReturn {
+                year: 2026,
+                payer: Some(day(2026, 10, 5)),
+            },
         ]
     {
         wrong.push(format!("связь с 5 октября: {got:?}"));
     }
     related.related = Some(crate::model::profile::Related::Since(day(2026, 10, 1)));
     let got = kinds(&related);
-    if got != [Kind::Turnover(quarter(2026, 3)), Kind::ProfitReturn(2026)] {
+    if got
+        != [
+            Kind::Turnover(quarter(2026, 3)),
+            Kind::ProfitReturn {
+                year: 2026,
+                payer: Some(day(2026, 10, 1)),
+            },
+        ]
+    {
         wrong.push(format!("связь с 1 октября: {got:?}"));
     }
     related.related = Some(crate::model::profile::Related::Since(day(2026, 1, 1)));
@@ -1967,7 +1991,7 @@ fn an_llc_files_the_profit_return_just_in_case() {
     );
     match found
         .iter()
-        .find(|deadline| deadline.kind == Kind::ProfitReturn(2026))
+        .find(|deadline| matches!(deadline.kind, Kind::ProfitReturn { year: 2026, .. }))
     {
         Some(deadline)
             if deadline.by_law == day(2027, 4, 20) && deadline.day == day(2027, 4, 20) =>
@@ -1984,7 +2008,27 @@ fn an_llc_files_the_profit_return_just_in_case() {
         }
         other => wrong.push(format!("ՍՊԸ: {other:?}")),
     }
-    let sources = sources(Kind::ProfitReturn(2026));
+    // Год ухода с налога с оборота посреди года — под сроком не «на всякий
+    // случай», а что с дня ухода ООО — плательщик налога на прибыль и расчёт
+    // подают (решение человека 2026-12-08 по ревью этапа 3).
+    let left = Kind::ProfitReturn {
+        year: 2026,
+        payer: Some(day(2026, 10, 5)),
+    };
+    for lang in Lang::ALL {
+        let lines = notes(lang, left, day(2027, 4, 20), None);
+        let want = fill(
+            t(lang, Key::DeadlineProfitReturnPayer),
+            &[&i18n::date(lang, day(2026, 10, 5))],
+        );
+        if lines != [want] {
+            wrong.push(format!("{lang:?}: год ухода — {lines:?}"));
+        }
+    }
+    let sources = sources(Kind::ProfitReturn {
+        year: 2026,
+        payer: None,
+    });
     if sources.len() != 1 || !sources[0].article.contains("134") {
         wrong.push(format!("источник: {sources:?}"));
     }
@@ -1999,9 +2043,63 @@ fn an_llc_files_the_profit_return_just_in_case() {
         .into_iter()
         .chain(general(day(2026, 1, 1), day(2028, 12, 31)));
     for deadline in all {
-        if matches!(deadline.kind, Kind::ProfitReturn(_)) {
+        if matches!(deadline.kind, Kind::ProfitReturn { .. }) {
             wrong.push(format!("у ԱՁ: {deadline:?}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Месячный расчёт агента (задача 131): за каждый месяц, в котором работник
+/// работал хоть день, — до 20-го следующего с переносом. Принят 15.11.2026,
+/// уволен 10.02.2027: ноябрь — 20.12.2026, воскресенье, — 21.12; декабрь —
+/// 20.01.2027, среда; январь — 20.02.2027, суббота, — 22.02; февраль —
+/// 20.03.2027, суббота, — 22.03; марта нет (дни недели — по Python).
+/// Срок — с уплатой: под перенесённым — что заплатить надёжнее до дня по
+/// закону. Убранный работник сроков не даёт.
+#[test]
+fn payroll_months_are_due_by_the_20th() {
+    use crate::model::payroll::{Employee, EmployeeData, Social};
+    use crate::model::text::Line;
+    let employee = Employee::create(
+        EmployeeData {
+            name: Line::new("Արամ").expect("имя"),
+            hired: day(2026, 11, 15),
+            left: Some(day(2027, 2, 10)),
+            social: Some(Social::Graded),
+        },
+        Timestamp::from_unix_millis(1_000),
+    )
+    .expect("работник");
+    let got: Vec<(Date, Date, Kind)> = payroll(
+        std::slice::from_ref(&employee),
+        day(2026, 12, 1),
+        day(2027, 12, 31),
+    )
+    .into_iter()
+    .map(|deadline| (deadline.by_law, deadline.day, deadline.kind))
+    .collect();
+    let payroll_of = |year, month| Kind::Payroll { year, month };
+    assert_eq!(
+        got,
+        vec![
+            (day(2026, 12, 20), day(2026, 12, 21), payroll_of(2026, 11)),
+            (day(2027, 1, 20), day(2027, 1, 20), payroll_of(2026, 12)),
+            (day(2027, 2, 20), day(2027, 2, 22), payroll_of(2027, 1)),
+            (day(2027, 3, 20), day(2027, 3, 22), payroll_of(2027, 2)),
+        ]
+    );
+    for lang in Lang::ALL {
+        let lines = notes(lang, payroll_of(2026, 11), day(2026, 12, 20), None);
+        let want = fill(
+            t(lang, Key::DeadlineShiftedPay),
+            &[&i18n::date(lang, day(2026, 12, 20))],
+        );
+        assert_eq!(lines, [want], "{lang:?}");
+    }
+    assert_eq!(sources(payroll_of(2026, 11)).len(), 3);
+    let removed = employee
+        .remove(Timestamp::from_unix_millis(2_000))
+        .expect("убран");
+    assert!(payroll(&[removed], day(2026, 12, 1), day(2027, 12, 31)).is_empty());
 }

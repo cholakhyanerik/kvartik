@@ -181,8 +181,8 @@ paths:
   раньше) — режима нет, файла нет (`AccDocError::Related`,
   `Key::SettleFileRelated`); ответа нет — «нет значения», а не файл
   (`AccDocError::RelatedUnknown`, `Key::SettleFileRelatedUnknown`). Слова
-  `PdfSignatory`, `SettleFileRelated`, `SettleFileRelatedUnknown` —
-  предложение агента, решает человек. Держат это тесты ядра
+  `PdfSignatory`, `SettleFileRelated`, `SettleFileRelatedUnknown` утвердил
+  человек 2026-12-08. Держат это тесты ядра
   `an_llc_issues_with_its_form_and_its_director`,
   `an_llc_act_is_signed_by_its_director`, `an_llc_file_follows_its_related_answer`
   и `data_shape_is_pinned` (документ ԱՁ — те же байты).

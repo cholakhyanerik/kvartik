@@ -311,6 +311,25 @@ fn leftovers(text: &str, lang: Lang) -> Vec<String> {
     found
 }
 
+/// Текст окна без вставок, помеченных своим языком (`lang` у элемента не
+/// язык окна): названия актов и номера писем ՊԵԿ на экране «О программе»
+/// стоят по-армянски в окне любого языка нарочно (`ui/about.rs`), и их слова
+/// — не строки, оставшиеся от прежнего языка. Найдено на этапе 4 задачи 148:
+/// новый акт «Նվազագույն ամսական աշխատավարձի մասին» совпал куском
+/// «ամսական » с армянским шаблоном `CalcHealthMonthly`.
+fn own_language_text(host: &HtmlElement, lang: Lang) -> String {
+    let mut text = host.text_content().unwrap_or_default();
+    let selector = format!("[lang]:not([lang=\"{}\"])", lang.code());
+    if let Ok(marked) = host.query_selector_all(&selector) {
+        for at in 0..marked.length() {
+            if let Some(piece) = marked.item(at).and_then(|node| node.text_content()) {
+                text = text.replacen(&piece, "", 1);
+            }
+        }
+    }
+    text
+}
+
 /// Смена языка переводит всё окно сразу, без перезагрузки: после выбора не
 /// остаётся ни строки на прежнем языке, `lang` у страницы — новый,
 /// и выбор запомнен на устройстве, а введённое в поле остаётся в нём. Окно
@@ -542,7 +561,7 @@ async fn choosing_a_language_translates_the_whole_window() {
             }
             None => wrong.push(format!("{lang:?}: нет списка стран")),
         }
-        let left = leftovers(&text, lang);
+        let left = leftovers(&own_language_text(&host, lang), lang);
         if !left.is_empty() {
             wrong.push(format!("{lang:?}: остались {left:?}"));
         }

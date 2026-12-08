@@ -1228,9 +1228,11 @@ macro_rules! en {
     (DeadlineMicroReport) => { "Turnover report of a micro-entrepreneurship entity for {}" };
     (DeadlineProfitReturn) => { "Annual profit tax return for {}" };
     (DeadlineProfitReturnWhy) => { "The deadline is here just in case: the law doesn't say directly whether an LLC on turnover tax files this return (Tax Code, Art.\u{A0}134(1)). Check with your accountant." };
+    (DeadlineProfitReturnPayer) => { "From {}, the LLC is a profit tax payer: the return for this year is filed (Tax Code, Art.\u{A0}103(1)(1); Art.\u{A0}134(1)). Check with your accountant." };
     (DeadlineMicroAnnual) => { "Stamp duty for {}" };
     (DeadlineHealthYear) => { "Health insurance premium for {}" };
     (DeadlineDeclaration) => { "Universal income declaration for {}" };
+    (DeadlinePayroll) => { "Income tax and social payment return for {} and payment of the amounts withheld from salaries" };
     (DeadlineHealthMonth) => { "Health insurance premium for {}" };
     (DeadlineShifted) => { "Moved from {}, a non-working day" };
     (DeadlineShiftedPay) => { "Moved from {}, a non-working day; it's safer to pay before it" };

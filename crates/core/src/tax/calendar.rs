@@ -176,7 +176,8 @@ fn uid(kind: Kind) -> String {
         Kind::Application(year) => format!("application-{year}"),
         Kind::MicroApplication(year) => format!("micro-application-{year}"),
         Kind::MicroReport(year) => format!("micro-report-{year}"),
-        Kind::ProfitReturn(year) => format!("profit-return-{year}"),
+        Kind::ProfitReturn { year, .. } => format!("profit-return-{year}"),
+        Kind::Payroll { year, month } => format!("payroll-{year}-{month:02}"),
         Kind::Annual(year) => format!("annual-{year}"),
         Kind::MicroAnnual(year) => format!("micro-annual-{year}"),
         Kind::HealthYear(year) => format!("health-{year}"),
@@ -190,13 +191,13 @@ fn uid(kind: Kind) -> String {
 /// эта норма, не сверено (ревью задачи 22): у его события этих слов нет.
 const fn tax_payment(kind: Kind) -> bool {
     match kind {
-        Kind::Turnover(_) | Kind::Annual(_) => true,
+        Kind::Turnover(_) | Kind::Annual(_) | Kind::Payroll { .. } => true,
         // Гербовый сбор — не налог кодекса (закон ՀՕ-245-Ն), и о норме
         // ст. 18, ч. 4 к нему не сверено — как у взноса медстраховки.
         Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
         | Kind::MicroAnnual(_)
         | Kind::HealthYear(_)
         | Kind::HealthMonth { .. }
@@ -250,9 +251,10 @@ fn public_lines(lang: Lang, deadline: Deadline) -> Vec<String> {
         | Kind::Annual(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
         | Kind::MicroAnnual(_)
         | Kind::HealthMonth { .. }
+        | Kind::Payroll { .. }
         | Kind::Declaration(_) => {}
     }
     common_lines(lang, deadline, &mut lines);
@@ -367,7 +369,8 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
         | Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
-        | Kind::ProfitReturn(_)
+        | Kind::ProfitReturn { .. }
+        | Kind::Payroll { .. }
         | Kind::Declaration(_) => None,
     }
 }

@@ -65,6 +65,10 @@ fn file(exclusions: &[Value], pensions: &[Value]) -> String {
         "micro_application": [],
         "micro_report": [],
         "profit_return": [],
+        "payroll_tax": [],
+        "payroll_social": [],
+        "minimum_wage": [],
+        "payroll_stamp": [],
         "turnover_expenses": [],
         "turnover_carry": [],
         "turnover_place": [],
@@ -180,6 +184,10 @@ fn the_built_in_file_is_sound() {
     assert!(!rules.micro_application().is_empty());
     assert!(!rules.micro_report().is_empty());
     assert!(!rules.profit_return().is_empty());
+    assert!(!rules.payroll_tax().is_empty());
+    assert!(!rules.payroll_social().is_empty());
+    assert!(!rules.minimum_wage().is_empty());
+    assert!(!rules.payroll_stamp().is_empty());
     assert!(!rules.turnover_expenses().is_empty());
     assert!(!rules.turnover_form().is_empty());
     assert!(!rules.profit_tax().is_empty());
@@ -922,7 +930,7 @@ fn version_parse_is_strict() {
 
 /// Отпечаток значений текущей версии правил: её запись и FNV-1a значений
 /// файла ([`values`]).
-const PINNED: (&str, u64) = ("2026.14", 0x75b2_3b87_4183_3cc8);
+const PINNED: (&str, u64) = ("2026.15", 0x222d_19a4_af8c_13c6);
 
 /// Значения файла правил одной строкой: всё, кроме версии и источников, —
 /// JSON с ключами по алфавиту. Источник — когда сверили и где лежит
@@ -1037,7 +1045,7 @@ fn values_see_rules_not_sources() {
     assert_eq!(print(&base), print(&spaced), "пробелы — не новое правило");
     let reordered = format!(
         r#"{{"days_off": [], "deadline_shift": [], "funded_pension": [{}], "health_insurance": [], "high_tech": [],
-            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
+            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "payroll_tax": [], "payroll_social": [], "minimum_wage": [], "payroll_stamp": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
             "turnover_carry": [], "turnover_due": [], "turnover_exclusions": [{}], "turnover_expenses": [], "turnover_form": [], "turnover_place": [], "turnover_rates": [],
             "turnover_threshold": [], "rate_day": [], "version": "2026.1"}}"#,
         pension("2014-01-01", None),

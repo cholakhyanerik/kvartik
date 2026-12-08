@@ -1,0 +1,402 @@
+//! Работник и его зарплата за месяц (задача 131 — этап 4 задачи 148): то,
+//! с чего агент удерживает подоходный налог, соцплатёж и гербовый сбор
+//! (`tax::payroll`). Первый случай — директор ՍՊԸ, тот же расчёт годится ԱՁ
+//! с работником (решение человека 2026-12-07).
+//!
+//! # Что хранится
+//!
+//! О работнике — только имя, день приёма, день увольнения и как он платит
+//! соцплатёж ([`Social`]). Это персональные данные третьего лица, и их
+//! ровно столько, сколько нужно расчёту: ни номера соцкарты (ՀԾՀ), ни
+//! паспорта, ни года рождения — год рождения решает соцплатёж (закон
+//! ՀՕ-244-Ն, ст. 5, ч. 1), но вместо него человек отвечает, какой соцплатёж
+//! у работника, и этот ответ программа не вычисляет (запись задачи 131,
+//! «Риски»). Зарплата — сумма, начисленная за месяц, в драмах: зарплату
+//! в Армении начисляют в драмах, а агент удерживает с начисленной (НК,
+//! ст. 142, ч. 1, п. 1 — метод начисления).
+//!
+//! # Пока людям не видно
+//!
+//! Окно этих записей не заводит (задача 148, этап 5; показывать ли зарплату
+//! ԱՁ раньше запуска ՍՊԸ — решает человек), поэтому у людей их нет. Виды
+//! `employee` и `salary` уже стоят в `format::backup::KINDS` — копия и код
+//! передачи возьмут их, когда они появятся, — а версия формата растёт на
+//! этапе 5, который даст их завести (шапка `format::FORMAT_VERSION`): копия
+//! без этих записей — та же, что у прежних версий.
+//!
+//! Меняется только командами: запись не стирается, а помечается удалённой
+//! (CLAUDE.md, «Записи не стираются»).
+//!
+//! В данных: работник — `{"name":"Արամ Պետրոսյան","hired":"2026-01-15",
+//! "left":null,"social":"graded"}`, зарплата —
+//! `{"employee":"<uuid>","year":2026,"month":1,"gross":300000}`.
+
+use serde::de::{self, Deserializer};
+use serde::{Deserialize, Serialize};
+
+use super::date::Date;
+use super::record::{RecordId, RecordMeta, Timestamp};
+use super::text::Line;
+use crate::format::Stored;
+
+/// Как работник платит соцплатёж (закон ՀՕ-244-Ն; по закону, сверено по
+/// тексту arlis 224823 2026-12-08). Ответ человека: год рождения и заявление
+/// программа не спрашивает. Расширяется, а смысл вариантов не меняется
+/// (Правило 2); `match` — без `_`. В данных — `"graded"`, `"flat"`, `"exempt"`,
+/// `"foreigner"`.
+///
+/// Предел базы (ст. 6, ч. 6) программа применяет ко всем: работник может
+/// заявлением от него отказаться (ст. 6, ч. 11), и тогда соцплатёж с большой
+/// зарплаты больше, — этого ответа программа пока не спрашивает (решает
+/// человек на этапе 5 задачи 148; ревью этапа 4).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Social {
+    /// Обязательный участник накопительной пенсии — родившийся
+    /// с 1974-01-01, до пенсионного возраста (ст. 5, ч. 1, п. 1): 5 %,
+    /// а с зарплаты больше порога — 10 % минус вычет (ст. 6, ч. 2, п. 1).
+    Graded,
+    /// Вступил по заявлению (родившийся раньше, ст. 5, ч. 1, п. 2) или
+    /// достиг пенсионного возраста: 5 % без второй ступени (ст. 6, ч. 3, п. 1).
+    Flat,
+    /// Соцплатежа не платит: родился до 1974 года и заявления не подавал.
+    /// Гербовый сбор платит, как все (ՀՕ-245-Ն, ст. 11, ч. 1, п. 1).
+    Exempt,
+    /// Иностранец или лицо без гражданства без права проживания (статуса)
+    /// в Армении: ни соцплатежа (ՀՕ-244-Ն, ст. 5, ч. 3), ни гербового сбора
+    /// (ՀՕ-245-Ն, ст. 11, ч. 2, п. 3; сверено по тексту arlis 230046
+    /// 2026-12-08). Отдельно от [`Self::Exempt`]: у того сбор есть, и из
+    /// одного ответа его было бы не узнать (ревью этапа 4).
+    Foreigner,
+}
+
+/// Работник, как его заполнил человек.
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize)]
+pub struct EmployeeData {
+    /// Имя — как его пишет человек; не пустое.
+    pub name: Line,
+    /// День приёма на работу.
+    pub hired: Date,
+    /// День увольнения — последний день работы; `None` — работает.
+    pub left: Option<Date>,
+    /// Как платит соцплатёж; `None` — не ответил, и соцплатёж не посчитан,
+    /// а не ноль (Правило 6).
+    pub social: Option<Social>,
+}
+
+/// Поля работника, как они лежат в данных, — до проверки.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EmployeeFields {
+    name: Line,
+    hired: Date,
+    left: Option<Date>,
+    social: Option<Social>,
+}
+
+/// Почему работник не записан.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum EmployeeError {
+    /// Имени нет.
+    NoName,
+    /// День увольнения раньше дня приёма.
+    Backwards,
+    /// Работник убран: правка убранного легла бы в запись, которая так
+    /// и осталась бы убранной (ревью этапа 4).
+    Removed,
+}
+
+impl EmployeeData {
+    /// Годен ли работник: имя есть, увольнение не раньше приёма.
+    pub fn check(&self) -> Result<(), EmployeeError> {
+        if self.name.is_empty() {
+            return Err(EmployeeError::NoName);
+        }
+        if self.left.is_some_and(|left| left < self.hired) {
+            return Err(EmployeeError::Backwards);
+        }
+        Ok(())
+    }
+
+    /// Работал ли в месяце `month` года `year` хоть день: принят не позже
+    /// его последнего дня и уволен не раньше первого.
+    pub fn employed_in(&self, year: u16, month: u8) -> bool {
+        let Some(first) = Date::new(year, month, 1) else {
+            return false;
+        };
+        self.hired <= first.last_of_month() && self.left.is_none_or(|left| left >= first)
+    }
+}
+
+/// Читается только то, что пропустил бы [`EmployeeData::check`]: иное —
+/// порча, команда такого не пишет.
+impl<'de> Deserialize<'de> for EmployeeData {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let EmployeeFields {
+            name,
+            hired,
+            left,
+            social,
+        } = EmployeeFields::deserialize(deserializer)?;
+        let data = Self {
+            name,
+            hired,
+            left,
+            social,
+        };
+        data.check()
+            .map_err(|error| de::Error::custom(format!("работник не годится: {error:?}")))?;
+        Ok(data)
+    }
+}
+
+/// Работник — запись.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Employee {
+    meta: RecordMeta,
+    data: EmployeeData,
+}
+
+impl Stored for Employee {
+    const KIND: &'static str = "employee";
+
+    fn meta(&self) -> &RecordMeta {
+        &self.meta
+    }
+}
+
+impl Employee {
+    /// Команда «новый работник».
+    pub fn create(data: EmployeeData, now: Timestamp) -> Result<Self, EmployeeError> {
+        data.check()?;
+        Ok(Self {
+            meta: RecordMeta::new(now),
+            data,
+        })
+    }
+
+    /// Команда «сохранить работника»: те же данные — `Ok(None)`, писать
+    /// нечего.
+    pub fn edit(&self, data: EmployeeData, now: Timestamp) -> Result<Option<Self>, EmployeeError> {
+        if self.meta.is_deleted() {
+            return Err(EmployeeError::Removed);
+        }
+        data.check()?;
+        if data == self.data {
+            return Ok(None);
+        }
+        let mut employee = self.clone();
+        employee.meta.touch(now);
+        employee.data = data;
+        Ok(Some(employee))
+    }
+
+    /// Команда «убрать работника»: метка, а не стирание. `None` — уже убран.
+    pub fn remove(&self, now: Timestamp) -> Option<Self> {
+        if self.meta.is_deleted() {
+            return None;
+        }
+        let mut employee = self.clone();
+        employee.meta.delete(now);
+        Some(employee)
+    }
+
+    /// Постоянный идентификатор.
+    pub const fn id(&self) -> RecordId {
+        self.meta.id()
+    }
+
+    /// Убран ли.
+    pub const fn is_deleted(&self) -> bool {
+        self.meta.is_deleted()
+    }
+
+    /// Данные работника.
+    pub const fn data(&self) -> &EmployeeData {
+        &self.data
+    }
+}
+
+/// Зарплата работника, начисленная за месяц.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize)]
+pub struct SalaryData {
+    /// Работник — идентификатор его записи.
+    pub employee: RecordId,
+    pub year: u16,
+    /// Месяц: от 1 до 12.
+    pub month: u8,
+    /// Начислено за месяц, драмы; больше нуля.
+    pub gross: i64,
+}
+
+/// Поля зарплаты, как они лежат в данных, — до проверки.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SalaryFields {
+    employee: RecordId,
+    year: u16,
+    month: u8,
+    gross: i64,
+}
+
+/// Почему зарплата не записана.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SalaryError {
+    /// Сумма не больше нуля: месяц без зарплаты — без записи.
+    NotPositive,
+    /// Месяца нет в календаре.
+    Month,
+    /// В этом месяце работник не работал ни дня — уволен раньше или принят
+    /// позже.
+    NotEmployed,
+    /// Работник убран.
+    Removed,
+}
+
+impl SalaryData {
+    /// Самая большая сумма за месяц: с запасом на любую зарплату, а подоходный
+    /// налог и соцплатёж с неё помещаются в `i64` с лумами (Правило 13: чужая
+    /// копия не положит переполнение в расчёт).
+    pub const MAX_GROSS: i64 = 1_000_000_000_000;
+
+    /// Годна ли зарплата сама по себе: сумма в пределах, месяц из календаря.
+    fn check(&self) -> Result<(), SalaryError> {
+        if self.gross <= 0 || self.gross > Self::MAX_GROSS {
+            return Err(SalaryError::NotPositive);
+        }
+        if Date::new(self.year, self.month, 1).is_none() {
+            return Err(SalaryError::Month);
+        }
+        Ok(())
+    }
+}
+
+/// Читается только то, что пропустил бы [`SalaryData::check`].
+impl<'de> Deserialize<'de> for SalaryData {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let SalaryFields {
+            employee,
+            year,
+            month,
+            gross,
+        } = SalaryFields::deserialize(deserializer)?;
+        let data = Self {
+            employee,
+            year,
+            month,
+            gross,
+        };
+        data.check()
+            .map_err(|error| de::Error::custom(format!("зарплата не годится: {error:?}")))?;
+        Ok(data)
+    }
+}
+
+/// Зарплата за месяц — запись.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Salary {
+    meta: RecordMeta,
+    data: SalaryData,
+}
+
+impl Stored for Salary {
+    const KIND: &'static str = "salary";
+
+    fn meta(&self) -> &RecordMeta {
+        &self.meta
+    }
+}
+
+impl Salary {
+    /// Команда «зарплата за месяц»: `gross` драмов работнику `employee` за
+    /// месяц `month` года `year` — правка живой записи этого месяца,
+    /// прочитанной в той же транзакции (`existing`, [`Self::current`]), или
+    /// новая. Работник должен работать в этом месяце хоть день. `Ok(None)` —
+    /// та же сумма, писать нечего.
+    pub fn set(
+        existing: Option<&Salary>,
+        employee: &Employee,
+        year: u16,
+        month: u8,
+        gross: i64,
+        now: Timestamp,
+    ) -> Result<Option<Self>, SalaryError> {
+        if employee.is_deleted() {
+            return Err(SalaryError::Removed);
+        }
+        let data = SalaryData {
+            employee: employee.id(),
+            year,
+            month,
+            gross,
+        };
+        data.check()?;
+        if !employee.data().employed_in(year, month) {
+            return Err(SalaryError::NotEmployed);
+        }
+        Ok(match existing.filter(|salary| !salary.is_deleted()) {
+            Some(salary) if salary.data == data => None,
+            Some(salary) => {
+                let mut changed = salary.clone();
+                changed.meta.touch(now);
+                changed.data = data;
+                Some(changed)
+            }
+            None => Some(Self {
+                meta: RecordMeta::new(now),
+                data,
+            }),
+        })
+    }
+
+    /// Команда «убрать зарплату за месяц»: метка, а не стирание. `None` — уже
+    /// убрана.
+    pub fn remove(&self, now: Timestamp) -> Option<Self> {
+        if self.meta.is_deleted() {
+            return None;
+        }
+        let mut salary = self.clone();
+        salary.meta.delete(now);
+        Some(salary)
+    }
+
+    /// Зарплата работника `employee` за месяц: живая, изменённая последней.
+    /// Живых бывает больше одной, когда зарплату записали на двух
+    /// устройствах и слили копии (задача 41).
+    pub fn current(
+        salaries: &[Salary],
+        employee: RecordId,
+        year: u16,
+        month: u8,
+    ) -> Option<&Salary> {
+        salaries
+            .iter()
+            .filter(|salary| {
+                !salary.is_deleted()
+                    && salary.data.employee == employee
+                    && salary.data.year == year
+                    && salary.data.month == month
+            })
+            .max_by_key(|salary| salary.meta.modified())
+    }
+
+    /// Постоянный идентификатор.
+    pub const fn id(&self) -> RecordId {
+        self.meta.id()
+    }
+
+    /// Убрана ли.
+    pub const fn is_deleted(&self) -> bool {
+        self.meta.is_deleted()
+    }
+
+    /// Данные зарплаты.
+    pub const fn data(&self) -> &SalaryData {
+        &self.data
+    }
+}
+
+#[cfg(test)]
+mod tests;

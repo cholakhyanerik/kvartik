@@ -1354,6 +1354,207 @@ impl Rule for MicroReport {
     }
 }
 
+/// Подоходный налог с зарплаты работника (`tax::payroll`, задача 131): ставка
+/// (НК, ст. 150, ч. 1 — 20 % с 2023 года), его исчисляет и удерживает
+/// налоговый агент — организация и ԱՁ, выплачивающие доход (ст. 29, ч. 1;
+/// ст. 152, ч. 1), отчётный период — месяц (ст. 151, ч. 1), расчёт и уплата —
+/// до числа `due_day` следующего месяца включительно (ст. 156, ч. 1; ст. 158,
+/// ч. 1). В тот же месячный расчёт идут соцплатёж и гербовый сбор
+/// работника (ст. 156, ч. 1; ՀՕ-244-Ն, ст. 7, ч. 2; ՀՕ-245-Ն, ст. 14) — их
+/// срок тот же. Запись — о месяце, за который начислена зарплата. По закону,
+/// сверено по тексту arlis 230455 2026-12-08.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollTax {
+    pub rate: Percent,
+    /// Число месяца после отчётного — последний день расчёта и уплаты.
+    pub due_day: u8,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl Rule for PayrollTax {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Ставка одна на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    /// Ставка больше нуля, срок — число, которое есть в каждом месяце.
+    fn usable(&self) -> bool {
+        self.rate.hundredths() > 0 && (1..=28).contains(&self.due_day)
+    }
+}
+
+/// Соцплатёж работника — участника накопительной пенсии (`tax::payroll`,
+/// задача 131; закон ՀՕ-244-Ն, по закону, сверено по тексту arlis 224823
+/// 2026-12-08). Обязательный участник — родившийся с 1974-01-01 (ст. 5,
+/// ч. 1, п. 1) — до пенсионного возраста платит `rate` с зарплаты не больше
+/// `threshold` драмов в месяц, а с большей — `high_rate` минус `high_minus`
+/// драмов (ст. 6, ч. 2, п. 1). Вступивший по заявлению (родившийся раньше,
+/// ст. 5, ч. 1, п. 2) и достигший пенсионного возраста — `flat_rate` (ст. 6,
+/// ч. 3, п. 1). С части зарплаты сверх `cap_wages` минимальных месячных
+/// зарплат (`MinimumWage`) соцплатёж не исчисляется (ст. 6, ч. 6–7).
+/// Исчисляет и перечисляет агент в сроки подоходного налога (ст. 7, ч. 1–2).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollSocial {
+    pub rate: Percent,
+    pub threshold: i64,
+    pub high_rate: Percent,
+    pub high_minus: i64,
+    pub flat_rate: Percent,
+    pub cap_wages: u8,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl Rule for PayrollSocial {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Правило одно на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    /// Порог и вычет не отрицательные, а на пороге обе ступени сходятся:
+    /// `high_rate` от порога минус `high_minus` — то же, что `rate` от него.
+    /// Иначе соцплатёж прыгал бы на последнем драме порога — запись с такой
+    /// опечаткой не вливается.
+    fn usable(&self) -> bool {
+        self.threshold > 0
+            && self.high_minus >= 0
+            && self.cap_wages > 0
+            && self.high_rate.of(self.threshold) - self.high_minus == self.rate.of(self.threshold)
+    }
+}
+
+/// Минимальная месячная зарплата (закон ՀՕ-66-Ն, ст. 1; 75 000 ֏ с 2023 года —
+/// ՀՕ-501-Ն; по закону, сверено по тексту arlis 172160 2026-12-08): из неё —
+/// предел базы соцплатежа (`PayrollSocial::cap_wages`).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MinimumWage {
+    /// Драмы в месяц.
+    pub monthly: i64,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl Rule for MinimumWage {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Минимум один на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    fn usable(&self) -> bool {
+        self.monthly > 0
+    }
+}
+
+/// Гербовый (военный) сбор с зарплаты работника за месяц (`tax::payroll`,
+/// задача 131): ступени по зарплате месяца (закон ՀՕ-245-Ն, ст. 12, ч. 1,
+/// п. 1; база — ст. 9, ч. 1, п. 5, «ա»), платит работник — резидент по
+/// трудовому договору (ст. 11, ч. 1, п. 1), только через агента, который
+/// удерживает сбор из дохода месяца и перечисляет до 20-го следующего
+/// (ст. 13, ч. 1; ст. 14, ч. 1–3). Шкала 1 000 / 15 000 ֏ — с 2026 года
+/// (ՀՕ-477-Ն, ст. 2; для зарплат от 200 001 ֏ — с декабря 2025 года). По
+/// закону, сверено по тексту arlis 230046 и 218648 2026-12-08. Запись — о
+/// месяце зарплаты.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollStamp {
+    /// Ступени по возрастанию границы; у последней границы нет.
+    pub steps: Vec<Step>,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl PayrollStamp {
+    /// Сбор с зарплаты `gross` драмов за месяц; `None` — ступеней нет (запись
+    /// с ними не вливается).
+    pub fn of(&self, gross: i64) -> Option<i64> {
+        self.steps
+            .iter()
+            .find(|step| step.up_to.is_none_or(|up_to| gross <= up_to))
+            .map(|step| step.amount)
+    }
+}
+
+impl Rule for PayrollStamp {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Шкала одна на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    /// Ступени есть; границы растут, а без границы — только последняя;
+    /// сборы больше нуля.
+    fn usable(&self) -> bool {
+        let Some((last, rest)) = self.steps.split_last() else {
+            return false;
+        };
+        let bounds: Option<Vec<i64>> = rest.iter().map(|step| step.up_to).collect();
+        let rising = bounds.is_some_and(|bounds| {
+            bounds.first().is_none_or(|first| *first >= 0)
+                && bounds.windows(2).all(|pair| pair[0] < pair[1])
+        });
+        rising && last.up_to.is_none() && self.steps.iter().all(|step| step.amount > 0)
+    }
+}
+
 /// Годовой расчёт налога на прибыль (`tax::deadlines`, задача 148):
 /// последний день — день `due` следующего года (НК, ст. 134, ч. 1: «մինչև
 /// հաշվետու ժամանակաշրջանին հաջորդող հարկային տարվա ապրիլի 20-ը ներառյալ»;
@@ -1653,6 +1854,11 @@ pub struct Rules {
     micro_report: Vec<MicroReport>,
     /// Годовой расчёт налога на прибыль — срок ՍՊԸ (задача 148).
     profit_return: Vec<ProfitReturn>,
+    /// Удержания с зарплаты работника (задача 131, этап 4 задачи 148).
+    payroll_tax: Vec<PayrollTax>,
+    payroll_social: Vec<PayrollSocial>,
+    minimum_wage: Vec<MinimumWage>,
+    payroll_stamp: Vec<PayrollStamp>,
     turnover_expenses: Vec<Expenses>,
     turnover_carry: Vec<QuarterKinds>,
     turnover_place: Vec<QuarterKinds>,
@@ -1716,6 +1922,10 @@ impl Rules {
         check("micro_application", &rules.micro_application)?;
         check("micro_report", &rules.micro_report)?;
         check("profit_return", &rules.profit_return)?;
+        check("payroll_tax", &rules.payroll_tax)?;
+        check("payroll_social", &rules.payroll_social)?;
+        check("minimum_wage", &rules.minimum_wage)?;
+        check("payroll_stamp", &rules.payroll_stamp)?;
         check("turnover_expenses", &rules.turnover_expenses)?;
         check("turnover_carry", &rules.turnover_carry)?;
         check("turnover_place", &rules.turnover_place)?;
@@ -1820,6 +2030,10 @@ impl Rules {
             micro_application,
             micro_report,
             profit_return,
+            payroll_tax,
+            payroll_social,
+            minimum_wage,
+            payroll_stamp,
             turnover_expenses,
             turnover_carry,
             turnover_place,
@@ -1849,6 +2063,10 @@ impl Rules {
         all.extend(of(micro_application));
         all.extend(of(micro_report));
         all.extend(of(profit_return));
+        all.extend(of(payroll_tax));
+        all.extend(of(payroll_social));
+        all.extend(of(minimum_wage));
+        all.extend(of(payroll_stamp));
         all.extend(of(turnover_expenses));
         all.extend(of(turnover_carry));
         all.extend(of(turnover_place));
@@ -1936,6 +2154,26 @@ impl Rules {
     /// Срок годового расчёта налога на прибыль ՍՊԸ (задача 148).
     pub fn profit_return(&self) -> &[ProfitReturn] {
         &self.profit_return
+    }
+
+    /// Подоходный налог с зарплаты и срок месячного расчёта (задача 131).
+    pub fn payroll_tax(&self) -> &[PayrollTax] {
+        &self.payroll_tax
+    }
+
+    /// Соцплатёж работника (задача 131).
+    pub fn payroll_social(&self) -> &[PayrollSocial] {
+        &self.payroll_social
+    }
+
+    /// Минимальная месячная зарплата (задача 131).
+    pub fn minimum_wage(&self) -> &[MinimumWage] {
+        &self.minimum_wage
+    }
+
+    /// Гербовый сбор с зарплаты работника (задача 131).
+    pub fn payroll_stamp(&self) -> &[PayrollStamp] {
+        &self.payroll_stamp
     }
 
     /// Какие расходы идут в вычет.

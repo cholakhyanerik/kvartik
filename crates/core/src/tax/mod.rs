@@ -27,6 +27,7 @@ pub mod deadlines;
 pub mod example;
 pub mod opening;
 pub mod paid;
+pub mod payroll;
 pub mod report;
 pub mod rules;
 pub mod settlement;
