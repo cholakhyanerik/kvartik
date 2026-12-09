@@ -34,6 +34,7 @@ use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::money::{Currency, Money};
+use kvartik_core::model::payroll::{Employee, Salary};
 use kvartik_core::model::profile::{ProfileData, Related};
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::release;
@@ -61,6 +62,7 @@ use super::icon::{Icon, icon};
 use super::ledger::{Operations, tax_part};
 use super::license::{LicenseCard, LicensePage, Licenses, RenewDialog};
 use super::opening::OpeningEntry;
+use super::payroll::{self, PayrollEntry};
 use super::profile::Profiles;
 use super::pwa::CarryCard;
 use super::report::ReportPage;
@@ -82,7 +84,9 @@ const FALLBACK_QUARTER: Quarter = match Quarter::new(2026, 1) {
 /// Закрытые кварталы — снимки (`tax::closing`) — и перенос с кварталов до
 /// программы (`tax::opening`), одни на окно: цепочка переноса начинается с них.
 /// И отметки уплаты кварталов (`tax::paid`, задача 140): их читают сроки
-/// и шаг 4 закрытия, а живут они рядом со снимками.
+/// и шаг 4 закрытия, а живут они рядом со снимками. И работники с зарплатами
+/// месяцев (`model::payroll`, задача 148, этап 5б): их сроки — в том же
+/// списке сроков, а экран зарплаты (`ui/payroll.rs`) — в той же части книги.
 #[derive(Clone, Copy)]
 pub struct Closings {
     state: RwSignal<State>,
@@ -100,9 +104,13 @@ enum State {
         closings: Arc<Vec<Closing>>,
         openings: Arc<Vec<Opening>>,
         paid: Arc<Vec<Paid>>,
+        employees: Arc<Vec<Employee>>,
+        salaries: Arc<Vec<Salary>>,
         unreadable: usize,
         unreadable_openings: usize,
         unreadable_paid: usize,
+        /// Сколько записей работников и зарплат не читается.
+        unreadable_payroll: usize,
     },
     Failed(StoreError),
 }
@@ -138,26 +146,76 @@ impl Closings {
         );
     }
 
-    /// Прочитать снимки, перенос и отметки уплаты.
+    /// Прочитать снимки, перенос, отметки уплаты, работников и зарплаты.
     pub(super) async fn load(&self, store: &Store) {
         let read = async {
             let tx = store.read()?;
             let closings = tx.list::<Closing>().await?;
             let openings = tx.list::<Opening>().await?;
             let paid = tx.list::<Paid>().await?;
-            Ok::<_, StoreError>((closings, openings, paid))
+            let employees = tx.list::<Employee>().await?;
+            let salaries = tx.list::<Salary>().await?;
+            Ok::<_, StoreError>((closings, openings, paid, employees, salaries))
         };
         self.state.set(match read.await {
-            Ok((closings, openings, paid)) => State::Ready {
+            Ok((closings, openings, paid, employees, salaries)) => State::Ready {
                 closings: Arc::new(closings.records),
                 openings: Arc::new(openings.records),
                 paid: Arc::new(paid.records),
+                employees: Arc::new(employees.records),
+                salaries: Arc::new(salaries.records),
                 unreadable: closings.unreadable,
                 unreadable_openings: openings.unreadable,
                 unreadable_paid: paid.unreadable,
+                unreadable_payroll: employees.unreadable + salaries.unreadable,
             },
             Err(error) => State::Failed(error),
         });
+    }
+
+    /// Записанный работник — на место прежнего или в конец списка.
+    pub(super) fn put_employee(&self, employee: Employee) {
+        self.state.update(|state| {
+            if let State::Ready { employees, .. } = state {
+                let list = Arc::make_mut(employees);
+                match list.iter_mut().find(|known| known.id() == employee.id()) {
+                    Some(known) => *known = employee,
+                    None => list.push(employee),
+                }
+            }
+        });
+    }
+
+    /// Записанные зарплаты — на место прежних или в конец списка.
+    pub(super) fn put_salaries(&self, changed: Vec<Salary>) {
+        self.state.update(|state| {
+            if let State::Ready { salaries, .. } = state {
+                let list = Arc::make_mut(salaries);
+                for salary in changed {
+                    match list.iter_mut().find(|known| known.id() == salary.id()) {
+                        Some(known) => *known = salary,
+                        None => list.push(salary),
+                    }
+                }
+            }
+        });
+    }
+
+    /// Что-то, посчитанное по работникам, зарплатам и числу нечитаемых;
+    /// `None` — ещё читаются или не прочитались. Отслеживаемое.
+    pub(super) fn with_payroll<T>(
+        &self,
+        read: impl FnOnce(&[Employee], &[Salary], usize) -> T,
+    ) -> Option<T> {
+        self.state.with(|state| match state {
+            State::Ready {
+                employees,
+                salaries,
+                unreadable_payroll,
+                ..
+            } => Some(read(employees, salaries, *unreadable_payroll)),
+            State::Loading | State::Failed(_) => None,
+        })
     }
 
     /// Записанный снимок — на место прежнего или в конец списка.
@@ -287,15 +345,21 @@ impl Sources {
             operations.with(|operations, operations_unreadable| {
                 profiles.with(|profile| {
                     closings.with(|closings, openings, paid, _| {
-                        Some(read(Books {
-                            documents,
-                            operations,
-                            profile,
-                            closings,
-                            openings,
-                            paid,
-                            unreadable: documents_unreadable + operations_unreadable,
-                        }))
+                        self.closings
+                            .with_payroll(|employees, salaries, payroll_unreadable| {
+                                read(Books {
+                                    documents,
+                                    operations,
+                                    profile,
+                                    closings,
+                                    openings,
+                                    paid,
+                                    employees,
+                                    salaries,
+                                    payroll_unreadable,
+                                    unreadable: documents_unreadable + operations_unreadable,
+                                })
+                            })
                     })
                 })
             })
@@ -933,6 +997,8 @@ pub(super) enum Part {
     Deadlines,
     /// Содержимое экрана чисел для расчёта (`ui/report.rs`, задача 24).
     Report,
+    /// Содержимое экрана зарплаты (`ui/payroll.rs`, задача 148, этап 5б).
+    Payroll,
     /// Содержимое экрана лицензии (`ui/license.rs`, задача 25).
     License,
     /// Содержимое экрана «О программе» (`ui/about.rs`, задача 31).
@@ -972,6 +1038,9 @@ pub(super) fn content(ctx: Ctx, part: Part) -> AnyView {
         Part::Annual => view! { <AnnualPage ctx /> }.into_any(),
         Part::Deadlines => view! { <DeadlinesPage ctx /> }.into_any(),
         Part::Report => view! { <ReportPage ctx /> }.into_any(),
+        // Зарплата людям не видна (`payroll::PAYROLL_OPEN`): в сборке для них
+        // экрана нет вовсе, и его код компилятор выбрасывает (Правило 1).
+        Part::Payroll => payroll::page(ctx),
         Part::License => view! { <LicensePage ctx /> }.into_any(),
         Part::About => view! { <AboutPage ctx /> }.into_any(),
         Part::Assistant(router) => view! { <AssistantFrame ctx router /> }.into_any(),
@@ -1472,6 +1541,7 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
         }}
         <AnnualEntry ctx />
         <DeadlinesEntry ctx />
+        <PayrollEntry ctx />
         <AssistantEntry lang />
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
         {rules_checked(lang)}

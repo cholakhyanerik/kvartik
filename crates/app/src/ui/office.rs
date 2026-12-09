@@ -33,6 +33,7 @@ use kvartik_core::model::date::Date;
 use kvartik_core::model::document::Document;
 use kvartik_core::model::ledger::Operation;
 use kvartik_core::model::office::{self, Ip, MAX_IPS};
+use kvartik_core::model::payroll::{Employee, Salary};
 use kvartik_core::model::profile::Profile;
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::model::tin::Tin;
@@ -1092,6 +1093,10 @@ async fn row_of(name: &str, current: &str, base: Base, today: Date) -> Summed {
     let closings = tx.list::<Closing>().await?.records;
     let openings = tx.list::<Opening>().await?.records;
     let paid = tx.list::<Paid>().await?.records;
+    // Работники — для срока месячного расчёта среди ближайших (задача 148,
+    // этап 5б); у кого их нет, списки пусты.
+    let employees = tx.list::<Employee>().await?;
+    let salaries = tx.list::<Salary>().await?;
     let books = Books {
         documents: &documents.records,
         operations: &operations.records,
@@ -1099,6 +1104,9 @@ async fn row_of(name: &str, current: &str, base: Base, today: Date) -> Summed {
         closings: &closings,
         openings: &openings,
         paid: &paid,
+        employees: &employees.records,
+        salaries: &salaries.records,
+        payroll_unreadable: employees.unreadable + salaries.unreadable,
         unreadable: documents.unreadable + operations.unreadable,
     };
     Ok(Some(summary::row(books, today)))

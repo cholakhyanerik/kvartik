@@ -180,6 +180,27 @@ async fn an_llc_is_made_through_the_profile_form() {
     if text(&host).contains(t(lang, Key::LegalFormLegend)) {
         wrong.push("у сохранённого профиля можно сменить форму".to_owned());
     }
+    // Связь снова после конца (решение человека 2026-12-09, п. 3): «да» не
+    // запрещён, а у вопроса — слова, что ответ откроет прошлые закрытые годы,
+    // с днями прежней связи.
+    let again = |lang: Lang| {
+        kvartik_core::i18n::fill(
+            t(lang, Key::RelatedAgainHint),
+            &[
+                &kvartik_core::i18n::date(lang, day(2026, 3, 1)),
+                &kvartik_core::i18n::date(lang, day(2026, 9, 1)),
+            ],
+        )
+    };
+    if text(&host).contains(&again(lang)) {
+        wrong.push("слова о новой связи — до выбора «да»".to_owned());
+    }
+    if !choose(&host, t(lang, Key::RelatedLegend), t(lang, Key::Yes)) {
+        wrong.push("нет ответа «да» о связи".to_owned());
+    }
+    if !wait_for(&host, &again(lang)).await {
+        wrong.push("«да» после связи, которая кончилась, — без слов о прошлых годах".to_owned());
+    }
     drop(mounted);
     host.remove();
 

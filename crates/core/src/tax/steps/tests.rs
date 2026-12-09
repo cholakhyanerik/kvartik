@@ -112,6 +112,9 @@ fn third_quarter(documents: &[Document]) -> QuarterTax {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     turnover::quarter(books, Quarter::new(2026, 3).expect("квартал"))
@@ -480,6 +483,9 @@ fn steps_apply_to_an_ended_turnover_quarter() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let not_yet = turnover::quarter(books, Quarter::new(2026, 3).expect("квартал"));

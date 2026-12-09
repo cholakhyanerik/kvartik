@@ -115,28 +115,92 @@ fn the_window_and_the_site_know_only_the_ie() {
     );
 }
 
-/// Зарплата работника (задача 131 — этап 4 задачи 148) людям пока не видна:
-/// окно и сайт не зовут ни записей работника и зарплаты (`model::payroll`),
-/// ни расчёта удержаний (`tax::payroll`), ни сроков месячного расчёта
-/// (`deadlines::payroll`). Срок `Kind::Payroll` окно разбирает только веткой
-/// `match` — его слова пишет ядро, а встать на экран он может, лишь когда
-/// работники есть, а завести их окну нечем. Показывать ли зарплату ԱՁ
-/// раньше запуска ՍՊԸ — решает человек (отчёт этапа 4); тогда этот тест
-/// правится вместе с окном.
+/// Файл экрана зарплаты — единственный в окне, который её показывает.
+const PAYROLL: &str = "crates/app/src/ui/payroll.rs";
+
+/// Строка, которой зарплата открыта только браузерным тестам.
+const PAYROLL_GATE: &str = "pub(super) const PAYROLL_OPEN: bool = cfg!(test);";
+
+/// Файлы окна, которым можно называть зарплату, и строки, которыми каждый
+/// закрывает свои входы (пусто — входа нет: чтение записей, срок и его
+/// сумма, которые встают, только когда работники уже есть, а их ссылки на
+/// экран идут адресом — его закрывает `route.rs`). В файле экрана — строка
+/// на экране налога и содержимое экрана, `page` (ревью безопасности 0.0.264:
+/// любой вход изнутри части книги проходит через него).
+const PAYROLL_FILES: [(&str, &[&str]); 6] = [
+    (PAYROLL, &["PAYROLL_OPEN.then(|| {", "if PAYROLL_OPEN {"]),
+    // Адрес `#/payroll` — главный экран, пока зарплата закрыта.
+    (
+        "crates/app/src/ui/route.rs",
+        &[".filter(|screen| PAYROLL_OPEN || *screen != Screen::Payroll)"],
+    ),
+    // Раздел экрана — только когда открыта.
+    (
+        "crates/app/src/ui/mod.rs",
+        &["{PAYROLL_OPEN.then(|| view! {"],
+    ),
+    // Работники и зарплаты читаются рядом со снимками: их сроки — в общем
+    // списке; содержимое экрана — `payroll::page`, пустое, пока закрыта.
+    ("crates/app/src/ui/tax.rs", &[]),
+    // Срок месячного расчёта ведёт на экран зарплаты и называет удержанное.
+    ("crates/app/src/ui/deadlines.rs", &[]),
+    // Сводка конторы читает работников ради ближайшего срока.
+    ("crates/app/src/ui/office.rs", &[]),
+];
+
+/// Зарплата работника (задача 148, этапы 4–5б) людям пока не видна:
+/// показывать её решено после ответа ՊԵԿ о медстраховке и новой редакции
+/// политики конфиденциальности (решение человека 2026-12-08, п. 5). С этапа 5б
+/// (0.0.264) окно её умеет — экран `ui/payroll.rs`, — но открыт он только
+/// браузерным тестам: `PAYROLL_OPEN` — `cfg!(test)`. Держится это так: в файле
+/// экрана — эта строка и закрытая ею строка на экране налога; адрес
+/// и раздел окна закрыты той же постоянной; называть записи работника
+/// и зарплаты (`model::payroll`), расчёт удержаний (`tax::payroll`) и экран
+/// (`Screen::Payroll`, `Part::Payroll`) могут только файлы списка
+/// [`PAYROLL_FILES`] — новый вход в зарплату правит этот список, — а сайт,
+/// калькулятор и рамка помощника не называют их вовсе. Этап 6 (или ответ
+/// ՊԵԿ раньше — решает человек) откроет зарплату и поправит этот тест.
 #[test]
-fn the_window_and_the_site_keep_no_payroll() {
+fn payroll_is_open_only_to_tests() {
+    let mut wrong = Vec::new();
+    for (file, gates) in PAYROLL_FILES {
+        let text = fs::read_to_string(root().join(file)).expect("файл окна читается");
+        if file == PAYROLL && !text.lines().any(|line| line.trim() == PAYROLL_GATE) {
+            wrong.push(format!("в {file} нет «{PAYROLL_GATE}»"));
+        }
+        for gate in gates {
+            if !text.lines().any(|line| line.trim() == *gate) {
+                wrong.push(format!("в {file} вход не закрыт: нет «{gate}»"));
+            }
+        }
+    }
     let mut files = Vec::new();
     for dir in SOURCES {
         sources(&root().join(dir), &mut files);
     }
-    let mut wrong = Vec::new();
     for path in &files {
         let text = fs::read_to_string(path).expect("файл кода читается");
-        let shown = path.strip_prefix(root()).unwrap_or(path).display();
+        let shown = path
+            .strip_prefix(root())
+            .unwrap_or(path)
+            .display()
+            .to_string();
+        let shown = shown.replace('\\', "/");
+        if PAYROLL_FILES.iter().any(|(file, _)| shown == *file) {
+            continue;
+        }
         for (number, line) in text.lines().enumerate() {
-            let named = ["payroll::", "Employee", "Salary", "Withholding"]
-                .iter()
-                .any(|name| line.contains(name));
+            let named = [
+                "payroll::",
+                "Employee",
+                "Salary",
+                "Withholding",
+                "Screen::Payroll",
+                "Part::Payroll",
+                "PAYROLL_OPEN",
+            ]
+            .iter()
+            .any(|name| line.contains(name));
             if named {
                 wrong.push(format!("{shown}:{}: {}", number + 1, line.trim()));
             }
@@ -144,7 +208,7 @@ fn the_window_and_the_site_keep_no_payroll() {
     }
     assert!(
         wrong.is_empty(),
-        "зарплату видно до решения человека (задача 148, этап 4): {wrong:#?}"
+        "зарплату видно до решения человека (задача 148, этап 5б): {wrong:#?}"
     );
 }
 

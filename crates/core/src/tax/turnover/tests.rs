@@ -147,6 +147,9 @@ fn quarter_of(
             closings,
             openings: &[],
             paid: &[],
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
             unreadable: 0,
         },
         q,
@@ -1118,6 +1121,9 @@ fn drift_books<'a>(
         closings,
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     }
 }
@@ -1391,6 +1397,9 @@ fn an_incomplete_calculation_is_no_drift() {
         "забытый доход"
     );
     let unreadable = Books {
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 1,
         ..drift_books(&one, &books, &closings)
     };
@@ -1724,6 +1733,9 @@ fn unreadable_records_leave_the_quarter_incomplete() {
             closings: &[],
             openings: &[],
             paid: &[],
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
             unreadable: 1,
         },
         quarter(2026, 3),
@@ -3087,6 +3099,9 @@ fn drift_timing() {
         closings: &closings,
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let started = std::time::Instant::now();

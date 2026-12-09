@@ -171,7 +171,23 @@ fn a_month_sums_its_employees_and_names_who_is_missing() {
         ),
         (400_000, Some(80_000), Some(20_000), Some(2_000))
     );
+    // Удержано без медстраховки — 102 000; всё посчитано (этап 5б).
+    assert_eq!(month.withheld_without_health(), Some(102_000));
+    assert_eq!(month.withheld_counted(), Some(102_000));
     // Февраль: работник ещё не принят — его в месяце нет.
     let february = Month::of(&employees, &[], 2026, 2);
     assert_eq!(february.missing, vec![director.id()]);
+    assert_eq!(
+        february.withheld_counted(),
+        None,
+        "не посчитано ничего — не ноль"
+    );
+
+    // Без ответа о соцплатеже: целого нет, а посчитанное — подоходный налог
+    // 20 000 и сбор директора: 60 000 + 15 000 + 1 000 + 20 000 = 96 000.
+    let unknown = employee("Ani", day(2026, 3, 1), None, 7_000);
+    let pay = [pay[0].clone(), salary(&unknown, 100_000, 8_000)];
+    let month = Month::of(&[director, unknown], &pay, 2026, 3);
+    assert_eq!(month.withheld_without_health(), None);
+    assert_eq!(month.withheld_counted(), Some(96_000));
 }

@@ -106,6 +106,20 @@ fn an_employee_is_created_edited_and_removed() {
         Err(EmployeeError::Removed),
         "правка убранного — отказ, а не запись, которая так и останется убранной"
     );
+    // Вернуть — своей командой: метка снята, данные те же, момент позже
+    // убранного; живого вернуть нечего.
+    let restored = removed.restore(at(7_000)).expect("возвращён");
+    assert!(!restored.is_deleted());
+    assert_eq!(restored.id(), employee.id());
+    assert_eq!(restored.data(), removed.data());
+    assert!(restored.meta().modified() > removed.meta().modified());
+    assert_eq!(restored.restore(at(8_000)), None);
+    assert!(
+        restored
+            .edit(director(), at(9_000))
+            .is_ok_and(|done| done.is_some()),
+        "возвращённого снова можно править"
+    );
 
     let mut nameless = director();
     nameless.name = Line::default();

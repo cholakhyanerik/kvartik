@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.264",
+      "date": "2026-12-09",
+      "hy": [
+        "Ծրագրում ԱՁ-ի համար ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "Для ИП в программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing has changed in the app for individual entrepreneurs."
+      ]
+    },
+    {
       "version": "0.0.263",
       "date": "2026-12-09",
       "hy": [
@@ -272,19 +285,6 @@
         "If in a micro-entrepreneurship year you had income under a code that closes turnover tax (for example, 69) before leaving the regime, the application no longer makes you a turnover tax payer: from the day you left, the app says to calculate taxes with your accountant and sets no quarter deadlines.",
         "The quarter of the move to turnover tax can't be closed until income without a code since the start of the year gets one — without it, there's no telling whether the move happened.",
         "After the move, the threshold hint now reads: from then on the turnover tax threshold applies — on the whole year's turnover, including the micro-entrepreneurship period."
-      ]
-    },
-    {
-      "version": "0.0.244",
-      "date": "2026-12-04",
-      "hy": [
-        "Եթե ԱՁ-ի հաշվառման օրը կար եկամուտ այնպիսի կոդով, որը փակում է շրջանառության հարկը, ծրագիրն այլևս չի հաշվարկում այդ ամսվա շահութահարկ և սոցիալական վճար, ոչ էլ եռամսյակի հաշվարկի ժամկետ. այդպիսի ԱՁ-ն շրջանառության հարկով ոչ մի օր չի եղել։"
-      ],
-      "ru": [
-        "Если в самый день регистрации ИП был доход по коду, закрывающему налог с оборота, программа больше не считает за этот месяц налог на прибыль и соцплатёж и не ставит срок расчёта за квартал — на налоге с оборота такой ИП не был ни дня."
-      ],
-      "en": [
-        "If an IE had income under a code that closes turnover tax on the very day of registration, the app no longer counts that month's profit tax and social payment or sets a quarter return deadline — such an IE was never on turnover tax for a single day."
       ]
     }
   ]

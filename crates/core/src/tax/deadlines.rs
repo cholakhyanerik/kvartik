@@ -82,7 +82,7 @@ use super::rules::{self, HealthBy, Rule, Rules, Source};
 use super::turnover::{self, AfterMicro, Books, Leaving};
 use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::date::{Date, Quarter};
-use crate::model::payroll::Employee;
+use crate::model::payroll::{Employee, Salary};
 use crate::model::profile::{Person, Residency};
 
 /// За сколько дней до срока напоминать: модуль «Календарь» из описания
@@ -731,6 +731,14 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
             found.extend(declaration(all, year));
         }
     }
+    // Месячный расчёт агента — у кого есть работники (задача 148, этап 5б):
+    // от режима налога с оборота он не зависит (НК, ст. 156, ч. 1).
+    found.extend(payroll_due(
+        books.employees,
+        books.salaries,
+        first,
+        until.year(),
+    ));
     window(found, from, until)
 }
 
@@ -904,35 +912,66 @@ fn applying_by(
 /// ՀՕ-245-Ն, ст. 14, ч. 2). Срок — по работе, а не по внесённой зарплате:
 /// подаёт ли агент расчёт за месяц, в котором работнику ничего не начислено,
 /// ст. 156, ч. 1 прямо не говорит, а лишний срок безопаснее пропущенного
-/// (выбор программы, ревью этапа 4). Отдельно от [`between`]: работники —
-/// не книга налога с оборота, и окно их пока не заводит (задача 148, этап 5).
+/// (выбор программы, ревью этапа 4). С 0.0.264 (задача 148, этап 5б) они же
+/// — в общем списке [`between`]: на экране сроков, в напоминании и в личном
+/// календаре.
 pub fn payroll(employees: &[Employee], from: Date, until: Date) -> Vec<Deadline> {
-    let all = rules::armenia();
-    let mut found = Vec::new();
     let first = from.year().saturating_sub(1).max(Date::MIN_YEAR);
-    for year in first..=until.year() {
+    window(
+        payroll_due(employees, &[], first, until.year()),
+        from,
+        until,
+    )
+}
+
+/// Сроки месячного расчёта лет с `first` по `last` — без окна дней: за месяц,
+/// в котором работник работал, и за месяц, у которого внесена его зарплата,
+/// хоть день приёма потом и сдвинули (ревью налога 0.0.264: месяц с суммой
+/// на экране зарплаты не должен остаться без срока — лишний срок безопаснее
+/// пропущенного).
+fn payroll_due(
+    employees: &[Employee],
+    salaries: &[Salary],
+    first: u16,
+    last: u16,
+) -> Vec<Deadline> {
+    let live = |id| {
+        employees
+            .iter()
+            .any(|employee| employee.id() == id && !employee.is_deleted())
+    };
+    let mut found = Vec::new();
+    for year in first..=last {
         for month in 1..=12 {
             let employed = employees
                 .iter()
                 .any(|employee| !employee.is_deleted() && employee.data().employed_in(year, month));
-            if !employed {
-                continue;
-            }
-            let Some(day) = Date::new(year, month, 1) else {
-                continue;
-            };
-            let Some(rule) = rules::on(all.payroll_tax(), day) else {
-                continue;
-            };
-            let Some(next) = day.last_of_month().add_days(1) else {
-                continue;
-            };
-            if let Some(due) = Date::new(next.year(), next.month(), rule.due_day) {
-                found.push(Deadline::new(Kind::Payroll { year, month }, due));
+            let paid = salaries.iter().any(|salary| {
+                let data = salary.data();
+                !salary.is_deleted()
+                    && data.year == year
+                    && data.month == month
+                    && live(data.employee)
+            });
+            if employed || paid {
+                found.extend(payroll_month(year, month));
             }
         }
     }
-    window(found, from, until)
+    found
+}
+
+/// Срок месячного расчёта за месяц `month` года `year` — до числа `due_day`
+/// следующего месяца по записи `payroll_tax` на первый день месяца зарплаты,
+/// с переносом: экрану зарплаты (`ui/payroll.rs`) — и за месяц, в котором
+/// работников ещё нет. `None` — месяца нет в календаре или правила на него
+/// нет.
+pub fn payroll_month(year: u16, month: u8) -> Option<Deadline> {
+    let day = Date::new(year, month, 1)?;
+    let rule = rules::on(rules::armenia().payroll_tax(), day)?;
+    let next = day.last_of_month().add_days(1)?;
+    let due = Date::new(next.year(), next.month(), rule.due_day)?;
+    Some(Deadline::new(Kind::Payroll { year, month }, due))
 }
 
 /// Последний день заявления нового ИП, учтённого в день `registered`, —
@@ -1112,6 +1151,10 @@ pub struct Gaps {
     /// (`annual::Health::Unknown`, `Unclear`): что с ним, говорит экран
     /// годовых платежей.
     pub health: bool,
+    /// Записи работников или зарплат не читаются (ревью налога 0.0.264):
+    /// сроков месячного расчёта по ним в списке может не быть, а суммы —
+    /// неполны.
+    pub payroll: bool,
 }
 
 /// Может ли срок взноса медстраховки года `year` попасть между `from`
@@ -1157,6 +1200,7 @@ pub fn gaps(books: Books<'_>, from: Date, until: Date) -> Gaps {
         registered: person.is_none_or(|person| person.registered.is_none()),
         residency,
         health,
+        payroll: books.payroll_unreadable > 0,
     }
 }
 

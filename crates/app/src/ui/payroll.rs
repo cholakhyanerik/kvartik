@@ -1,0 +1,992 @@
+//! Зарплата (задача 148, этап 5б): экран работников и зарплат месяца — у ԱՁ
+//! и у ՍՊԸ — с удержаниями агента, сроком месячного расчёта и выгрузкой года
+//! для бухгалтера.
+//!
+//! # Людям пока не видно
+//!
+//! Зарплату людям покажут после ответа ՊԵԿ о взносе медстраховки работника
+//! и новой редакции политики конфиденциальности (решение человека 2026-12-08,
+//! п. 5): имя работника — персональные данные третьего лица. До того экран
+//! открыт только браузерным тестам окна — [`PAYROLL_OPEN`] = `cfg!(test)`: в
+//! сборке для людей нет ни строки на экране налога ([`PayrollEntry`]), ни
+//! раздела в окне (`ui/mod.rs`), ни адреса `#/payroll` — он ведёт на главный
+//! (`Screen::from_hash`), а код экрана ([`page`]) компилятор выбрасывает
+//! (Правило 1). Держит это тест `crates/app/tests/llc_hidden.rs`. Сроки
+//! месячного расчёта и его суммы — в общем списке сроков (`deadlines::between`),
+//! но встают они, только когда в базе есть работники, а завести их людям
+//! нечем.
+//!
+//! # Что считает и чего нет
+//!
+//! Считает ядро (`tax::payroll`): подоходный налог, соцплатёж и гербовый сбор
+//! с начисленной зарплаты — по ответу о работнике (`Social`), а без ответа —
+//! «не посчитан», не ноль (Правило 6). Взнос медстраховки работника программа
+//! не считает — ждёт ответа ՊԵԿ, удерживается ли он из зарплаты с 2027 года
+//! (письмо 4, вопрос 4), — и «на руки» — без него, так и названо. Отказа
+//! работника от предела базы соцплатежа (ՀՕ-244-Ն, ст. 6, ч. 11) программа не
+//! знает и говорит это (решение человека 2026-12-08, п. 4). Отпуска,
+//! больничные, премии, совместительство и расчёт при увольнении — у бухгалтера.
+//! Минимум зарплаты при неполном времени программа не проверяет, а у поля —
+//! слова человека (решение 2026-12-08, п. 2).
+//!
+//! Каждое действие — команда ядра (`Employee::create`, `edit`, `remove`,
+//! `restore`, `Salary::set`, `remove`) и одна транзакция хранилища
+//! (CLAUDE.md, «Данные меняются одним путём»).
+
+use kvartik_core::format::export;
+use kvartik_core::i18n::{self, Key, Lang, fill, t};
+use kvartik_core::model::date::Date;
+use kvartik_core::model::money::{Currency, Money};
+use kvartik_core::model::payroll::{
+    Employee, EmployeeData, EmployeeError, Salary, SalaryData, SalaryError, Social,
+};
+use kvartik_core::model::record::{RecordId, Timestamp};
+use kvartik_core::model::text::Line;
+use kvartik_core::tax::deadlines;
+use kvartik_core::tax::payroll::{self, Month, Withholding};
+use leptos::ev::MouseEvent;
+use leptos::html::A;
+use leptos::prelude::*;
+
+use super::backup::BackupChip;
+use super::form::{FieldError, TextField};
+use super::icon::{Icon, icon};
+use super::ledger::tax_part;
+use super::profile::Choice;
+use super::route::{Router, Screen};
+use super::split::screen;
+use super::storage::error_key;
+use super::tax::{self, Part, drams};
+use super::tr;
+use crate::platform::clock;
+use crate::platform::file::Download;
+use crate::store::{Store, StoreError, Writes};
+
+/// Открыта ли зарплата: до ответа ՊԵԿ о медстраховке и новой редакции
+/// политики — только в браузерных тестах окна (шапка модуля). В выпускной
+/// сборке это `false`, и экрана нет вовсе.
+pub(super) const PAYROLL_OPEN: bool = cfg!(test);
+
+/// Месяц, когда часы без даты.
+const FALLBACK_MONTH: (u16, u8) = (2026, 1);
+
+/// Тип файла XLSX — как у выгрузки книги (`ui/ledger/export.rs`).
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/// Экран зарплаты на языке окна: «назад» к налогу и заголовок — сразу,
+/// остальное — частью wasm книги с первого показа (`split::screen`).
+#[component]
+pub fn PayrollScreen(ctx: tax::Ctx, router: Router) -> impl IntoView {
+    let tax::Ctx { lang, backups, .. } = ctx;
+    view! {
+        <a class="back" href=Screen::Tax.href()>
+            {icon(Icon::Back)}
+            <span>{tr(lang, Key::TaxTitle)}</span>
+        </a>
+        <h1 tabindex="-1">{tr(lang, Key::PayrollTitle)}</h1>
+        <BackupChip lang backups nudge=true />
+        {screen(lang, router, Screen::Payroll, move || tax_part(ctx, Part::Payroll))}
+    }
+}
+
+/// Строка «Зарплата» на экране налога — только когда зарплата открыта.
+#[component]
+pub fn PayrollEntry(ctx: tax::Ctx) -> impl IntoView {
+    let lang = ctx.lang;
+    PAYROLL_OPEN.then(|| {
+        view! {
+            <ul class="list payroll-entry">
+                <li>
+                    <a class="entry" href=Screen::Payroll.href()>
+                        <span class="entry-main">
+                            <span class="entry-title">{tr(lang, Key::PayrollTitle)}</span>
+                            <span class="entry-meta"><span>{tr(lang, Key::PayrollEntryAbout)}</span></span>
+                        </span>
+                        {icon(Icon::Forward)}
+                    </a>
+                </li>
+            </ul>
+        }
+    })
+}
+
+/// Содержимое экрана — зовёт часть книги (`tax::content`). Закрыта зарплата —
+/// пусто, и компилятор выбрасывает код экрана из сборки (Правило 1).
+pub(super) fn page(ctx: tax::Ctx) -> AnyView {
+    if PAYROLL_OPEN {
+        view! { <PayrollPage ctx /> }.into_any()
+    } else {
+        ().into_any()
+    }
+}
+
+/// Месяц, который экран показывает первым: прошлый, пока срок его месячного
+/// расчёта не прошёл, иначе этот.
+fn first_month(today: Option<Date>) -> (u16, u8) {
+    let Some(today) = today else {
+        return FALLBACK_MONTH;
+    };
+    let now = (today.year(), today.month());
+    let previous = step(now, false);
+    match deadlines::payroll_month(previous.0, previous.1) {
+        Some(deadline) if deadline.day >= today => previous,
+        _ => now,
+    }
+}
+
+/// Соседний месяц: следующий (`next`) или прошлый.
+fn step((year, month): (u16, u8), next: bool) -> (u16, u8) {
+    match (next, month) {
+        (true, 12) => (year.saturating_add(1), 1),
+        (true, _) => (year, month + 1),
+        (false, 1) => (year.saturating_sub(1).max(Date::MIN_YEAR), 12),
+        (false, _) => (year, month - 1),
+    }
+}
+
+/// Что делает экран со списком работников.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Editing {
+    New,
+    Edit(RecordId),
+}
+
+/// Сообщение о сделанном — над списком работников.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Notice {
+    Saved,
+    /// Убран — с «Вернуть» рядом.
+    Removed(RecordId),
+    Restored,
+}
+
+/// Содержимое экрана: что это, месяц с зарплатами и сроком, работники,
+/// выгрузка и чего программа не считает.
+#[component]
+fn PayrollPage(ctx: tax::Ctx) -> impl IntoView {
+    let lang = ctx.lang;
+    ctx.sources.watch(ctx.base);
+    let month = RwSignal::new(first_month(ctx.today));
+    let editing = RwSignal::new(None::<Editing>);
+    let notice = RwSignal::new(None::<Notice>);
+    let problem = RwSignal::new(None::<Key>);
+    let failure = move || {
+        ctx.sources
+            .closings
+            .with_payroll(|_, _, unreadable| unreadable)
+            .is_none()
+            .then(|| ctx.sources.failure())
+            .flatten()
+    };
+    view! {
+        <p>{tr(lang, Key::PayrollAbout)}</p>
+        {move || failure().map(|error| view! { <p role="alert">{tr(lang, error_key(error))}</p> })}
+        {move || {
+            let unreadable = ctx.sources.closings.with_payroll(|_, _, unreadable| unreadable).unwrap_or(0);
+            (unreadable > 0).then(|| view! {
+                <p role="alert">{move || fill(t(lang.get(), Key::PayrollUnreadable), &[&i18n::integer(lang.get(), unreadable as i64)])}</p>
+            })
+        }}
+        <MonthBar lang month />
+        <MonthView ctx month problem />
+        <section class="payroll-staff">
+            <h2>{tr(lang, Key::PayrollEmployees)}</h2>
+            <Staff ctx editing notice problem />
+        </section>
+        {move || problem.get().map(|key| view! { <p class="field-error" role="alert">{tr(lang, key)}</p> })}
+        <Export ctx month />
+        <p class="hint">{tr(lang, Key::PayrollNotCounted)}</p>
+        <p class="hint">{tr(lang, Key::PayrollSocialCap)}</p>
+        <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
+    }
+}
+
+/// Месяц стрелками, как квартал на экране налога.
+#[component]
+fn MonthBar(lang: ReadSignal<Lang>, month: RwSignal<(u16, u8)>) -> impl IntoView {
+    view! {
+        <div class="quarter-bar">
+            <button
+                type="button"
+                class="round"
+                aria-label=move || t(lang.get(), Key::PayrollPrevMonth)
+                on:click=move |_| month.update(|shown| *shown = step(*shown, false))
+            >
+                {icon(Icon::Back)}
+            </button>
+            <p class="quarter-name month-name" aria-live="polite">
+                {move || {
+                    let (year, number) = month.get();
+                    i18n::month_heading(lang.get(), year, number, 0)
+                }}
+            </p>
+            <button
+                type="button"
+                class="round"
+                aria-label=move || t(lang.get(), Key::PayrollNextMonth)
+                on:click=move |_| month.update(|shown| *shown = step(*shown, true))
+            >
+                {icon(Icon::Forward)}
+            </button>
+        </div>
+    }
+}
+
+/// Работник в месяце: зарплата, если внесена, и удержания с неё.
+#[derive(Clone, PartialEq, Debug)]
+struct Shown {
+    id: RecordId,
+    hired: Date,
+    name: String,
+    social: Option<Social>,
+    gross: Option<i64>,
+    withholding: Option<Withholding>,
+}
+
+/// Месяц: срок месячного расчёта, работники месяца — кто работал хоть день
+/// или у кого есть зарплата, — с полем зарплаты и удержаниями, и итог.
+#[component]
+fn MonthView(
+    ctx: tax::Ctx,
+    month: RwSignal<(u16, u8)>,
+    problem: RwSignal<Option<Key>>,
+) -> impl IntoView {
+    let lang = ctx.lang;
+    let closings = ctx.sources.closings;
+    let shown = Memo::new(move |_| {
+        let (year, number) = month.get();
+        closings.with_payroll(|employees, salaries, _| {
+            let mut rows: Vec<Shown> = employees
+                .iter()
+                .filter(|employee| !employee.is_deleted())
+                .filter_map(|employee| {
+                    let data = employee.data();
+                    let gross = Salary::current(salaries, employee.id(), year, number)
+                        .map(|salary| salary.data().gross);
+                    (data.employed_in(year, number) || gross.is_some()).then(|| Shown {
+                        id: employee.id(),
+                        hired: data.hired,
+                        name: data.name.as_str().to_owned(),
+                        social: data.social,
+                        gross,
+                        withholding: gross
+                            .map(|gross| Withholding::of(gross, data.social, year, number)),
+                    })
+                })
+                .collect();
+            // Как в списке работников: по дню приёма, потом по имени.
+            rows.sort_by(|a, b| (a.hired, a.name.as_str()).cmp(&(b.hired, b.name.as_str())));
+            let month = Month::of(employees, salaries, year, number);
+            let missing: Vec<String> = month
+                .missing
+                .iter()
+                .filter_map(|id| employees.iter().find(|employee| employee.id() == *id))
+                .map(|employee| employee.data().name.as_str().to_owned())
+                .collect();
+            (rows, month, missing)
+        })
+    });
+    let deadline = Memo::new(move |_| {
+        let (year, number) = month.get();
+        deadlines::payroll_month(year, number)
+    });
+    view! {
+        {move || deadline.get().map(|deadline| view! {
+            <p class="payroll-due">
+                {move || fill(t(lang.get(), Key::PayrollMonthDue), &[&i18n::date(lang.get(), deadline.day)])}
+                {move || deadlines::moved(lang.get(), deadline.kind, deadline.by_law).map(|note| view! { " " {note} })}
+            </p>
+        })}
+        {move || shown.get().map(|(rows, totals, missing)| {
+            let (year, number) = month.get_untracked();
+            let empty = rows.is_empty();
+            view! {
+                <ul class="list payroll-month">
+                    {rows
+                        .into_iter()
+                        .map(|row| view! { <SalaryRow ctx row year number problem /> })
+                        .collect_view()}
+                </ul>
+                {empty.then(|| view! { <p class="hint">{tr(lang, Key::PayrollNoneInMonth)}</p> })}
+                {(!empty).then(|| view! { <Totals lang totals missing /> })}
+            }
+        })}
+    }
+}
+
+/// Итог месяца: начислено всем и удержать без взноса медстраховки — или что
+/// посчитано не всё и у кого зарплата не внесена.
+#[component]
+fn Totals(lang: ReadSignal<Lang>, totals: Month, missing: Vec<String>) -> impl IntoView {
+    let gross = totals.gross();
+    let withheld = totals.withheld_without_health();
+    let names = missing.join(", ");
+    view! {
+        <dl class="pairs payroll-totals">
+            <div>
+                <dt>{tr(lang, Key::PayrollGrossAll)}</dt>
+                <dd>{move || drams(lang.get(), gross)}</dd>
+            </div>
+            <div>
+                <dt>{tr(lang, Key::PayrollWithheldAll)}</dt>
+                <dd>{move || withheld.map_or_else(|| t(lang.get(), Key::AnnualUnknown).to_owned(), |sum| drams(lang.get(), sum))}</dd>
+            </div>
+        </dl>
+        {(!missing.is_empty()).then(|| view! {
+            <p role="status">{move || fill(t(lang.get(), Key::PayrollMissing), &[&names])}</p>
+        })}
+    }
+}
+
+/// Сумма из поля зарплаты: драмы, больше нуля и не больше предела записи.
+fn gross(lang: Lang, text: &str) -> Option<i64> {
+    i18n::parse_money(lang, text, Currency::Amd)
+        .ok()
+        .map(Money::minor)
+        .filter(|gross| (1..=SalaryData::MAX_GROSS).contains(gross))
+}
+
+/// Отказ команды зарплаты — словами.
+const fn salary_key(error: SalaryError) -> Key {
+    match error {
+        SalaryError::NotPositive | SalaryError::Month => Key::SalaryInvalid,
+        SalaryError::NotEmployed => Key::SalaryNotEmployed,
+        SalaryError::Removed => Key::EmployeeGone,
+    }
+}
+
+/// Строка работника в месяце: имя и как он платит соцплатёж, поле зарплаты
+/// с «Сохранить» и, когда зарплата внесена, — удержания и «Убрать зарплату
+/// месяца». Начатое поле держит новую версию (`Forms::hold_while`).
+#[component]
+fn SalaryRow(
+    ctx: tax::Ctx,
+    row: Shown,
+    year: u16,
+    number: u8,
+    problem: RwSignal<Option<Key>>,
+) -> impl IntoView {
+    let lang = ctx.lang;
+    let closings = ctx.sources.closings;
+    let Shown {
+        id,
+        hired: _,
+        name,
+        social,
+        gross: saved,
+        withholding,
+    } = row;
+    let filled = saved
+        .map(|gross| i18n::amount(lang.get_untracked(), Money::new(gross, Currency::Amd)))
+        .unwrap_or_default();
+    let text = RwSignal::new(filled.clone());
+    let tried = RwSignal::new(false);
+    ctx.forms
+        .hold_while(move || text.with(|text| *text != filled));
+    let busy = RwSignal::new(false);
+    let save = move |_| {
+        tried.set(true);
+        let Some(sum) = text.with_untracked(|text| gross(lang.get_untracked(), text)) else {
+            return;
+        };
+        let Some(store) = ctx.base.get() else {
+            return;
+        };
+        busy.set(true);
+        problem.set(None);
+        leptos::task::spawn_local(async move {
+            let result = set_salary(&store, id, year, number, sum).await;
+            busy.try_set(false);
+            match result {
+                Ok(Ok(changed)) => closings.put_salaries(changed),
+                Ok(Err(error)) => {
+                    problem.try_set(Some(salary_key(error)));
+                }
+                Err(error) => {
+                    problem.try_set(Some(error_key(error)));
+                }
+            }
+        });
+    };
+    let remove = move |_| {
+        let Some(store) = ctx.base.get() else {
+            return;
+        };
+        problem.set(None);
+        leptos::task::spawn_local(async move {
+            match remove_salary(&store, id, year, number).await {
+                Ok(changed) => closings.put_salaries(changed),
+                Err(error) => {
+                    problem.try_set(Some(error_key(error)));
+                }
+            }
+        });
+    };
+    view! {
+        <li class="payroll-row">
+            <p class="entry-title">{name}</p>
+            <p class="hint">{move || match social {
+                Some(social) => t(lang.get(), payroll::social_key(social)),
+                None => t(lang.get(), Key::SocialUnknown),
+            }}</p>
+            <div class="payroll-field">
+                <label>
+                    {tr(lang, Key::SalaryGross)}
+                    <input type="text" inputmode="decimal" bind:value=text />
+                </label>
+                <button type="button" class="secondary" disabled=move || busy.get() on:click=save>
+                    <span class="label">{tr(lang, Key::ProfileSave)}</span>
+                </button>
+            </div>
+            <p class="hint">{tr(lang, Key::SalaryGrossHint)}</p>
+            <FieldError
+                lang
+                tried
+                error=move || text.with(|text| gross(lang.get(), text).is_none().then_some(Key::SalaryInvalid))
+            />
+            {withholding.map(|withholding| view! {
+                <Withholdings lang withholding />
+                <button type="button" class="link" on:click=remove>{tr(lang, Key::SalaryRemove)}</button>
+            })}
+        </li>
+    }
+}
+
+/// Удержания с зарплаты работника: что не посчитано — словами, а не нулём.
+#[component]
+fn Withholdings(lang: ReadSignal<Lang>, withholding: Withholding) -> impl IntoView {
+    let amount = move |value: Option<i64>| {
+        move || {
+            value.map_or_else(
+                || t(lang.get(), Key::AnnualUnknown).to_owned(),
+                |sum| drams(lang.get(), sum),
+            )
+        }
+    };
+    view! {
+        <dl class="pairs">
+            <div>
+                <dt>{tr(lang, Key::WithholdingIncomeTax)}</dt>
+                <dd>{amount(withholding.income_tax)}</dd>
+            </div>
+            <div>
+                <dt>{tr(lang, Key::AnnualSocial)}</dt>
+                <dd>{amount(withholding.social)}</dd>
+            </div>
+            <div>
+                <dt>{tr(lang, Key::AnnualStamp)}</dt>
+                <dd>{amount(withholding.stamp)}</dd>
+            </div>
+            <div>
+                <dt>{tr(lang, Key::AnnualHealth)}</dt>
+                <dd>{amount(withholding.health)}</dd>
+            </div>
+            <div>
+                <dt>{tr(lang, Key::WithholdingNet)}</dt>
+                <dd>{amount(withholding.net_without_health())}</dd>
+            </div>
+        </dl>
+    }
+}
+
+/// Работники: список живых — нажатие открывает форму, — «Добавить
+/// работника», убранные с «Вернуть» и сообщение о сделанном.
+#[component]
+fn Staff(
+    ctx: tax::Ctx,
+    editing: RwSignal<Option<Editing>>,
+    notice: RwSignal<Option<Notice>>,
+    problem: RwSignal<Option<Key>>,
+) -> impl IntoView {
+    let lang = ctx.lang;
+    let closings = ctx.sources.closings;
+    let listed = Memo::new(move |_| {
+        closings
+            .with_payroll(|employees, _, _| {
+                let mut live: Vec<Employee> = employees
+                    .iter()
+                    .filter(|employee| !employee.is_deleted())
+                    .cloned()
+                    .collect();
+                // По дню приёма, а в один день — по имени: порядок базы —
+                // по случайному идентификатору.
+                live.sort_by(|a, b| {
+                    (a.data().hired, a.data().name.as_str())
+                        .cmp(&(b.data().hired, b.data().name.as_str()))
+                });
+                let removed: Vec<Employee> = employees
+                    .iter()
+                    .filter(|employee| employee.is_deleted())
+                    .cloned()
+                    .collect();
+                (live, removed)
+            })
+            .unwrap_or_default()
+    });
+    let restore = move |id: RecordId| {
+        let Some(store) = ctx.base.get() else {
+            return;
+        };
+        problem.set(None);
+        leptos::task::spawn_local(async move {
+            match change(&store, id, Employee::restore).await {
+                Ok(Some(employee)) => {
+                    closings.put_employee(employee);
+                    notice.try_set(Some(Notice::Restored));
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    problem.try_set(Some(error_key(error)));
+                }
+            }
+        });
+    };
+    view! {
+        {move || notice.get().map(|shown| match shown {
+            Notice::Saved => view! { <p role="status">{tr(lang, Key::EmployeeSaved)}</p> }.into_any(),
+            Notice::Restored => view! { <p role="status">{tr(lang, Key::EmployeeRestored)}</p> }.into_any(),
+            Notice::Removed(id) => view! {
+                <p role="status">
+                    {tr(lang, Key::EmployeeRemoved)} " "
+                    <button type="button" class="link" on:click=move |_| restore(id)>{tr(lang, Key::ClientRestore)}</button>
+                </p>
+            }
+            .into_any(),
+        })}
+        {move || match editing.get() {
+            Some(Editing::New) => view! { <EmployeeForm ctx employee=None editing notice problem /> }.into_any(),
+            Some(Editing::Edit(id)) => {
+                let employee = listed.with(|(live, _)| live.iter().find(|employee| employee.id() == id).cloned());
+                view! { <EmployeeForm ctx employee editing notice problem /> }.into_any()
+            }
+            None => {
+                let (live, removed) = listed.get();
+                let empty = live.is_empty();
+                view! {
+                    {empty.then(|| view! { <p class="hint">{tr(lang, Key::PayrollNone)}</p> })}
+                    <ul class="list payroll-staff-list">
+                        {live
+                            .into_iter()
+                            .map(|employee| {
+                                let id = employee.id();
+                                let data = employee.data().clone();
+                                view! {
+                                    <li>
+                                        <button
+                                            type="button"
+                                            class="entry"
+                                            on:click=move |_| {
+                                                notice.set(None);
+                                                editing.set(Some(Editing::Edit(id)));
+                                            }
+                                        >
+                                            <span class="entry-main">
+                                                <span class="entry-title">{data.name.as_str().to_owned()}</span>
+                                                <span class="entry-meta">
+                                                    <span>{move || employed(lang.get(), &data)}</span>
+                                                </span>
+                                            </span>
+                                            {icon(Icon::Forward)}
+                                        </button>
+                                    </li>
+                                }
+                            })
+                            .collect_view()}
+                    </ul>
+                    <button
+                        type="button"
+                        class="secondary"
+                        on:click=move |_| {
+                            notice.set(None);
+                            editing.set(Some(Editing::New));
+                        }
+                    >
+                        <span class="label">{tr(lang, Key::PayrollAdd)}</span>
+                    </button>
+                    {(!removed.is_empty()).then(|| view! {
+                        <details class="payroll-removed">
+                            <summary>{tr(lang, Key::EmployeesRemoved)}</summary>
+                            <ul class="list">
+                                {removed
+                                    .into_iter()
+                                    .map(|employee| {
+                                        let id = employee.id();
+                                        view! {
+                                            <li class="setting">
+                                                <span class="entry-title">{employee.data().name.as_str().to_owned()}</span>
+                                                <button type="button" class="link" on:click=move |_| restore(id)>{tr(lang, Key::ClientRestore)}</button>
+                                            </li>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </ul>
+                        </details>
+                    })}
+                }
+                .into_any()
+            }
+        }}
+    }
+}
+
+/// Дни работы словами: «с …» или «с … по …».
+fn employed(lang: Lang, data: &EmployeeData) -> String {
+    let hired = i18n::date(lang, data.hired);
+    match data.left {
+        Some(left) => fill(
+            t(lang, Key::EmployeeWorkedUntil),
+            &[&hired, &i18n::date(lang, left)],
+        ),
+        None => fill(t(lang, Key::EmployeeWorksSince), &[&hired]),
+    }
+}
+
+/// Отказ команды работника — словами.
+const fn employee_key(error: EmployeeError) -> Key {
+    match error {
+        EmployeeError::NoName => Key::EmployeeNameMissing,
+        EmployeeError::Backwards => Key::EmployeeBackwards,
+        EmployeeError::Removed => Key::EmployeeGone,
+    }
+}
+
+/// Форма работника: имя, дни приёма и увольнения и как он платит соцплатёж.
+/// У дня приёма — заявка о регистрации работника до начала работы. Новый —
+/// `employee` = `None`; у записанного — ещё «Убрать работника».
+#[component]
+fn EmployeeForm(
+    ctx: tax::Ctx,
+    employee: Option<Employee>,
+    editing: RwSignal<Option<Editing>>,
+    notice: RwSignal<Option<Notice>>,
+    problem: RwSignal<Option<Key>>,
+) -> impl IntoView {
+    ctx.forms.hold();
+    let lang = ctx.lang;
+    let closings = ctx.sources.closings;
+    let id = employee.as_ref().map(Employee::id);
+    let data = employee.as_ref().map(|employee| employee.data().clone());
+    let name = RwSignal::new(
+        data.as_ref()
+            .map(|data| data.name.as_str().to_owned())
+            .unwrap_or_default(),
+    );
+    let hired = RwSignal::new(
+        data.as_ref()
+            .map(|data| data.hired.iso())
+            .unwrap_or_default(),
+    );
+    let left = RwSignal::new(
+        data.as_ref()
+            .and_then(|data| data.left)
+            .map(Date::iso)
+            .unwrap_or_default(),
+    );
+    let social = RwSignal::new(data.as_ref().and_then(|data| data.social));
+    let tried = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let read = move || -> Option<EmployeeData> {
+        let name = name.with(|text| Line::new(text.trim()).ok())?;
+        let hired = hired.with(|text| Date::from_iso(text.trim()))?;
+        let left = left.with(|text| {
+            let text = text.trim();
+            if text.is_empty() {
+                Some(None)
+            } else {
+                Date::from_iso(text).map(Some)
+            }
+        })?;
+        let data = EmployeeData {
+            name,
+            hired,
+            left,
+            social: social.get(),
+        };
+        data.check().ok().map(|()| data)
+    };
+    let save = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        tried.set(true);
+        let Some(data) = read() else {
+            return;
+        };
+        let Some(store) = ctx.base.get() else {
+            return;
+        };
+        busy.set(true);
+        problem.set(None);
+        leptos::task::spawn_local(async move {
+            let result = save_employee(&store, id, data).await;
+            busy.try_set(false);
+            match result {
+                Ok(Ok(saved)) => {
+                    if let Some(saved) = saved {
+                        closings.put_employee(saved);
+                    }
+                    notice.try_set(Some(Notice::Saved));
+                    editing.try_set(None);
+                }
+                Ok(Err(error)) => {
+                    problem.try_set(Some(employee_key(error)));
+                }
+                Err(error) => {
+                    problem.try_set(Some(error_key(error)));
+                }
+            }
+        });
+    };
+    let remove = move |_| {
+        let (Some(id), Some(store)) = (id, ctx.base.get()) else {
+            return;
+        };
+        problem.set(None);
+        leptos::task::spawn_local(async move {
+            match change(&store, id, Employee::remove).await {
+                Ok(Some(employee)) => {
+                    closings.put_employee(employee);
+                    notice.try_set(Some(Notice::Removed(id)));
+                    editing.try_set(None);
+                }
+                Ok(None) => {
+                    editing.try_set(None);
+                }
+                Err(error) => {
+                    problem.try_set(Some(error_key(error)));
+                }
+            }
+        });
+    };
+    let left_problem = move || {
+        let hired = hired.with(|text| Date::from_iso(text.trim()));
+        left.with(|text| {
+            let text = text.trim();
+            if text.is_empty() {
+                return None;
+            }
+            match (Date::from_iso(text), hired) {
+                (None, _) => Some(Key::EmployeeDayInvalid),
+                (Some(left), Some(hired)) if left < hired => Some(Key::EmployeeBackwards),
+                (Some(_), _) => None,
+            }
+        })
+    };
+    view! {
+        <form class="payroll-form" on:submit=save>
+            <TextField lang label=Key::EmployeeName value=name tried autocomplete="off" check=name_problem />
+            <label>
+                {tr(lang, Key::EmployeeHired)}
+                <input type="date" bind:value=hired />
+            </label>
+            <p class="hint">{tr(lang, Key::EmployeeHiredHint)}</p>
+            <FieldError
+                lang
+                tried
+                error=move || hired.with(|text| Date::from_iso(text.trim()).is_none().then_some(Key::EmployeeDayInvalid))
+            />
+            <label>
+                {tr(lang, Key::EmployeeLeft)}
+                <input type="date" bind:value=left />
+            </label>
+            <p class="hint">{tr(lang, Key::EmployeeLeftHint)}</p>
+            <FieldError lang tried error=left_problem />
+            <fieldset class="group">
+                <legend>{tr(lang, Key::SocialLegend)}</legend>
+                <Choice lang name="social" label=Key::SocialGraded value=Social::Graded chosen=social />
+                <Choice lang name="social" label=Key::SocialFlat value=Social::Flat chosen=social />
+                <Choice lang name="social" label=Key::SocialExempt value=Social::Exempt chosen=social />
+                <Choice lang name="social" label=Key::SocialForeigner value=Social::Foreigner chosen=social />
+                <p class="hint">{tr(lang, Key::SocialHint)}</p>
+            </fieldset>
+            <div class="actions">
+                <button type="submit" disabled=move || busy.get()>
+                    <span class="label">{tr(lang, Key::ProfileSave)}</span>
+                </button>
+                <button type="button" class="secondary" on:click=move |_| editing.set(None)>
+                    <span class="label">{tr(lang, Key::Cancel)}</span>
+                </button>
+            </div>
+            {id.map(|_| view! {
+                <button type="button" class="link" on:click=remove>{tr(lang, Key::EmployeeRemove)}</button>
+            })}
+        </form>
+    }
+}
+
+/// Ошибка имени работника — словами: пустое или длиннее строки.
+fn name_problem(text: &str) -> Option<Key> {
+    if text.trim().is_empty() {
+        Some(Key::EmployeeNameMissing)
+    } else {
+        super::form::line_problem(text)
+    }
+}
+
+/// Выгрузка года показанного месяца для бухгалтера — XLSX листом зарплаты
+/// (`format::export::payroll_sheet`), собранным в самом нажатии на ссылку,
+/// как выгрузка книги и личный календарь (`ui/deadlines.rs`).
+#[component]
+fn Export(ctx: tax::Ctx, month: RwSignal<(u16, u8)>) -> impl IntoView {
+    let lang = ctx.lang;
+    let closings = ctx.sources.closings;
+    let file = StoredValue::new_local(None::<Download>);
+    let failed = RwSignal::new(false);
+    let link = NodeRef::<A>::new();
+    let name = move || export::file_name(&month.get().0.to_string(), Some("payroll"), "xlsx");
+    let click = move |event: MouseEvent| {
+        let lang = lang.get_untracked();
+        let (year, _) = month.get_untracked();
+        let made = closings
+            .with_payroll(|employees, salaries, _| {
+                export::xlsx(&[export::payroll_sheet(
+                    lang, employees, salaries, year, ctx.today,
+                )])
+            })
+            .and_then(|bytes| {
+                let name = export::file_name(&year.to_string(), Some("payroll"), "xlsx");
+                Download::bytes(&bytes, &name, XLSX)
+            });
+        match (made, link.get_untracked()) {
+            (Some(download), Some(link)) if link.set_attribute("href", download.url()).is_ok() => {
+                failed.set(false);
+                file.set_value(Some(download));
+            }
+            _ => {
+                event.prevent_default();
+                failed.set(true);
+            }
+        }
+    };
+    view! {
+        <section class="export">
+            <h2>{tr(lang, Key::ExportTitle)}</h2>
+            <p class="hint">{tr(lang, Key::PayrollExportAbout)}</p>
+            <a class="button secondary" node_ref=link href=Screen::Payroll.href() download=name on:click=click>
+                {icon(Icon::Download)}
+                <span class="label">{move || fill(t(lang.get(), Key::PayrollExport), &[&month.get().0.to_string()])}</span>
+            </a>
+            {move || failed.get().then(|| view! { <p role="alert">{tr(lang, Key::ExportFailed)}</p> })}
+        </section>
+    }
+}
+
+/// Команда над записанным работником — убрать или вернуть.
+type Command = fn(&Employee, Timestamp) -> Option<Employee>;
+
+/// Записать работника: нового (`id` = `None`) или правку записанного —
+/// прочитанного в той же транзакции. `Ok(Ok(None))` — писать нечего: те же
+/// данные или работника нет.
+async fn save_employee(
+    store: &Store,
+    id: Option<RecordId>,
+    data: EmployeeData,
+) -> Result<Result<Option<Employee>, EmployeeError>, StoreError> {
+    let tx = store.write()?;
+    let now = clock::now();
+    let mut writes = Writes::default();
+    let saved = match id {
+        None => match Employee::create(data, now) {
+            Ok(employee) => {
+                writes.insert(&employee);
+                employee
+            }
+            Err(error) => return Ok(Err(error)),
+        },
+        Some(id) => {
+            let Some(before) = tx.get::<Employee>(id).await? else {
+                return Ok(Ok(None));
+            };
+            match before.edit(data, now) {
+                Ok(Some(after)) => {
+                    writes.update(&before, &after);
+                    after
+                }
+                Ok(None) => return Ok(Ok(None)),
+                Err(error) => return Ok(Err(error)),
+            }
+        }
+    };
+    tx.commit(writes).await?;
+    Ok(Ok(Some(saved)))
+}
+
+/// Убрать или вернуть работника — прочитанного в той же транзакции. `None` —
+/// его уже убрали или вернули в другой вкладке.
+async fn change(
+    store: &Store,
+    id: RecordId,
+    command: Command,
+) -> Result<Option<Employee>, StoreError> {
+    let tx = store.write()?;
+    let Some(before) = tx.get::<Employee>(id).await? else {
+        return Ok(None);
+    };
+    let Some(after) = command(&before, clock::now()) else {
+        return Ok(None);
+    };
+    let mut writes = Writes::default();
+    writes.update(&before, &after);
+    tx.commit(writes).await?;
+    Ok(Some(after))
+}
+
+/// Записать зарплату работника `employee` за месяц — правкой живой записи
+/// месяца или новой; работник и зарплаты — из той же транзакции. Отдаёт
+/// записанное; пусто — та же сумма.
+async fn set_salary(
+    store: &Store,
+    employee: RecordId,
+    year: u16,
+    month: u8,
+    gross: i64,
+) -> Result<Result<Vec<Salary>, SalaryError>, StoreError> {
+    let tx = store.write()?;
+    let Some(person) = tx.get::<Employee>(employee).await? else {
+        return Ok(Err(SalaryError::Removed));
+    };
+    let all = tx.list::<Salary>().await?.records;
+    let existing = Salary::current(&all, employee, year, month);
+    let salary = match Salary::set(existing, &person, year, month, gross, clock::now()) {
+        Ok(Some(salary)) => salary,
+        Ok(None) => return Ok(Ok(Vec::new())),
+        Err(error) => return Ok(Err(error)),
+    };
+    let mut writes = Writes::default();
+    match all.iter().find(|known| known.id() == salary.id()) {
+        Some(before) => writes.update(before, &salary),
+        None => writes.insert(&salary),
+    }
+    tx.commit(writes).await?;
+    Ok(Ok(vec![salary]))
+}
+
+/// Убрать зарплату месяца — меткой всех живых записей работника за месяц:
+/// после слияния копий двух устройств их бывает две, и «убрать» иначе
+/// пришлось бы нажимать дважды (ревью этапа 4 задачи 148, как «Вернуть»
+/// у отметки уплаты). Отдаёт убранные.
+async fn remove_salary(
+    store: &Store,
+    employee: RecordId,
+    year: u16,
+    month: u8,
+) -> Result<Vec<Salary>, StoreError> {
+    let tx = store.write()?;
+    let all = tx.list::<Salary>().await?.records;
+    let now = clock::now();
+    let removed: Vec<(&Salary, Salary)> = all
+        .iter()
+        .filter(|salary| {
+            let data = salary.data();
+            data.employee == employee && data.year == year && data.month == month
+        })
+        .filter_map(|salary| salary.remove(now).map(|after| (salary, after)))
+        .collect();
+    if removed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut writes = Writes::default();
+    for (before, after) in &removed {
+        writes.update(*before, after);
+    }
+    tx.commit(writes).await?;
+    Ok(removed.into_iter().map(|(_, after)| after).collect())
+}

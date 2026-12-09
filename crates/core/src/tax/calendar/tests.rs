@@ -401,6 +401,9 @@ fn the_first_monthly_premium_has_its_safe_day() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let starts = |today: Date| -> Vec<(String, String)> {
@@ -519,6 +522,9 @@ fn the_personal_calendar_has_my_amounts() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let today = day(2026, 10, 5);
@@ -671,6 +677,9 @@ fn the_personal_calendar_names_a_mark_before_a_bigger_reclosing() {
             closings,
             openings: &[],
             paid,
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
             unreadable: 0,
         }
     }
@@ -763,6 +772,9 @@ fn the_personal_calendar_says_what_it_cannot_count() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let text = personal(books, day(2026, 10, 5), Lang::Ru, APP_URL).expect("сроки есть");
@@ -839,6 +851,9 @@ fn the_personal_calendar_has_the_micro_stamp_duty() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let today = day(2026, 10, 5);
@@ -903,6 +918,9 @@ fn look_ics() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     for lang in Lang::ALL {
@@ -914,4 +932,112 @@ fn look_ics() {
         let mine = personal(books, day(2026, 10, 5), lang, APP_URL).expect("сроки есть");
         fs::write(dir.join(format!("mine-{}.ics", lang.code())), mine).expect("запись");
     }
+}
+
+/// Личный календарь 5 ноября 2026 года у ИП с работником (задача 148, этап
+/// 5б): за октябрь внесено 300 000 ֏ со ступенью — к 20 ноября удержать
+/// 76 000 ֏ (подоходный 60 000, соцплатёж 15 000, сбор 1 000, посчитано
+/// руками) и слова, что без взноса медстраховки; ноябрь ещё идёт — ни суммы,
+/// ни слов о полноте (зарплату месяца вносят после его конца), а 10 декабря,
+/// когда ноябрь кончился без зарплаты, — «посчитано не всё».
+#[test]
+fn the_personal_calendar_has_the_payroll_month() {
+    use crate::model::payroll::{Employee, EmployeeData, Salary, Social};
+    let profile = programmer();
+    let employee = Employee::create(
+        EmployeeData {
+            name: Line::new("Արամ").expect("имя"),
+            hired: day(2026, 10, 1),
+            left: None,
+            social: Some(Social::Graded),
+        },
+        Timestamp::from_unix_millis(1_000),
+    )
+    .expect("работник");
+    let salary = Salary::set(
+        None,
+        &employee,
+        2026,
+        10,
+        300_000,
+        Timestamp::from_unix_millis(2_000),
+    )
+    .expect("зарплата")
+    .expect("новая");
+    let documents: &[Document] = &[];
+    let employees = [employee];
+    let salaries = [salary];
+    let books = Books {
+        documents,
+        operations: &[],
+        profile: Some(&profile),
+        closings: &[],
+        openings: &[],
+        paid: &[],
+        employees: &employees,
+        salaries: &salaries,
+        payroll_unreadable: 0,
+        unreadable: 0,
+    };
+    let events = personal_events(books, day(2026, 11, 5));
+    let find = |uid: &str| {
+        events
+            .iter()
+            .find(|(id, _, _)| id == uid)
+            .unwrap_or_else(|| panic!("события {uid} нет: {events:#?}"))
+    };
+    let (_, start, october) = find("mine-payroll-2026-10@kvartik.com");
+    assert_eq!(start, "20261120");
+    let sum = format!("К уплате: 76{NBSP}000{NBSP}֏{NBSP}— по данным Kvartik на 05.11.2026.");
+    assert!(october.contains(&sum), "{october}");
+    assert!(
+        october.contains(t(Lang::Ru, Key::PayrollCalendarNoHealth)),
+        "{october}"
+    );
+    let (_, start, november) = find("mine-payroll-2026-11@kvartik.com");
+    assert_eq!(start, "20261221");
+    assert!(!november.contains("К уплате"), "{november}");
+    assert!(
+        !november.contains(t(Lang::Ru, Key::PayrollCalendarPartial)),
+        "{november}"
+    );
+    let later = personal_events(books, day(2026, 12, 10));
+    let november = later
+        .iter()
+        .find(|(id, _, _)| id == "mine-payroll-2026-11@kvartik.com")
+        .map(|(_, _, text)| text.clone())
+        .unwrap_or_default();
+    assert!(
+        november.contains(t(Lang::Ru, Key::PayrollCalendarPartial)),
+        "{november}"
+    );
+    // Нечитаемая запись работника (ревью налога 0.0.264): октябрь — «посчитано
+    // не всё», и описание файла называет такие записи.
+    let broken = Books {
+        payroll_unreadable: 1,
+        ..books
+    };
+    let events = personal_events(broken, day(2026, 11, 5));
+    let october = events
+        .iter()
+        .find(|(id, _, _)| id == "mine-payroll-2026-10@kvartik.com")
+        .map(|(_, _, text)| text.clone())
+        .unwrap_or_default();
+    assert!(
+        october.contains(t(Lang::Ru, Key::PayrollCalendarPartial)),
+        "{october}"
+    );
+    let file = personal(
+        broken,
+        day(2026, 11, 5),
+        Lang::Ru,
+        "https://kvartik.com/app/",
+    )
+    .expect("сроки есть");
+    let (head, _) = parse(&file);
+    assert!(
+        head.iter().any(|(_, value)| unescape(value)
+            .is_some_and(|text| text.contains(t(Lang::Ru, Key::DeadlinesPayrollUnreadable)))),
+        "описание файла не называет нечитаемых работников"
+    );
 }

@@ -1,0 +1,300 @@
+//! Зарплата в окне (задача 148, этап 5б). Экран открыт только браузерным
+//! тестам (`payroll::PAYROLL_OPEN`), и здесь он и проверяется: людям зарплату
+//! покажут после ответа ՊԵԿ о медстраховке и новой редакции политики (тест
+//! `crates/app/tests/llc_hidden.rs`).
+
+use kvartik_core::i18n::{self, Key, Lang, t};
+use kvartik_core::model::date::Date;
+use kvartik_core::model::money::{Currency, Money};
+use kvartik_core::model::payroll::{Employee, Salary, Social};
+use wasm_bindgen::JsCast;
+use wasm_bindgen_test::wasm_bindgen_test;
+use web_sys::HtmlElement;
+
+use super::annual::choose;
+use super::documents::forget_device;
+use super::{button, field, mount_at, sleep, type_into, wait_for};
+use crate::platform::{clock, set_hash};
+use crate::store::{Store, StoreError};
+
+/// Текст страницы теста.
+fn text(host: &HtmlElement) -> String {
+    host.text_content().unwrap_or_default()
+}
+
+/// Подождать, пока текст уйдёт из окна; `false` — не дождались за пять секунд.
+async fn wait_gone(host: &HtmlElement, gone: &str) -> bool {
+    for _ in 0..100 {
+        if !text(host).contains(gone) {
+            return true;
+        }
+        sleep(50).await;
+    }
+    false
+}
+
+/// Работники и зарплаты из базы программы.
+async fn stored() -> Result<(Vec<Employee>, Vec<Salary>), StoreError> {
+    let store = Store::open(|_| {}).await?;
+    let tx = store.read()?;
+    Ok((tx.all::<Employee>().await?, tx.all::<Salary>().await?))
+}
+
+/// Сумма в драмах, как её пишет окно.
+fn drams(lang: Lang, value: i64) -> String {
+    i18n::money(lang, Money::new(value, Currency::Amd))
+}
+
+/// Первое число прошлого месяца — работник, принятый в этот день, работает
+/// и в месяце, который экран показывает первым (прошлый или этот).
+fn first_of_last_month() -> Date {
+    let today = clock::today().expect("часы теста с датой");
+    let (year, month) = match today.month() {
+        1 => (today.year() - 1, 12),
+        month => (today.year(), month - 1),
+    };
+    Date::new(year, month, 1).expect("первое число месяца")
+}
+
+/// Работник и зарплата — через экран зарплаты: без имени и дня приёма форма
+/// не сохраняет и говорит словами; у дня приёма — слова о заявке
+/// о регистрации; сохранённый работник с ответом о соцплатеже — в базе;
+/// зарплата месяца 300 000 ֏ (со ступенью) — удержания, посчитанные руками:
+/// подоходный налог 60 000, соцплатёж 15 000, гербовый сбор 1 000, взнос
+/// медстраховки — «не посчитан», на руки без него 224 000, итог — 76 000;
+/// срок месячного расчёта на экране сроков называет удержанное; выгрузка
+/// года собирается файлом; зарплату месяца убирают меткой; работника убирают
+/// и возвращают.
+#[wasm_bindgen_test]
+async fn employees_and_salaries_through_the_payroll_screen() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let lang = Lang::Ru;
+    crate::store::device::Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/payroll");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::PayrollNone)).await {
+        wrong.push("пустой экран зарплаты не сказал, что работников нет".to_owned());
+    }
+    for key in [Key::PayrollNotCounted, Key::PayrollSocialCap] {
+        if !text(&host).contains(t(lang, key)) {
+            wrong.push(format!("не сказано: {}", t(lang, key)));
+        }
+    }
+    match button(&host, &[t(lang, Key::PayrollAdd)]) {
+        Some(add) => add.click(),
+        None => wrong.push("нет «Добавить работника»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::EmployeeHiredHint)).await {
+        wrong.push("у дня приёма нет слов о заявке о регистрации".to_owned());
+    }
+    match button(&host, &[t(lang, Key::ProfileSave)]) {
+        Some(save) => save.click(),
+        None => wrong.push("нет «Сохранить» у формы работника".to_owned()),
+    }
+    for key in [Key::EmployeeNameMissing, Key::EmployeeDayInvalid] {
+        if !wait_for(&host, t(lang, key)).await {
+            wrong.push(format!("пустая форма не сказала: {}", t(lang, key)));
+        }
+    }
+    match field(&host, t(lang, Key::EmployeeName), 0) {
+        Some(input) => type_into(&input, "Արամ Պետրոսյան"),
+        None => wrong.push("нет поля имени".to_owned()),
+    }
+    let hired = first_of_last_month();
+    // Месяц, который экран показывает первым, — как `payroll::first_month`, —
+    // и кончился ли он.
+    let today = clock::today().expect("часы теста с датой");
+    let last = (hired.year(), hired.month());
+    let ended = kvartik_core::tax::deadlines::payroll_month(last.0, last.1)
+        .is_some_and(|deadline| deadline.day >= today);
+    let first_month = if ended {
+        last
+    } else {
+        (today.year(), today.month())
+    };
+    match field(&host, t(lang, Key::EmployeeHired), 0) {
+        Some(input) => type_into(&input, &hired.iso()),
+        None => wrong.push("нет поля дня приёма".to_owned()),
+    }
+    if !choose(
+        &host,
+        t(lang, Key::SocialLegend),
+        t(lang, Key::SocialGraded),
+    ) {
+        wrong.push("ответа о соцплатеже не выбрать".to_owned());
+    }
+    match button(&host, &[t(lang, Key::ProfileSave)]) {
+        Some(save) => save.click(),
+        None => wrong.push("нет «Сохранить» после правки".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::EmployeeSaved)).await {
+        wrong.push("работник не сохранился".to_owned());
+    }
+    match stored().await {
+        Ok((employees, _))
+            if employees.len() == 1
+                && employees[0].data().hired == hired
+                && employees[0].data().social == Some(Social::Graded)
+                && employees[0].data().name.as_str() == "Արամ Պետրոսյան" => {}
+        other => wrong.push(format!("в базе не тот работник: {other:?}")),
+    }
+
+    // Зарплата месяца — и удержания с неё.
+    match field(&host, t(lang, Key::SalaryGross), 0) {
+        Some(input) => type_into(&input, "300000"),
+        None => wrong.push("нет поля зарплаты месяца".to_owned()),
+    }
+    match button(&host, &[t(lang, Key::ProfileSave)]) {
+        Some(save) => save.click(),
+        None => wrong.push("нет «Сохранить» у зарплаты".to_owned()),
+    }
+    if !wait_for(&host, &drams(lang, 224_000)).await {
+        wrong.push("на руки без медстраховки — не 224 000".to_owned());
+    }
+    let shown = text(&host);
+    for (what, value) in [
+        ("подоходный налог", drams(lang, 60_000)),
+        ("соцплатёж", drams(lang, 15_000)),
+        ("гербовый сбор", drams(lang, 1_000)),
+        ("удержать всего", drams(lang, 76_000)),
+        ("медстраховка", t(lang, Key::AnnualUnknown).to_owned()),
+    ] {
+        if !shown.contains(&value) {
+            wrong.push(format!("{what}: нет «{value}»"));
+        }
+    }
+    match stored().await {
+        Ok((_, salaries))
+            if salaries.len() == 1
+                && !salaries[0].is_deleted()
+                && salaries[0].data().gross == 300_000 => {}
+        other => wrong.push(format!("в базе не та зарплата: {other:?}")),
+    }
+
+    // Выгрузка года — файлом в самом нажатии.
+    let link = host
+        .query_selector("#payroll a[download]")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into::<HtmlElement>);
+    match link {
+        Some(link) => {
+            // Скачивание в тесте не нужно: адрес файла ссылка получает ещё
+            // в обработчике, а переход снимаем.
+            let listener = wasm_bindgen::closure::Closure::<dyn Fn(web_sys::Event)>::new(
+                |event: web_sys::Event| event.prevent_default(),
+            );
+            let _ =
+                link.add_event_listener_with_callback("click", listener.as_ref().unchecked_ref());
+            link.click();
+            let href = link.get_attribute("href").unwrap_or_default();
+            if !href.starts_with("blob:") {
+                wrong.push(format!("выгрузка не собралась: {href}"));
+            }
+            if text(&host).contains(t(lang, Key::ExportFailed)) {
+                wrong.push("выгрузка сказала, что не собралась".to_owned());
+            }
+            let _ = link
+                .remove_event_listener_with_callback("click", listener.as_ref().unchecked_ref());
+        }
+        None => wrong.push("нет ссылки выгрузки".to_owned()),
+    }
+    drop(mounted);
+    host.remove();
+
+    // Срок месячного расчёта — на экране сроков; удержанное у него — когда
+    // месяц кончился (экран зарплаты показывает первым прошлый месяц, пока
+    // срок его расчёта не прошёл, а с того дня — нынешний, ещё идущий).
+    let (host, mounted) = mount_at("#/deadlines");
+    let payroll = kvartik_core::tax::deadlines::what(
+        lang,
+        kvartik_core::tax::deadlines::Kind::Payroll {
+            year: first_month.0,
+            month: first_month.1,
+        },
+    );
+    let withheld = t(lang, Key::DeadlinePayrollWithheld)
+        .split("{}")
+        .next()
+        .unwrap_or_default();
+    if !wait_for(&host, &payroll).await {
+        wrong.push(format!("на экране сроков нет «{payroll}»"));
+    }
+    let named = text(&host).contains(withheld) && text(&host).contains(&drams(lang, 76_000));
+    if named != ended {
+        wrong.push(format!(
+            "удержанное у срока: есть — {named}, а месяц кончился — {ended}"
+        ));
+    }
+    drop(mounted);
+    host.remove();
+
+    // Зарплату месяца убирают — меткой.
+    let (host, mounted) = mount_at("#/payroll");
+    if !wait_for(&host, t(lang, Key::SalaryRemove)).await {
+        wrong.push("нет «Убрать зарплату месяца»".to_owned());
+    }
+    match button(&host, &[t(lang, Key::SalaryRemove)]) {
+        Some(remove) => remove.click(),
+        None => wrong.push("кнопки «Убрать зарплату месяца» не нажать".to_owned()),
+    }
+    if !wait_gone(&host, &drams(lang, 224_000)).await {
+        wrong.push("убранная зарплата осталась на экране".to_owned());
+    }
+    if !wait_for(&host, "Արամ Պետրոսյան").await
+        || !text(&host).contains(
+            t(lang, Key::PayrollMissing)
+                .split("{}")
+                .next()
+                .unwrap_or_default(),
+        )
+    {
+        wrong.push("без зарплаты месяц не говорит, у кого она не внесена".to_owned());
+    }
+    match stored().await {
+        Ok((_, salaries)) if salaries.len() == 1 && salaries[0].is_deleted() => {}
+        other => wrong.push(format!("зарплата не убрана меткой: {other:?}")),
+    }
+
+    // Работника убирают и возвращают.
+    let entry = host
+        .query_selector(".payroll-staff-list button.entry")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into::<HtmlElement>);
+    match entry {
+        Some(entry) => entry.click(),
+        None => wrong.push("работника в списке не открыть".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::EmployeeRemove)).await {
+        wrong.push("у записанного работника нет «Убрать работника»".to_owned());
+    }
+    match button(&host, &[t(lang, Key::EmployeeRemove)]) {
+        Some(remove) => remove.click(),
+        None => wrong.push("кнопки «Убрать работника» не нажать".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::EmployeeRemoved)).await {
+        wrong.push("о убранном работнике не сказано".to_owned());
+    }
+    match stored().await {
+        Ok((employees, _)) if employees.len() == 1 && employees[0].is_deleted() => {}
+        other => wrong.push(format!("работник не убран меткой: {other:?}")),
+    }
+    match button(&host, &[t(lang, Key::ClientRestore)]) {
+        Some(restore) => restore.click(),
+        None => wrong.push("нет «Восстановить» у убранного работника".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::EmployeeRestored)).await {
+        wrong.push("работник не вернулся".to_owned());
+    }
+    match stored().await {
+        Ok((employees, _)) if employees.len() == 1 && !employees[0].is_deleted() => {}
+        other => wrong.push(format!("в базе работник не возвращён: {other:?}")),
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    assert!(wrong.is_empty(), "зарплата в окне: {wrong:#?}");
+}

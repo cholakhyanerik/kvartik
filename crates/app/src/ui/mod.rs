@@ -29,6 +29,7 @@ mod opening;
 pub mod panic;
 mod paper;
 mod password;
+mod payroll;
 mod profile;
 mod pwa;
 mod report;
@@ -62,6 +63,7 @@ use license::{LicenseChip, LicenseEntry, LicenseScreen, Licenses, Place};
 use nav::Nav;
 use office::{Office, OfficeBar, OfficeEntry, OfficeScreen};
 use onboarding::Welcome;
+use payroll::{PAYROLL_OPEN, PayrollScreen};
 use profile::{ProfileSection, Profiles};
 use pwa::{Program, UpdateDialog, UpdateNotice};
 use report::ReportScreen;
@@ -382,6 +384,13 @@ pub fn App() -> impl IntoView {
                 <section id=Screen::Assistant.id() class="screen" hidden=hidden(Screen::Assistant)>
                     <AssistantScreen ctx=tax router />
                 </section>
+                // Зарплата (задача 148, этап 5б) — только когда открыта: в сборке
+                // для людей её экрана нет вовсе (`payroll::PAYROLL_OPEN`).
+                {PAYROLL_OPEN.then(|| view! {
+                    <section id=Screen::Payroll.id() class="screen" hidden=hidden(Screen::Payroll)>
+                        <PayrollScreen ctx=tax router />
+                    </section>
+                })}
                 <section id=Screen::Profile.id() class="screen" hidden=hidden(Screen::Profile)>
                     <h1 tabindex="-1">{tr(lang, Key::ProfileTitle)}</h1>
                     <BackupChip lang backups nudge=true />

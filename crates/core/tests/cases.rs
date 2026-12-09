@@ -173,6 +173,9 @@ fn every_case_holds() {
         };
         let operations: Vec<Operation> = case.entries.iter().map(operation).collect();
         let books = Books {
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
             unreadable: 0,
             documents: &[],
             operations: &operations,

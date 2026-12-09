@@ -35,6 +35,7 @@ mod llc;
 mod motion;
 mod office;
 mod onboarding;
+mod payroll;
 mod report;
 mod settings;
 mod share;

@@ -79,6 +79,9 @@ async fn closed_then_changed(
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let closing =
@@ -344,6 +347,9 @@ async fn a_quarter_closed_under_earlier_rules_says_so() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let earlier = Version::parse("2025.1").expect("версия правил");
@@ -1003,6 +1009,9 @@ async fn catering_quarters_say_what_the_app_does_not_know() {
             closings: &[],
             openings: &[],
             paid: &[],
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
             unreadable: 0,
         },
         q,
@@ -1534,6 +1543,9 @@ async fn closing_goes_by_steps_and_ends_in_a_summary() {
                 closings: &closed,
                 openings: &[],
                 paid: &[],
+                employees: &[],
+                salaries: &[],
+                payroll_unreadable: 0,
                 unreadable: 0,
             };
             match deadlines::quarter_deadline(books, previous) {
@@ -1701,6 +1713,9 @@ async fn the_tax_payment_is_marked_and_unmarked() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let closing = Closing::close(&turnover::quarter(open, previous), today, now)
@@ -1970,6 +1985,9 @@ async fn a_quarter_closed_before_marks_is_reminded_calmly() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     // Закрыт минутой раньше выкладки 0.0.239.
@@ -2088,6 +2106,9 @@ fn a_closing_code_before_joining_is_named() {
                 closings: &[],
                 openings: &[],
                 paid: &[],
+                employees: &[],
+                salaries: &[],
+                payroll_unreadable: 0,
                 unreadable: 0,
             },
             quarter,

@@ -823,6 +823,10 @@ struct Form {
     related: RwSignal<Option<LinkAnswer>>,
     related_since: RwSignal<String>,
     related_until: RwSignal<String>,
+    /// Связь, которая кончилась, — как её сохранили: дни начала и конца.
+    /// Ответ «да» с новым днём её заменит, и у вопроса — слова об этом
+    /// (решение человека 2026-12-09, п. 3).
+    ended: Option<(Date, Date)>,
     tin: RwSignal<String>,
     registration: RwSignal<String>,
     address: Localized<RwSignal<String>>,
@@ -916,6 +920,10 @@ impl Form {
             related: RwSignal::new(related),
             related_since: RwSignal::new(day(data.related.and_then(Related::since))),
             related_until: RwSignal::new(day(data.related.and_then(Related::until))),
+            // Конец есть только у связи, которая кончилась (`Related::until`).
+            ended: data
+                .related
+                .and_then(|related| related.since().zip(related.until())),
             tin: RwSignal::new(
                 data.tin
                     .as_ref()
@@ -2289,6 +2297,16 @@ fn CompanyFields(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> imp
                         <input type="date" bind:value=form.related_since />
                     </label>
                 </Show>
+                // Сохранена связь, которая кончилась, а выбран «да»: не
+                // запрет, а слова, что ответ откроет прошлые закрытые годы
+                // (решение человека 2026-12-09, п. 3).
+                {form.ended.map(|(since, until)| view! {
+                    <Show when=move || answered(LinkAnswer::Yes)>
+                        <p class="hint" role="status">
+                            {move || fill(t(lang.get(), Key::RelatedAgainHint), &[&i18n::date(lang.get(), since), &i18n::date(lang.get(), until)])}
+                        </p>
+                    </Show>
+                })}
                 <Show when=move || answered(LinkAnswer::Ended)>
                     <label>
                         {tr(lang, Key::RelatedUntil)}

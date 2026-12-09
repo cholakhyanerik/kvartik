@@ -504,6 +504,9 @@ fn closed(profile: &Profile, income: &Operation, quarter: Quarter, today: Date) 
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     Closing::close(&turnover::quarter(books, quarter), today, clock::now())

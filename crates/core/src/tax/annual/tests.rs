@@ -97,6 +97,9 @@ fn books<'a>(
         closings,
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     }
 }

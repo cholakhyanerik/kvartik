@@ -449,6 +449,9 @@ fn books<'a>(profile: Option<&'a ProfileData>, closings: &'a [Closing]) -> Books
         closings,
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     }
 }
@@ -776,6 +779,9 @@ fn coded<'a>(
         closings,
         openings: &[],
         paid,
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     }
 }
@@ -1413,6 +1419,9 @@ fn review_cases() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     if let Some(deadline) = overdue(left, day(2026, 10, 25)) {
@@ -1463,6 +1472,7 @@ fn review_cases() {
         registered: true,
         residency: true,
         health: false,
+        payroll: false,
     };
     if got != expected {
         wrong.push(format!("пробелы профиля: {got:?}"));
@@ -1571,6 +1581,9 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
             closings: &[],
             openings: &[],
             paid: &[],
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
             unreadable: 0,
         };
         listed(&between(books, day(2027, 1, 1), day(2027, 12, 31)))
@@ -1619,6 +1632,9 @@ fn leaving_micro_over_the_threshold_has_a_turnover_application() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let reminded: Vec<Kind> = reminders(books, day(2027, 8, 25))
@@ -1652,6 +1668,9 @@ fn filed_micro_applications_are_done() {
             closings: &[],
             openings: &[],
             paid: &[],
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
             unreadable: 0,
         };
         let done: Vec<(Kind, bool)> = between(books, day(2027, 1, 1), day(2027, 12, 31))
@@ -1696,6 +1715,9 @@ fn filed_micro_applications_are_done() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     if between(books, day(2028, 1, 1), day(2028, 3, 1))
@@ -1752,6 +1774,9 @@ fn a_year_joined_after_micro_has_turnover_deadlines() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let got: Vec<(Date, Kind, bool)> = between(books, day(2027, 8, 1), day(2028, 4, 30))
@@ -1817,6 +1842,9 @@ fn a_closing_code_before_leaving_micro_has_no_turnover_deadlines() {
         closings: &[],
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let got: Vec<(Date, Kind, bool)> = between(books, day(2027, 8, 1), day(2028, 4, 30))
@@ -2102,4 +2130,133 @@ fn payroll_months_are_due_by_the_20th() {
         .remove(Timestamp::from_unix_millis(2_000))
         .expect("убран");
     assert!(payroll(&[removed], day(2026, 12, 1), day(2027, 12, 31)).is_empty());
+}
+
+/// Срок месячного расчёта — в общем списке сроков и в напоминании (задача
+/// 148, этап 5б), у ИП с работником: принят 1 октября 2026 года — расчёт за
+/// октябрь 20 ноября (пятница), в напоминании 15 ноября — через 5 дней; за
+/// ноябрь — 20.12.2026, воскресенье, — 21 декабря. Без работников этих сроков
+/// нет, а с убранным — тоже.
+#[test]
+fn payroll_deadlines_are_in_the_list_and_the_reminders() {
+    use crate::model::payroll::{Employee, EmployeeData, Social};
+    use crate::model::text::Line;
+    let profile = citizen();
+    let employee = Employee::create(
+        EmployeeData {
+            name: Line::new("Արամ").expect("имя"),
+            hired: day(2026, 10, 1),
+            left: None,
+            social: Some(Social::Graded),
+        },
+        Timestamp::from_unix_millis(1_000),
+    )
+    .expect("работник");
+    let staff = [employee.clone()];
+    let with = Books {
+        employees: &staff,
+        ..books(Some(&profile), &[])
+    };
+    let payroll_of = |year, month| Kind::Payroll { year, month };
+    let listed_payroll = |books: Books<'_>| -> Vec<(Date, Kind)> {
+        listed(&between(books, day(2026, 11, 1), day(2026, 12, 31)))
+            .into_iter()
+            .filter(|(_, kind)| matches!(kind, Kind::Payroll { .. }))
+            .collect()
+    };
+    assert_eq!(
+        listed_payroll(with),
+        vec![
+            (day(2026, 11, 20), payroll_of(2026, 10)),
+            (day(2026, 12, 21), payroll_of(2026, 11)),
+        ]
+    );
+    assert!(listed_payroll(books(Some(&profile), &[])).is_empty());
+    let removed = [employee
+        .remove(Timestamp::from_unix_millis(2_000))
+        .expect("убран")];
+    assert!(
+        listed_payroll(Books {
+            employees: &removed,
+            ..books(Some(&profile), &[])
+        })
+        .is_empty()
+    );
+    let soon: Vec<(Kind, When)> = reminders(with, day(2026, 11, 15))
+        .into_iter()
+        .map(|reminder| (reminder.deadline.kind, reminder.when))
+        .filter(|(kind, _)| matches!(kind, Kind::Payroll { .. }))
+        .collect();
+    assert_eq!(soon, vec![(payroll_of(2026, 10), When::In(5))]);
+    assert_eq!(
+        payroll_month(2026, 11).map(|deadline| (deadline.by_law, deadline.day)),
+        Some((day(2026, 12, 20), day(2026, 12, 21)))
+    );
+}
+
+/// Ревью налога 0.0.264: зарплата за март внесена, потом день приёма сдвинули
+/// на апрель — срок мартовского расчёта (20.04.2026, понедельник) остаётся;
+/// а нечитаемые записи работников список называет (`Gaps::payroll`).
+#[test]
+fn a_paid_month_keeps_its_deadline_and_unreadable_staff_is_named() {
+    use crate::model::payroll::{Employee, EmployeeData, Salary, Social};
+    use crate::model::text::Line;
+    let at = Timestamp::from_unix_millis;
+    let data = EmployeeData {
+        name: Line::new("Արամ").expect("имя"),
+        hired: day(2026, 3, 10),
+        left: None,
+        social: Some(Social::Graded),
+    };
+    let employee = Employee::create(data.clone(), at(1_000)).expect("работник");
+    let march = Salary::set(None, &employee, 2026, 3, 300_000, at(2_000))
+        .expect("зарплата")
+        .expect("новая");
+    let moved = employee
+        .edit(
+            EmployeeData {
+                hired: day(2026, 4, 1),
+                ..data
+            },
+            at(3_000),
+        )
+        .expect("правка")
+        .expect("изменился");
+    let profile = citizen();
+    let staff = [moved];
+    let pay = [march];
+    let with = Books {
+        employees: &staff,
+        salaries: &pay,
+        ..books(Some(&profile), &[])
+    };
+    let listed: Vec<(Date, Kind)> = listed(&between(with, day(2026, 4, 1), day(2026, 5, 31)))
+        .into_iter()
+        .filter(|(_, kind)| matches!(kind, Kind::Payroll { .. }))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            (
+                day(2026, 4, 20),
+                Kind::Payroll {
+                    year: 2026,
+                    month: 3
+                }
+            ),
+            (
+                day(2026, 5, 20),
+                Kind::Payroll {
+                    year: 2026,
+                    month: 4
+                }
+            ),
+        ]
+    );
+    assert!(!gaps(with, day(2026, 4, 1), day(2026, 5, 31)).payroll);
+    let broken = Books {
+        payroll_unreadable: 1,
+        ..with
+    };
+    assert!(gaps(broken, day(2026, 4, 1), day(2026, 5, 31)).payroll);
 }

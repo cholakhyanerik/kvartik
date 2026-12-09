@@ -860,6 +860,9 @@ fn books<'a>(
         closings,
         openings: &[],
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     }
 }
@@ -1361,4 +1364,127 @@ fn unknown_values_stay_empty() {
         unrated(&documents, &[], day(2027, 1, 1), day(2027, 3, 31)),
         0
     );
+}
+
+/// Лист зарплаты года (задача 148, этап 5б), посчитано руками: в октябре
+/// 2026 года Арам (соцплатёж со ступенью) — 300 000 ֏: подоходный 60 000
+/// (20 %), соцплатёж 15 000 (5 %, не больше 500 000), сбор 1 000 (ступень до
+/// 1 000 000), на руки без медстраховки 224 000; Ани (ответа нет) — 200 000:
+/// подоходный 40 000, соцплатёж и сбор — пусто, а не ноль, и сверка говорит
+/// почему; Гор работал, а зарплаты нет — пустые суммы и сверка; убранный
+/// Давид в лист не идёт. Медстраховка — всегда пусто: её программа не
+/// считает. Все уволены 31 октября — других месяцев в листе нет.
+#[test]
+fn the_payroll_sheet_has_the_year_by_month() {
+    use crate::model::payroll::{Employee, EmployeeData, Salary, Social};
+    let worker = |name: &str, social: Option<Social>| {
+        Employee::create(
+            EmployeeData {
+                name: line(name),
+                hired: day(2026, 10, 1),
+                left: Some(day(2026, 10, 31)),
+                social,
+            },
+            at(1_000),
+        )
+        .expect("работник")
+    };
+    let aram = worker("Արամ", Some(Social::Graded));
+    let ani = worker("Անի", None);
+    let gor = worker("Գոռ", Some(Social::Flat));
+    let david = worker("Դավիթ", Some(Social::Graded));
+    let pay = |employee: &Employee, gross: i64| {
+        Salary::set(None, employee, 2026, 10, gross, at(2_000))
+            .expect("зарплата")
+            .expect("новая")
+    };
+    let salaries = [
+        pay(&aram, 300_000),
+        pay(&ani, 200_000),
+        pay(&david, 900_000),
+    ];
+    let removed = david.remove(at(3_000)).expect("убран");
+    let employees = [aram, ani, gor, removed];
+    let sheet = payroll_sheet(
+        Lang::Ru,
+        &employees,
+        &salaries,
+        2026,
+        Some(day(2026, 12, 9)),
+    );
+    assert_eq!(sheet.name, t(Lang::Ru, Key::PayrollTitle));
+    assert_eq!(sheet.columns.len(), 10);
+    let month = text("октябрь 2026 г.");
+    let graded = text(t(Lang::Ru, Key::SocialGraded));
+    let flat = text(t(Lang::Ru, Key::SocialFlat));
+    let drams = |value: i64| number(value, 0);
+    assert_eq!(
+        sheet.rows,
+        vec![
+            vec![
+                month.clone(),
+                text("Արամ"),
+                graded,
+                drams(300_000),
+                drams(60_000),
+                drams(15_000),
+                drams(1_000),
+                Cell::Empty,
+                drams(224_000),
+                Cell::Empty,
+            ],
+            vec![
+                month.clone(),
+                text("Անի"),
+                Cell::Empty,
+                drams(200_000),
+                drams(40_000),
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                text(t(Lang::Ru, Key::ExportPayrollUncounted)),
+            ],
+            vec![
+                month,
+                text("Գոռ"),
+                flat,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                text(t(Lang::Ru, Key::ExportPayrollMissing)),
+            ],
+        ]
+    );
+    // Выгрузка 20 октября: октябрь не кончился — «не внесена» у Гора нет,
+    // строки с зарплатой те же; часы без даты — тоже нет.
+    for today in [Some(day(2026, 10, 20)), None] {
+        let early = payroll_sheet(Lang::Ru, &employees, &salaries, 2026, today);
+        assert_eq!(early.rows.len(), 2, "{today:?}: {:?}", early.rows);
+    }
+    // Октябрь 2025 года: ответ о соцплатеже есть, а правил программы на этот
+    // месяц нет (записи — с 2026 года) — сверка называет эту причину.
+    let old = Employee::create(
+        EmployeeData {
+            name: line("Լիլիթ"),
+            hired: day(2025, 10, 1),
+            left: None,
+            social: Some(Social::Graded),
+        },
+        at(1_000),
+    )
+    .expect("работник");
+    let pay = [Salary::set(None, &old, 2025, 10, 300_000, at(2_000))
+        .expect("зарплата")
+        .expect("новая")];
+    let sheet = payroll_sheet(Lang::Ru, &[old], &pay, 2025, Some(day(2026, 12, 9)));
+    let october = sheet
+        .rows
+        .iter()
+        .find(|row| row[3] == drams(300_000))
+        .expect("строка октября");
+    assert_eq!(october[9], text(t(Lang::Ru, Key::ExportPayrollNoRule)));
 }

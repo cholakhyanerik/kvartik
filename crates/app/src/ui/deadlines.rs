@@ -17,12 +17,15 @@
 
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
 use kvartik_core::model::date::{Date, Quarter};
+use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::profile::ProfileData;
 use kvartik_core::tax::calendar;
 use kvartik_core::tax::deadlines::{
     self, AHEAD_DAYS, Applying, Deadline, Kind, Reminder, When, what,
 };
 use kvartik_core::tax::paid::Payment;
+use kvartik_core::tax::payroll;
+use kvartik_core::tax::turnover::Books;
 use leptos::ev::MouseEvent;
 use leptos::html::A;
 use leptos::prelude::*;
@@ -78,21 +81,54 @@ pub(super) fn when(lang: Lang, when: When, day: Date) -> String {
 }
 
 /// Где дело срока в программе: квартал — экран налога, годовые платежи
-/// и медстраховка — их экран, заявление, отчёт, годовой расчёт и декларация
-/// — экран сроков: их подают в системе ՊԵԿ, а не здесь.
+/// и медстраховка — их экран, месячный расчёт агента — экран зарплаты
+/// (задача 148, этап 5б), заявление, отчёт, годовой расчёт и декларация —
+/// экран сроков: их подают в системе ՊԵԿ, а не здесь.
 const fn place(kind: Kind) -> Screen {
     match kind {
         Kind::Turnover(_) => Screen::Tax,
         Kind::Annual(_) | Kind::MicroAnnual(_) | Kind::HealthYear(_) | Kind::HealthMonth { .. } => {
             Screen::Annual
         }
+        Kind::Payroll { .. } => Screen::Payroll,
         Kind::Application(_)
         | Kind::MicroApplication(_)
         | Kind::MicroReport(_)
         | Kind::ProfitReturn { .. }
-        | Kind::Payroll { .. }
         | Kind::Declaration(_) => Screen::Deadlines,
     }
+}
+
+/// Удержанное с зарплаты месяца — у срока месячного расчёта на экране сроков
+/// (задача 148, этап 5б): сумма посчитанного без взноса медстраховки
+/// (`payroll::Month::withheld_counted`; `None` — не посчитано ничего) и всё ли
+/// посчитано.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Withheld {
+    counted: Option<i64>,
+    complete: bool,
+}
+
+/// Срок на экране сроков: сам срок, насколько он близок и к какому дню
+/// и удержанное за месяц у месячного расчёта.
+type Ahead = (Deadline, Option<(When, Date)>, Option<Withheld>);
+
+/// Удержанное за месяц срока `kind`, если это месячный расчёт агента за
+/// месяц, кончившийся до `today`: зарплату вносят после конца месяца, и у ещё
+/// идущего «посчитано не всё» было бы шумом (глазной прогон 0.0.264).
+fn withheld(books: Books<'_>, kind: Kind, today: Date) -> Option<Withheld> {
+    let Kind::Payroll { year, month } = kind else {
+        return None;
+    };
+    if Date::new(year, month, 1).is_none_or(|first| first.last_of_month() >= today) {
+        return None;
+    }
+    let month = payroll::Month::of(books.employees, books.salaries, year, month);
+    Some(Withheld {
+        counted: month.withheld_counted(),
+        // Нечитаемые записи работников — сумма неполна (ревью налога 0.0.264).
+        complete: month.complete_without_health() && books.payroll_unreadable == 0,
+    })
 }
 
 /// Заявление года микропредпринимательства, которое человек отмечает
@@ -349,6 +385,7 @@ fn Row(
     soon: Option<(When, Date)>,
     today: Option<Date>,
     short: bool,
+    #[prop(default = None)] withheld: Option<Withheld>,
 ) -> impl IntoView {
     let soon = soon.filter(|_| !deadline.finished());
     view! {
@@ -384,6 +421,14 @@ fn Row(
                                 .map(|note| view! { <span>{note}</span> })
                                 .collect_view()
                         }}
+                        // Месячный расчёт: удержанное с зарплаты месяца — без
+                        // взноса медстраховки, и так и сказано (задача 148).
+                        {withheld.map(|Withheld { counted, complete }| view! {
+                            {counted.map(|sum| view! {
+                                <span>{move || fill(t(lang.get(), Key::DeadlinePayrollWithheld), &[&i18n::money(lang.get(), Money::new(sum, Currency::Amd))])}</span>
+                            })}
+                            {(!complete).then(|| view! { <span>{tr(lang, Key::DeadlinePayrollPartial)}</span> })}
+                        })}
                     </span>
                 </span>
                 {icon(Icon::Forward)}
@@ -527,7 +572,7 @@ fn Gaps(lang: ReadSignal<Lang>, gaps: deadlines::Gaps, company: bool) -> impl In
     } else {
         Key::DeadlinesNeedRegistered
     };
-    (profile || gaps.health).then(|| {
+    (profile || gaps.health || gaps.payroll).then(|| {
         view! {
             <div class="notice deadline-gaps">
                 {gaps.registered.then(|| view! { <p>{tr(lang, registered)}</p> })}
@@ -540,6 +585,7 @@ fn Gaps(lang: ReadSignal<Lang>, gaps: deadlines::Gaps, company: bool) -> impl In
                         <a href=Screen::Annual.href()>{tr(lang, Key::DeadlinesHealthUnclear)}</a>
                     </p>
                 })}
+                {gaps.payroll.then(|| view! { <p>{tr(lang, Key::DeadlinesPayrollUnreadable)}</p> })}
             </div>
         }
     })
@@ -560,26 +606,29 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
             // Близость — к тому дню, к которому напоминает и главный экран
             // (`deadlines::remind_day`): у первого взноса медстраховки — до
             // 20 января, а не до самого срока.
-            let ahead: Vec<(Deadline, Option<(When, Date)>)> =
-                deadlines::between(books, today, until)
-                    .into_iter()
-                    .map(|deadline| {
-                        let day = deadlines::remind_day(&deadline, today);
-                        let soon = match day.days_since(today) {
-                            0 => Some(When::Today),
-                            1 => Some(When::Tomorrow),
-                            days if days <= deadlines::REMIND_DAYS => Some(When::In(days)),
-                            _ => None,
-                        };
-                        (deadline, soon.map(|soon| (soon, day)))
-                    })
-                    .collect();
+            let ahead: Vec<Ahead> = deadlines::between(books, today, until)
+                .into_iter()
+                .map(|deadline| {
+                    let day = deadlines::remind_day(&deadline, today);
+                    let soon = match day.days_since(today) {
+                        0 => Some(When::Today),
+                        1 => Some(When::Tomorrow),
+                        days if days <= deadlines::REMIND_DAYS => Some(When::In(days)),
+                        _ => None,
+                    };
+                    (
+                        deadline,
+                        soon.map(|soon| (soon, day)),
+                        withheld(books, deadline.kind, today),
+                    )
+                })
+                .collect();
             // Кварталы, чья отметка уплаты — до повторного закрытия с налогом
             // больше (задача 149): у них свои слова.
             let shorts: Vec<Quarter> = overdue
                 .iter()
                 .map(|reminder| reminder.deadline)
-                .chain(ahead.iter().map(|(deadline, _)| *deadline))
+                .chain(ahead.iter().map(|(deadline, _, _)| *deadline))
                 .filter_map(|deadline| match deadline.kind {
                     Kind::Turnover(quarter) => Some(quarter),
                     Kind::Application(_)
@@ -619,25 +668,32 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                 matches!(deadline.kind, Kind::Turnover(quarter) if shorts.contains(&quarter))
             };
             let empty = overdue.is_none() && ahead.is_empty();
-            let declaration = ahead.iter().any(|(deadline, _)| matches!(deadline.kind, Kind::Declaration(_)));
-            let micro = ahead.iter().any(|(deadline, _)| {
-                matches!(deadline.kind, Kind::MicroApplication(_) | Kind::MicroReport(_) | Kind::MicroAnnual(_))
-            });
+            let declaration = ahead.iter().any(|(deadline, _, _)| matches!(deadline.kind, Kind::Declaration(_)));
+            // Слова о месячном расчёте микропредприятия говорят, что этих сроков
+            // в списке нет, — а со сроками зарплаты (задача 148, этап 5б) они
+            // в нём есть, и слов не нужно (ревью налога 0.0.264).
+            let payroll = ahead
+                .iter()
+                .any(|(deadline, _, _)| matches!(deadline.kind, Kind::Payroll { .. }));
+            let micro = !payroll
+                && ahead.iter().any(|(deadline, _, _)| {
+                    matches!(deadline.kind, Kind::MicroApplication(_) | Kind::MicroReport(_) | Kind::MicroAnnual(_))
+                });
             // Первый взнос медстраховки — день без переноса, а слова ниже
             // говорят о переносе: строкой под списком (`deadlines::no_shift`).
             let no_shift = ahead
                 .iter()
-                .map(|(deadline, _)| deadline.kind)
+                .map(|(deadline, _, _)| deadline.kind)
                 .find(|kind| deadlines::safe(*kind).is_some());
             view! {
                 <ul class="list deadlines">
                     {overdue.map(|Reminder { deadline, when: soon, day }| view! { <Row lang deadline soon=Some((soon, day)) today=ctx.today short=short(&deadline) /> })}
                     {ahead
                         .into_iter()
-                        .map(|(deadline, soon)| {
+                        .map(|(deadline, soon, withheld)| {
                             match ctx.sources.profiles.with(|data| filing(data, deadline.kind)) {
                                 Some(filing) => view! { <FiledRow ctx deadline soon filing /> }.into_any(),
-                                None => view! { <Row lang deadline soon today=ctx.today short=short(&deadline) /> }.into_any(),
+                                None => view! { <Row lang deadline soon today=ctx.today short=short(&deadline) withheld /> }.into_any(),
                             }
                         })
                         .collect_view()}
@@ -654,7 +710,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
         <Calendar ctx mine=Signal::derive(move || {
             list.with(|list| {
                 list.as_ref()
-                    .is_some_and(|(_, _, ahead, _)| ahead.iter().any(|(deadline, _)| !deadline.finished()))
+                    .is_some_and(|(_, _, ahead, _)| ahead.iter().any(|(deadline, _, _)| !deadline.finished()))
             })
         }) />
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>

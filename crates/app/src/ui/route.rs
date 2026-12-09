@@ -14,6 +14,7 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
+use super::payroll::PAYROLL_OPEN;
 use crate::platform;
 
 /// Экран окна.
@@ -41,6 +42,10 @@ pub enum Screen {
     Report,
     /// ИИ-помощник — экран внутри раздела налога (задача 102).
     Assistant,
+    /// Зарплата — экран внутри раздела налога (задача 148, этап 5б). Людям
+    /// его пока нет: адрес ведёт на главный, пока не открыт
+    /// `payroll::PAYROLL_OPEN` ([`Screen::from_hash`]).
+    Payroll,
     Profile,
     /// Резервная копия и хранение данных — экран внутри профиля.
     Backup,
@@ -64,7 +69,7 @@ const DOCUMENT: &str = "#/documents/";
 
 impl Screen {
     /// Экраны без параметров — в порядке разделов.
-    pub const PLAIN: [Screen; 16] = [
+    pub const PLAIN: [Screen; 17] = [
         Screen::Home,
         Screen::Documents,
         Screen::Ledger,
@@ -74,6 +79,7 @@ impl Screen {
         Screen::Deadlines,
         Screen::Report,
         Screen::Assistant,
+        Screen::Payroll,
         Screen::Profile,
         Screen::Backup,
         Screen::License,
@@ -97,6 +103,7 @@ impl Screen {
             Screen::Deadlines => "#/deadlines".to_owned(),
             Screen::Report => "#/report".to_owned(),
             Screen::Assistant => "#/ask".to_owned(),
+            Screen::Payroll => "#/payroll".to_owned(),
             Screen::Profile => "#/profile".to_owned(),
             Screen::Backup => "#/backup".to_owned(),
             Screen::License => "#/license".to_owned(),
@@ -109,13 +116,15 @@ impl Screen {
 
     /// Экран по части адреса после `#`. Пустая, чужая или устаревшая —
     /// главный экран: человек, открывший старую закладку, не увидит пустоты;
-    /// документ с нечитаемым идентификатором — список документов.
+    /// документ с нечитаемым идентификатором — список документов. Адрес
+    /// зарплаты — тоже главный, пока она закрыта (`PAYROLL_OPEN`, задача 148).
     pub fn from_hash(hash: &str) -> Self {
         if let Some(id) = hash.strip_prefix(DOCUMENT) {
             return RecordId::parse(id).map_or(Screen::Documents, Screen::Document);
         }
         Self::PLAIN
             .into_iter()
+            .filter(|screen| PAYROLL_OPEN || *screen != Screen::Payroll)
             .find(|screen| screen.href() == hash)
             .unwrap_or(Screen::Home)
     }
@@ -132,14 +141,18 @@ impl Screen {
     /// Раздел, который подсвечен в меню на этом экране: копия, лицензия,
     /// «О программе», ИП в программе и другое устройство — часть профиля,
     /// годовые платежи, сроки,
-    /// числа для расчёта и ИИ-помощник — налога, документ и клиенты
+    /// числа для расчёта, ИИ-помощник и зарплата — налога, документ и клиенты
     /// (задача 137) — раздела документов.
     pub const fn section(self) -> Screen {
         match self {
             Screen::Backup | Screen::License | Screen::About | Screen::Office | Screen::Sync => {
                 Screen::Profile
             }
-            Screen::Annual | Screen::Deadlines | Screen::Report | Screen::Assistant => Screen::Tax,
+            Screen::Annual
+            | Screen::Deadlines
+            | Screen::Report
+            | Screen::Assistant
+            | Screen::Payroll => Screen::Tax,
             Screen::Document(_) | Screen::Clients => Screen::Documents,
             other => other,
         }
@@ -157,6 +170,7 @@ impl Screen {
             Screen::Deadlines => "deadlines",
             Screen::Report => "report",
             Screen::Assistant => "ask",
+            Screen::Payroll => "payroll",
             Screen::Profile => "profile",
             Screen::Backup => "backup",
             Screen::License => "license",
@@ -363,6 +377,9 @@ mod tests {
         assert_eq!(Screen::Assistant.section(), Screen::Tax);
         assert_eq!(Screen::Assistant.page(), Screen::Assistant);
         assert_eq!(Screen::Assistant.href(), "#/ask");
+        assert_eq!(Screen::Payroll.section(), Screen::Tax);
+        assert_eq!(Screen::Payroll.page(), Screen::Payroll);
+        assert_eq!(Screen::Payroll.href(), "#/payroll");
         assert_eq!(document.section(), Screen::Documents);
         assert_eq!(document.page(), Screen::Documents);
         assert_eq!(document.id(), "documents");

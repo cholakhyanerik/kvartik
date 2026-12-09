@@ -163,6 +163,9 @@ pub fn example(input: &Input, today: Date) -> Example {
         closings: &[],
         openings: &book.openings,
         paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
         unreadable: 0,
     };
     let micro = MICRO_KINDS

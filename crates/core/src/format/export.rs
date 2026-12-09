@@ -41,9 +41,11 @@ use crate::model::date::Date;
 use crate::model::document::{DocKind, Document, Number, SettlementKind, Status};
 use crate::model::ledger::{self, Cost, Flow, Nature, Operation, Proof, Source};
 use crate::model::money::{Currency, Money};
+use crate::model::payroll::{Employee, Salary};
 use crate::model::record::RecordId;
 use crate::tax::closing::Closing;
 use crate::tax::paid::{Paid, Payment};
+use crate::tax::payroll;
 use crate::tax::turnover::{self, Line, QuarterTax, Regime};
 
 pub use xlsx::xlsx;
@@ -706,6 +708,103 @@ pub fn closings_sheet<'a>(
     ];
     Sheet {
         name: t(lang, Key::ExportClosingsSheet).to_owned(),
+        columns: columns.iter().map(|key| t(lang, *key).to_owned()).collect(),
+        rows,
+    }
+}
+
+/// Лист зарплаты года `year` (задача 148, этап 5б) — бухгалтеру: строка на
+/// работника и месяц, за который у него внесена зарплата, — начислено
+/// и удержания (`tax::payroll::Month`, по правилам месяца), — и на месяц, когда
+/// он работал, а зарплата не внесена: суммы пустые, а сверка говорит почему.
+/// Убранные работники и зарплаты в лист не идут, как в расчёт. Неизвестное —
+/// пустая ячейка, а не ноль (Правило 6): соцплатёж и гербовый сбор без ответа
+/// о работнике, взнос медстраховки — всегда (его программа не считает, шапка
+/// `tax::payroll`), и «на руки» — без него, так и названо в заголовке; сверка
+/// называет причину — нет ответа о соцплатеже или нет правил программы на
+/// этот месяц (ревью налога 0.0.264). «Не внесена» — только у месяцев,
+/// кончившихся до дня выгрузки `today`, как статусы выгрузки книги: зарплату
+/// месяца вносят после него; часы без даты — таких строк нет вовсе.
+pub fn payroll_sheet(
+    lang: Lang,
+    employees: &[Employee],
+    salaries: &[Salary],
+    year: u16,
+    today: Option<Date>,
+) -> Sheet {
+    let drams =
+        |value: Option<i64>| value.map_or(Cell::Empty, |minor| Cell::Number { minor, places: 0 });
+    let employee = |id: RecordId| employees.iter().find(|employee| employee.id() == id);
+    let name = |id: RecordId| {
+        employee(id).map_or(Cell::Empty, |employee| {
+            Cell::text(employee.data().name.as_str())
+        })
+    };
+    let social = |id: RecordId| {
+        employee(id)
+            .and_then(|employee| employee.data().social)
+            .map_or(Cell::Empty, |social| {
+                Cell::Text(t(lang, payroll::social_key(social)).to_owned())
+            })
+    };
+    let mut rows = Vec::new();
+    for number in 1..=12 {
+        let month = payroll::Month::of(employees, salaries, year, number);
+        let heading = Cell::Text(i18n::month_heading(lang, year, number, 0));
+        for line in &month.lines {
+            let withholding = line.withholding;
+            let answered =
+                employee(line.employee).is_some_and(|employee| employee.data().social.is_some());
+            let check = match (withholding.withheld_without_health(), answered) {
+                (Some(_), _) => Cell::Empty,
+                (None, false) => Cell::Text(t(lang, Key::ExportPayrollUncounted).to_owned()),
+                (None, true) => Cell::Text(t(lang, Key::ExportPayrollNoRule).to_owned()),
+            };
+            rows.push(vec![
+                heading.clone(),
+                name(line.employee),
+                social(line.employee),
+                drams(Some(withholding.gross)),
+                drams(withholding.income_tax),
+                drams(withholding.social),
+                drams(withholding.stamp),
+                drams(withholding.health),
+                drams(withholding.net_without_health()),
+                check,
+            ]);
+        }
+        let ended = Date::new(year, number, 1)
+            .zip(today)
+            .is_some_and(|(first, today)| first.last_of_month() < today);
+        for &id in month.missing.iter().filter(|_| ended) {
+            rows.push(vec![
+                heading.clone(),
+                name(id),
+                social(id),
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Text(t(lang, Key::ExportPayrollMissing).to_owned()),
+            ]);
+        }
+    }
+    let columns = [
+        Key::ExportMonth,
+        Key::ExportEmployee,
+        Key::SocialLegend,
+        Key::SalaryGross,
+        Key::WithholdingIncomeTax,
+        Key::AnnualSocial,
+        Key::AnnualStamp,
+        Key::ExportHealth,
+        Key::WithholdingNet,
+        Key::ExportPayrollCheck,
+    ];
+    Sheet {
+        name: t(lang, Key::PayrollTitle).to_owned(),
         columns: columns.iter().map(|key| t(lang, *key).to_owned()).collect(),
         rows,
     }

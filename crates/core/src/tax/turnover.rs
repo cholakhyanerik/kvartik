@@ -185,6 +185,7 @@ use crate::model::date::{Date, Quarter};
 use crate::model::document::Document;
 use crate::model::ledger::{self, Cost, Flow, Nature, Operation, Proof, Row};
 use crate::model::money::{Lumas, MoneyError};
+use crate::model::payroll::{Employee, Salary};
 use crate::model::profile::ProfileData;
 use crate::model::record::RecordId;
 
@@ -852,6 +853,9 @@ pub(crate) fn carry_of(lines: &[Line]) -> BTreeMap<IncomeKind, i64> {
 /// (расчёт отбирает живые сам), профиль, снимки закрытых кварталов и перенос
 /// с кварталов до программы, если его указали, — и отметки уплаты кварталов:
 /// налог они не меняют, их читают сроки (`tax::deadlines`, задача 140).
+/// И работники с зарплатами (`model::payroll`, задача 148, этап 5б): налог
+/// с оборота они не меняют, а сроки месячного расчёта агента и его суммы —
+/// в том же списке сроков, напоминании и личном календаре.
 #[derive(Clone, Copy, Debug)]
 pub struct Books<'a> {
     pub documents: &'a [Document],
@@ -861,6 +865,15 @@ pub struct Books<'a> {
     pub openings: &'a [Opening],
     /// Отметки уплаты, включая снятые (`tax::paid`).
     pub paid: &'a [Paid],
+    /// Работники, включая убранных (`model::payroll`).
+    pub employees: &'a [Employee],
+    /// Зарплаты месяцев, включая убранные.
+    pub salaries: &'a [Salary],
+    /// Сколько записей работников и зарплат не читается: суммы месячного
+    /// расчёта тогда неполны, а сроков по ним может не быть (ревью налога
+    /// 0.0.264). Налог с оборота они не трогают — потому отдельно от
+    /// [`Self::unreadable`].
+    pub payroll_unreadable: usize,
     /// Сколько документов и записей книги не читается.
     pub unreadable: usize,
 }

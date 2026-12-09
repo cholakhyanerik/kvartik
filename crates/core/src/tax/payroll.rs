@@ -44,6 +44,7 @@
 //! увольнении нет вовсе (запись задачи 131, «Чего не делать»).
 
 use super::rules::{self, Rule, Rules};
+use crate::i18n::Key;
 use crate::model::date::Date;
 use crate::model::payroll::{Employee, Salary, Social};
 use crate::model::record::RecordId;
@@ -136,6 +137,18 @@ impl Withholding {
     }
 }
 
+/// Как работник платит соцплатёж — словами (задача 148, этап 5б): экран
+/// зарплаты и лист выгрузки говорят одно. Слова — предложение агента, решает
+/// человек (запись задачи 148).
+pub const fn social_key(social: Social) -> Key {
+    match social {
+        Social::Graded => Key::SocialGraded,
+        Social::Flat => Key::SocialFlat,
+        Social::Exempt => Key::SocialExempt,
+        Social::Foreigner => Key::SocialForeigner,
+    }
+}
+
 /// Запись правил на день `day`; `None` — дня нет (месяц не из календаря) или
 /// правила на него нет.
 fn on<R: Rule>(records: &[R], day: Option<Date>) -> Option<&R> {
@@ -210,6 +223,30 @@ impl Month {
     /// Гербовый сбор всех; `None` — у кого-то не посчитан.
     pub fn stamp(&self) -> Option<i64> {
         self.sum(|withholding| withholding.stamp)
+    }
+
+    /// Удержано у всех без взноса медстраховки — подоходный налог, соцплатёж
+    /// и гербовый сбор; `None` — у кого-то хоть одно не посчитано.
+    pub fn withheld_without_health(&self) -> Option<i64> {
+        self.sum(Withholding::withheld_without_health)
+    }
+
+    /// Сумма того, что из удержаний без медстраховки посчитано, — для срока,
+    /// когда посчитано не всё (личный календарь, `tax::calendar`); `None` —
+    /// не посчитано ничего: ноль выглядел бы расчётом (Правило 6).
+    pub fn withheld_counted(&self) -> Option<i64> {
+        self.lines
+            .iter()
+            .flat_map(|line| {
+                let withholding = line.withholding;
+                [
+                    withholding.income_tax,
+                    withholding.social,
+                    withholding.stamp,
+                ]
+            })
+            .flatten()
+            .reduce(|sum, part| sum.saturating_add(part))
     }
 
     /// Полон ли месяц: зарплата внесена у всех, кто работал, и все удержания
