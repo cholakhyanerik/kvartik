@@ -34,7 +34,7 @@ use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::money::{Currency, Money};
-use kvartik_core::model::profile::ProfileData;
+use kvartik_core::model::profile::{ProfileData, Related};
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::release;
 use kvartik_core::tax::annual::{self, Annual};
@@ -1283,12 +1283,36 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
             // О доле в фирме ԱՁ окно говорит словами (задача 152), а ՍՊԸ
             // отвечает о ней в профиле (задача 148, этап 2).
             let ie = ctx.sources.profiles.with(|profile| profile.is_none_or(ProfileData::pays_for_self));
+            let link_ended = ctx.sources.profiles.with(|profile| {
+                profile.and_then(|data| data.related).and_then(Related::until)
+            });
             match (tax.not_yet, closing.get()) {
-                (Some(not_yet), None) => view! { <NotYetNotice lang not_yet /> }.into_any(),
-                (None, None) if tax.micro() => view! { <MicroQuarter lang tax today=ctx.today ie /> }.into_any(),
-                (_, closing) => view! { <Quarterly lang tax closing today=ctx.today ie /> }.into_any(),
+                (Some(not_yet), None) => view! { <NotYetNotice lang not_yet ie /> }.into_any(),
+                (None, None) if tax.micro() => view! { <MicroQuarter lang tax today=ctx.today ie link_ended /> }.into_any(),
+                (_, closing) => view! { <Quarterly lang tax closing today=ctx.today ie link_ended /> }.into_any(),
             }
         })}
+        // Первый год без связи ՍՊԸ (`Related::freed_in`, задача 148, этап 5а):
+        // налог с оборота — только по заявлению до 20 февраля, и программа
+        // его не видит.
+        {move || {
+            // В году микропредпринимательства налога с оборота программа не
+            // считает, и слов о нём нет (ревью налога этапа 5а).
+            if tax.with(|tax| tax.as_ref().is_none_or(QuarterTax::micro)) {
+                return None;
+            }
+            let year = quarter.get().year();
+            let until = sources.profiles.with(|profile| {
+                profile
+                    .filter(|data| data.form.is_company())
+                    .and_then(|data| data.related)
+                    .filter(|related| related.freed_in(year))
+                    .and_then(Related::until)
+            })?;
+            Some(view! {
+                <p class="hint">{move || fill(t(lang.get(), Key::TaxAfterRelated), &[&i18n::date(lang.get(), until)])}</p>
+            })
+        }}
         <OpeningEntry ctx quarter tax />
         // Числа для расчёта — кнопкой, как в дизайне (экран 10); у квартала
         // с шагами закрытия она — в шаге 2 (задача 136), а не дважды.
@@ -1433,6 +1457,11 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                         let key = tax.with(|tax| match tax.as_ref().map(|tax| tax.regime) {
                             Some(Regime::Micro) => Key::TaxCannotCloseMicro,
                             Some(Regime::Left { why, .. }) if why.micro() => Key::TaxCannotCloseLeftMicro,
+                            // ՍՊԸ со связью могло на налоге с оборота и не быть
+                            // (задача 148, этап 5а).
+                            Some(Regime::Left { .. }) if sources.profiles.company() => {
+                                Key::TaxCannotCloseLeftLlc
+                            }
                             Some(Regime::Left { .. }) => Key::TaxCannotCloseLeft,
                             Some(Regime::Turnover) | None => Key::TaxCannotClose,
                         });
@@ -1856,21 +1885,27 @@ pub(super) fn rules_checked(lang: ReadSignal<Lang>) -> impl IntoView {
 /// расчёта за него нет, — и сколько в нём записей книги, если они есть: их
 /// расчёт обошёл бы молча (Правило 6).
 #[component]
-fn NotYetNotice(lang: ReadSignal<Lang>, not_yet: NotYet) -> impl IntoView {
+fn NotYetNotice(lang: ReadSignal<Lang>, not_yet: NotYet, ie: bool) -> impl IntoView {
     let NotYet {
         registered,
         records,
     } = not_yet;
+    // У ՍՊԸ — день госрегистрации (задача 148, этап 5а).
+    let (said, about) = if ie {
+        (Key::TaxNotYet, Key::TaxNotYetRecords)
+    } else {
+        (Key::TaxNotYetLlc, Key::TaxNotYetRecordsLlc)
+    };
     view! {
         <div class="notice">
             <p>{move || {
                 let lang = lang.get();
-                fill(t(lang, Key::TaxNotYet), &[&i18n::date(lang, registered)])
+                fill(t(lang, said), &[&i18n::date(lang, registered)])
             }}</p>
             {(records > 0).then(|| view! {
                 <p class="hint">{move || {
                     let lang = lang.get();
-                    fill(t(lang, Key::TaxNotYetRecords), &[&i18n::integer(lang, records as i64)])
+                    fill(t(lang, about), &[&i18n::integer(lang, records as i64)])
                 }}</p>
             })}
         </div>
@@ -1886,8 +1921,9 @@ fn MicroQuarter(
     tax: QuarterTax,
     today: Option<Date>,
     ie: bool,
+    link_ended: Option<Date>,
 ) -> impl IntoView {
-    let alerts = alerts(&tax);
+    let alerts = alerts(&tax, link_ended);
     let near = near(&tax, today);
     let hints = hints(&tax, near.is_some());
     let turnover = tax.year_turnover;
@@ -1940,6 +1976,7 @@ fn Quarterly(
     closing: Option<Closing>,
     today: Option<Date>,
     ie: bool,
+    link_ended: Option<Date>,
 ) -> impl IntoView {
     let snapshot = closing.as_ref().map(Closing::data);
     let sum = snapshot.map_or(tax.tax, |data| data.tax);
@@ -1953,7 +1990,7 @@ fn Quarterly(
         [line] => Subtitle::One(line.income, line.rate),
         _ => Subtitle::Several,
     };
-    let alerts = alerts(&tax);
+    let alerts = alerts(&tax, link_ended);
     let near = near(&tax, today);
     let hints = hints(&tax, near.is_some());
     let changed = closing
@@ -2122,6 +2159,9 @@ pub(super) enum Alert {
         /// коду, закрывающему налог с оборота, был в этом году до дня ухода
         /// или в сам этот день: дня налога с оборота нет вовсе (задача 151).
         at_joining: bool,
+        /// День, когда кончилась связь ՍՊԸ (`Related::Ended`): у ухода по
+        /// связанности — свои слова (ревью налога этапа 5а задачи 148).
+        link_ended: Option<Date>,
     },
     Unrated(usize),
     YearUnrated(usize),
@@ -2160,6 +2200,7 @@ impl Alert {
                 threshold,
                 late,
                 at_joining,
+                link_ended,
             } => {
                 let limit = threshold
                     .map(|limit| drams(lang, limit))
@@ -2201,9 +2242,13 @@ impl Alert {
                     ),
                     // День связи из профиля, а не день ухода: в следующие годы
                     // уход — с 1 января (ревью этапа 3 задачи 148).
-                    Leaving::Related(since) => {
-                        fill(t(lang, Key::TaxLeftRelated), &[&i18n::date(lang, *since)])
-                    }
+                    Leaving::Related(since) => match link_ended {
+                        Some(until) => fill(
+                            t(lang, Key::TaxLeftRelatedEnded),
+                            &[&i18n::date(lang, *since), &i18n::date(lang, *until)],
+                        ),
+                        None => fill(t(lang, Key::TaxLeftRelated), &[&i18n::date(lang, *since)]),
+                    },
                 }
             }
             Self::Unrated(rows) => fill(t(lang, Key::TaxUnrated), &[&count(*rows)]),
@@ -2241,7 +2286,9 @@ impl Alert {
     }
 }
 
-pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
+/// Предупреждения квартала `tax`; `link_ended` — день конца связи ՍՊԸ из
+/// профиля (`Related::until`), если она кончилась.
+pub(super) fn alerts(tax: &QuarterTax, link_ended: Option<Date>) -> Vec<Alert> {
     let mut alerts = Vec::new();
     if let Regime::Left { from, why } = tax.regime {
         alerts.push(Alert::Left {
@@ -2251,6 +2298,7 @@ pub(super) fn alerts(tax: &QuarterTax) -> Vec<Alert> {
             late: tax.applied_outside,
             at_joining: matches!(why, Leaving::Code(_))
                 && tax.joined.is_some_and(|joined| from <= joined.from),
+            link_ended,
         });
     }
     let gaps = &tax.gaps;

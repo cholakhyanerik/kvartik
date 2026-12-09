@@ -333,7 +333,7 @@ async fn the_monthly_premium_is_due_by_the_20th() {
 
 /// Нажать ответ `answer` в группе полей с заголовком `legend`; `false` —
 /// такой группы или ответа нет.
-fn choose(host: &HtmlElement, legend: &str, answer: &str) -> bool {
+pub(super) fn choose(host: &HtmlElement, legend: &str, answer: &str) -> bool {
     let Ok(groups) = host.query_selector_all("fieldset.group") else {
         return false;
     };

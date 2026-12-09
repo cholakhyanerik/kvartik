@@ -386,9 +386,10 @@ fn data_of_the_other_form_is_corruption() {
 }
 
 /// Сохранение формы профиля берёт из прежнего профиля то, чего форма не
-/// правит, — дни заявлений года микропредпринимательства, правовую форму
-/// и директора, — а остальное — из формы: сохранённая форма профиля ՍՊԸ не
-/// делает его ԱՁ (задачи 139 и 148).
+/// правит, — дни заявлений года микропредпринимательства и правовую форму, —
+/// а остальное — из формы, и директора с ответом о взаимосвязанных лицах
+/// тоже (этап 5а): сохранённая форма профиля ՍՊԸ не делает его ԱՁ (задачи
+/// 139 и 148).
 #[test]
 fn the_form_keeps_what_it_does_not_show() {
     let llc: Profile = serde_json::from_str(LLC).expect("образец читается");
@@ -397,11 +398,13 @@ fn the_form_keeps_what_it_does_not_show() {
     existing.micro_applied = BTreeMap::from([(2027, day(2027, 2, 10))]);
     existing.turnover_after_micro = BTreeMap::from([(2027, day(2027, 9, 8))]);
     existing.related = Some(Related::Since(day(2026, 12, 5)));
-    // Так собирает данные форма окна: ԱՁ, без директора, дней и ответа
-    // о взаимосвязанных лицах.
+    // Так собирает данные форма окна ՍՊԸ: без дней, с формой нового профиля
+    // (ԱՁ — форма прежнего её не меняет), директором и ответом из полей.
     let mut typed = ProfileData {
         phone: line("+374 10 123456"),
         micro: BTreeSet::from([2027]),
+        director: existing.director.clone(),
+        related: Some(Related::No),
         ..ProfileData::default()
     };
     typed.name.hy = line("Նոր անուն");
@@ -409,8 +412,9 @@ fn the_form_keeps_what_it_does_not_show() {
     assert_eq!(typed.form, LegalForm::Llc);
     assert_eq!(typed.director, existing.director);
     assert_eq!(
-        typed.related, existing.related,
-        "ответ — из профиля (этап 2)"
+        typed.related,
+        Some(Related::No),
+        "ответ — из формы (этап 5а)"
     );
     assert_eq!(typed.micro_applied, existing.micro_applied);
     assert_eq!(typed.turnover_after_micro, existing.turnover_after_micro);
@@ -771,4 +775,90 @@ fn localized_follows_the_language() {
         en: lines("Yerevan\nArmenia"),
     };
     assert_eq!(address.get(Lang::En).as_str(), "Yerevan\nArmenia");
+}
+
+/// Связь, которая кончилась (формат 32, задача 148, этап 5а), читается
+/// и пишется теми же байтами; день конца не позже дня начала и незнакомое
+/// поле в ней — порча, а команда отказывает.
+#[test]
+fn a_link_that_ended_is_read_and_checked() {
+    let ended = LLC.replacen(
+        r#""related":"no""#,
+        r#""related":{"ended":{"since":"2026-03-01","until":"2026-09-01"}}"#,
+        1,
+    );
+    let profile: Profile = serde_json::from_str(&ended).expect("конец связи читается");
+    let link = Related::Ended(Link {
+        since: day(2026, 3, 1),
+        until: day(2026, 9, 1),
+    });
+    assert_eq!(profile.data().related, Some(link));
+    assert_eq!(link.since(), Some(day(2026, 3, 1)));
+    assert_eq!(link.until(), Some(day(2026, 9, 1)));
+    assert_eq!(
+        serde_json::to_string(&profile).ok().as_deref(),
+        Some(ended.as_str())
+    );
+    let mut wrong = Vec::new();
+    for (name, text) in [
+        (
+            "день конца раньше",
+            r#""related":{"ended":{"since":"2026-03-01","until":"2026-02-01"}}"#,
+        ),
+        (
+            "день конца — тот же",
+            r#""related":{"ended":{"since":"2026-03-01","until":"2026-03-01"}}"#,
+        ),
+        (
+            "незнакомое поле",
+            r#""related":{"ended":{"since":"2026-03-01","until":"2026-09-01","why":"x"}}"#,
+        ),
+    ] {
+        let broken = LLC.replacen(r#""related":"no""#, text, 1);
+        if serde_json::from_str::<Profile>(&broken).is_ok() {
+            wrong.push(format!("прочитано: {name}"));
+        }
+    }
+    let mut backwards = profile.data().clone();
+    backwards.related = Some(Related::Ended(Link {
+        since: day(2026, 3, 1),
+        until: day(2026, 3, 1),
+    }));
+    if Profile::save(None, backwards, at(1_000)) != Err(ProfileError::LinkBackwards) {
+        wrong.push("команда приняла конец не позже начала".to_owned());
+    }
+    assert!(wrong.is_empty(), "конец связи: {wrong:#?}");
+}
+
+/// Форма, вписанная в название ՍՊԸ отдельным словом на любом языке и в любом
+/// регистре, узнаётся, а слово, где форма — только часть, нет (задача 148,
+/// этап 5а; «Риски» записи задачи).
+#[test]
+fn a_form_typed_into_the_name_is_found() {
+    let mut wrong = Vec::new();
+    for name in [
+        "Օրինակ ՍՊԸ",
+        "«Օրինակ» սպը",
+        "ООО Пример",
+        "ооо «Пример»",
+        "Example LLC",
+        "Example, llc",
+    ] {
+        if !names_its_form(name) {
+            wrong.push(format!("не узнано: {name}"));
+        }
+    }
+    for name in [
+        "Օրինակ",
+        "Пример",
+        "Example",
+        "Ooo Studio",
+        "LLCoder",
+        "ՍՊԸևԱՁ",
+    ] {
+        if names_its_form(name) {
+            wrong.push(format!("узнано лишнее: {name}"));
+        }
+    }
+    assert!(wrong.is_empty(), "форма в названии: {wrong:#?}");
 }

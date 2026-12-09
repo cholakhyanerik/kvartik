@@ -148,8 +148,17 @@ pub fn personal(books: Books<'_>, today: Date, lang: Lang, app_url: &str) -> Opt
         t(lang, Key::CalendarPersonalAbout),
         &[&i18n::date(lang, today)],
     );
+    // У ՍՊԸ день — госрегистрации, а не учёта ИП (задача 148, этап 5а).
+    let registered = if books
+        .profile
+        .is_some_and(|profile| profile.form.is_company())
+    {
+        Key::DeadlinesNeedRegisteredLlc
+    } else {
+        Key::DeadlinesNeedRegistered
+    };
     for (missing, key) in [
-        (gaps.registered, Key::DeadlinesNeedRegistered),
+        (gaps.registered, registered),
         (gaps.residency, Key::DeadlinesNeedResidency),
         (gaps.health, Key::DeadlinesHealthUnclear),
     ] {

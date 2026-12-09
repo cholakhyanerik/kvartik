@@ -7,6 +7,7 @@
 use super::*;
 use crate::model::ledger::OperationData;
 use crate::model::money::{Currency, ExchangeRate, Money, RateSource};
+use crate::model::profile::Related;
 use crate::model::record::Timestamp;
 use crate::model::text::Line as Text;
 
@@ -3879,4 +3880,87 @@ fn related_parties_close_turnover_tax_to_an_llc() {
         wrong.push(format!("без ответа в году микро: {:?}", micro.gaps));
     }
     assert!(wrong.is_empty(), "взаимосвязанные лица ՍՊԸ: {wrong:#?}");
+}
+
+/// Связь, которая кончилась (`Related::Ended`, формат 32; задача 148, этап
+/// 5а): год, в котором она появилась, закрыт с её дня до конца года, хоть
+/// она и кончилась в нём же (ст. 255, ч. 1, п. 3 — «до конца года»); год,
+/// на 1 января которого она есть, закрыт целиком (ст. 254, ч. 3, п. 5);
+/// с года, на 1 января которого её нет, — снова налог с оборота, и окно
+/// говорит о заявлении до 20 февраля (ст. 254, ч. 1, п. 1;
+/// `Related::freed_in`). Ожидаемое — по тексту статей и вручную: 1 % от
+/// 1 000 000 ֏ — 10 000 ֏.
+#[test]
+fn a_link_that_ended_closes_only_its_years() {
+    let link = |since, until| Related::Ended(crate::model::profile::Link { since, until });
+    let rows = [
+        income(day(2025, 2, 10), 1_000_000, None),
+        income(day(2026, 2, 10), 1_000_000, None),
+        income(day(2027, 2, 10), 1_000_000, None),
+    ];
+    let mut wrong = Vec::new();
+
+    // Связь с 1 мая 2025 года по 1 июня 2026 года.
+    let long = link(day(2025, 5, 1), day(2026, 6, 1));
+    let first = tax(Some(&llc(Some(long))), &rows, &[], quarter(2025, 1));
+    if first.regime != Regime::Turnover || first.known() != Some(10_000) {
+        wrong.push(format!("до связи: {:?} {:?}", first.regime, first.known()));
+    }
+    let year_of_link = tax(Some(&llc(Some(long))), &rows, &[], quarter(2025, 2));
+    let left_2025 = Regime::Left {
+        from: day(2025, 5, 1),
+        why: Leaving::Related(day(2025, 5, 1)),
+    };
+    if year_of_link.regime != left_2025 {
+        wrong.push(format!("год связи: {:?}", year_of_link.regime));
+    }
+    // На 1 января 2026 года связь есть — год закрыт целиком, и после конца
+    // связи 1 июня тоже.
+    let held = Regime::Left {
+        from: day(2026, 1, 1),
+        why: Leaving::Related(day(2025, 5, 1)),
+    };
+    for number in [1, 3] {
+        let year = tax(Some(&llc(Some(long))), &rows, &[], quarter(2026, number));
+        if year.regime != held {
+            wrong.push(format!("2026, квартал {number}: {:?}", year.regime));
+        }
+    }
+    // 2027 — без связи на 1 января: обычный год налога с оборота.
+    let free = tax(Some(&llc(Some(long))), &rows, &[], quarter(2027, 1));
+    if free.regime != Regime::Turnover || free.known() != Some(10_000) {
+        wrong.push(format!(
+            "год после связи: {:?} {:?}",
+            free.regime,
+            free.known()
+        ));
+    }
+    if long.freed_in(2026) || !long.freed_in(2027) || long.freed_in(2028) {
+        wrong.push("первый год без связи — 2027".to_owned());
+    }
+
+    // Связь с 1 марта по 1 июня 2026 года: год закрыт с марта до конца,
+    // следующий — обычный.
+    let short = link(day(2026, 3, 1), day(2026, 6, 1));
+    let q3 = tax(Some(&llc(Some(short))), &rows, &[], quarter(2026, 3));
+    let left_2026 = Regime::Left {
+        from: day(2026, 3, 1),
+        why: Leaving::Related(day(2026, 3, 1)),
+    };
+    if q3.regime != left_2026 {
+        wrong.push(format!("связь внутри года: {:?}", q3.regime));
+    }
+    let after = tax(Some(&llc(Some(short))), &rows, &[], quarter(2027, 1));
+    if after.regime != Regime::Turnover || !short.freed_in(2027) {
+        wrong.push(format!("год после короткой связи: {:?}", after.regime));
+    }
+
+    // Связь кончилась 1 января 2027 года — 2027 уже свободен, а с конца
+    // 2026 года её нет только в последний день: 2026 закрыт с её дня.
+    let new_year = link(day(2026, 5, 1), day(2027, 1, 1));
+    let freed = tax(Some(&llc(Some(new_year))), &rows, &[], quarter(2027, 1));
+    if freed.regime != Regime::Turnover || !new_year.freed_in(2027) {
+        wrong.push(format!("конец связи 1 января: {:?}", freed.regime));
+    }
+    assert!(wrong.is_empty(), "связь, которая кончилась: {wrong:#?}");
 }

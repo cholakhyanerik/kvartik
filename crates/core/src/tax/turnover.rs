@@ -88,7 +88,10 @@
 //! - У ՍՊԸ есть взаимосвязанные лица (НК, ст. 30, ч. 1; ст. 254, ч. 3, п. 5)
 //!   — ответ профиля «есть с такого-то дня» (`ProfileData::related`): с этого
 //!   дня до конца года (ст. 255, ч. 1, п. 3), а в следующие годы — весь год,
-//!   при любом обороте ([`Leaving::Related`]). Нет ответа — квартал ՍՊԸ
+//!   пока связь есть на 1 января, при любом обороте ([`Leaving::Related`]);
+//!   связь, которая кончилась (`Related::Ended`, с формата 32), года своего
+//!   появления не открывает, а с года без неё — снова налог с оборота
+//!   (`Related::closes`). Нет ответа — квартал ՍՊԸ
 //!   неполон ([`Gaps::related`]): без него не узнать, идёт ли режим (задача
 //!   148, этап 2). У ԱՁ доли программа не спрашивает — только слова (задача
 //!   152).
@@ -182,7 +185,7 @@ use crate::model::date::{Date, Quarter};
 use crate::model::document::Document;
 use crate::model::ledger::{self, Cost, Flow, Nature, Operation, Proof, Row};
 use crate::model::money::{Lumas, MoneyError};
-use crate::model::profile::{ProfileData, Related};
+use crate::model::profile::ProfileData;
 use crate::model::record::RecordId;
 
 /// С какой доли порога оборота года окно предупреждает, что он близко,
@@ -1549,13 +1552,12 @@ fn year(
     // (ст. 255, ч. 1, п. 3; ст. 268, ч. 1, п. 3), а с прошлого года — с 1
     // января: если режим идёт к этому дню, уход — с него, и доход с него
     // в налог не идёт, как после закрывающего кода. Ушёл раньше — по порогу
-    // или коду — тот уход и остаётся.
+    // или коду — тот уход и остаётся. Связь, которая кончилась
+    // (`Related::Ended`, с формата 32), года её появления не открывает, а год,
+    // на 1 января которого её уже нет, — обычный (`Related::closes`).
     let related = profile
-        .and_then(|profile| match profile.related {
-            Some(Related::Since(day)) => Some((day, day.max(start))),
-            Some(Related::No) | None => None,
-        })
-        .filter(|(_, since)| *since <= quarter.last_day());
+        .and_then(|profile| profile.related)
+        .and_then(|related| Some((related.since()?, related.closes(start, quarter.last_day())?)));
     if let Some((day, since)) = related {
         let earlier = match regime {
             Regime::Left { from, .. } => from <= since,

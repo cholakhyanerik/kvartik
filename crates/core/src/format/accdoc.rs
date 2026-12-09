@@ -77,7 +77,7 @@ use crate::model::country::Country;
 use crate::model::document::{DocKind, Document, DocumentData, Item};
 use crate::model::ledger::{Flow, Row, Source};
 use crate::model::money::{Currency, Lumas, MoneyError, div_round_half_away_from_zero};
-use crate::model::profile::{LegalForm, Localized, ProfileData, Related};
+use crate::model::profile::{LegalForm, Localized, ProfileData};
 use crate::model::text::{Line, Lines};
 use crate::tax::{rules, turnover};
 
@@ -348,10 +348,12 @@ fn supply(document: &Document, profile: Option<&ProfileData>) -> Result<(), AccD
     if let Some(profile) = profile
         && profile.form == LegalForm::Llc
     {
+        // Связь, которая кончилась, держит режим закрытым до конца года
+        // (`Related::closed_on`, с формата 32).
         match profile.related {
             None => return Err(AccDocError::RelatedUnknown),
-            Some(Related::Since(since)) if since <= day => return Err(AccDocError::Related),
-            Some(Related::Since(_) | Related::No) => {}
+            Some(related) if related.closed_on(day) => return Err(AccDocError::Related),
+            Some(_) => {}
         }
     }
     // Строка, выбранная у самого дохода, говорит сама: продажа имущества —

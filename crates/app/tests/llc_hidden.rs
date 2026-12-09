@@ -4,19 +4,21 @@
 //! ни заметок «Что нового». Ядро уже знает форму профиля (`LegalForm`,
 //! с 0.0.258), и ՍՊԸ в нём пишут тесты, а окно — нет.
 //!
-//! Держится это так: код окна, сайта, калькулятора и рамки помощника называет
-//! правовую форму только `LegalForm::Ie` — новый профиль ԱՁ, — а форму
-//! прежнего профиля берёт из него как есть (`ProfileData::keep_unshown`).
-//! Тогда ни одно нажатие не сделает профиль ՍՊԸ: выбора нет, а другой формы
-//! окно не знает. Слова ՍՊԸ (`Key::LlcName`) окно и сайт не зовут, а заметки
-//! «Что нового» не называют ООО ни на одном языке.
+//! Держится это так (с этапа 5а, 0.0.263): окно умеет ՍՊԸ — форму профиля
+//! с директором и вопросом о связи, свои слова экранов, — но вариант ՍՊԸ
+//! называет только выбор формы нового профиля (`crates/app/src/ui/legal_form.rs`),
+//! а он открыт лишь браузерным тестам: `LLC_OPEN` — `cfg!(test)`, и в сборке
+//! для людей выбора нет. Остальной код окна спрашивает
+//! `LegalForm::is_company`, а не вариант, а форму прежнего профиля берёт
+//! из него как есть (`ProfileData::keep_unshown`). Тогда ни одно нажатие не
+//! сделает профиль ՍՊԸ. Сайт, калькулятор и рамка помощника форм не называют
+//! вовсе, слова формы ՍՊԸ (`Key::LlcName`) не зовёт никто, а заметки «Что
+//! нового» не называют ООО ни на одном языке.
 //!
-//! Этап 5 (окно) спрячет выбор формы до запуска своим способом и поправит этот
-//! тест, а этап 6 его уберёт — вместе со строкой в записи задачи 148.
-//! Версия, в которой окно впервые заведёт или поправит ՍՊԸ, поднимает формат
-//! данных, даже без новых полей: версии с 0.0.258 знают `llc`, но не умеют
-//! с ним работать, и копию с ՍՊԸ должны назвать новее себя (шапка
-//! `format::FORMAT_VERSION`, версия 30).
+//! Этап 6 откроет выбор всем и уберёт этот тест — вместе со строкой в записи
+//! задачи 148. Формат данных поднят в этой же версии (32): версии с 0.0.258
+//! знают `llc`, но не умеют с ним работать, и копию с ՍՊԸ называют новее
+//! себя (шапка `format::FORMAT_VERSION`).
 //!
 //! Тест машинный: читает файлы с диска. Под wasm32 его нет — там нечего
 //! читать.
@@ -61,8 +63,22 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Окно и сайт не называют иной формы, чем ԱՁ, не зовут слов ՍՊԸ и не пишут
-/// форму строкой данных.
+/// Файл выбора формы — единственный в окне, где ՍՊԸ названо вариантом.
+const CHOICE: &str = "crates/app/src/ui/legal_form.rs";
+
+/// Строка, которой выбор открыт только браузерным тестам.
+const GATE: &str = "pub(super) const LLC_OPEN: bool = cfg!(test);";
+
+/// Зовёт ли строка слова формы ՍՊԸ (`Key::LlcName`) — ключ целиком, а не
+/// начало другого ключа (`Key::LlcNameHy` — подпись поля названия).
+fn names_the_form(line: &str) -> bool {
+    line.match_indices("Key::LlcName").any(|(at, found)| {
+        !line[at + found.len()..].starts_with(|sign: char| sign.is_alphanumeric() || sign == '_')
+    })
+}
+
+/// Окно и сайт не называют иной формы, чем ԱՁ, кроме выбора формы за
+/// `LLC_OPEN`, не зовут слов формы ՍՊԸ и не пишут форму строкой данных.
 #[test]
 fn the_window_and_the_site_know_only_the_ie() {
     let mut files = Vec::new();
@@ -73,15 +89,22 @@ fn the_window_and_the_site_know_only_the_ie() {
         files.iter().any(|path| path.ends_with("profile.rs")),
         "форма профиля окна не найдена: {files:?}"
     );
+    let choice = fs::read_to_string(root().join(CHOICE)).expect("файл выбора формы читается");
+    assert!(
+        choice.lines().any(|line| line.trim() == GATE),
+        "выбор формы открыт не только тестам: в {CHOICE} нет «{GATE}»"
+    );
     let mut wrong = Vec::new();
     for path in &files {
         let text = fs::read_to_string(path).expect("файл кода читается");
         let shown = path.strip_prefix(root()).unwrap_or(path).display();
+        let gated = path.ends_with(CHOICE);
         for (number, line) in text.lines().enumerate() {
-            let other_form = line
-                .match_indices("LegalForm::")
-                .any(|(at, found)| !line[at + found.len()..].starts_with("Ie"));
-            if other_form || line.contains("Key::LlcName") || line.contains("\"llc\"") {
+            let other_form = line.match_indices("LegalForm::").any(|(at, found)| {
+                let rest = &line[at + found.len()..];
+                !rest.starts_with("Ie") && !rest.starts_with("is_company")
+            });
+            if (other_form && !gated) || names_the_form(line) || line.contains("\"llc\"") {
                 wrong.push(format!("{shown}:{}: {}", number + 1, line.trim()));
             }
         }

@@ -470,9 +470,15 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
     move || {
         let key = match checked.get()? {
             None => {
+                // У ՍՊԸ — свои слова (задача 148, этап 5а).
+                let about = if profiles.company() {
+                    Key::SettleFileAboutLlc
+                } else {
+                    Key::SettleFileAbout
+                };
                 return Some(
                     view! {
-                        <p class="hint">{tr(lang, Key::SettleFileAbout)}</p>
+                        <p class="hint">{tr(lang, about)}</p>
                         <a
                             class="button secondary"
                             node_ref=node
@@ -494,6 +500,9 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
             Some(AccDocError::Related) => Key::SettleFileRelated,
             Some(AccDocError::NoRate) => Key::SettleFileRate,
             Some(AccDocError::OldRate) => Key::SettleFileOld,
+            Some(
+                AccDocError::NoSellerTin | AccDocError::NoBuyerTin | AccDocError::BuyerUnknown,
+            ) if profiles.company() => Key::SettleFileTinLlc,
             Some(
                 AccDocError::NoSellerTin | AccDocError::NoBuyerTin | AccDocError::BuyerUnknown,
             ) => Key::SettleFileTin,

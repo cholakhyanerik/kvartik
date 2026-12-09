@@ -254,7 +254,16 @@ pub fn AnnualPage(ctx: tax::Ctx) -> impl IntoView {
             <Payments lang annual residency today=ctx.today />
         })}
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
-        <p class="hint">{move || fill(t(lang.get(), Key::AnnualRulesVersion), &[&rules_version])}</p>
+        // У ՍՊԸ — статьи его годовых сроков, а не платежей ԱՁ (задача 148,
+        // этап 5а; найдено глазным прогоном этапа 3).
+        <p class="hint">{move || {
+            let key = if sources.profiles.company() {
+                Key::AnnualRulesVersionLlc
+            } else {
+                Key::AnnualRulesVersion
+            };
+            fill(t(lang.get(), key), &[&rules_version])
+        }}</p>
     }
 }
 

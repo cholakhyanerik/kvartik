@@ -1007,7 +1007,7 @@ async fn catering_quarters_say_what_the_app_does_not_know() {
         },
         q,
     );
-    if !crate::ui::tax::alerts(&tax)
+    if !crate::ui::tax::alerts(&tax, None)
         .iter()
         .any(|alert| alert.text(lang) == t(lang, Key::TaxCateringPlace))
     {
@@ -2092,7 +2092,7 @@ fn a_closing_code_before_joining_is_named() {
             },
             quarter,
         );
-        crate::ui::tax::alerts(&tax)
+        crate::ui::tax::alerts(&tax, None)
             .iter()
             .map(|alert| alert.text(Lang::Ru))
             .collect::<Vec<_>>()

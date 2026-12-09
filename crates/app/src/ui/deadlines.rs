@@ -270,8 +270,13 @@ pub fn ApplicationCard(ctx: tax::Ctx) -> impl IntoView {
         })}
         {move || {
             let shown = found.get().filter(|_| !profiles.form_open())?;
+            // У ՍՊԸ — новая организация и день госрегистрации (задача 148,
+            // этап 5а).
+            let company = profiles.company();
             let (key, deadline) = match shown {
+                Applying::Due(deadline) if company => (Key::ApplyDueLlc, deadline),
                 Applying::Due(deadline) => (Key::ApplyDue, deadline),
+                Applying::Missed(deadline) if company => (Key::ApplyMissedLlc, deadline),
                 Applying::Missed(deadline) => (Key::ApplyMissed, deadline),
             };
             Some(view! {
@@ -515,12 +520,17 @@ fn FiledRow(
 /// значения» — не «срока нет»): слова и ссылка на профиль, а о
 /// медстраховке — на экран годовых платежей, где сказано, что с ней.
 #[component]
-fn Gaps(lang: ReadSignal<Lang>, gaps: deadlines::Gaps) -> impl IntoView {
+fn Gaps(lang: ReadSignal<Lang>, gaps: deadlines::Gaps, company: bool) -> impl IntoView {
     let profile = gaps.registered || gaps.residency;
+    let registered = if company {
+        Key::DeadlinesNeedRegisteredLlc
+    } else {
+        Key::DeadlinesNeedRegistered
+    };
     (profile || gaps.health).then(|| {
         view! {
             <div class="notice deadline-gaps">
-                {gaps.registered.then(|| view! { <p>{tr(lang, Key::DeadlinesNeedRegistered)}</p> })}
+                {gaps.registered.then(|| view! { <p>{tr(lang, registered)}</p> })}
                 {gaps.residency.then(|| view! { <p>{tr(lang, Key::DeadlinesNeedResidency)}</p> })}
                 {profile.then(|| view! {
                     <a class="button" href=Screen::Profile.href()><span class="label">{tr(lang, Key::ProfileFill)}</span></a>
@@ -594,7 +604,16 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
         })
     });
     view! {
-        <p>{tr(lang, Key::DeadlinesAbout)}</p>
+        // У ՍՊԸ — свой перечень: годовых платежей, медстраховки и декларации
+        // у организации нет (задача 148, этапы 2–3).
+        {move || {
+            let key = if ctx.sources.profiles.company() {
+                Key::DeadlinesAboutLlc
+            } else {
+                Key::DeadlinesAbout
+            };
+            view! { <p>{tr(lang, key)}</p> }
+        }}
         {move || list.get().map(|(gaps, overdue, ahead, shorts)| {
             let short = |deadline: &Deadline| {
                 matches!(deadline.kind, Kind::Turnover(quarter) if shorts.contains(&quarter))
@@ -627,7 +646,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                 {declaration.then(|| view! { <p class="hint">{tr(lang, Key::DeadlinesDeclarationAbout)}</p> })}
                 {micro.then(|| view! { <p class="hint">{tr(lang, Key::DeadlinesMicroMonthly)}</p> })}
                 {no_shift.map(|kind| view! { <p class="hint">{move || deadlines::no_shift(lang.get(), kind)}</p> })}
-                <Gaps lang gaps />
+                <Gaps lang gaps company=ctx.sources.profiles.company() />
             }
         })}
         <p class="hint">{tr(lang, Key::DeadlinesShiftRule)}</p>

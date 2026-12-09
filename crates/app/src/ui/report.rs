@@ -132,7 +132,20 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
             // они не всё (у закрытого квартала — снимок, и его числа такие).
             let said = match &found {
                 Ok(Ready { origin: Origin::Closed { .. }, .. }) => Vec::new(),
-                Ok(_) | Err(_) => tax.with(|tax| tax.as_ref().map(alerts).unwrap_or_default()),
+                Ok(_) | Err(_) => {
+                    // День конца связи ՍՊԸ — для слов об уходе (задача 148,
+                    // этап 5а).
+                    let link_ended = sources.profiles.with(|profile| {
+                        profile
+                            .and_then(|data| data.related)
+                            .and_then(|related| related.until())
+                    });
+                    tax.with(|tax| {
+                        tax.as_ref()
+                            .map(|tax| alerts(tax, link_ended))
+                            .unwrap_or_default()
+                    })
+                }
             };
             let said = said
                 .into_iter()
@@ -152,7 +165,10 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
                     .into_any(),
                 },
                 Err(missing) => {
+                    // У ՍՊԸ — свои слова (задача 148, этап 5а).
+                    let company = sources.profiles.company();
                     let key = match missing {
+                        Missing::Left if company => Key::ReportLeftLlc,
                         Missing::Left => Key::ReportLeft,
                         Missing::Micro => Key::ReportMicro,
                         Missing::LeftMicro => Key::ReportLeftMicro,
@@ -161,10 +177,11 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
                         // Квартал до регистрации ИП — не тревога, а те же слова,
                         // что на экране налога; о его записях говорит тот экран.
                         Missing::NotYet { registered } => {
+                            let said = if company { Key::TaxNotYetLlc } else { Key::TaxNotYet };
                             return view! {
                                 <p>{move || {
                                     let lang = lang.get();
-                                    fill(t(lang, Key::TaxNotYet), &[&i18n::date(lang, registered)])
+                                    fill(t(lang, said), &[&i18n::date(lang, registered)])
                                 }}</p>
                             }
                             .into_any();

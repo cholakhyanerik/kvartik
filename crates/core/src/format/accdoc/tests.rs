@@ -8,7 +8,7 @@ use crate::model::client::{Client, ClientData};
 use crate::model::date::Date;
 use crate::model::document::DocumentData;
 use crate::model::money::{ExchangeRate, RateSource};
-use crate::model::profile::{LegalForm, Related};
+use crate::model::profile::{LegalForm, Link, Related};
 use crate::model::record::Timestamp;
 use crate::model::tin::Tin;
 
@@ -553,6 +553,30 @@ fn an_llc_file_follows_its_related_answer() {
         ),
         (
             Some(Related::Since(day(2025, 3, 1))),
+            Some(AccDocError::Related),
+        ),
+        // Связь, которая кончилась (формат 32): в году появления режим закрыт
+        // до конца года, хоть она и кончилась до услуги; на 1 января года
+        // услуги связи нет — файл есть.
+        (
+            Some(Related::Ended(Link {
+                since: day(2026, 3, 1),
+                until: day(2026, 6, 1),
+            })),
+            Some(AccDocError::Related),
+        ),
+        (
+            Some(Related::Ended(Link {
+                since: day(2025, 3, 1),
+                until: day(2025, 12, 1),
+            })),
+            None,
+        ),
+        (
+            Some(Related::Ended(Link {
+                since: day(2025, 3, 1),
+                until: day(2026, 2, 1),
+            })),
             Some(AccDocError::Related),
         ),
     ];

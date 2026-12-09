@@ -31,6 +31,7 @@ mod documents;
 mod install;
 mod ledger;
 pub(super) mod license;
+mod llc;
 mod motion;
 mod office;
 mod onboarding;
@@ -1617,11 +1618,11 @@ async fn profile_is_saved_and_read_back() {
     assert!(wrong.is_empty(), "профиль: {wrong:#?}");
 }
 
-/// Профиль ՍՊԸ (задача 148, этап 1) окно не заводит — его кладёт в базу копия
-/// или код другого устройства, — но форма профиля окна его не портит:
-/// сохранённая с правкой телефона, она оставляет правовую форму, название
-/// и директора как были (`ProfileData::keep_unshown`), а не делает ՍՊԸ
-/// ԱՁ без директора.
+/// Профиль ՍՊԸ (задача 148, этап 1), положенный в базу копией или кодом
+/// другого устройства, форма профиля окна не портит: сохранённая с правкой
+/// телефона, она оставляет правовую форму (`ProfileData::keep_unshown`),
+/// название и директора как были, а не делает ՍՊԸ ԱՁ без директора. С этапа
+/// 5а директора правит сама форма, и имя его обязательно на трёх языках.
 #[wasm_bindgen_test]
 async fn an_llc_profile_keeps_its_form_through_the_profile_form() {
     use kvartik_core::model::profile::LegalForm;
@@ -1635,7 +1636,9 @@ async fn an_llc_profile_keeps_its_form_through_the_profile_form() {
     data.name.ru = line("Пример");
     data.name.en = line("Example");
     data.tin = Some(Tin::parse("02345678").expect("в тесте — годный ՀՎՀՀ"));
+    data.director.name.hy = line("Աննա Հակոբյան");
     data.director.name.ru = line("Анна Акопян");
+    data.director.name.en = line("Anna Hakobyan");
     data.director.position.ru = line("Директор");
     let saved = Profile::save(None, data.clone(), crate::platform::clock::now())
         .expect("годный профиль")

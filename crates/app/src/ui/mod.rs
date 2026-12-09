@@ -19,6 +19,7 @@ mod home;
 mod icon;
 mod lang;
 mod ledger;
+mod legal_form;
 mod license;
 mod motion;
 mod nav;

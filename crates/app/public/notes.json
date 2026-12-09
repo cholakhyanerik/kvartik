@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.263",
+      "date": "2026-12-09",
+      "hy": [
+        "Ծրագրում ԱՁ-ի համար գրեթե ոչինչ չի փոխվել. առանց պրոֆիլի գլխավոր էկրանը հիմա գրում է «Լրացրեք պրոֆիլը»։",
+        "Այս տարբերակով արված պահուստային պատճենը նախորդ տարբերակները չեն բացի և կասեն ինչու, իսկ նախորդ պատճենները բացվում են, ինչպես առաջ։"
+      ],
+      "ru": [
+        "Для ИП в программе почти ничего не изменилось: без профиля главный экран теперь пишет «Заполните профиль».",
+        "Резервную копию, сделанную этой версией, прежние версии не откроют и скажут почему, а прежние копии открываются, как раньше."
+      ],
+      "en": [
+        "Almost nothing has changed in the app for individual entrepreneurs: without a profile, the home screen now says “Fill in your profile”.",
+        "Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
+      ]
+    },
+    {
       "version": "0.0.262",
       "date": "2026-12-08",
       "hy": [
@@ -269,25 +285,6 @@
       ],
       "en": [
         "If an IE had income under a code that closes turnover tax on the very day of registration, the app no longer counts that month's profit tax and social payment or sets a quarter return deadline — such an IE was never on turnover tax for a single day."
-      ]
-    },
-    {
-      "version": "0.0.243",
-      "date": "2026-12-04",
-      "hy": [
-        "Միկրոձեռնարկատիրության հայտարարությունը կարելի է նշել «Ներկայացված է»՝ ներկայացման օրով, ժամկետների էկրանին — և դրա մասին հիշեցումն այլևս չի գալիս։",
-        "Շեմով դուրս եք եկել միկրոձեռնարկատիրությունից և 20 օրվա ընթացքում ներկայացրել եք շրջանառության հարկ վճարող համարվելու հայտարարություն — նշեք օրը ժամկետների էկրանին. ծրագիրը կհաշվարկի շրջանառության հարկն այդ օրվանից, տարեկան վճարները և ժամկետները։ Որտեղ օրենքն ուղղակիորեն չի ասում, հարկի էկրանը նշում է, թե ինչպես է հաշվարկում ծրագիրը — ճշտեք դա հաշվապահի հետ։",
-        "Եթե նվազեցման փոխանցումը եղել է միկրոձեռնարկատիրության տարուց առաջ, հարկի էկրանն ասում է, որ ծրագիրն այն չի տեղափոխում, և խորհուրդ է տալիս ճշտել հաշվապահի հետ։"
-      ],
-      "ru": [
-        "Заявление о микропредпринимательстве можно отметить «Подано» с днём подачи на экране сроков — и напоминание о нём больше не приходит.",
-        "Ушли с микропредпринимательства по порогу и подали заявление о налоге с оборота в 20 дней — отметьте день на экране сроков: программа посчитает налог с оборота с этого дня, годовые платежи и сроки. Где закон прямо не говорит, экран налога называет, как считает программа, — сверьте это с бухгалтером.",
-        "Если перенос вычета был до года микропредпринимательства, экран налога говорит, что программа его не переносит, и советует сверить с бухгалтером."
-      ],
-      "en": [
-        "You can mark the micro-entrepreneurship application “Filed” with the day you filed it on the Deadlines screen — and its reminder stops.",
-        "Left micro-entrepreneurship over the threshold and filed the turnover tax application within 20 days? Mark the day on the Deadlines screen: the app will calculate turnover tax from that day, the annual payments and the deadlines. Where the law doesn't say outright, the Tax screen tells you how the app reads it — check that with your accountant.",
-        "If a deduction was carried forward before a micro-entrepreneurship year, the Tax screen says the app doesn't bring it over and suggests checking with your accountant."
       ]
     }
   ]

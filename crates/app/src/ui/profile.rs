@@ -24,8 +24,8 @@ use kvartik_core::model::money::{Currency, Money};
 // Год рождения разбирает ядро: его же поле — у калькулятора лендинга
 // (задача 34).
 use kvartik_core::model::profile::{
-    Director, Email, LegalForm, Localized, Person, Profile, ProfileData, Regime, Residency, Stop,
-    birth_year,
+    Director, Email, LegalForm, Link, Localized, Person, Profile, ProfileData, ProfileError,
+    Regime, Related, Residency, Stop, birth_year, names_its_form,
 };
 use kvartik_core::model::text::{Line, Lines};
 use kvartik_core::model::tin::Tin;
@@ -39,9 +39,11 @@ use web_sys::HtmlInputElement;
 use super::avatar;
 use super::backup::Backups;
 use super::form::{
-    AreaField, CURRENCIES, FieldError, Forms, TextField, currency_code, currency_key, optional,
+    AreaField, CURRENCIES, FieldError, Forms, TextField, currency_code, currency_key, line_problem,
+    optional,
 };
 use super::icon::{Icon, icon};
+use super::legal_form::LegalFormChoice;
 use super::license::Licenses;
 use super::onboarding::{Card, StepsCard};
 use super::route::{Router, Screen};
@@ -183,6 +185,12 @@ impl Profiles {
             State::Ready(profile) => read(profile.as_deref().map(Profile::data)),
             State::Loading | State::Failed(_) => T::default(),
         })
+    }
+
+    /// Профиль — организации (ՍՊԸ), а не ԱՁ: у неё свои слова там, где у ԱՁ
+    /// «ИП» (задача 148, этап 5а). Отслеживаемое; профиля нет — ԱՁ.
+    pub(super) fn company(&self) -> bool {
+        self.with(|profile| profile.is_some_and(|data| data.form.is_company()))
     }
 
     /// Почему профиль не прочитался — отслеживаемое.
@@ -648,8 +656,11 @@ fn Summary<F>(
 where
     F: Fn(Option<Part>) + Copy + Send + Sync + 'static,
 {
-    let name = data.name.clone();
+    // У ՍՊԸ — имя с формой, как в документах (`full_names`); у ԱՁ — то же имя.
+    let name = data.full_names();
     let initials = data.name.clone();
+    let company = data.form.is_company();
+    let director = name_for(&data.director.name, lang.get_untracked());
     let tin = data.tin.as_ref().map(|tin| tin.as_str().to_owned());
     let turnover = data.regime == Some(Regime::Turnover);
     // Год микропредпринимательства (задача 100): в нём режим — он, а не
@@ -710,9 +721,14 @@ where
             .iter()
             .filter_map(|code| excluded_warning(lang, *code, today))
             .collect_view()}
+        // О бухучёте ՍՊԸ (ответ бухгалтера 5, закон ՀՕ-282-Ն; задача 148).
+        {company.then(|| view! { <p class="hint">{tr(lang, Key::LlcAccounting)}</p> })}
         <h2>{tr(lang, Key::ProfileOnDocuments)}</h2>
         <ul class="list">
             <SummaryRow lang label=Key::ProfileNameAddress meta=named part=Part::Requisites open />
+            {company.then(|| view! {
+                <SummaryRow lang label=Key::DirectorLegend meta=director part=Part::Requisites open />
+            })}
             <SummaryRow
                 lang
                 label=Key::ProfileAccounts
@@ -724,7 +740,11 @@ where
         <h2>{tr(lang, Key::ProfileForTax)}</h2>
         <ul class="list">
             <SummaryRow lang label=Key::ProfileActivities meta=codes part=Part::Activities open />
-            <SummaryRow lang label=Key::ProfilePerson meta=born part=Part::Person open />
+            {if company {
+                view! { <SummaryRow lang label=Key::ProfileOrganization meta=String::new() part=Part::Person open /> }.into_any()
+            } else {
+                view! { <SummaryRow lang label=Key::ProfilePerson meta=born part=Part::Person open /> }.into_any()
+            }}
         </ul>
     }
 }
@@ -775,11 +795,34 @@ struct StopRow {
     until: RwSignal<String>,
 }
 
+/// Какой ответ о взаимосвязанных лицах выбран в форме ՍՊԸ (`Related`):
+/// дни — своими полями.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum LinkAnswer {
+    No,
+    Yes,
+    Ended,
+}
+
 /// Поля формы — строками, как их ввёл человек. Читает их ядро (`parse`
 /// у каждого типа), окно только показывает ошибки.
 #[derive(Clone, Copy)]
 struct Form {
+    /// Правовая форма (задача 148, этап 5а): прежнего профиля — его, нового —
+    /// выбранная (`legal_form`; выбор спрятан до этапа 6). Всегда `Some`:
+    /// `Option` — ради общего выбора-переключателя (`Choice`).
+    legal: RwSignal<Option<LegalForm>>,
+    /// Профиль уже сохранён: формы не выбрать (шапка `legal_form`).
+    fixed: bool,
     name: Localized<RwSignal<String>>,
+    /// Директор ՍՊԸ — обязательный: имя на трёх языках; должность заранее
+    /// «Տնօրեն / Директор / Director» (решение человека 2026-12-08).
+    director_name: Localized<RwSignal<String>>,
+    director_position: Localized<RwSignal<String>>,
+    /// Ответ ՍՊԸ о взаимосвязанных лицах и его дни — записью ISO.
+    related: RwSignal<Option<LinkAnswer>>,
+    related_since: RwSignal<String>,
+    related_until: RwSignal<String>,
     tin: RwSignal<String>,
     registration: RwSignal<String>,
     address: Localized<RwSignal<String>>,
@@ -848,9 +891,31 @@ impl Form {
     /// Форма с данными сохранённого профиля или пустая.
     fn new(data: Option<&ProfileData>, saved_picture: RwSignal<Option<Arc<Picture>>>) -> Self {
         let empty = ProfileData::default();
+        let fixed = data.is_some();
         let data = data.unwrap_or(&empty);
+        let related = data.related.map(|related| match related {
+            Related::No => LinkAnswer::No,
+            Related::Since(_) => LinkAnswer::Yes,
+            Related::Ended(_) => LinkAnswer::Ended,
+        });
+        let day = |day: Option<Date>| day.map(Date::iso).unwrap_or_default();
+        // Директора ещё нет — должность заранее, на языке поля.
+        let fresh = data.director.is_empty();
         let form = Self {
+            legal: RwSignal::new(Some(data.form)),
+            fixed,
             name: localized(|lang| data.name.get(lang).as_str().to_owned()),
+            director_name: localized(|lang| data.director.name.get(lang).as_str().to_owned()),
+            director_position: localized(|lang| {
+                if fresh {
+                    t(lang, Key::DirectorDefaultPosition).to_owned()
+                } else {
+                    data.director.position.get(lang).as_str().to_owned()
+                }
+            }),
+            related: RwSignal::new(related),
+            related_since: RwSignal::new(day(data.related.and_then(Related::since))),
+            related_until: RwSignal::new(day(data.related.and_then(Related::until))),
             tin: RwSignal::new(
                 data.tin
                     .as_ref()
@@ -930,6 +995,51 @@ impl Form {
         });
         form.stops.set(stops.collect());
         form
+    }
+
+    /// Выбрана или сохранена ли форма ՍՊԸ — отслеживаемое.
+    fn is_company(&self) -> bool {
+        self.legal.get().is_some_and(LegalForm::is_company)
+    }
+
+    /// Директор ՍՊԸ из полей; `None` — где-то ошибка или имя пусто хоть на
+    /// одном языке: директор обязателен (решение человека 2026-12-08).
+    fn director(&self) -> Option<Director> {
+        let line = |field: RwSignal<String>| Line::new(&field.get_untracked()).ok();
+        let director = Director {
+            name: Localized {
+                hy: line(self.director_name.hy)?,
+                ru: line(self.director_name.ru)?,
+                en: line(self.director_name.en)?,
+            },
+            position: Localized {
+                hy: line(self.director_position.hy)?,
+                ru: line(self.director_position.ru)?,
+                en: line(self.director_position.en)?,
+            },
+        };
+        let named = Lang::ALL
+            .into_iter()
+            .all(|lang| !director.name.get(lang).is_empty());
+        named.then_some(director)
+    }
+
+    /// Ответ о взаимосвязанных лицах из полей: `Ok(None)` — не ответили,
+    /// `Err(())` — ответ без дня или день конца не позже дня начала.
+    fn related(&self) -> Result<Option<Related>, ()> {
+        let day = |field: RwSignal<String>| Date::from_iso(field.get_untracked().trim()).ok_or(());
+        Ok(match self.related.get_untracked() {
+            None => None,
+            Some(LinkAnswer::No) => Some(Related::No),
+            Some(LinkAnswer::Yes) => Some(Related::Since(day(self.related_since)?)),
+            Some(LinkAnswer::Ended) => {
+                let (since, until) = (day(self.related_since)?, day(self.related_until)?);
+                if until <= since {
+                    return Err(());
+                }
+                Some(Related::Ended(Link { since, until }))
+            }
+        })
     }
 
     fn key(&self) -> u32 {
@@ -1043,9 +1153,35 @@ impl Form {
             .collect::<Option<Vec<_>>>()?;
         let tin = optional(&self.tin.get_untracked(), Tin::parse)?;
         let email = optional(&self.email.get_untracked(), Email::parse)?;
-        let birth_year = optional(&self.birth_year.get_untracked(), |text| {
-            birth_year(text, today).ok_or(())
-        })?;
+        let legal = self.legal.get_untracked().unwrap_or_default();
+        // У ՍՊԸ — директор и ответ о связи, а данных человека нет
+        // (`Person::is_personal`): их поля спрятаны, и в данные они не идут.
+        let company = legal.is_company();
+        let (director, related) = if company {
+            (self.director()?, self.related().ok()?)
+        } else {
+            (Director::default(), None)
+        };
+        let name = Localized {
+            hy: line(self.name.hy)?,
+            ru: line(self.name.ru)?,
+            en: line(self.name.en)?,
+        };
+        if company
+            && Lang::ALL.into_iter().any(|lang| {
+                let text = name.get(lang).as_str();
+                names_its_form(text) || llc_name_too_long(text)
+            })
+        {
+            return None;
+        }
+        let birth_year = if company {
+            None
+        } else {
+            optional(&self.birth_year.get_untracked(), |text| {
+                birth_year(text, today).ok_or(())
+            })?
+        };
         let registered = optional(&self.registered.get_untracked(), |text| {
             registered(text, today).ok_or(())
         })?;
@@ -1055,7 +1191,9 @@ impl Form {
             && self
                 .birth_year
                 .with_untracked(|text| asks_pension(text, today));
-        let pension_applied = if pension_day_shown {
+        let pension_applied = if company {
+            None
+        } else if pension_day_shown {
             optional(&self.pension_applied.get_untracked(), |text| {
                 past_day(text, today).ok_or(())
             })?
@@ -1076,11 +1214,7 @@ impl Form {
             Date::from_iso(self.turnover_applied.get_untracked().trim())
         };
         Some(ProfileData {
-            name: Localized {
-                hy: line(self.name.hy)?,
-                ru: line(self.name.ru)?,
-                en: line(self.name.en)?,
-            },
+            name,
             tin,
             registration: line(self.registration)?,
             address: Localized {
@@ -1095,23 +1229,24 @@ impl Form {
             kinds,
             regime: self.regime.get_untracked(),
             micro: self.micro.get_untracked(),
-            // Дни подачи заявлений года микропредпринимательства, правовую
-            // форму, директора и ответ о взаимосвязанных лицах форма не
-            // правит: их берёт `save` из профиля, прочитанного в транзакции
-            // записи (`ProfileData::keep_unshown`; задачи 139 и 148). Новый
-            // профиль — ԱՁ: ՍՊԸ в окне пока не выбрать (задача 148, этапы
-            // 1–2; тест `tests/llc_hidden.rs`).
-            form: LegalForm::Ie,
+            // Дни подачи заявлений года микропредпринимательства форма не
+            // правит, а форму прежнего профиля не меняет: их берёт `save` из
+            // профиля, прочитанного в транзакции записи
+            // (`ProfileData::keep_unshown`; задачи 139 и 148). Форму нового
+            // профиля — выбранную (`legal_form`, спрятан до этапа 6).
+            form: legal,
             micro_applied: BTreeMap::new(),
             turnover_after_micro: BTreeMap::new(),
-            director: Director::default(),
-            related: None,
+            director,
+            related,
             person: Person {
                 birth_year,
-                pension_joined: self.pension_joined.get_untracked(),
+                pension_joined: (!company)
+                    .then(|| self.pension_joined.get_untracked())
+                    .flatten(),
                 pension_applied,
-                residency: self.residency.get_untracked(),
-                resident: self.resident.get_untracked(),
+                residency: (!company).then(|| self.residency.get_untracked()).flatten(),
+                resident: (!company).then(|| self.resident.get_untracked()).flatten(),
                 registered,
                 turnover_applied,
                 stops,
@@ -1265,7 +1400,7 @@ fn ProfileForm(
             }
         });
     }
-    let failure = RwSignal::new(None::<StoreError>);
+    let failure = RwSignal::new(None::<Failure>);
     let invalid = RwSignal::new(false);
 
     let submit = move |event: SubmitEvent| {
@@ -1281,7 +1416,7 @@ fn ProfileForm(
         invalid.set(false);
         failure.set(None);
         let Some(store) = base.get() else {
-            failure.set(Some(StoreError::Failed));
+            failure.set(Some(Failure::Store(StoreError::Failed)));
             return;
         };
         let choice = form.logo.get_untracked();
@@ -1317,15 +1452,23 @@ fn ProfileForm(
         <form class="profile" on:submit=submit novalidate>
             {brief.then(|| view! { <p class="hint">{tr(lang, Key::ProfileBriefAbout)}</p> })}
             {handed.is_some().then(|| view! { <p role="status">{tr(lang, Key::HandoffApplied)}</p> })}
+            {(!form.fixed).then(|| view! { <LegalFormChoice lang chosen=form.legal /> })}
             <Requisites lang form licenses saved_tin brief />
+            {move || form.is_company().then(|| view! { <DirectorFields lang form /> })}
             <Accounts lang form />
             <Activities lang form today code_needed />
-            {(!brief).then(|| view! { <PersonFields lang form today /> })}
+            {(!brief).then(|| view! {
+                {move || if form.is_company() {
+                    view! { <CompanyFields lang form today /> }.into_any()
+                } else {
+                    view! { <PersonFields lang form today /> }.into_any()
+                }}
+            })}
             {move || invalid.get().then(|| view! {
                 <p role="alert">{tr(lang, Key::ProfileFix)}</p>
             })}
-            {move || failure.get().map(|error| view! {
-                <p role="alert">{tr(lang, error_key(error))}</p>
+            {move || failure.get().map(|failure| view! {
+                <p role="alert">{tr(lang, failure.key())}</p>
             })}
             <div class="actions">
                 <button type="submit" disabled=move || form.busy.get()>
@@ -1344,22 +1487,50 @@ fn ProfileForm(
     }
 }
 
+/// Почему форма профиля не сохранилась.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Failure {
+    Store(StoreError),
+    /// Форма нового профиля выбрана, а в другой вкладке тем временем
+    /// сохранили профиль другой формы: правка смешала бы данные одной формы
+    /// с другой (`ProfileError::NotOfForm`; проверка формы в `save`).
+    NotOfForm,
+}
+
+impl Failure {
+    const fn key(self) -> Key {
+        match self {
+            Self::Store(error) => error_key(error),
+            Self::NotOfForm => Key::ProfileNotOfForm,
+        }
+    }
+}
+
+impl From<StoreError> for Failure {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
 /// Сохранить профиль и логотип — одним действием: команды ядра
 /// и одна транзакция. Между чтением и записью — только расчёт ядра и запросы
 /// этой же транзакции (шапка `store/mod.rs`).
-async fn save(
-    store: &Store,
-    data: ProfileData,
-    choice: &LogoChoice,
-) -> Result<Profile, StoreError> {
+async fn save(store: &Store, data: ProfileData, choice: &LogoChoice) -> Result<Profile, Failure> {
     let tx = store.write()?;
     let existing = Profile::current(tx.all::<Profile>().await?);
+    // Форма профиля у формы — та, с которой она открылась: у прежнего
+    // профиля — его, у нового — выбранная. В транзакции другая — значит,
+    // профиль другой формы тем временем сохранила другая вкладка, и правка
+    // смешала бы имя и данные одной формы с другой: ԱՁ поверх ՍՊԸ стёрла бы
+    // директора и ответ о связи, ничего не сказав (ревью этапа 5а задачи 148).
     // Чего форма не правит — дни заявлений года микропредпринимательства
-    // (экран сроков, задача 139), правовую форму и директора (задача 148), —
-    // из профиля этой транзакции, как есть: форма, открытая раньше отметки,
-    // её не сотрёт, а ՍՊԸ не станет ԱՁ.
+    // (экран сроков, задача 139), — из профиля этой транзакции, как есть:
+    // форма, открытая раньше отметки, её не сотрёт.
     let mut data = data;
     if let Some(existing) = &existing {
+        if existing.data().form != data.form {
+            return Err(Failure::NotOfForm);
+        }
         data.keep_unshown(existing.data());
     }
     let now = clock::now();
@@ -1375,11 +1546,14 @@ async fn save(
         }
         // Данные не изменились: записывать профиль нечего.
         Ok(None) => unchanged.ok_or(StoreError::Failed)?,
-        // Списки длиннее предела — форма до него не доходит. Данные чужой
-        // формы (`ProfileError::NotOfForm`) — только у ՍՊԸ, которого окно
-        // не заводит: год рождения в форме профиля ՍՊԸ из чужой копии. Пока
-        // формы ՍՊԸ в окне нет, её слов нет и здесь — этап 5 задачи 148.
-        Err(_) => return Err(StoreError::Failed),
+        // Данные чужой формы: форма нового профиля выбрана, а в другой
+        // вкладке тем временем сохранён профиль другой формы — его форму
+        // взял `keep_unshown` (задача 148, этап 5а).
+        Err(ProfileError::NotOfForm) => return Err(Failure::NotOfForm),
+        // Списки длиннее предела, название ՍՊԸ длиннее своего предела, дни
+        // связи наоборот — форма до этого не доходит: `Form::data` их не
+        // собирает.
+        Err(_) => return Err(Failure::Store(StoreError::Failed)),
     };
     let logo = match choice {
         LogoChoice::Keep => None,
@@ -1437,10 +1611,24 @@ fn Requisites(
     view! {
         <fieldset id=Part::Requisites.id()>
             <legend>{tr(lang, Key::ProfileRequisites)}</legend>
-            <p class="hint">{tr(lang, Key::ProfileNameHint)}</p>
-            <TextField lang label=Key::ProfileNameHy value=form.name.hy tried autocomplete="organization" />
-            <TextField lang label=Key::ProfileNameRu value=form.name.ru tried autocomplete="off" />
-            <TextField lang label=Key::ProfileNameEn value=form.name.en tried autocomplete="off" />
+            {move || if form.is_company() {
+                // Название ՍՊԸ — без формы: её пишет ядро (`full_name`).
+                view! {
+                    <p class="hint">{tr(lang, Key::LlcNameHint)}</p>
+                    <TextField lang label=Key::LlcNameHy value=form.name.hy tried max=ProfileData::MAX_LLC_NAME_CHARS autocomplete="organization" check=llc_name_problem />
+                    <TextField lang label=Key::LlcNameRu value=form.name.ru tried max=ProfileData::MAX_LLC_NAME_CHARS autocomplete="off" check=llc_name_problem />
+                    <TextField lang label=Key::LlcNameEn value=form.name.en tried max=ProfileData::MAX_LLC_NAME_CHARS autocomplete="off" check=llc_name_problem />
+                }
+                .into_any()
+            } else {
+                view! {
+                    <p class="hint">{tr(lang, Key::ProfileNameHint)}</p>
+                    <TextField lang label=Key::ProfileNameHy value=form.name.hy tried autocomplete="organization" />
+                    <TextField lang label=Key::ProfileNameRu value=form.name.ru tried autocomplete="off" />
+                    <TextField lang label=Key::ProfileNameEn value=form.name.en tried autocomplete="off" />
+                }
+                .into_any()
+            }}
             <TextField
                 lang
                 label=Key::ProfileTin
@@ -1479,6 +1667,50 @@ fn Requisites(
                 />
                 <LogoField lang form />
             })}
+        </fieldset>
+    }
+}
+
+/// Ошибка поля названия ՍՊԸ: как у любой строки, и форма в названии —
+/// иначе она встала бы дважды (`names_its_form`).
+fn llc_name_problem(text: &str) -> Option<Key> {
+    line_problem(text)
+        .or_else(|| llc_name_too_long(text).then_some(Key::TextTooLong))
+        .or_else(|| names_its_form(text).then_some(Key::LlcNameWithForm))
+}
+
+/// Длиннее ли название ՍՊԸ своего предела (`MAX_LLC_NAME_CHARS`): с формой
+/// оно не уместилось бы в строку имени. Поле держит предел `maxlength`, но
+/// имя ԱՁ, вписанное до выбора формы, может быть длиннее (ревью этапа 5а).
+fn llc_name_too_long(text: &str) -> bool {
+    Line::new(text)
+        .is_ok_and(|line| line.as_str().chars().count() > ProfileData::MAX_LLC_NAME_CHARS)
+}
+
+/// Директор ՍՊԸ — подписант акта (`Key::PdfSignatory`): имя на трёх языках
+/// обязательно, должность — заранее (решение человека 2026-12-08).
+#[component]
+fn DirectorFields(lang: ReadSignal<Lang>, form: Form) -> impl IntoView {
+    let tried = form.tried;
+    let missing = move || {
+        let empty = Lang::ALL.into_iter().any(|lang| {
+            form.director_name
+                .get(lang)
+                .with(|text| text.trim().is_empty())
+        });
+        empty.then_some(Key::DirectorMissing)
+    };
+    view! {
+        <fieldset>
+            <legend>{tr(lang, Key::DirectorLegend)}</legend>
+            <p class="hint">{tr(lang, Key::DirectorAbout)}</p>
+            <TextField lang label=Key::DirectorNameHy value=form.director_name.hy tried autocomplete="name" />
+            <TextField lang label=Key::DirectorNameRu value=form.director_name.ru tried autocomplete="off" />
+            <TextField lang label=Key::DirectorNameEn value=form.director_name.en tried autocomplete="off" />
+            <FieldError lang tried error=missing />
+            <TextField lang label=Key::DirectorPositionHy value=form.director_position.hy tried autocomplete="organization-title" />
+            <TextField lang label=Key::DirectorPositionRu value=form.director_position.ru tried autocomplete="off" />
+            <TextField lang label=Key::DirectorPositionEn value=form.director_position.en tried autocomplete="off" />
         </fieldset>
     }
 }
@@ -1888,8 +2120,11 @@ fn Activities(
                 // Доля 20 % и больше в фирме — резиденте Армении — закрывает
                 // налог с оборота при любом обороте (НК, ст. 30, ч. 1; ст. 254,
                 // ч. 3, п. 5; задача 152): доли программа не спрашивает —
-                // только слова, решение человека 2026-12-04.
-                <p class="hint">{tr(lang, Key::RelatedShare)}</p>
+                // только слова, решение человека 2026-12-04. ՍՊԸ отвечает
+                // о связи своим вопросом (`CompanyFields`).
+                {move || (!form.is_company()).then(|| view! {
+                    <p class="hint">{tr(lang, Key::RelatedShare)}</p>
+                })}
             </fieldset>
             <MicroYears lang form today />
         </fieldset>
@@ -1960,7 +2195,9 @@ fn MicroYears(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl I
             // стоят над годами, в группе режима, и человек с долей прочёл бы
             // годы выходом — у годов свои слова; доли программа не
             // спрашивает, решение человека 2026-12-05.
-            <p class="hint">{tr(lang, Key::MicroRelatedShare)}</p>
+            {move || (!form.is_company()).then(|| view! {
+                <p class="hint">{tr(lang, Key::MicroRelatedShare)}</p>
+            })}
         </fieldset>
     }
 }
@@ -1968,7 +2205,7 @@ fn MicroYears(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl I
 /// Один вариант выбора-переключателя (`radio`): выбран, когда сигнал равен
 /// значению; нажатие ставит значение.
 #[component]
-fn Choice<T>(
+pub(super) fn Choice<T>(
     lang: ReadSignal<Lang>,
     name: &'static str,
     label: Key,
@@ -1991,6 +2228,81 @@ where
     }
 }
 
+/// Об организации — для налога (задача 148, этап 5а): день госрегистрации,
+/// заявление новой организации, остановки и взаимосвязанные лица с днями
+/// начала и конца. Года рождения, пенсии и проживания у организации нет
+/// (`Person::is_personal`).
+#[component]
+fn CompanyFields(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl IntoView {
+    let tried = form.tried;
+    let answered = move |answer: LinkAnswer| form.related.get() == Some(answer);
+    let link_problem = move || {
+        let dated = matches!(
+            form.related.get(),
+            Some(LinkAnswer::Yes | LinkAnswer::Ended)
+        );
+        // Читает сигналы, чтобы ошибка шла за вводом.
+        let (_, _) = (form.related_since.get(), form.related_until.get());
+        (dated && form.related().is_err()).then_some(Key::RelatedInvalid)
+    };
+    view! {
+        <fieldset id=Part::Person.id()>
+            <legend>{tr(lang, Key::ProfileOrganization)}</legend>
+            <p class="hint">{tr(lang, Key::ProfileOrganizationAbout)}</p>
+            <label>
+                {tr(lang, Key::RegisteredDayLlc)}
+                <input type="date" bind:value=form.registered />
+            </label>
+            <p class="hint">{tr(lang, Key::RegisteredDayLlcHint)}</p>
+            <FieldError
+                lang
+                tried
+                error=move || form.registered.with(|text| {
+                    (!text.trim().is_empty() && registered(text, today).is_none())
+                        .then_some(Key::RegisteredDayInvalid)
+                })
+            />
+            <Show when=move || form.registered.with(|registered| form.turnover_applied.with(|applied| asks_applied(registered, applied, today)))>
+                <label>
+                    {tr(lang, Key::TurnoverApplied)}
+                    <input type="date" bind:value=form.turnover_applied />
+                </label>
+                <p class="hint">{tr(lang, Key::TurnoverAppliedLlcHint)}</p>
+                <FieldError
+                    lang
+                    tried
+                    error=move || form.turnover_applied.with(|text| {
+                        (!text.trim().is_empty() && past_day(text, today).is_none())
+                            .then_some(Key::TurnoverAppliedInvalid)
+                    })
+                />
+            </Show>
+            <fieldset class="group">
+                <legend>{tr(lang, Key::RelatedLegend)}</legend>
+                <p class="hint">{tr(lang, Key::RelatedAbout)}</p>
+                <Choice lang name="related" label=Key::No value=LinkAnswer::No chosen=form.related />
+                <Choice lang name="related" label=Key::Yes value=LinkAnswer::Yes chosen=form.related />
+                <Choice lang name="related" label=Key::RelatedEnded value=LinkAnswer::Ended chosen=form.related />
+                <Show when=move || answered(LinkAnswer::Yes) || answered(LinkAnswer::Ended)>
+                    <label>
+                        {tr(lang, Key::RelatedSince)}
+                        <input type="date" bind:value=form.related_since />
+                    </label>
+                </Show>
+                <Show when=move || answered(LinkAnswer::Ended)>
+                    <label>
+                        {tr(lang, Key::RelatedUntil)}
+                        <input type="date" bind:value=form.related_until />
+                    </label>
+                    <p class="hint">{tr(lang, Key::RelatedUntilHint)}</p>
+                </Show>
+                <FieldError lang tried error=link_problem />
+            </fieldset>
+            <Stops lang form hint=Key::ProfileStopsLlcHint />
+        </fieldset>
+    }
+}
+
 /// Данные человека для годовых платежей.
 #[component]
 fn PersonFields(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl IntoView {
@@ -2010,7 +2322,6 @@ fn PersonFields(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl
     let state_pays_from = today
         .and_then(annual::state_pays_from_age)
         .unwrap_or_default();
-    let full = move || form.stops.with(|rows| rows.len() >= ProfileData::MAX_STOPS);
     view! {
         <fieldset id=Part::Person.id()>
             <legend>{tr(lang, Key::ProfilePerson)}</legend>
@@ -2111,49 +2422,59 @@ fn PersonFields(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl
                     <Choice lang name="resident" label=Key::No value=false chosen=form.resident />
                 </fieldset>
             </Show>
-            <fieldset class="group">
-                <legend>{tr(lang, Key::ProfileStops)}</legend>
-                <p class="hint">{tr(lang, Key::ProfileStopsHint)}</p>
-                <For each=move || form.stops.get() key=|row| row.key let(row)>
-                    <div class="row">
-                        <label>
-                            {tr(lang, Key::StopFrom)}
-                            <input type="date" bind:value=row.from />
-                        </label>
-                        <label>
-                            {tr(lang, Key::StopUntil)}
-                            <input type="date" bind:value=row.until />
-                        </label>
-                        <FieldError
-                            lang
-                            tried
-                            error=move || {
-                                let (from, until) = (row.from.get(), row.until.get());
-                                let blank = from.is_empty() && until.is_empty();
-                                (!blank && stop(&from, &until).is_none()).then_some(Key::StopInvalid)
-                            }
-                        />
-                        <button
-                            type="button"
-                            class="secondary"
-                            on:click=move |_| form.stops.update(|rows| rows.retain(|r| r.key != row.key))
-                        >
-                            <span class="label">{tr(lang, Key::Remove)}</span>
-                        </button>
-                    </div>
-                </For>
-                <button
-                    type="button"
-                    class="secondary"
-                    disabled=full
-                    on:click=move |_| {
-                        let row = form.stop_row();
-                        form.stops.update(|rows| rows.push(row));
-                    }
-                >
-                    <span class="label">{tr(lang, Key::StopAdd)}</span>
-                </button>
-            </fieldset>
+            <Stops lang form hint=Key::ProfileStopsHint />
+        </fieldset>
+    }
+}
+
+/// Остановки деятельности — у ԱՁ и ՍՊԸ одни поля, подсказка своя.
+#[component]
+fn Stops(lang: ReadSignal<Lang>, form: Form, hint: Key) -> impl IntoView {
+    let tried = form.tried;
+    let full = move || form.stops.with(|rows| rows.len() >= ProfileData::MAX_STOPS);
+    view! {
+        <fieldset class="group">
+            <legend>{tr(lang, Key::ProfileStops)}</legend>
+            <p class="hint">{tr(lang, hint)}</p>
+            <For each=move || form.stops.get() key=|row| row.key let(row)>
+                <div class="row">
+                    <label>
+                        {tr(lang, Key::StopFrom)}
+                        <input type="date" bind:value=row.from />
+                    </label>
+                    <label>
+                        {tr(lang, Key::StopUntil)}
+                        <input type="date" bind:value=row.until />
+                    </label>
+                    <FieldError
+                        lang
+                        tried
+                        error=move || {
+                            let (from, until) = (row.from.get(), row.until.get());
+                            let blank = from.is_empty() && until.is_empty();
+                            (!blank && stop(&from, &until).is_none()).then_some(Key::StopInvalid)
+                        }
+                    />
+                    <button
+                        type="button"
+                        class="secondary"
+                        on:click=move |_| form.stops.update(|rows| rows.retain(|r| r.key != row.key))
+                    >
+                        <span class="label">{tr(lang, Key::Remove)}</span>
+                    </button>
+                </div>
+            </For>
+            <button
+                type="button"
+                class="secondary"
+                disabled=full
+                on:click=move |_| {
+                    let row = form.stop_row();
+                    form.stops.update(|rows| rows.push(row));
+                }
+            >
+                <span class="label">{tr(lang, Key::StopAdd)}</span>
+            </button>
         </fieldset>
     }
 }
