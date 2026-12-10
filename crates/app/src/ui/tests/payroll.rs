@@ -33,6 +33,27 @@ async fn wait_gone(host: &HtmlElement, gone: &str) -> bool {
     false
 }
 
+/// Графы чисел месячного расчёта на экране зарплаты: номер и весь текст
+/// строки графы.
+fn form_fields(host: &HtmlElement) -> Vec<(String, String)> {
+    let Ok(items) = host.query_selector_all("#payroll .payroll-form .report-field") else {
+        return Vec::new();
+    };
+    (0..items.length())
+        .filter_map(|at| items.item(at))
+        .filter_map(|item| item.dyn_into::<HtmlElement>().ok())
+        .map(|item| {
+            let number = item
+                .query_selector(".report-no")
+                .ok()
+                .flatten()
+                .and_then(|node| node.text_content())
+                .unwrap_or_default();
+            (number, item.text_content().unwrap_or_default())
+        })
+        .collect()
+}
+
 /// Работники и зарплаты из базы программы.
 async fn stored() -> Result<(Vec<Employee>, Vec<Salary>), StoreError> {
     let store = Store::open(|_| {}).await?;
@@ -169,6 +190,88 @@ async fn employees_and_salaries_through_the_payroll_screen() {
                 && !salaries[0].is_deleted()
                 && salaries[0].data().gross == 300_000 => {}
         other => wrong.push(format!("в базе не та зарплата: {other:?}")),
+    }
+
+    // Числа месячного расчёта полями формы (этап 5в): графы раздела I
+    // с номерами, часы и свободные места — «впишите сами», соцплатёж и сбор —
+    // «система заполнит сама», сводные данные посчитаны; графа медстраховки —
+    // только у редакции месяца с ней (приказ N 727-Ն — с декабря 2026 года).
+    if !wait_for(&host, t(lang, Key::PayrollFormSection3)).await {
+        wrong.push("нет чисел месячного расчёта".to_owned());
+    }
+    let numbers = stored().await.ok().and_then(|(employees, salaries)| {
+        kvartik_core::tax::payroll::Numbers::of(&employees, &salaries, first_month.0, first_month.1)
+    });
+    match numbers {
+        Some(numbers) => {
+            let form = numbers.form;
+            let fields = form_fields(&host);
+            let has = |number: &str, value: &str| {
+                fields
+                    .iter()
+                    .any(|(own, text)| own == number && text.contains(value))
+            };
+            let yours = t(lang, Key::PayrollFormYours);
+            let auto = t(lang, Key::PayrollFormAuto);
+            for (number, value) in [
+                (&form.employee.salary, drams(lang, 300_000)),
+                (&form.employee.income_tax, drams(lang, 60_000)),
+                (&form.employee.social, drams(lang, 15_000)),
+                (&form.employee.social, auto.to_owned()),
+                (&form.employee.stamp, drams(lang, 1_000)),
+                (&form.employee.hours, yours.to_owned()),
+                (&form.vacancies, yours.to_owned()),
+                (&form.summary.income_tax, drams(lang, 60_000)),
+                (&form.summary.income_tax_due, drams(lang, 60_000)),
+                (&form.summary.social, drams(lang, 15_000)),
+                (&form.summary.stamp, drams(lang, 1_000)),
+            ] {
+                if !has(number, &value) {
+                    wrong.push(format!("у графы {number} нет «{value}»: {fields:?}"));
+                }
+            }
+            let health = fields
+                .iter()
+                .any(|(own, _)| own == "1.14.2" || own == "3.7");
+            if health != form.employee.health.is_some() {
+                wrong.push(format!(
+                    "графа медстраховки на экране — {health}, а в форме месяца — {:?}",
+                    form.employee.health
+                ));
+            }
+            if text(&host).contains(t(lang, Key::PayrollFormIncomplete)) {
+                wrong.push("полные числа названы неполными".to_owned());
+            }
+            // «Скопировать» у зарплаты — цифрами, как её вписывают в форму.
+            let copy = i18n::fill(
+                t(lang, Key::ReportCopyField),
+                &[&i18n::fill(
+                    t(lang, Key::ReportHeading),
+                    &[&form.employee.salary, t(lang, Key::PayrollFormSalary)],
+                )],
+            );
+            super::report::stub_clipboard(false);
+            let button = host
+                .query_selector(&format!("#payroll button[aria-label=\"{copy}\"]"))
+                .ok()
+                .flatten()
+                .map(JsCast::unchecked_into::<HtmlElement>);
+            match button {
+                Some(button) => button.click(),
+                None => wrong.push(format!("нет кнопки «{copy}»")),
+            }
+            if !wait_for(&host, t(lang, Key::ReportCopied)).await {
+                wrong.push("у зарплаты не сказано «скопировано»".to_owned());
+            }
+            if super::report::copied().as_deref() != Some("300000") {
+                wrong.push(format!(
+                    "в буфере не 300000 цифрами, а {:?}",
+                    super::report::copied()
+                ));
+            }
+            super::report::unstub_clipboard();
+        }
+        None => wrong.push(format!("нет записи формы на месяц {first_month:?}")),
     }
 
     // Выгрузка года — файлом в самом нажатии.

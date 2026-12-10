@@ -29,6 +29,11 @@
 //! Минимум зарплаты при неполном времени программа не проверяет, а у поля —
 //! слова человека (решение 2026-12-08, п. 2).
 //!
+//! Под итогом месяца — «Числа для расчёта» (этап 5в, 0.0.265): месяц полями
+//! месячного расчёта агента по приказу ՊԵԿ N 300-Ն, номера граф — запись
+//! файла правил на месяц (`tax::payroll::Numbers`); вид и «скопировать» —
+//! как у чисел квартала (`ui/report.rs`).
+//!
 //! Каждое действие — команда ядра (`Employee::create`, `edit`, `remove`,
 //! `restore`, `Salary::set`, `remove`) и одна транзакция хранилища
 //! (CLAUDE.md, «Данные меняются одним путём»).
@@ -43,7 +48,8 @@ use kvartik_core::model::payroll::{
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::model::text::Line;
 use kvartik_core::tax::deadlines;
-use kvartik_core::tax::payroll::{self, Month, Withholding};
+use kvartik_core::tax::payroll::{self, Month, Numbers, Withholding};
+use kvartik_core::tax::rules::Percent;
 use leptos::ev::MouseEvent;
 use leptos::html::A;
 use leptos::prelude::*;
@@ -53,10 +59,11 @@ use super::form::{FieldError, TextField};
 use super::icon::{Icon, icon};
 use super::ledger::tax_part;
 use super::profile::Choice;
+use super::report::{Copied, Status, copy};
 use super::route::{Router, Screen};
 use super::split::screen;
 use super::storage::error_key;
-use super::tax::{self, Part, drams};
+use super::tax::{self, Part, drams, percent};
 use super::tr;
 use crate::platform::clock;
 use crate::platform::file::Download;
@@ -277,15 +284,29 @@ fn MonthView(
             // Как в списке работников: по дню приёма, потом по имени.
             rows.sort_by(|a, b| (a.hired, a.name.as_str()).cmp(&(b.hired, b.name.as_str())));
             let month = Month::of(employees, salaries, year, number);
-            let missing: Vec<String> = month
-                .missing
-                .iter()
-                .filter_map(|id| employees.iter().find(|employee| employee.id() == *id))
-                .map(|employee| employee.data().name.as_str().to_owned())
-                .collect();
-            (rows, month, missing)
+            let name = |id: RecordId| {
+                employees
+                    .iter()
+                    .find(|employee| employee.id() == id)
+                    .map(|employee| employee.data().name.as_str().to_owned())
+            };
+            let missing: Vec<String> = month.missing.iter().filter_map(|id| name(*id)).collect();
+            // Числа месячного расчёта полями формы (этап 5в) и имена его
+            // строк раздела I по порядку.
+            let form = Numbers::of(employees, salaries, year, number).map(|numbers| {
+                let names: Vec<String> = numbers
+                    .rows
+                    .iter()
+                    .map(|row| name(row.employee).unwrap_or_default())
+                    .collect();
+                (numbers, names)
+            });
+            (rows, month, missing, form)
         })
     });
+    // Другой месяц — прежнее «скопировано» не о нём.
+    let last = RwSignal::new(None::<Copied>);
+    Effect::watch(move || month.get(), move |_, _, _| last.set(None), false);
     let deadline = Memo::new(move |_| {
         let (year, number) = month.get();
         deadlines::payroll_month(year, number)
@@ -297,7 +318,7 @@ fn MonthView(
                 {move || deadlines::moved(lang.get(), deadline.kind, deadline.by_law).map(|note| view! { " " {note} })}
             </p>
         })}
-        {move || shown.get().map(|(rows, totals, missing)| {
+        {move || shown.get().map(|(rows, totals, missing, form)| {
             let (year, number) = month.get_untracked();
             let empty = rows.is_empty();
             view! {
@@ -309,8 +330,196 @@ fn MonthView(
                 </ul>
                 {empty.then(|| view! { <p class="hint">{tr(lang, Key::PayrollNoneInMonth)}</p> })}
                 {(!empty).then(|| view! { <Totals lang totals missing /> })}
+                {(!empty).then(|| match form {
+                    Some((numbers, names)) => view! { <FormNumbers lang numbers names last /> }.into_any(),
+                    None => view! { <p class="hint">{tr(lang, Key::PayrollFormNone)}</p> }.into_any(),
+                })}
             }
         })}
+    }
+}
+
+/// Значение графы месячного расчёта на экране.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Cell {
+    Drams(i64),
+    /// Число — получателей дохода.
+    Count(i64),
+    /// Код раздела II — как в таблице приказа.
+    Code(&'static str),
+    Percent(Percent),
+    /// Числа нет — словами.
+    Words(Key),
+}
+
+impl Cell {
+    /// Драмы, а «нет значения» — словами `missing`, не нулём (Правило 6).
+    fn drams(value: Option<i64>, missing: Key) -> Self {
+        value.map_or(Self::Words(missing), Self::Drams)
+    }
+
+    /// По правилам языка.
+    fn shown(self, lang: Lang) -> String {
+        match self {
+            Self::Drams(sum) => drams(lang, sum),
+            Self::Count(count) => i18n::integer(lang, count),
+            Self::Code(code) => code.to_owned(),
+            Self::Percent(rate) => percent(lang, rate),
+            Self::Words(key) => t(lang, key).to_owned(),
+        }
+    }
+
+    /// Как графу вписывают в форму: цифрами, без пробелов и знака драма,
+    /// как у чисел квартала (`report::Value::plain`); `None` — копировать
+    /// нечего: ставку выбирают, а слов не вписывают.
+    fn plain(self) -> Option<String> {
+        match self {
+            Self::Drams(sum) | Self::Count(sum) => Some(sum.to_string()),
+            Self::Code(code) => Some(code.to_owned()),
+            Self::Percent(_) | Self::Words(_) => None,
+        }
+    }
+}
+
+/// Графа формы: номер, что в ней, значение и «скопировать» — у того, что
+/// вписывает человек; у графы, которую система заполнит сама, вместо кнопки —
+/// слова, что число здесь для сверки. Вид — как у полей чисел квартала
+/// (`ui/report.rs`, Правило 14).
+#[component]
+fn FormField(
+    lang: ReadSignal<Lang>,
+    /// Номер графы, как в форме: `1.14.1`.
+    number: String,
+    label: Key,
+    cell: Cell,
+    /// Графу вписывает человек; иначе её система заполнит сама.
+    typed: bool,
+    /// Своё имя поля на экране — для «скопировано».
+    spot: String,
+    last: RwSignal<Option<Copied>>,
+) -> impl IntoView {
+    let status_spot = Some(spot.clone());
+    let button = typed.then(|| cell.plain()).flatten().map(|text| {
+        let number = number.clone();
+        view! {
+            <button
+                type="button"
+                class="round"
+                aria-label=move || {
+                    let lang = lang.get();
+                    let field = fill(t(lang, Key::ReportHeading), &[&number, t(lang, label)]);
+                    fill(t(lang, Key::ReportCopyField), &[&field])
+                }
+                on:click=move |_| copy(last, Some(spot.clone()), &text)
+            >
+                {icon(Icon::Copy)}
+            </button>
+        }
+    });
+    view! {
+        <li class="report-field">
+            <span class="report-no">{number}</span>
+            <span class="report-what">{tr(lang, label)}</span>
+            <span class="report-value">{move || cell.shown(lang.get())}</span>
+            {button}
+            {(!typed).then(|| view! { <p class="report-note">{tr(lang, Key::PayrollFormAuto)}</p> })}
+            <Status lang last spot=status_spot />
+        </li>
+    }
+}
+
+/// Числа месячного расчёта полями формы ՊԵԿ (задача 148, этап 5в): раздел I —
+/// работник за работником, раздел II — иностранцы без статуса проживания
+/// одной строкой, раздел III — сводные данные. Номера граф — из записи файла
+/// правил на месяц (`tax::payroll::Numbers`); чего программа не знает —
+/// часов и свободных мест, — так и сказано.
+#[component]
+fn FormNumbers(
+    lang: ReadSignal<Lang>,
+    numbers: Numbers,
+    /// Имена работников раздела I — по порядку `numbers.rows`.
+    names: Vec<String>,
+    last: RwSignal<Option<Copied>>,
+) -> impl IntoView {
+    let form = numbers.form;
+    let columns = &form.employee;
+    let income_tax = numbers.income_tax();
+    let social = numbers.social();
+    let stamp = numbers.stamp();
+    let incomplete = income_tax.is_none() || social.is_none() || stamp.is_none();
+    let employees = numbers
+        .rows
+        .iter()
+        .zip(names)
+        .enumerate()
+        .map(|(index, (row, name))| {
+            // Своё имя графы на экране: строка и номер графы.
+            let spot = |number: &str| format!("{index}-{number}");
+            let field = |number: &String, label: Key, cell: Cell, typed: bool| {
+                view! { <FormField lang number=number.clone() label cell typed spot=spot(number) last /> }
+            };
+            view! {
+                <p class="entry-title">{name}</p>
+                <ul class="report-fields">
+                    {field(&columns.salary, Key::PayrollFormSalary, Cell::drams(row.salary, Key::PayrollFormNotEntered), true)}
+                    {field(&columns.income_tax, Key::WithholdingIncomeTax, Cell::drams(row.income_tax, Key::AnnualUnknown), true)}
+                    {field(&columns.social, Key::AnnualSocial, Cell::drams(row.social, Key::AnnualUnknown), false)}
+                    {field(&columns.stamp, Key::AnnualStamp, Cell::drams(row.stamp, Key::AnnualUnknown), false)}
+                    // Взнос медстраховки программа не считает (шапка модуля).
+                    {columns.health.as_ref().map(|number| field(number, Key::AnnualHealth, Cell::Words(Key::AnnualUnknown), false))}
+                    {field(&columns.hours, Key::PayrollFormHours, Cell::Words(Key::PayrollFormYours), true)}
+                </ul>
+                {row.unanswered.then(|| view! { <p class="hint">{tr(lang, Key::PayrollFormUnanswered)}</p> })}
+            }
+        })
+        .collect_view();
+    let foreigners = numbers.foreigners.map(|row| {
+        let other = &form.foreigners;
+        let code = other.code.as_str();
+        // Неполная строка — «не посчитан», без «скопировать» (ревью налога
+        // этапа 5в): неполную сумму скопировали бы в форму как расчёт.
+        let count = row.count.map_or(Cell::Words(Key::AnnualUnknown), |count| {
+            Cell::Count(i64::try_from(count).unwrap_or(i64::MAX))
+        });
+        let rate = row.rate.map_or(Cell::Words(Key::AnnualUnknown), Cell::Percent);
+        let partial = row.income.is_none();
+        view! {
+            <h3>{move || fill(t(lang.get(), Key::PayrollFormSection2), &[code])}</h3>
+            <ul class="report-fields">
+                <FormField lang number=other.column.clone() label=Key::PayrollFormCode cell=Cell::Code(code) typed=true spot=other.column.clone() last />
+                <FormField lang number=other.income.clone() label=Key::PayrollFormIncome cell=Cell::drams(row.income, Key::AnnualUnknown) typed=true spot=other.income.clone() last />
+                <FormField lang number=other.rate.clone() label=Key::PayrollFormRate cell=rate typed=true spot=other.rate.clone() last />
+                <FormField lang number=other.count.clone() label=Key::PayrollFormCount cell=count typed=true spot=other.count.clone() last />
+                <FormField lang number=other.tax.clone() label=Key::WithholdingIncomeTax cell=Cell::drams(row.tax, Key::AnnualUnknown) typed=true spot=other.tax.clone() last />
+            </ul>
+            {partial.then(|| view! { <p class="hint">{tr(lang, Key::PayrollFormForeignersIncomplete)}</p> })}
+        }
+    });
+    let summary = &form.summary;
+    let sum = |number: &String, label: Key, value: Option<i64>| {
+        view! { <FormField lang number=number.clone() label cell=Cell::drams(value, Key::AnnualUnknown) typed=false spot=number.clone() last /> }
+    };
+    view! {
+        <section class="report-section payroll-form">
+            <h2>{tr(lang, Key::ReportTitle)}</h2>
+            <p class="hint">{tr(lang, Key::PayrollFormAbout)}</p>
+            <h3>{tr(lang, Key::PayrollFormSection1)}</h3>
+            {employees}
+            <ul class="report-fields">
+                <FormField lang number=form.vacancies.clone() label=Key::PayrollFormVacancies cell=Cell::Words(Key::PayrollFormYours) typed=true spot=form.vacancies.clone() last />
+            </ul>
+            {foreigners}
+            <h3>{tr(lang, Key::PayrollFormSection3)}</h3>
+            <ul class="report-fields">
+                {sum(&summary.income_tax, Key::PayrollFormIncomeTaxTotal, income_tax)}
+                {sum(&summary.income_tax_due, Key::PayrollFormIncomeTaxDue, income_tax)}
+                {sum(&summary.social, Key::PayrollFormSocialDue, social)}
+                {sum(&summary.stamp, Key::PayrollFormStampDue, stamp)}
+                {summary.health.as_ref().map(|number| sum(number, Key::PayrollFormHealthDue, None))}
+            </ul>
+            {incomplete.then(|| view! { <p class="hint">{tr(lang, Key::PayrollFormIncomplete)}</p> })}
+            <p class="hint">{move || fill(t(lang.get(), Key::PayrollFormNotCovered), &[&columns.income_tax])}</p>
+        </section>
     }
 }
 

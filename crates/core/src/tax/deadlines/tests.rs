@@ -56,6 +56,7 @@ fn shift_rules() -> Rules {
         "payroll_social": [],
         "minimum_wage": [],
         "payroll_stamp": [],
+        "payroll_form": [],
         "turnover_expenses": [],
         "turnover_carry": [],
         "turnover_place": [],
@@ -2130,6 +2131,39 @@ fn payroll_months_are_due_by_the_20th() {
         .remove(Timestamp::from_unix_millis(2_000))
         .expect("убран");
     assert!(payroll(&[removed], day(2026, 12, 1), day(2027, 12, 31)).is_empty());
+}
+
+/// Срок месячного расчёта зовётся официальным названием формы своего месяца
+/// (задача 148, этап 5в): по ноябрь 2026 года — «…և դրոշմանիշային
+/// վճարների…», с декабря — «…և պարտադիր այլ վճարների…» (приказ N 727-Ն,
+/// п. 1, пп. 2; п. 2 — на отношения после 1 декабря 2026 года).
+#[test]
+fn the_payroll_deadline_is_named_by_the_edition_of_its_month() {
+    let mut wrong = Vec::new();
+    for lang in Lang::ALL {
+        for (year, month, key) in [
+            (2026, 1, Key::DeadlinePayroll),
+            (2026, 11, Key::DeadlinePayroll),
+            (2026, 12, Key::DeadlinePayrollOther),
+            (2027, 6, Key::DeadlinePayrollOther),
+            // До 2026 года записи формы нет — название формы 2026 года.
+            (2025, 12, Key::DeadlinePayroll),
+        ] {
+            let got = what(lang, Kind::Payroll { year, month });
+            let heading = i18n::month_heading(lang, year, month, 0).replace(" г.", "\u{a0}г.");
+            let want = fill(t(lang, key), &[&heading]);
+            if got != want {
+                wrong.push(format!(
+                    "{lang:?} {year}-{month}: «{got}», а ждали «{want}»"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_ne!(
+        t(Lang::Am, Key::DeadlinePayroll),
+        t(Lang::Am, Key::DeadlinePayrollOther)
+    );
 }
 
 /// Срок месячного расчёта — в общем списке сроков и в напоминании (задача

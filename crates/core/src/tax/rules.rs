@@ -49,7 +49,10 @@
 //!   день; у формы расчёта налога с оборота (задача 24) номера полей —
 //!   числа через точку, без повторов, строки налога — по разу, а дни —
 //!   целые кварталы; у переноса с кварталов до программы (задача 69) —
-//!   строки есть и без повторов, дни — целые кварталы;
+//!   строки есть и без повторов, дни — целые кварталы; у формы месячного
+//!   расчёта агента (задача 148, этап 5в) номера граф — числа через точку,
+//!   без повторов, код раздела II — цифры, графа медстраховки — в разделах
+//!   I и III вместе или нигде, а дни — целые месяцы;
 //! - незнакомых полей нет: опечатка в имени поля — ошибка, а не молча
 //!   пропущенное правило.
 //!
@@ -1555,6 +1558,190 @@ impl Rule for PayrollStamp {
     }
 }
 
+/// Как приказ называет месячный расчёт агента — от этого слова срока
+/// (`deadlines::Kind::Payroll`). Расширяется, смысл вариантов не меняется
+/// (Правило 2). В файле — `"stamp"`, `"other"`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PayrollTitle {
+    /// «Եկամտային հարկի, սոցիալական և դրոշմանիշային վճարների ամսական
+    /// հաշվարկ» — с отчётных периодов 2026 года (приказ N 1436-Ն, п. 3).
+    Stamp,
+    /// «Եկամտային հարկի, սոցիալական և պարտադիր այլ վճարների ամսական
+    /// հաշվարկ» — с отношений после 1 декабря 2026 года (приказ N 727-Ն,
+    /// п. 1, пп. 2; п. 2): в расчёт вошёл взнос медстраховки работника.
+    Other,
+}
+
+/// Графы работника в разделе I месячного расчёта — строка на работника
+/// (приложение N 1 приказа N 300-Ն, пп. 2–12 порядка заполнения).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollColumns {
+    /// Зарплата и приравненные к ней выплаты, начисленные за месяц (1.6).
+    pub salary: String,
+    /// Подоходный налог (1.13): его вписывает агент.
+    pub income_tax: String,
+    /// Соцплатёж (1.14) — система заполняет сама.
+    pub social: String,
+    /// Гербовый сбор (1.14.1) — система заполняет сама.
+    pub stamp: String,
+    /// Взнос медстраховки (1.14.2) — система заполняет сама; `None` — графы
+    /// в этой редакции нет. Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub health: Option<String>,
+    /// Фактически отработанные часы месяца (1.15) — их программа не знает.
+    pub hours: String,
+}
+
+impl PayrollColumns {
+    /// Все номера граф — по порядку формы.
+    fn list(&self) -> Vec<&str> {
+        let mut list = vec![
+            self.salary.as_str(),
+            &self.income_tax,
+            &self.social,
+            &self.stamp,
+        ];
+        list.extend(self.health.as_deref());
+        list.push(&self.hours);
+        list
+    }
+}
+
+/// Строка раздела II — доход иностранца или лица без гражданства без статуса
+/// проживания по трудовому договору: в раздел I он не идёт (НК, ст. 156,
+/// ч. 1 — о нём только сводные данные), а одна строка кода на всех таких
+/// работников.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollForeigners {
+    /// Номер графы кода дохода и гражданства (2.1).
+    pub column: String,
+    /// Код дохода и гражданства в ней — цифры, как в таблице приказа (115).
+    pub code: String,
+    /// Общая сумма дохода (2.2).
+    pub income: String,
+    /// Ставка (2.3).
+    pub rate: String,
+    /// Число получателей (2.4) — в расчёте не участвует.
+    pub count: String,
+    /// Подоходный налог (2.5).
+    pub tax: String,
+}
+
+/// Раздел III — сводные данные месяца; их система заполняет сама.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollSummary {
+    /// Подоходный налог исчисленный (3.1 = 1.13 + 2.5).
+    pub income_tax: String,
+    /// Подоходный налог к уплате (3.4): пособий программа не знает, и он тот
+    /// же, что исчисленный.
+    pub income_tax_due: String,
+    /// Соцплатёж к уплате (3.5 = 1.14).
+    pub social: String,
+    /// Гербовый сбор к уплате (3.6 = 1.14.1).
+    pub stamp: String,
+    /// Взнос медстраховки к уплате (3.7 = 1.14.2); `None` — графы нет.
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub health: Option<String>,
+}
+
+impl PayrollSummary {
+    /// Все номера граф — по порядку формы.
+    fn list(&self) -> Vec<&str> {
+        let mut list = vec![
+            self.income_tax.as_str(),
+            &self.income_tax_due,
+            &self.social,
+            &self.stamp,
+        ];
+        list.extend(self.health.as_deref());
+        list
+    }
+}
+
+/// Номера граф месячного расчёта агента (`tax::payroll::Numbers`, задача 148,
+/// этап 5в): форма — приложение N 1 приказа председателя ՊԵԿ N 300-Ն (по
+/// приказу, сверено по тексту arlis 2026-12-10 — шапки записей файла).
+/// Упрощённый расчёт приложения N 2 — не этот: его подаёт сам работник за
+/// доход от работодателя, освобождённого от обязанностей агента
+/// международным договором (НК, ст. 151, ч. 2; ст. 156, ч. 4, п. 1), а не ИП
+/// или ՍՊԸ, который платит зарплату.
+///
+/// Номера — данные, а не код, как у формы налога с оборота
+/// ([`TurnoverForm`]): форму меняет приказ ՊԵԿ, и новая редакция — новая
+/// запись. Запись — о месяце зарплаты, поэтому её дни — целые месяцы.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollForm {
+    /// Как названа форма в этой редакции.
+    pub title: PayrollTitle,
+    /// Графы работника — раздел I.
+    pub employee: PayrollColumns,
+    /// Строка иностранцев без статуса проживания — раздел II.
+    pub foreigners: PayrollForeigners,
+    /// Сводные данные — раздел III.
+    pub summary: PayrollSummary,
+    /// Число свободных рабочих мест на день подачи (1.20) — его программа не
+    /// знает.
+    pub vacancies: String,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl Rule for PayrollForm {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Форма одна на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    /// Номера граф — числа через точку и все разные, код раздела II — цифры
+    /// без точки; графа медстраховки — в разделах I и III вместе или нигде;
+    /// дни — целые месяцы: расчёт — за месяц.
+    fn usable(&self) -> bool {
+        let foreigners = &self.foreigners;
+        let mut numbers = self.employee.list();
+        numbers.extend(self.summary.list());
+        numbers.extend([
+            foreigners.column.as_str(),
+            &foreigners.income,
+            &foreigners.rate,
+            &foreigners.count,
+            &foreigners.tax,
+            &self.vacancies,
+        ]);
+        let unique = numbers
+            .iter()
+            .enumerate()
+            .all(|(i, a)| !numbers[..i].contains(a));
+        let code = !foreigners.code.is_empty()
+            && foreigners.code.bytes().all(|byte| byte.is_ascii_digit());
+        let health = self.employee.health.is_some() == self.summary.health.is_some();
+        let months = self.from.day() == 1
+            && self
+                .until
+                .is_none_or(|until| until.last_of_month() == until);
+        numbers.iter().all(|number| form_number(number)) && unique && code && health && months
+    }
+}
+
 /// Годовой расчёт налога на прибыль (`tax::deadlines`, задача 148):
 /// последний день — день `due` следующего года (НК, ст. 134, ч. 1: «մինչև
 /// հաշվետու ժամանակաշրջանին հաջորդող հարկային տարվա ապրիլի 20-ը ներառյալ»;
@@ -1859,6 +2046,8 @@ pub struct Rules {
     payroll_social: Vec<PayrollSocial>,
     minimum_wage: Vec<MinimumWage>,
     payroll_stamp: Vec<PayrollStamp>,
+    /// Номера граф месячного расчёта агента (задача 148, этап 5в).
+    payroll_form: Vec<PayrollForm>,
     turnover_expenses: Vec<Expenses>,
     turnover_carry: Vec<QuarterKinds>,
     turnover_place: Vec<QuarterKinds>,
@@ -1926,6 +2115,7 @@ impl Rules {
         check("payroll_social", &rules.payroll_social)?;
         check("minimum_wage", &rules.minimum_wage)?;
         check("payroll_stamp", &rules.payroll_stamp)?;
+        check("payroll_form", &rules.payroll_form)?;
         check("turnover_expenses", &rules.turnover_expenses)?;
         check("turnover_carry", &rules.turnover_carry)?;
         check("turnover_place", &rules.turnover_place)?;
@@ -2034,6 +2224,7 @@ impl Rules {
             payroll_social,
             minimum_wage,
             payroll_stamp,
+            payroll_form,
             turnover_expenses,
             turnover_carry,
             turnover_place,
@@ -2067,6 +2258,7 @@ impl Rules {
         all.extend(of(payroll_social));
         all.extend(of(minimum_wage));
         all.extend(of(payroll_stamp));
+        all.extend(of(payroll_form));
         all.extend(of(turnover_expenses));
         all.extend(of(turnover_carry));
         all.extend(of(turnover_place));
@@ -2174,6 +2366,11 @@ impl Rules {
     /// Гербовый сбор с зарплаты работника (задача 131).
     pub fn payroll_stamp(&self) -> &[PayrollStamp] {
         &self.payroll_stamp
+    }
+
+    /// Номера граф месячного расчёта агента (задача 148, этап 5в).
+    pub fn payroll_form(&self) -> &[PayrollForm] {
+        &self.payroll_form
     }
 
     /// Какие расходы идут в вычет.

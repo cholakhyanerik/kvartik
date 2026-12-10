@@ -57,9 +57,10 @@ pub fn ReportScreen(ctx: tax::Ctx, router: Router) -> impl IntoView {
 }
 
 /// Что скопировано последним и легло ли в буфер: «скопировано» или
-/// «не скопировалось» стоит у этого поля, пока не скопируют другое.
+/// «не скопировалось» стоит у этого поля, пока не скопируют другое. Им же
+/// пользуются числа месячного расчёта на экране зарплаты (задача 148, этап 5в).
 #[derive(Clone, PartialEq, Eq, Debug)]
-struct Copied {
+pub(super) struct Copied {
     /// Своё имя поля на экране; `None` — «Скопировать всё».
     spot: Option<String>,
     done: bool,
@@ -67,7 +68,7 @@ struct Copied {
 
 /// Скопировать `text` — прямо в обработчике нажатия, до первого `await`
 /// (`platform::clipboard`), — и сказать, легло ли, у поля `spot`.
-fn copy(last: RwSignal<Option<Copied>>, spot: Option<String>, text: &str) {
+pub(super) fn copy(last: RwSignal<Option<Copied>>, spot: Option<String>, text: &str) {
     let written = clipboard::copy(text);
     leptos::task::spawn_local(async move {
         let done = written.await.is_ok();
@@ -203,7 +204,7 @@ pub fn ReportPage(ctx: tax::Ctx) -> impl IntoView {
 /// «Скопировано» или «не скопировалось» — у поля `spot`, когда скопировано
 /// последним оно.
 #[component]
-fn Status(
+pub(super) fn Status(
     lang: ReadSignal<Lang>,
     last: RwSignal<Option<Copied>>,
     spot: Option<String>,

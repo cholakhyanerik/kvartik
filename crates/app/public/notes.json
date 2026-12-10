@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.265",
+      "date": "2026-12-10",
+      "hy": [
+        "Ծրագրում ԱՁ-ի համար ոչինչ չի փոխվել։",
+        "Հարկային կանոնները՝ նոր տարբերակ 2026.16. դրանում նոր գրառումներ կան, որոնք ԱՁ-ին դեռ չեն վերաբերում, իսկ ԱՁ-ի դրույքաչափերը, շեմն ու ժամկետները նույնն են։ Ավելի վաղ փակված եռամսյակների վերևում ծրագիրը գրում է «նախկին կանոններով» — դրանց թվերը չեն փոխվել։"
+      ],
+      "ru": [
+        "Для ИП в программе ничего не изменилось.",
+        "Налоговые правила — новая версия 2026.16: в ней новые записи, которые ИП пока не касаются, а ставки, порог и сроки ИП те же. Над кварталами, закрытыми раньше, программа пишет «по прежним правилам» — их числа не изменились."
+      ],
+      "en": [
+        "Nothing has changed in the app for individual entrepreneurs.",
+        "The tax rules are a new version, 2026.16: it adds records that don't apply to individual entrepreneurs yet, while their rates, threshold and deadlines stay the same. Quarters closed earlier say “closed under earlier rules” — their numbers haven't changed."
+      ]
+    },
+    {
       "version": "0.0.264",
       "date": "2026-12-09",
       "hy": [
@@ -266,25 +282,6 @@
       "en": [
         "Export for your accountant: if you marked the tax paid and the quarter was later closed again with a bigger tax, a new column on the “Closed quarters” sheet says paying the difference isn't marked. Before, it showed only the day of the mark.",
         "Such a quarter's event in your personal calendar says its amount is the whole tax: if you paid only the tax of the earlier return, pay the difference, then mark the payment day again."
-      ]
-    },
-    {
-      "version": "0.0.245",
-      "date": "2026-12-04",
-      "hy": [
-        "Եթե միկրոձեռնարկատիրության տարում, մինչև դրանից դուրս գալը, եղել է եկամուտ շրջանառության հարկը փակող կոդով (օրինակ՝ 69), հայտարարությամբ դուք այլևս շրջանառության հարկ վճարող չեք դառնում. դուրս գալու օրվանից ծրագիրն ասում է հարկերը հաշվարկել հաշվապահի հետ և եռամսյակների ժամկետներ չի ցույց տալիս։",
-        "Շրջանառության հարկին անցնելու եռամսյակը չի փակվում, քանի դեռ տարվա սկզբից առանց կոդի գրանցված եկամտին կոդ չեք նշել. առանց դրա հնարավոր չէ իմանալ, թե արդյոք անցումը կայացել է։",
-        "Անցումից հետո շեմի մասին հուշումն ասում է. հետագայում գործում է շրջանառության հարկի շեմը՝ ամբողջ տարվա շրջանառությամբ, միկրոձեռնարկատիրության ժամանակահատվածի հետ միասին։"
-      ],
-      "ru": [
-        "Если в году микропредпринимательства до ухода с него был доход по коду, закрывающему налог с оборота (например, 69), заявление больше не переводит вас на налог с оборота: с дня ухода программа говорит считать налоги с бухгалтером и не ставит сроков кварталов.",
-        "Квартал перехода на налог с оборота не закрывается, пока у дохода без кода с начала года не указан код — без него не узнать, был ли переход.",
-        "После перехода подсказка о пороге говорит: дальше действует порог налога с оборота — по обороту всего года, вместе с периодом микропредпринимательства."
-      ],
-      "en": [
-        "If in a micro-entrepreneurship year you had income under a code that closes turnover tax (for example, 69) before leaving the regime, the application no longer makes you a turnover tax payer: from the day you left, the app says to calculate taxes with your accountant and sets no quarter deadlines.",
-        "The quarter of the move to turnover tax can't be closed until income without a code since the start of the year gets one — without it, there's no telling whether the move happened.",
-        "After the move, the threshold hint now reads: from then on the turnover tax threshold applies — on the whole year's turnover, including the micro-entrepreneurship period."
       ]
     }
   ]

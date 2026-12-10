@@ -78,7 +78,7 @@
 use super::annual::{self, Health, Status, Total};
 use super::closing::Closing;
 use super::paid::{self, Payment};
-use super::rules::{self, HealthBy, Rule, Rules, Source};
+use super::rules::{self, HealthBy, PayrollTitle, Rule, Rules, Source};
 use super::turnover::{self, AfterMicro, Books, Leaving};
 use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::date::{Date, Quarter};
@@ -261,10 +261,23 @@ pub fn what(lang: Lang, kind: Kind) -> String {
             t(lang, Key::DeadlineHealthMonth),
             &[&i18n::month_heading(lang, year, month, 0).replace(" г.", "\u{a0}г.")],
         ),
-        Kind::Payroll { year, month } => fill(
-            t(lang, Key::DeadlinePayroll),
-            &[&i18n::month_heading(lang, year, month, 0).replace(" г.", "\u{a0}г.")],
-        ),
+        // Название — как у редакции формы на этот месяц (задача 148, этап
+        // 5в): с декабря 2026 года — «и других обязательных платежей»
+        // (приказ N 727-Ն). Месяцы до 2026 года записи формы не имеют и зовутся
+        // формой 2026 года — номеров их граф программа не знает.
+        Kind::Payroll { year, month } => {
+            let title = Date::new(year, month, 1)
+                .and_then(|day| rules::on(rules::armenia().payroll_form(), day))
+                .map(|form| form.title);
+            let key = match title {
+                Some(PayrollTitle::Other) => Key::DeadlinePayrollOther,
+                Some(PayrollTitle::Stamp) | None => Key::DeadlinePayroll,
+            };
+            fill(
+                t(lang, key),
+                &[&i18n::month_heading(lang, year, month, 0).replace(" г.", "\u{a0}г.")],
+            )
+        }
         Kind::Declaration(year) => fill(t(lang, Key::DeadlineDeclaration), &[&year.to_string()]),
     }
 }

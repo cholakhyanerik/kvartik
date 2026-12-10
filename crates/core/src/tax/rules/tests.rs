@@ -69,6 +69,7 @@ fn file(exclusions: &[Value], pensions: &[Value]) -> String {
         "payroll_social": [],
         "minimum_wage": [],
         "payroll_stamp": [],
+        "payroll_form": [],
         "turnover_expenses": [],
         "turnover_carry": [],
         "turnover_place": [],
@@ -188,6 +189,7 @@ fn the_built_in_file_is_sound() {
     assert!(!rules.payroll_social().is_empty());
     assert!(!rules.minimum_wage().is_empty());
     assert!(!rules.payroll_stamp().is_empty());
+    assert!(!rules.payroll_form().is_empty());
     assert!(!rules.turnover_expenses().is_empty());
     assert!(!rules.turnover_form().is_empty());
     assert!(!rules.profit_tax().is_empty());
@@ -930,7 +932,7 @@ fn version_parse_is_strict() {
 
 /// Отпечаток значений текущей версии правил: её запись и FNV-1a значений
 /// файла ([`values`]).
-const PINNED: (&str, u64) = ("2026.15", 0x222d_19a4_af8c_13c6);
+const PINNED: (&str, u64) = ("2026.16", 0xfc9d_e8e2_6311_d705);
 
 /// Значения файла правил одной строкой: всё, кроме версии и источников, —
 /// JSON с ключами по алфавиту. Источник — когда сверили и где лежит
@@ -1045,7 +1047,7 @@ fn values_see_rules_not_sources() {
     assert_eq!(print(&base), print(&spaced), "пробелы — не новое правило");
     let reordered = format!(
         r#"{{"days_off": [], "deadline_shift": [], "funded_pension": [{}], "health_insurance": [], "high_tech": [],
-            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "payroll_tax": [], "payroll_social": [], "minimum_wage": [], "payroll_stamp": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
+            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "payroll_tax": [], "payroll_social": [], "minimum_wage": [], "payroll_stamp": [], "payroll_form": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
             "turnover_carry": [], "turnover_due": [], "turnover_exclusions": [{}], "turnover_expenses": [], "turnover_form": [], "turnover_place": [], "turnover_rates": [],
             "turnover_threshold": [], "rate_day": [], "version": "2026.1"}}"#,
         pension("2014-01-01", None),
@@ -1904,6 +1906,148 @@ fn the_form_is_checked() {
         }
     }
     assert!(wrong.is_empty(), "форма расчёта: {wrong:#?}");
+}
+
+const PAYROLL_FORM: &str = "payroll_form";
+
+/// Запись формы месячного расчёта агента (задача 148, этап 5в) с номерами,
+/// как в приказе N 300-Ն, — с графой медстраховки (`health`) или без неё.
+fn payroll_form(health: bool, from: &str, until: Option<&str>) -> Value {
+    let (column, total) = if health {
+        (json!("1.14.2"), json!("3.7"))
+    } else {
+        (Value::Null, Value::Null)
+    };
+    timed(
+        json!({
+            "title": if health { "other" } else { "stamp" },
+            "employee": {"salary": "1.6", "income_tax": "1.13", "social": "1.14", "stamp": "1.14.1", "health": column, "hours": "1.15"},
+            "foreigners": {"column": "2.1", "code": "115", "income": "2.2", "rate": "2.3", "count": "2.4", "tax": "2.5"},
+            "summary": {"income_tax": "3.1", "income_tax_due": "3.4", "social": "3.5", "stamp": "3.6", "health": total},
+            "vacancies": "1.20"
+        }),
+        from,
+        until,
+    )
+}
+
+/// Форма месячного расчёта (задача 148, этап 5в): номера граф — числа через
+/// точку и все разные, код раздела II — цифры, графа медстраховки — в разделах
+/// I и III вместе или нигде, дни — целые месяцы: расчёт — за месяц. Смена
+/// редакции с месяца годна, две редакции в один день — нет. Забытый ключ
+/// графы медстраховки — ошибка разбора, а не редакция без неё.
+#[test]
+fn the_payroll_form_is_checked() {
+    let mut wrong = Vec::new();
+    let sound = [
+        vec![payroll_form(false, "2026-01-01", None)],
+        vec![
+            payroll_form(false, "2026-01-01", Some("2026-11-30")),
+            payroll_form(true, "2026-12-01", None),
+        ],
+    ];
+    for records in &sound {
+        if let Err(error) = Rules::parse(&file_of(PAYROLL_FORM, records)) {
+            wrong.push(format!("годная форма: {error:?}"));
+        }
+    }
+    let column = |part: &str, key: &str, value: Value| {
+        let mut record = payroll_form(true, "2026-12-01", None);
+        record[part][key] = value;
+        record
+    };
+    for (case, record) in [
+        (
+            "графа с нулём впереди",
+            column("employee", "salary", json!("01.6")),
+        ),
+        (
+            "графа с точкой в конце",
+            column("employee", "hours", json!("1.15.")),
+        ),
+        ("графа — буква", column("summary", "stamp", json!("III.6"))),
+        (
+            "две графы с одним номером",
+            column("employee", "stamp", json!("1.14")),
+        ),
+        (
+            "итог совпал с графой работника",
+            column("summary", "social", json!("1.14")),
+        ),
+        (
+            "графа раздела II совпала с местами",
+            column("foreigners", "count", json!("1.20")),
+        ),
+        ("код с точкой", column("foreigners", "code", json!("11.5"))),
+        (
+            "графа кода совпала с доходом",
+            column("foreigners", "column", json!("2.2")),
+        ),
+        ("пустой код", column("foreigners", "code", json!(""))),
+        (
+            "медстраховка без итога",
+            column("summary", "health", Value::Null),
+        ),
+        (
+            "итог медстраховки без графы",
+            column("employee", "health", Value::Null),
+        ),
+        ("с середины месяца", payroll_form(false, "2026-01-02", None)),
+        (
+            "конец не в конце месяца",
+            payroll_form(false, "2026-01-01", Some("2026-11-29")),
+        ),
+    ] {
+        let got = Rules::parse(&file_of(PAYROLL_FORM, &[record]));
+        if got != Err(RulesError::Unusable(at(PAYROLL_FORM, 0))) {
+            wrong.push(format!("{case}: {got:?}"));
+        }
+    }
+    let got = Rules::parse(&file_of(
+        PAYROLL_FORM,
+        &[
+            payroll_form(false, "2026-01-01", None),
+            payroll_form(true, "2026-12-01", None),
+        ],
+    ));
+    if got
+        != Err(RulesError::Overlap {
+            kind: PAYROLL_FORM,
+            first: 0,
+            second: 1,
+        })
+    {
+        wrong.push(format!("две редакции в один день: {got:?}"));
+    }
+    let without_health = {
+        let mut record = payroll_form(false, "2026-01-01", None);
+        record["employee"]
+            .as_object_mut()
+            .expect("графы — объект")
+            .remove("health");
+        record
+    };
+    for (case, record) in [
+        ("нет ключа медстраховки", without_health),
+        (
+            "незнакомая графа",
+            column("employee", "pension", json!("1.5")),
+        ),
+        (
+            "незнакомое название",
+            with(
+                payroll_form(false, "2026-01-01", None),
+                "title",
+                json!("social"),
+            ),
+        ),
+    ] {
+        let got = Rules::parse(&file_of(PAYROLL_FORM, &[record]));
+        if !matches!(got, Err(RulesError::Malformed(_))) {
+            wrong.push(format!("{case}: {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "форма месячного расчёта: {wrong:#?}");
 }
 
 const CARRY: &str = "turnover_carry";
