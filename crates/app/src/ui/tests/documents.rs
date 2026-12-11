@@ -2997,6 +2997,23 @@ async fn settlement_file_is_given_for_services() {
         }
         None => wrong.push("нет ссылки a[download] в блоке расчётного документа".to_owned()),
     }
+    // Как выписать документ в системе ՊԵԿ — руководство сайта своего языка,
+    // новой вкладкой (задача 162; адрес — тот, где его пишет сборка,
+    // `landing::Guide::Settle`): и под файлом, и под словами, почему его нет.
+    let settle_guide = format!(
+        ".docs-detail .settlement a[href=\"{}\"][target=\"_blank\"]",
+        kvartik_core::release::settling_path(lang)
+    );
+    let guide_named = |host: &HtmlElement| {
+        host.query_selector(&settle_guide)
+            .ok()
+            .flatten()
+            .and_then(|link| link.text_content())
+            .is_some_and(|text| text.trim() == t(lang, Key::GuideSettleLink))
+    };
+    if !guide_named(&host) {
+        wrong.push("под файлом нет ссылки «Как выписать расчётный документ»".to_owned());
+    }
 
     crate::platform::set_hash(&Screen::Document(goods.id()).href());
     if !wait_for(&host, t(lang, Key::SettleFileGoods)).await {
@@ -3008,6 +3025,9 @@ async fn settlement_file_is_given_for_services() {
         .flatten();
     if link.is_some() {
         wrong.push("у акта о товарах есть ссылка на файл".to_owned());
+    }
+    if !guide_named(&host) {
+        wrong.push("под словами «файла нет» нет ссылки на руководство".to_owned());
     }
 
     drop(mounted);
@@ -3141,6 +3161,10 @@ async fn settlement_documents_are_marked_and_listed() {
     );
     if !text.contains(&settled) || !text.contains(t(lang, Key::HistorySettled)) {
         wrong.push(format!("в карточке нет «{settled}» или события истории"));
+    }
+    // Отмеченному документу руководство выписки уже не нужно (задача 162).
+    if text.contains(t(lang, Key::GuideSettleLink)) {
+        wrong.push("после отметки в карточке ссылка «Как выписать расчётный документ»".to_owned());
     }
 
     crate::platform::set_hash("#/documents");

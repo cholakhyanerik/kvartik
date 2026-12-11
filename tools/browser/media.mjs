@@ -4,7 +4,7 @@
 //
 //   node tools/browser/media.mjs [--dist crates/app/dist] [--work C:/tmp/k119]
 //                                 [--out crates/app/site/media] [--langs hy,ru,en]
-//                                 [--key [файл]] [--only tax|report]
+//                                 [--key [файл]] [--only tax|report|settle]
 //
 // Данные — пример: ИП «Ани Оринакян» с учебным ИНН 12345678, клиенты
 // «Example Studio Ltd», «Օրինակ» ՍՊԸ и ООО «Пример», банк «Example Bank»
@@ -38,6 +38,12 @@
 // 2026 года с доходом по высоким технологиям 1 500 000 ֏ — теми же числами,
 // что вписаны в форму на снимках кабинета (`landing::FILING_INCOME`), —
 // и ничего в III квартале, чтобы экран открылся на IV.
+//
+// `--only settle` (задача 162) — только карточка акта с блоком «Расчётный
+// документ в системе ՊԵԿ» для руководства расчётного документа,
+// `settle-<язык>-360.webp`: один выпущенный акт армянской фирме в драмах
+// с днём услуги сегодня и без отметки — на карточке срок выписки, кнопка
+// «Файл для системы ՊԵԿ (XML)» и поля отметки.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -60,7 +66,7 @@ const LANGS = opt("langs", "hy,ru,en").split(",");
 // `--only tax` — только снимки налога: остальные файлы и ролик остаются
 // прежними байтами, а не переснятыми без изменений в окне.
 const ONLY = opt("only", null);
-if (ONLY !== null && ONLY !== "tax" && ONLY !== "report") throw new Error(`--only: знаю tax и report, а не ${ONLY}`);
+if (ONLY !== null && !["tax", "report", "settle"].includes(ONLY)) throw new Error(`--only: знаю tax, report и settle, а не ${ONLY}`);
 // Последний день пробного периода demo-данных (`kvartik.trial` ниже).
 const TRIAL_LAST = "2026-12-04";
 // Файлы demo-ключа по порядку: основной — в папке писем продавца в OneDrive,
@@ -138,7 +144,9 @@ function rate(service) {
 }
 
 /// Выпущенный документ: `n` — номер записи, `seq` — номер в серии.
-function issued(n, { kind = "invoice", seq, client, date, service, due, items, paid = [], signed = null }) {
+/// `settled` — отметка о расчётном документе ՊԵԿ: по умолчанию выписан
+/// днём услуги, `false` — без отметки (`"settlement": null`).
+function issued(n, { kind = "invoice", seq, client, date, service, due, items, paid = [], signed = null, settled = true }) {
   const c = CLIENTS[client];
   const dollars = c.data.currency === "USD";
   return {
@@ -152,7 +160,7 @@ function issued(n, { kind = "invoice", seq, client, date, service, due, items, p
       issued: { number: { year: 2026, seq }, seller: SELLER, buyer: c.data, logo: null },
       annulled: null,
       signed,
-      settlement: { day: service, number: `Ա ${String(seq).padStart(10, "0")}` },
+      settlement: settled ? { day: service, number: `Ա ${String(seq).padStart(10, "0")}` } : null,
       payments: paid,
     },
   };
@@ -194,6 +202,17 @@ function reportRecords() {
     items: [item("Ծրագրային ապահովման մշակում, հոկտեմբեր", 900_000)], signed: "2026-11-02" }));
   out.push(issued(41, { kind: "act", seq: 2, client: "hy", date: "2026-11-27", service: "2026-11-27", due: null,
     items: [item("Ծրագրային ապահովման մշակում, նոյեմբեր", 600_000)], signed: "2026-11-30" }));
+  return stored(out);
+}
+
+/// Данные снимка карточки акта (`--only settle`): один акт армянской фирме
+/// в драмах, день услуги — сегодня (срок выписки на карточке — не прошедший),
+/// без отметки о расчётном документе: на карточке — файл и поля отметки.
+const TODAY = new Date().toLocaleDateString("sv-SE");
+function settleRecords() {
+  const out = people();
+  out.push(issued(50, { kind: "act", seq: 1, client: "hy", date: TODAY, service: TODAY, due: null,
+    items: [item("Ծրագրային ապահովման մշակում", 450_000)], settled: false }));
   return stored(out);
 }
 
@@ -401,6 +420,18 @@ async function reportShot(page, lang) {
   await shot(page, path.join(OUT, `report-${lang}-360.webp`), "section.report-section");
 }
 
+/// Карточка акта руководства расчётного документа (задача 162) — телефоном,
+/// от строки срока выписки блока «Расчётный документ в системе ՊԵԿ»: срок,
+/// файл XML, ссылка на руководство и поле серии и номера. От заголовка блока
+/// армянские слова над сроком уводили поля за край экрана (глазной прогон
+/// 2026-12-11), а блок называет подпись снимка.
+async function settleShot(page, lang) {
+  await emulate(page, 360);
+  await go(page, `#/documents/${id(50)}`, hasText(t("SettleFile", lang)));
+  await sleep(1500);
+  await shot(page, path.join(OUT, `settle-${lang}-360.webp`), "fieldset.settlement > p:not(.hint)");
+}
+
 /// Что набирает ролик: клиент своего языка, услуга и цена.
 const DEMO = {
   hy: { text: "Կայքի տեխնիկական սպասարկում, դեկտեմբեր", price: "150000" },
@@ -510,11 +541,13 @@ try {
     // Язык Chrome — языком страницы: поле даты он пишет по своему языку.
     process.env.CHROME_ARGS = `--lang=${LOCALE[lang]} --force-device-scale-factor=2`;
     const browser = await Browser.launch({ work: WORK, name: `media-${lang}`, port: 9339 });
-    const page = await open(browser, lang, ONLY === "report" ? reportRecords() : records(lang));
+    const page = await open(browser, lang,
+      ONLY === "report" ? reportRecords() : ONLY === "settle" ? settleRecords() : records(lang));
     await page.send("Emulation.setLocaleOverride", { locale: LOCALE[lang] });
     await emulate(page, 1280);
     if (KEY) await enterKey(page, lang, KEY);
     if (ONLY === "report") await reportShot(page, lang);
+    else if (ONLY === "settle") await settleShot(page, lang);
     else await taxShots(page, lang);
     if (ONLY === null) {
       await emulate(page, 1280);

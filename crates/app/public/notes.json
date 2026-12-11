@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.268",
+      "date": "2026-12-11",
+      "hy": [
+        "Փաստաթղթի քարտի «Հաշվարկային փաստաթուղթ ՊԵԿ համակարգում» բաժնում նոր հղում կա՝ «Ինչպես դուրս գրել հաշվարկային փաստաթուղթը»։ Այն բացում է kvartik.com-ի ուղեցույցը. ով, ում և երբ է դուրս գրում «հաշիվ վավերագիր», ինչպես ներբեռնել Kvartik-ի ֆայլը ՊԵԿ համակարգ որպես սևագիր, ստորագրել և նշել սերիա-համարը։"
+      ],
+      "ru": [
+        "В карточке документа, в блоке «Расчётный документ в системе ՊԵԿ», появилась ссылка «Как выписать расчётный документ». Она открывает руководство на kvartik.com: кто, кому и когда выписывает «հաշիվ վավերագիր», как загрузить файл Kvartik в систему КГД (ՊԵԿ) черновиком, подписать и отметить серию и номер."
+      ],
+      "en": [
+        "On a document's card, in the “Settlement document in the SRC system” block, there's a new link, “How to issue a settlement document”. It opens a guide on kvartik.com: who issues a “հաշիվ վավերագիր”, to whom and when, and how to upload Kvartik's file to the SRC (ՊԵԿ) system as a draft, sign it and mark its series and number."
+      ]
+    },
+    {
       "version": "0.0.267",
       "date": "2026-12-11",
       "hy": [
@@ -266,22 +279,6 @@
       "en": [
         "The website calculator, comparing the year with micro-entrepreneurship, now names a share in a company too: own 20% or more of one, and you can't be a micro-entrepreneurship entity. Check with your accountant.",
         "On the website's turnover tax page, the line above the sections now says the share condition comes from the text of the Tax Code, with the articles and the day it was checked."
-      ]
-    },
-    {
-      "version": "0.0.248",
-      "date": "2026-12-05",
-      "hy": [
-        "Ունե՞ք 20% և ավելի բաժնեմաս կազմակերպությունում։ Այդ դեպքում դուք չեք կարող համարվել նաև միկրոձեռնարկատիրության սուբյեկտ. այժմ դա ասում են պրոֆիլի ձևում միկրոձեռնարկատիրության տարիները և այդ տարվա հարկի էկրանը։ Ճշտեք հաշվապահի հետ։",
-        "Կայքում՝ շրջանառության հարկի մասին էջում, վերևի պատասխանն այժմ նշում է նաև կազմակերպությունում բաժնեմասը՝ օրենքի հոդվածներով։"
-      ],
-      "ru": [
-        "Есть доля 20 % и больше в фирме? Тогда и микропредпринимательство вам закрыто — теперь это говорят годы микропредпринимательства в форме профиля и экран налога такого года. Сверьте с бухгалтером.",
-        "На странице сайта о налоге с оборота ответ сверху называет и долю в фирме — со статьями закона."
-      ],
-      "en": [
-        "Own 20% or more of a company? Then you can't be a micro-entrepreneurship entity either — the micro-entrepreneurship years in the profile form and that year's tax screen now say so. Check with your accountant.",
-        "The answer at the top of the website's turnover tax page now names a share in a company too, with the articles of the law."
       ]
     }
   ]

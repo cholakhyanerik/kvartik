@@ -159,6 +159,10 @@ impl From<MoneyError> for AccDocError {
     }
 }
 
+/// Начало имени файла ([`file_name`]): по нему руководство расчётного
+/// документа на сайте (задача 162) говорит, какой файл искать в загрузках.
+pub const FILE_PREFIX: &str = "accdoc-";
+
 /// Имя файла — латиницей, одно на всех языках: `accdoc-Act-2026-003.xml`.
 /// `None` — документ не выпущен.
 pub fn file_name(document: &Document) -> Option<String> {
@@ -167,7 +171,7 @@ pub fn file_name(document: &Document) -> Option<String> {
         DocKind::Invoice => "Invoice",
         DocKind::Act => "Act",
     };
-    Some(format!("accdoc-{kind}-{number}.xml"))
+    Some(format!("{FILE_PREFIX}{kind}-{number}.xml"))
 }
 
 /// Файл черновика расчётного документа по выпущенному действующему документу

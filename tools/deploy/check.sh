@@ -135,7 +135,7 @@ check_landing() {
     | sed 's|^\./||; s|index\.html$||' | sort)"
   [ -n "$earlier" ] || fail "в сборке нет прежних редакций условий (terms/<день>/)"
   # shellcheck disable=SC2086 # адреса без пробелов: делить их по строкам и нужно
-  for path in "" ru/ en/ buy/ ru/buy/ en/buy/ feedback/ ru/feedback/ en/feedback/ accountants/ ru/accountants/ en/accountants/ tax/ ru/tax/ en/tax/ deadlines/ ru/deadlines/ en/deadlines/ health-insurance/ ru/health-insurance/ en/health-insurance/ file-turnover/ ru/file-turnover/ en/file-turnover/ pay-turnover/ ru/pay-turnover/ en/pay-turnover/ terms/ ru/terms/ en/terms/ privacy/ ru/privacy/ en/privacy/ $earlier; do
+  for path in "" ru/ en/ buy/ ru/buy/ en/buy/ feedback/ ru/feedback/ en/feedback/ accountants/ ru/accountants/ en/accountants/ tax/ ru/tax/ en/tax/ deadlines/ ru/deadlines/ en/deadlines/ health-insurance/ ru/health-insurance/ en/health-insurance/ file-turnover/ ru/file-turnover/ en/file-turnover/ pay-turnover/ ru/pay-turnover/ en/pay-turnover/ settlement-document/ ru/settlement-document/ en/settlement-document/ terms/ ru/terms/ en/terms/ privacy/ ru/privacy/ en/privacy/ $earlier; do
     while :; do
       code="$(curl -sS --compressed -o "$work/landing" -D "$work/landing-head" -w '%{http_code}' \
         -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' "$site/$path" || true)"

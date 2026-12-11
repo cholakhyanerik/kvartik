@@ -51,7 +51,11 @@
 //! уплатить налог с оборота» (`pay-turnover/`): единый счёт из ядра
 //! (`tax::paid::UNIFIED_ACCOUNT`), статьи НК о дне уплаты и ՀՎՀՀ, шаги по
 //! снимкам кабинета ՊԵԿ и приложения банка (`PAYING`); его адрес тоже знает
-//! программа (`release::paying_path`).
+//! программа (`release::paying_path`). Пятое (задача 162) — «Как выписать
+//! расчётный документ за услугу в системе ՊԵԿ» (`settlement-document/`):
+//! статьи НК и постановления 1257-Ն, срок — из файла правил, экран программы
+//! (`SETTLE_SHOT`), а снимки системы ՊԵԿ (`SETTLING`) — с первой настоящей
+//! загрузки человека; адрес знает и программа (`release::settling_path`).
 //!
 //! Рядом — оформление и скрипт, одним файлом каждый, с хэшем содержимого
 //! в имени (`kvartik-site-<хэш>.css` и `.js`): они кэшируются на год
@@ -84,6 +88,7 @@
 use std::fs;
 use std::path::Path;
 
+use kvartik_core::format::accdoc::FILE_PREFIX;
 use kvartik_core::format::autobackup::CHECK_AFTER_DAYS;
 use kvartik_core::format::backup::REMIND_AFTER_DAYS;
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
@@ -158,6 +163,25 @@ const SHOTS: [(&str, Key, Key); 4] = [
 /// компьютером: страница — посадочная для рекламы в Instagram и Facebook,
 /// и узкий снимок в колонке руководства читается целиком.
 const REPORT_SHOT: &str = "report";
+
+/// Экран программы на снимке руководства расчётного документа (задача 162)
+/// — карточка выпущенного акта с блоком «Расчётный документ в системе ՊԵԿ»:
+/// срок выписки, «Файл для системы ՊԵԿ (XML)» и поля отметки, телефоном на
+/// языке страницы, `settle-<язык>-360.webp`. Пишет его
+/// `tools/browser/media.mjs --only settle` на demo-данных — с днём услуги
+/// в день снимка: срок на карточке не прошедший.
+const SETTLE_SHOT: &str = "settle";
+
+/// Снимки системы ՊԵԿ руководства расчётного документа (задача 162) по
+/// порядку на странице: имя (`einvoice-<имя>.webp` во всю ширину вырезки,
+/// не шире 800 точек, и `einvoice-<имя>-360.webp`, как снимки кабинета
+/// подачи), раздел страницы (`id` шага: `login`, `upload`, `issue`), под
+/// которым он стоит, подпись — расшифровка меток — и описание (`alt`).
+/// Пока пусто: снимки системы — с первой настоящей загрузки человека
+/// (решение человека 2026-12-11), а до неё страница говорит, что их нет
+/// (`GuideSettleNotSrc`). Новый снимок — строка здесь и его слова в таблице
+/// строк; встанет он под свой шаг сам.
+const SETTLING: [(&str, &str, Key, Key); 0] = [];
 
 /// Снимки кабинета ՊԵԿ руководства подачи (задача 156) по порядку на
 /// странице: имя (`cabinet-<имя>.webp` во всю ширину вырезки, не шире 800
@@ -333,7 +357,10 @@ struct Picture {
 /// (задача 156) — экран «Числа для расчёта» на телефоне ([`REPORT_SHOT`])
 /// и снимки кабинета — во всю ширину и на 360 — по порядку [`CABINET`],
 /// у всех языков одни; для руководства уплаты (задача 163) — снимки
-/// кабинета и приложения банка по порядку [`PAYING`], тоже одни.
+/// кабинета и приложения банка по порядку [`PAYING`], тоже одни; для
+/// руководства расчётного документа (задача 162) — карточка акта на
+/// телефоне ([`SETTLE_SHOT`]) и снимки системы ՊԵԿ по порядку
+/// [`SETTLING`], одни на все языки.
 struct Media {
     webm: String,
     mp4: String,
@@ -342,6 +369,8 @@ struct Media {
     report: Picture,
     cabinet: Vec<(Picture, Picture)>,
     paying: Vec<(Picture, Picture)>,
+    settle: Picture,
+    settling: Vec<(Picture, Picture)>,
 }
 
 /// Ширина и высота картинки WebP по её заголовку (RIFF, чанк `VP8 `,
@@ -401,6 +430,13 @@ fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
             picture(dir, &mut files, &format!("pay-{name}-360.webp"))?,
         ));
     }
+    let mut settling = Vec::new();
+    for (name, _, _, _) in SETTLING {
+        settling.push((
+            picture(dir, &mut files, &format!("einvoice-{name}.webp"))?,
+            picture(dir, &mut files, &format!("einvoice-{name}-360.webp"))?,
+        ));
+    }
     let mut pages = Vec::new();
     for lang in Lang::ALL {
         let code = lang.code();
@@ -413,6 +449,7 @@ fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
             ));
         }
         let report = picture(dir, &mut files, &format!("{REPORT_SHOT}-{code}-360.webp"))?;
+        let settle = picture(dir, &mut files, &format!("{SETTLE_SHOT}-{code}-360.webp"))?;
         let webm = put(dir, &mut files, &format!("demo-{code}.webm"))?.0;
         let mp4 = put(dir, &mut files, &format!("demo-{code}.mp4"))?.0;
         pages.push((
@@ -425,6 +462,8 @@ fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
                 report,
                 cabinet: cabinet.clone(),
                 paying: paying.clone(),
+                settle,
+                settling: settling.clone(),
             },
         ));
     }
@@ -751,10 +790,22 @@ pub enum Guide {
     /// и программа (`release::paying_path`): её открывает шаг «Уплата
     /// налога», а на сайте — шаг 7 руководства подачи. Года нет, как у него.
     Pay,
+    /// Как выписать расчётный документ за услугу в системе ՊԵԿ (задача 162):
+    /// файл Kvartik ([`SETTLE_SHOT`]), вход, загрузка черновиком, подпись
+    /// и отметка; снимки системы ([`SETTLING`]) — с первой настоящей
+    /// загрузки человека. Адрес знает и программа (`release::settling_path`):
+    /// её открывает блок расчётного документа в карточке документа. Года нет.
+    Settle,
 }
 
 impl Guide {
-    pub const ALL: [Guide; 4] = [Guide::Deadlines, Guide::Health, Guide::File, Guide::Pay];
+    pub const ALL: [Guide; 5] = [
+        Guide::Deadlines,
+        Guide::Health,
+        Guide::File,
+        Guide::Pay,
+        Guide::Settle,
+    ];
 
     /// Папка руководства — часть адреса навсегда.
     const fn slug(self) -> &'static str {
@@ -763,6 +814,7 @@ impl Guide {
             Guide::Health => "health-insurance",
             Guide::File => "file-turnover",
             Guide::Pay => "pay-turnover",
+            Guide::Settle => "settlement-document",
         }
     }
 }
@@ -867,6 +919,14 @@ fn guide_name(lang: Lang, guide: Guide, checked: Option<Date>) -> Option<GuideNa
                 title: t(lang, Key::GuidePayTitle).to_owned(),
                 link: t(lang, Key::GuidePayLink).to_owned(),
                 description: t(lang, Key::GuidePayDescription).to_owned(),
+            })
+        }
+        Guide::Settle => {
+            settling(rules::armenia(), checked?)?;
+            Some(GuideName {
+                title: t(lang, Key::GuideSettleTitle).to_owned(),
+                link: t(lang, Key::GuideSettleLink).to_owned(),
+                description: t(lang, Key::GuideSettleDescription).to_owned(),
             })
         }
         Guide::Deadlines => Some(GuideName {
@@ -3283,6 +3343,7 @@ fn guide_body(lang: Lang, guide: Guide, day: Date, media: &Media) -> String {
         Guide::Health => health_guide(lang, all, year, day),
         Guide::File => filing_guide(lang, all, day, media),
         Guide::Pay => paying_guide(lang, all, day, media),
+        Guide::Settle => settling_guide(lang, all, day, media),
     }
 }
 
@@ -4221,6 +4282,230 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
             &[&i18n::date(lang, PAY_SHOTS_DAY)]
         ))
     ));
+    out
+}
+
+/// Запись срока расчётного документа (`settlement_due`) на день сверки —
+/// её источник стоит у шага «Кто, кому и когда» руководства расчётного
+/// документа (задача 162). Нет записи — нет и страницы: шаги без срока
+/// читались бы целым руководством.
+fn settling(all: &rules::Rules, day: Date) -> Option<&rules::Source> {
+    rules::on(all.settlement_due(), day).map(|due| &due.source)
+}
+
+/// Источники слов руководства расчётного документа (задача 162), которых
+/// нет в файле правил: программа по ним ничего не считает, а страница их
+/// говорит, — как у руководства уплаты (`paying_sources`). Сверены дословно
+/// по тексту arlis.am, скачанному `/print/act` 2026-12-11 (`SETTLE_CHECKED`;
+/// разведка law-researcher и сверка в главной сессии): НК — редакция
+/// «Գործում է (01.09.2026-մինչ օրս)», постановление 1257-Ն — «Գործում է
+/// (05.05.2024-մինչ օրս)» (его поправки N 1560-Ն и N 1643-Ն — с 2027-01-01,
+/// об услугах ИП без НДС в них нет). Сверили снова — сдвинуть день.
+struct SettlingSources {
+    /// ИП выписывает расчётные документы (НК, ст. 56, ч. 1) электронно
+    /// (ч. 3); не плательщик НДС налоговых счетов не выписывает, а вместо
+    /// них — «հաշիվ վավերագիր» (ст. 67, ч. 1, п. 1 и ч. 2: ч. 2 отсылает
+    /// к ч. 1; находка refuter ревью задачи 162).
+    who: rules::Source,
+    /// Чек ККМ вместо документа при услугах населению (ст. 56, ч. 2).
+    receipt: rules::Source,
+    /// Кто вправе выписывать и что документ — от имени того, кто вошёл
+    /// через систему подачи отчётности (1257-Ն, прил. 1, п. 6, 24).
+    login: rules::Source,
+    /// Документ по данным другой программы в формате ՊԵԿ (прил. 1, п. 31).
+    upload: rules::Source,
+    /// Подпись, серия-номер, неизменность подписанного, подтверждение
+    /// покупателем (прил. 1, п. 6, 12, 29, 33).
+    issue: rules::Source,
+    /// Отмена по инициативе исполнителя (НК, ст. 56, ч. 10) и её порядок
+    /// с 15 днями покупателю (1257-Ն, прил. 2, п. 5).
+    cancel: rules::Source,
+}
+
+fn settling_sources() -> SettlingSources {
+    let code = |article: &str, also: Vec<rules::Also>| rules::Source {
+        law: SETTLE_CODE.to_owned(),
+        article: article.to_owned(),
+        url: SETTLE_CODE_URL.to_owned(),
+        checked: SETTLE_CHECKED,
+        also,
+        letters: Vec::new(),
+    };
+    let decision = |article: &str| rules::Source {
+        law: SETTLE_DECISION.to_owned(),
+        article: article.to_owned(),
+        url: SETTLE_DECISION_URL.to_owned(),
+        checked: SETTLE_CHECKED,
+        also: Vec::new(),
+        letters: Vec::new(),
+    };
+    SettlingSources {
+        who: code(SETTLE_WHO, Vec::new()),
+        receipt: code(SETTLE_RECEIPT, Vec::new()),
+        login: decision(SETTLE_LOGIN),
+        upload: decision(SETTLE_UPLOAD),
+        issue: decision(SETTLE_ISSUE),
+        cancel: code(
+            SETTLE_CANCEL,
+            vec![rules::Also {
+                law: SETTLE_DECISION.to_owned(),
+                article: SETTLE_CANCEL_ORDER.to_owned(),
+                url: SETTLE_DECISION_URL.to_owned(),
+            }],
+        ),
+    }
+}
+
+/// Акты и статьи для [`settling_sources`] и день, когда их текст сверен.
+const SETTLE_CHECKED: Date =
+    Date::new(2026, 12, 11).expect("11 декабря 2026 года в календаре есть");
+const SETTLE_CODE: &str = "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք";
+const SETTLE_CODE_URL: &str = "https://www.arlis.am/hy/acts/230455";
+const SETTLE_DECISION: &str = "ՀՀ կառավարության 05.10.2017 N 1257-Ն որոշում";
+const SETTLE_DECISION_URL: &str = "https://www.arlis.am/hy/acts/192241";
+const SETTLE_WHO: &str = "հոդված 56, մասեր 1, 3; հոդված 67, մաս 1, կետ 1; մաս 2";
+const SETTLE_RECEIPT: &str = "հոդված 56, մաս 2";
+const SETTLE_LOGIN: &str = "հավելված 1, կետեր 6, 24";
+const SETTLE_UPLOAD: &str = "հավելված 1, կետ 31";
+const SETTLE_ISSUE: &str = "հավելված 1, կետեր 6, 12, 29, 33";
+const SETTLE_CANCEL: &str = "հոդված 56, մաս 10";
+const SETTLE_CANCEL_ORDER: &str = "հավելված 2, կետ 5";
+
+/// Руководство «Как выписать расчётный документ за услугу в системе ՊԵԿ»
+/// (задача 162) по правилам дня сверки `checked`: ответ сверху, строка
+/// автора, «руководство Kvartik, а не ՊԵԿ; снимков системы пока нет»,
+/// «Месяц бесплатно», оглавление, семь шагов и раздел для того, у кого
+/// документы выписывает бухгалтер. Источник — у каждого правила: кто
+/// и какой документ (НК, ст. 56, 67), срок (запись `settlement_due`), чек
+/// ККМ (ст. 56, ч. 2), вход, загрузка и подпись (1257-Ն, прил. 1), отмена
+/// (ст. 56, ч. 10 и 1257-Ն, прил. 2). Экран программы — карточка акта
+/// ([`SETTLE_SHOT`]); снимки системы ([`SETTLING`]) встают под свои шаги.
+/// Строки о дне сверки правил (`TaxPageLead`) нет: слова страницы — не
+/// только из файла правил, как у руководства уплаты.
+fn settling_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) -> String {
+    let Some(due) = settling(all, checked) else {
+        return String::new();
+    };
+    let text = |key: Key| escape(t(lang, key));
+    let sources = settling_sources();
+    let paragraph = |key: Key| format!("        <p>{}</p>\n", text(key));
+    let sourced = |words: &str, source: &rules::Source| {
+        format!(
+            "        <p>{}<br />\n{}        </p>\n",
+            escape(words),
+            tax_source(lang, source)
+        )
+    };
+    // Снимки системы ՊԵԿ шага `step` — по порядку [`SETTLING`].
+    let system = |step: &str| -> String {
+        SETTLING
+            .iter()
+            .zip(&media.settling)
+            .filter(|((_, at, _, _), _)| *at == step)
+            .map(|((_, _, caption, alt), (full, phone))| {
+                cabinet_figure(full, phone, t(lang, *alt), t(lang, *caption))
+            })
+            .collect()
+    };
+    let card = format!(
+        r#"        <figure class="app">
+          <img src="/{url}" width="{w}" height="{h}" alt="{alt}" loading="lazy" decoding="async" />
+          <figcaption>{caption}</figcaption>
+        </figure>
+"#,
+        url = media.settle.url,
+        w = media.settle.width,
+        h = media.settle.height,
+        alt = text(Key::GuideSettleShotCardAlt),
+        caption = text(Key::GuideSettleShotCard),
+    );
+    let sections = [
+        (
+            "who",
+            Key::GuideSettleWho,
+            format!(
+                "{}{}{}",
+                sourced(t(lang, Key::GuideSettleWhoText), &sources.who),
+                sourced(t(lang, Key::GuideSettleDueText), due),
+                sourced(t(lang, Key::GuideSettleReceiptText), &sources.receipt),
+            ),
+        ),
+        (
+            "file",
+            Key::GuideSettleFile,
+            format!(
+                "        <p>{}</p>\n{card}{}",
+                escape(&fill(t(lang, Key::GuideSettleFileText), &[FILE_PREFIX])),
+                paragraph(Key::GuideSettleFileNone),
+            ),
+        ),
+        (
+            "login",
+            Key::GuideSettleLogin,
+            format!(
+                "{}{}",
+                sourced(t(lang, Key::GuideSettleLoginText), &sources.login),
+                system("login"),
+            ),
+        ),
+        (
+            "upload",
+            Key::GuideSettleUpload,
+            format!(
+                "{}{}",
+                sourced(t(lang, Key::GuideSettleUploadText), &sources.upload),
+                system("upload"),
+            ),
+        ),
+        (
+            "issue",
+            Key::GuideSettleIssue,
+            format!(
+                "{}{}",
+                sourced(t(lang, Key::GuideSettleIssueText), &sources.issue),
+                system("issue"),
+            ),
+        ),
+        (
+            "mark",
+            Key::GuideSettleMark,
+            paragraph(Key::GuideSettleMarkText),
+        ),
+        (
+            "mistake",
+            Key::GuideSettleMistake,
+            sourced(t(lang, Key::GuideSettleMistakeText), &sources.cancel),
+        ),
+        (
+            "accountant",
+            Key::GuideSettleAccountant,
+            paragraph(Key::GuideSettleAccountantText),
+        ),
+    ];
+    // Под оговоркой — то же предложение, что у руководств подачи и уплаты:
+    // у кого Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно».
+    let mut out = format!(
+        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
+        text(Key::GuideSettleAnswer),
+        byline(lang),
+        text(Key::GuideSettleNotSrc),
+        url(lang),
+        text(Key::GuideFileFree),
+        text(Key::TaxPageContents),
+    );
+    for (id, heading, _) in &sections {
+        out.push_str(&format!(
+            "            <li><a href=\"#{id}\">{}</a></li>\n",
+            text(*heading)
+        ));
+    }
+    out.push_str("          </ul>\n        </nav>\n");
+    for (id, heading, html) in sections {
+        out.push_str(&format!(
+            "        <h2 id=\"{id}\">{}</h2>\n{html}",
+            text(heading)
+        ));
+    }
     out
 }
 
@@ -5587,6 +5872,10 @@ mod tests {
                 .collect(),
             paying: (0..u8::try_from(PAYING.len()).expect("снимков меньше 256"))
                 .map(|n| (picture(70 + n, 540, 600), picture(90 + n, 360, 400)))
+                .collect(),
+            settle: picture(21, 720, 1560),
+            settling: (0..u8::try_from(SETTLING.len()).expect("снимков меньше 256"))
+                .map(|n| (picture(110 + n, 800, 400), picture(130 + n, 360, 180)))
                 .collect(),
         }
     });
@@ -8230,14 +8519,19 @@ mod tests {
     }
 
     /// Снимков и роликов на язык: постер, четыре экрана на двух ширинах,
-    /// экран «Числа для расчёта» руководства подачи, WebM и MP4.
-    const MEDIA_PER_LANG: usize = 1 + 2 * SHOTS.len() + 1 + 2;
+    /// экран «Числа для расчёта» руководства подачи, карточка акта
+    /// руководства расчётного документа, WebM и MP4.
+    const MEDIA_PER_LANG: usize = 1 + 2 * SHOTS.len() + 1 + 1 + 2;
 
     /// Снимков кабинета — на все языки одни: во всю ширину и на 360.
     const CABINET_FILES: usize = 2 * CABINET.len();
 
     /// Снимков руководства уплаты (задача 163) — тоже одни: полный и 360.
     const PAYING_FILES: usize = 2 * PAYING.len();
+
+    /// Снимков системы ՊԵԿ руководства расчётного документа (задача 162) —
+    /// одни на все языки: полный и 360 (пока ни одного).
+    const SETTLING_FILES: usize = 2 * SETTLING.len();
 
     impl Drop for Temp {
         fn drop(&mut self) {
@@ -8392,6 +8686,10 @@ mod tests {
                 &format!("site/{MEDIA}/{REPORT_SHOT}-{code}-360.webp"),
                 &webp(720, 1560),
             );
+            temp.put_bytes(
+                &format!("site/{MEDIA}/{SETTLE_SHOT}-{code}-360.webp"),
+                &webp(720, 1560),
+            );
         }
         for (name, _, _) in CABINET {
             temp.put_bytes(
@@ -8408,6 +8706,16 @@ mod tests {
             temp.put_bytes(
                 &format!("site/{MEDIA}/pay-{name}-360.webp"),
                 &webp(360, 400),
+            );
+        }
+        for (name, _, _, _) in SETTLING {
+            temp.put_bytes(
+                &format!("site/{MEDIA}/einvoice-{name}.webp"),
+                &webp(800, 400),
+            );
+            temp.put_bytes(
+                &format!("site/{MEDIA}/einvoice-{name}-360.webp"),
+                &webp(360, 180),
             );
         }
         let real = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -8533,6 +8841,7 @@ mod tests {
                 + MEDIA_PER_LANG * Lang::ALL.len()
                 + CABINET_FILES
                 + PAYING_FILES
+                + SETTLING_FILES
                 + MARKS.len(),
             "{written:?}"
         );
@@ -9712,6 +10021,20 @@ mod tests {
                     page.report.width, page.report.height
                 ));
             }
+            if page.settle.width != 720 || page.settle.height != 1560 {
+                wrong.push(format!(
+                    "{lang:?}: карточка акта {}×{}, а не телефон 360 точек",
+                    page.settle.width, page.settle.height
+                ));
+            }
+            for ((name, step, _, _), (full, phone)) in SETTLING.iter().zip(&page.settling) {
+                if full.width > 800 || phone.width != 360 || phone.width > full.width {
+                    wrong.push(format!(
+                        "{lang:?} einvoice-{name} ({step}): {}×{} и {}×{}",
+                        full.width, full.height, phone.width, phone.height
+                    ));
+                }
+            }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
@@ -10070,6 +10393,211 @@ mod tests {
                 .expect("язык страницы");
             if !html.contains(&format!("href=\"{}\"", guide_path(lang, Guide::Pay))) {
                 wrong.push(format!("{page}: в подвале нет руководства уплаты"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководство расчётного документа (задача 162): у каждого правила —
+    /// акт ссылкой и день сверки — кто и какой документ (НК, ст. 56, 67),
+    /// срок (запись `settlement_due`), чек ККМ (ст. 56, ч. 2), вход,
+    /// загрузка и подпись (1257-Ն, прил. 1), отмена (ст. 56, ч. 10 и 1257-Ն,
+    /// прил. 2 — две ссылки); ответ, «не ՊԵԿ и снимков системы пока нет»,
+    /// начало имени файла из ядра, семь шагов и раздел бухгалтера; ни одного
+    /// незаполненного шаблона.
+    #[test]
+    fn the_settling_guide_takes_every_rule_from_its_source() {
+        assert_eq!(
+            [
+                SETTLE_WHO,
+                SETTLE_RECEIPT,
+                SETTLE_LOGIN,
+                SETTLE_UPLOAD,
+                SETTLE_ISSUE,
+                SETTLE_CANCEL,
+                SETTLE_CANCEL_ORDER,
+            ],
+            [
+                "հոդված 56, մասեր 1, 3; հոդված 67, մաս 1, կետ 1; մաս 2",
+                "հոդված 56, մաս 2",
+                "հավելված 1, կետեր 6, 24",
+                "հավելված 1, կետ 31",
+                "հավելված 1, կետեր 6, 12, 29, 33",
+                "հոդված 56, մաս 10",
+                "հավելված 2, կետ 5",
+            ],
+            "статьи страницы сверены по тексту 2026-12-11: сменились — сверить слова"
+        );
+        let all = rules::armenia();
+        let day = checked().expect("правила сверены");
+        let due = settling(all, day).expect("запись срока есть");
+        let sources = settling_sources();
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::Settle);
+            let checked_on = |date: Date| {
+                escape(&fill(
+                    t(lang, Key::TaxPageChecked),
+                    &[&i18n::date(lang, date)],
+                ))
+            };
+            for (id, source, what) in [
+                ("who", &sources.who, "кто и какой документ"),
+                ("who", due, "срок"),
+                ("who", &sources.receipt, "чек ККМ"),
+                ("login", &sources.login, "вход"),
+                ("upload", &sources.upload, "загрузка"),
+                ("issue", &sources.issue, "подпись"),
+                ("mistake", &sources.cancel, "отмена"),
+            ] {
+                let section = filing_section(&html, id);
+                if !section.contains(&source_links(source))
+                    || !section.contains(&checked_on(source.checked))
+                {
+                    wrong.push(format!("{lang:?}: у раздела «{what}» нет источника"));
+                }
+            }
+            let mistake = filing_section(&html, "mistake");
+            if !mistake.contains(SETTLE_CODE_URL) || !mistake.contains(SETTLE_DECISION_URL) {
+                wrong.push(format!("{lang:?}: у отмены нет одного из двух актов"));
+            }
+            for (want, what) in [
+                (escape(t(lang, Key::GuideSettleAnswer)), "ответ"),
+                (escape(t(lang, Key::GuideSettleNotSrc)), "не страница ՊԵԿ"),
+                (escape(t(lang, Key::GuideSettleFileNone)), "файла нет"),
+            ] {
+                if !html.contains(&want) {
+                    wrong.push(format!("{lang:?}: нет — {what}"));
+                }
+            }
+            if !filing_section(&html, "file").contains(&escape(FILE_PREFIX)) {
+                wrong.push(format!("{lang:?}: нет начала имени файла из ядра"));
+            }
+            let steps = html.matches("<h2 id=").count();
+            if steps != 8 {
+                wrong.push(format!(
+                    "{lang:?}: разделов {steps}, а не семь шагов и бухгалтер"
+                ));
+            }
+            if html.contains("{}") {
+                wrong.push(format!("{lang:?}: незаполненный шаблон"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководство расчётного документа называет места в программе словами
+    /// окна (задача 162): блок карточки, кнопку файла, срок, поля и кнопки
+    /// отметки, чек ККМ — в кавычках языка. Подпись в окне сменилась — слова
+    /// страницы тоже, иначе человек ищет кнопку, которой нет.
+    #[test]
+    fn the_settling_guide_names_the_window_in_its_words() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::Settle);
+            let quoted = |words: &str| match lang {
+                Lang::En => format!("“{words}”"),
+                Lang::Ru | Lang::Am => format!("«{words}»"),
+            };
+            let words = [
+                quoted(t(lang, Key::SettleTitle)),
+                quoted(t(lang, Key::SettleFile)),
+                quoted(&fill(t(lang, Key::SettleDueOn), &["…"])),
+                quoted(t(lang, Key::SettleReceipt)),
+                quoted(t(lang, Key::SettleNumber)),
+                quoted(t(lang, Key::SettleDate)),
+                quoted(t(lang, Key::SettleMark)),
+                quoted(t(lang, Key::SignRemove)),
+                quoted(t(lang, Key::DocAnnul)),
+            ];
+            for want in words {
+                if !html.contains(&escape(&want)) {
+                    wrong.push(format!("{lang:?}: нет слов окна {want}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Экран Kvartik руководства расчётного документа (задача 162) — под
+    /// шагом «Файл в Kvartik»: снимок своего языка с размером, по мере
+    /// прокрутки, с описанием и подписью; снимков системы ՊԵԿ — столько,
+    /// сколько в [`SETTLING`], и каждый под своим шагом.
+    #[test]
+    fn the_settling_guide_shows_the_card_and_leaves_room_for_the_system() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::Settle);
+            let file = filing_section(&html, "file");
+            let card = MEDIA_SAMPLE.settle.clone();
+            for (ok, what) in [
+                (
+                    file.contains(&format!("<img src=\"/{}\"", card.url)),
+                    "нет снимка",
+                ),
+                (
+                    file.contains(&format!(
+                        "width=\"{}\" height=\"{}\"",
+                        card.width, card.height
+                    )),
+                    "нет размера",
+                ),
+                (file.contains("loading=\"lazy\""), "качается сразу"),
+                (
+                    file.contains(&format!(
+                        "alt=\"{}\"",
+                        escape(t(lang, Key::GuideSettleShotCardAlt))
+                    )),
+                    "нет описания",
+                ),
+                (
+                    file.contains(&escape(t(lang, Key::GuideSettleShotCard))),
+                    "нет подписи",
+                ),
+            ] {
+                if !ok {
+                    wrong.push(format!("{lang:?}: карточка — {what}"));
+                }
+            }
+            for ((name, step, _, _), (full, _)) in SETTLING.iter().zip(&MEDIA_SAMPLE.settling) {
+                if !filing_section(&html, step).contains(&full.url) {
+                    wrong.push(format!("{lang:?}: снимок {name} не под шагом {step}"));
+                }
+            }
+            if html.matches("<figure").count() != 1 + SETTLING.len() {
+                wrong.push(format!("{lang:?}: снимков не столько, сколько задано"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководство расчётного документа открывают программа (блок
+    /// расчётного документа в карточке — по `release::settling_path`)
+    /// и подвал каждой страницы — по адресу, где сборка его пишет.
+    #[test]
+    fn every_link_leads_to_the_settling_guide() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let path = guide_path(lang, Guide::Settle);
+            if path != kvartik_core::release::settling_path(lang) {
+                wrong.push(format!(
+                    "{lang:?}: программа ведёт на {}, а страница — {path}",
+                    kvartik_core::release::settling_path(lang)
+                ));
+            }
+            if guide_name(lang, Guide::Settle, checked()).is_none() {
+                wrong.push(format!("{lang:?}: страницы руководства нет"));
+            }
+        }
+        for (page, html) in every_page() {
+            let lang = Lang::ALL
+                .into_iter()
+                .find(|lang| page.starts_with(&format!("{lang:?} ")))
+                .expect("язык страницы");
+            if !html.contains(&format!("href=\"{}\"", guide_path(lang, Guide::Settle))) {
+                wrong.push(format!(
+                    "{page}: в подвале нет руководства расчётного документа"
+                ));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

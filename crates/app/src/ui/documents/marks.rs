@@ -467,6 +467,18 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
             _ => event.prevent_default(),
         }
     };
+    // Как выписать документ в системе ՊԵԿ — руководство сайта на языке окна
+    // (задача 162), новой вкладкой: и под файлом, и под словами, почему его
+    // нет, — тогда документ заполняют в системе сами.
+    let guide = move || {
+        view! {
+            <p class="hint">
+                <a href=move || kvartik_core::release::settling_path(lang.get()) target="_blank" rel="noopener">
+                    {tr(lang, Key::GuideSettleLink)}
+                </a>
+            </p>
+        }
+    };
     move || {
         let key = match checked.get()? {
             None => {
@@ -489,6 +501,7 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
                             {icon(Icon::Download)}
                             <span>{tr(lang, Key::SettleFile)}</span>
                         </a>
+                        {guide()}
                     }
                     .into_any(),
                 );
@@ -510,6 +523,6 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
             // У выпущенного действующего документа этого не бывает.
             Some(AccDocError::NotIssued | AccDocError::Overflow) => return None,
         };
-        Some(view! { <p class="hint">{tr(lang, key)}</p> }.into_any())
+        Some(view! { <p class="hint">{tr(lang, key)}</p> {guide()} }.into_any())
     }
 }
