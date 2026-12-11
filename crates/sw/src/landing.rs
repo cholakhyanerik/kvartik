@@ -47,7 +47,11 @@
 //! Третье (задача 156) — «Как подать расчёт самому» (`file-turnover/`):
 //! шаги по снимкам кабинета ՊԵԿ (`CABINET`) и экрану программы
 //! (`REPORT_SHOT`), номера строк и срок — из файла правил; его адрес знает
-//! и программа (`release::filing_path`).
+//! и программа (`release::filing_path`). Четвёртое (задача 163) — «Как
+//! уплатить налог с оборота» (`pay-turnover/`): единый счёт из ядра
+//! (`tax::paid::UNIFIED_ACCOUNT`), статьи НК о дне уплаты и ՀՎՀՀ, шаги по
+//! снимкам кабинета ՊԵԿ и приложения банка (`PAYING`); его адрес тоже знает
+//! программа (`release::paying_path`).
 //!
 //! Рядом — оформление и скрипт, одним файлом каждый, с хэшем содержимого
 //! в имени (`kvartik-site-<хэш>.css` и `.js`): они кэшируются на год
@@ -93,6 +97,7 @@ use kvartik_core::release::{
     SELLER_TIN, TELEGRAM, buy_path, feedback_path, mailto,
 };
 use kvartik_core::tax::deadlines::Kind;
+use kvartik_core::tax::paid::UNIFIED_ACCOUNT;
 use kvartik_core::tax::{calendar, deadlines, example, rules, turnover};
 
 use super::{digest, legal};
@@ -200,6 +205,82 @@ const CABINET_DAY: Date = Date::new(2026, 12, 7).expect("7 декабря 2026 �
 const FILING_INCOME: i64 = 1_500_000;
 const FILING_TAX: i64 = 15_000;
 
+/// Снимки руководства уплаты (задача 163) по порядку на странице: имя
+/// (`pay-<имя>.webp` и `pay-<имя>-360.webp`), подпись — расшифровка меток
+/// на снимке, — описание (`alt`) и чей это экран: кабинет ՊԵԿ — во всю
+/// ширину вырезки, как снимки подачи, приложение банка — телефоном
+/// ([`Screen`]). Один снимок на три языка: кабинет и приложение
+/// по-армянски, а слова — у подписи. Пишет их `tools/cabinet.py --pay` из
+/// снимков человека 2026-12-11, которых в репозитории нет: на них имя,
+/// ՀՎՀՀ, счёт и остаток — скрипт заливает их сплошным цветом и срезает.
+/// Шаги банка — только по снимкам настоящего приложения (решение человека
+/// 2026-12-11): другой банк — новые снимки здесь, а не слова по справке.
+const PAYING: [(&str, Key, Key, Screen); 7] = [
+    (
+        "cabinet",
+        Key::GuidePayShotCabinet,
+        Key::GuidePayShotCabinetAlt,
+        Screen::Desktop,
+    ),
+    (
+        "order",
+        Key::GuidePayShotOrder,
+        Key::GuidePayShotOrderAlt,
+        Screen::Desktop,
+    ),
+    (
+        "home",
+        Key::GuidePayShotHome,
+        Key::GuidePayShotHomeAlt,
+        Screen::Phone,
+    ),
+    (
+        "transfer",
+        Key::GuidePayShotTransfer,
+        Key::GuidePayShotTransferAlt,
+        Screen::Phone,
+    ),
+    (
+        "budget",
+        Key::GuidePayShotBudget,
+        Key::GuidePayShotBudgetAlt,
+        Screen::Phone,
+    ),
+    (
+        "form",
+        Key::GuidePayShotForm,
+        Key::GuidePayShotFormAlt,
+        Screen::Phone,
+    ),
+    (
+        "payer",
+        Key::GuidePayShotPayer,
+        Key::GuidePayShotPayerAlt,
+        Screen::Phone,
+    ),
+];
+
+/// Чей экран на снимке руководства уплаты: кабинет на компьютере — во всю
+/// ширину вырезки (`cabinet_figure`), приложение на телефоне — узкой
+/// колонкой телефона, как экран Kvartik у подачи (`phone_figure`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Screen {
+    Desktop,
+    Phone,
+}
+
+/// День снимков руководства уплаты (задача 163): кабинет и приложение
+/// меняются без нас, и страница называет его под шагами (Правило 6).
+const PAY_SHOTS_DAY: Date = Date::new(2026, 12, 11).expect("11 декабря 2026 года в календаре есть");
+
+/// Надписи страницы платёжного поручения кабинета ՊԵԿ на день снимков
+/// (снимок `order`): комиссия (միջնորդավճար) — сотыми процента, 0,17 %, —
+/// и час, после которого платёж кабинет покажет в следующий рабочий день.
+/// Страница говорит их словами кабинета; другие на новых снимках — числа
+/// здесь.
+const PAY_CABINET_FEE: i64 = 17;
+const PAY_CABINET_AFTER: &str = "17:00";
+
 /// Папка логотипов платёжных систем рядом с `landing.css` (задача 90):
 /// их сборка кладёт в корень сайта под именем с хэшем содержимого, как
 /// снимки (`MEDIA`).
@@ -235,7 +316,8 @@ struct Picture {
 /// — телефон и компьютер — по порядку [`SHOTS`]; для руководства подачи
 /// (задача 156) — экран «Числа для расчёта» на телефоне ([`REPORT_SHOT`])
 /// и снимки кабинета — во всю ширину и на 360 — по порядку [`CABINET`],
-/// у всех языков одни.
+/// у всех языков одни; для руководства уплаты (задача 163) — снимки
+/// кабинета и приложения банка по порядку [`PAYING`], тоже одни.
 struct Media {
     webm: String,
     mp4: String,
@@ -243,6 +325,7 @@ struct Media {
     shots: Vec<(Picture, Picture)>,
     report: Picture,
     cabinet: Vec<(Picture, Picture)>,
+    paying: Vec<(Picture, Picture)>,
 }
 
 /// Ширина и высота картинки WebP по её заголовку (RIFF, чанк `VP8 `,
@@ -295,6 +378,13 @@ fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
             picture(dir, &mut files, &format!("cabinet-{name}-360.webp"))?,
         ));
     }
+    let mut paying = Vec::new();
+    for (name, _, _, _) in PAYING {
+        paying.push((
+            picture(dir, &mut files, &format!("pay-{name}.webp"))?,
+            picture(dir, &mut files, &format!("pay-{name}-360.webp"))?,
+        ));
+    }
     let mut pages = Vec::new();
     for lang in Lang::ALL {
         let code = lang.code();
@@ -318,6 +408,7 @@ fn media(dir: &Path) -> Result<(Blobs, Vec<(Lang, Media)>), String> {
                 shots,
                 report,
                 cabinet: cabinet.clone(),
+                paying: paying.clone(),
             },
         ));
     }
@@ -639,10 +730,15 @@ pub enum Guide {
     /// и шаг «Подача расчёта». Года в заголовке нет: форма та же, пока её
     /// не сменит приказ, а день снимков страница называет.
     File,
+    /// Как уплатить налог с оборота (задача 163): единый счёт и шаги по
+    /// снимкам кабинета ՊԵԿ и приложения банка ([`PAYING`]). Адрес знает
+    /// и программа (`release::paying_path`): её открывает шаг «Уплата
+    /// налога», а на сайте — шаг 7 руководства подачи. Года нет, как у него.
+    Pay,
 }
 
 impl Guide {
-    pub const ALL: [Guide; 3] = [Guide::Deadlines, Guide::Health, Guide::File];
+    pub const ALL: [Guide; 4] = [Guide::Deadlines, Guide::Health, Guide::File, Guide::Pay];
 
     /// Папка руководства — часть адреса навсегда.
     const fn slug(self) -> &'static str {
@@ -650,6 +746,7 @@ impl Guide {
             Guide::Deadlines => "deadlines",
             Guide::Health => "health-insurance",
             Guide::File => "file-turnover",
+            Guide::Pay => "pay-turnover",
         }
     }
 }
@@ -746,6 +843,14 @@ fn guide_name(lang: Lang, guide: Guide, checked: Option<Date>) -> Option<GuideNa
                 title: t(lang, Key::GuideFileTitle).to_owned(),
                 link: t(lang, Key::GuideFileLink).to_owned(),
                 description: t(lang, Key::GuideFileDescription).to_owned(),
+            })
+        }
+        Guide::Pay => {
+            paying(rules::armenia(), checked?)?;
+            Some(GuideName {
+                title: t(lang, Key::GuidePayTitle).to_owned(),
+                link: t(lang, Key::GuidePayLink).to_owned(),
+                description: t(lang, Key::GuidePayDescription).to_owned(),
             })
         }
         Guide::Deadlines => Some(GuideName {
@@ -3161,6 +3266,7 @@ fn guide_body(lang: Lang, guide: Guide, day: Date, media: &Media) -> String {
         Guide::Deadlines => deadlines_guide(lang, all, year, day),
         Guide::Health => health_guide(lang, all, year, day),
         Guide::File => filing_guide(lang, all, day, media),
+        Guide::Pay => paying_guide(lang, all, day, media),
     }
 }
 
@@ -3771,10 +3877,19 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
         (
             "pay",
             Key::GuideFilePay,
+            // Как платить по шагам — руководство уплаты (задача 163), если
+            // его страница есть.
             format!(
-                "{}{}",
+                "{}{}{}",
                 sourced(&fill(t(lang, Key::GuideFilePayText), &[&days]), filing.due),
                 sourced(t(lang, Key::GuideFilePayHow), &sources.account),
+                guide_name(lang, Guide::Pay, Some(checked))
+                    .map(|name| format!(
+                        "        <p><a href=\"{}\">{}</a></p>\n",
+                        guide_path(lang, Guide::Pay),
+                        escape(&name.link)
+                    ))
+                    .unwrap_or_default(),
             ),
         ),
         (
@@ -3844,6 +3959,242 @@ fn cabinet_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str) -> 
         alt = escape(alt),
         caption = escape(caption),
     )
+}
+
+/// Снимок экрана телефона (руководство уплаты, задача 163): узкой колонкой
+/// телефона, как экран Kvartik у подачи (`.guide figure.app`, 18rem), —
+/// ссылкой на полный файл (его открывают и увеличивают), с выбором ширины по
+/// плотности экрана (`srcset`: 360 точек и полный, 540) и размером
+/// в разметке, по мере прокрутки. Подпись — расшифровка номеров меток.
+fn phone_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str) -> String {
+    format!(
+        r#"        <figure class="app">
+          <a href="/{full}"><img src="/{full}" srcset="/{phone} {pw}w, /{full} {fw}w" sizes="18rem" width="{fw}" height="{fh}" alt="{alt}" loading="lazy" decoding="async" /></a>
+          <figcaption>{caption}</figcaption>
+        </figure>
+"#,
+        full = full.url,
+        phone = phone.url,
+        pw = phone.width,
+        fw = full.width,
+        fh = full.height,
+        alt = escape(alt),
+        caption = escape(caption),
+    )
+}
+
+/// Запись срока расчёта и уплаты (`turnover_due`) на день сверки — её дни
+/// говорит ответ руководства уплаты (задача 163), а источник стоит у шага
+/// «Сколько и до какого дня». Нет записи — нет и страницы: руководство без
+/// срока читалось бы целым.
+fn paying(all: &rules::Rules, day: Date) -> Option<&rules::Source> {
+    rules::on(all.turnover_due(), day).map(|due| &due.source)
+}
+
+/// Источники слов руководства уплаты (задача 163), которых нет в файле
+/// правил: программа по ним ничего не считает, а страница их говорит, —
+/// как у руководства подачи (`filing_sources`). Сверены по тексту НК на
+/// arlis.am, редакция «Գործում է (01.09.2026-մինչ օրս)», скачанного
+/// `/print/act` 2026-12-11 (`PAY_CHECKED`); сверили снова — сдвинуть день.
+struct PayingSources {
+    /// Уплата налога — день зачисления на единый счёт (НК, ст. 18, ч. 4):
+    /// главная статья страницы (решение человека 2026-12-11).
+    day: rules::Source,
+    /// Платят на единый счёт, назначение платежа не учитывается,
+    /// плательщика узнают прежде всего по ՀՎՀՀ, а чужой ՀՎՀՀ гасит чужой
+    /// налог без возврата (ст. 18, ч. 5, п. 1 и 2; ч. 6; п. 1 — с ревью
+    /// налога задачи 163: на нём стоит первое предложение абзаца), и ՀՎՀՀ —
+    /// в его поле, а не в назначении: так просит ՊԵԿ
+    /// (новость src.am от 22.08.2025, `getNews/1154` — о налоге с аренды
+    /// у физлиц, но о том же поле банка).
+    payer: rules::Source,
+    /// Другие долги гасятся раньше (ст. 325, ч. 5 и 6) — одной фразой
+    /// (решение человека 2026-12-11).
+    debts: rules::Source,
+}
+
+fn paying_sources() -> PayingSources {
+    let code = "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք";
+    let url = "https://www.arlis.am/hy/acts/230455";
+    let source = |article: &str, also: Vec<rules::Also>| rules::Source {
+        law: code.to_owned(),
+        article: article.to_owned(),
+        url: url.to_owned(),
+        checked: PAY_CHECKED,
+        also,
+        letters: Vec::new(),
+    };
+    PayingSources {
+        day: source(PAY_DAY, Vec::new()),
+        payer: source(
+            PAY_PAYER,
+            vec![rules::Also {
+                law: "ՀՀ պետական եկամուտների կոմիտե".to_owned(),
+                article: "նորություն, 22.08.2025".to_owned(),
+                url: "https://www.src.am/am/getNews/1154".to_owned(),
+            }],
+        ),
+        debts: source(PAY_DEBTS, Vec::new()),
+    }
+}
+
+/// Статьи НК для [`paying_sources`] и день, когда их текст и новость ՊԵԿ
+/// сверены.
+const PAY_CHECKED: Date = Date::new(2026, 12, 11).expect("11 декабря 2026 года в календаре есть");
+const PAY_DAY: &str = "հոդված 18, մաս 4";
+const PAY_PAYER: &str = "հոդված 18, մաս 5, կետեր 1, 2; մաս 6";
+const PAY_DEBTS: &str = "հոդված 325, մասեր 5, 6";
+
+/// Руководство «Как уплатить налог с оборота» (задача 163) по правилам дня
+/// сверки `checked`: ответ сверху — дни срока (`turnover_days`, как у
+/// подачи), единый счёт (`UNIFIED_ACCOUNT`, из ядра) и день уплаты — день
+/// зачисления; под ним — что это руководство Kvartik, а не ՊԵԿ и не банка,
+/// и что на снимках пример и личное закрыто; оглавление; семь шагов:
+/// сумма и срок в Kvartik (срок — с источником записи `turnover_due`), куда
+/// и с каким ՀՎՀՀ (ст. 18, ч. 5–6, новость ՊԵԿ; другие долги — ст. 325),
+/// когда (ст. 18, ч. 4), кабинет ՊԵԿ и Fastbank — по снимкам ([`PAYING`]),
+/// другой банк — без шагов, отметка уплаты в Kvartik; день снимков.
+/// Строки о дне сверки правил (`TaxPageLead`) у страницы нет: её числа —
+/// не только из файла правил (счёт — ՊԵԿ, комиссия — кабинет), а у каждого
+/// правила свой источник с днём.
+fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) -> String {
+    let (Some(due), Some(days)) = (paying(all, checked), turnover_days(lang, all, checked)) else {
+        return String::new();
+    };
+    let text = |key: Key| escape(t(lang, key));
+    let sources = paying_sources();
+    let shot = |index: usize| {
+        let (_, caption, alt, screen) = PAYING[index];
+        let caption = match caption {
+            Key::GuidePayShotForm => fill(t(lang, caption), &[UNIFIED_ACCOUNT]),
+            _ => t(lang, caption).to_owned(),
+        };
+        media
+            .paying
+            .get(index)
+            .map(|(full, phone)| match screen {
+                Screen::Desktop => cabinet_figure(full, phone, t(lang, alt), &caption),
+                Screen::Phone => phone_figure(full, phone, t(lang, alt), &caption),
+            })
+            .unwrap_or_default()
+    };
+    let paragraph = |key: Key| format!("        <p>{}</p>\n", text(key));
+    let filled =
+        |key: Key, with: &[&str]| format!("        <p>{}</p>\n", escape(&fill(t(lang, key), with)));
+    let sourced = |words: &str, source: &rules::Source| {
+        format!(
+            "        <p>{}<br />\n{}        </p>\n",
+            escape(words),
+            tax_source(lang, source)
+        )
+    };
+    let fee = i18n::percent(lang, PAY_CABINET_FEE);
+    let sections = [
+        (
+            "amount",
+            Key::GuidePayAmount,
+            format!(
+                "{}{}",
+                paragraph(Key::GuidePayAmountText),
+                sourced(&fill(t(lang, Key::GuideFilePayText), &[&days]), due),
+            ),
+        ),
+        (
+            "account",
+            Key::GuidePayAccount,
+            format!(
+                "{}{}",
+                sourced(
+                    &fill(t(lang, Key::GuidePayAccountText), &[UNIFIED_ACCOUNT]),
+                    &sources.payer
+                ),
+                sourced(t(lang, Key::GuidePayDebtsText), &sources.debts),
+            ),
+        ),
+        (
+            "when",
+            Key::GuidePayWhen,
+            sourced(
+                &fill(t(lang, Key::GuidePayWhenText), &[PAY_CABINET_AFTER]),
+                &sources.day,
+            ),
+        ),
+        (
+            "cabinet",
+            Key::GuidePayCabinet,
+            format!(
+                "{}{}{}{}{}",
+                paragraph(Key::GuidePayCabinetText),
+                shot(0),
+                filled(Key::GuidePayOrderText, &[UNIFIED_ACCOUNT]),
+                filled(Key::GuidePayCabinetNotes, &[&fee, PAY_CABINET_AFTER]),
+                shot(1),
+            ),
+        ),
+        (
+            "bank",
+            Key::GuidePayBank,
+            format!(
+                "{}{}{}{}{}{}{}{}{}{}{}",
+                paragraph(Key::GuidePayBankText),
+                shot(2),
+                shot(3),
+                paragraph(Key::GuidePayBankNotHere),
+                paragraph(Key::GuidePayBankOffice),
+                shot(4),
+                filled(Key::GuidePayBankForm, &[UNIFIED_ACCOUNT]),
+                shot(5),
+                paragraph(Key::GuidePayBankPayer),
+                shot(6),
+                paragraph(Key::GuidePayBankLater),
+            ),
+        ),
+        (
+            "other",
+            Key::GuidePayOther,
+            filled(Key::GuidePayOtherText, &[UNIFIED_ACCOUNT]),
+        ),
+        (
+            "after",
+            Key::GuidePayAfter,
+            paragraph(Key::GuidePayAfterText),
+        ),
+    ];
+    // Под оговоркой — то же предложение, что у руководства подачи: у кого
+    // Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно» страницы языка.
+    let mut out = format!(
+        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
+        escape(&fill(
+            t(lang, Key::GuidePayAnswer),
+            &[&days, UNIFIED_ACCOUNT]
+        )),
+        byline(lang),
+        text(Key::GuidePayNotSrc),
+        url(lang),
+        text(Key::GuideFileFree),
+        text(Key::TaxPageContents),
+    );
+    for (id, heading, _) in &sections {
+        out.push_str(&format!(
+            "            <li><a href=\"#{id}\">{}</a></li>\n",
+            text(*heading)
+        ));
+    }
+    out.push_str("          </ul>\n        </nav>\n");
+    for (id, heading, html) in sections {
+        out.push_str(&format!(
+            "        <h2 id=\"{id}\">{}</h2>\n{html}",
+            text(heading)
+        ));
+    }
+    out.push_str(&format!(
+        "        <p class=\"hint\">{}</p>\n",
+        escape(&fill(
+            t(lang, Key::GuidePayShotsDay),
+            &[&i18n::date(lang, PAY_SHOTS_DAY)]
+        ))
+    ));
+    out
 }
 
 /// Вопрос раздела «Вопросы» и ответ на него частями (задачи 93 и 134). Из
@@ -5206,6 +5557,9 @@ mod tests {
             report: picture(20, 720, 1560),
             cabinet: (0..u8::try_from(CABINET.len()).expect("снимков меньше 256"))
                 .map(|n| (picture(30 + n, 800, 400), picture(50 + n, 360, 180)))
+                .collect(),
+            paying: (0..u8::try_from(PAYING.len()).expect("снимков меньше 256"))
+                .map(|n| (picture(70 + n, 540, 600), picture(90 + n, 360, 400)))
                 .collect(),
         }
     });
@@ -7855,6 +8209,9 @@ mod tests {
     /// Снимков кабинета — на все языки одни: во всю ширину и на 360.
     const CABINET_FILES: usize = 2 * CABINET.len();
 
+    /// Снимков руководства уплаты (задача 163) — тоже одни: полный и 360.
+    const PAYING_FILES: usize = 2 * PAYING.len();
+
     impl Drop for Temp {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
@@ -8019,6 +8376,13 @@ mod tests {
                 &webp(360, 180),
             );
         }
+        for (name, _, _, _) in PAYING {
+            temp.put_bytes(&format!("site/{MEDIA}/pay-{name}.webp"), &webp(540, 600));
+            temp.put_bytes(
+                &format!("site/{MEDIA}/pay-{name}-360.webp"),
+                &webp(360, 400),
+            );
+        }
         let real = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../app/site")
             .join(PAY);
@@ -8137,7 +8501,12 @@ mod tests {
         }
         assert_eq!(
             written.len(),
-            pages.len() + 5 + MEDIA_PER_LANG * Lang::ALL.len() + CABINET_FILES + MARKS.len(),
+            pages.len()
+                + 5
+                + MEDIA_PER_LANG * Lang::ALL.len()
+                + CABINET_FILES
+                + PAYING_FILES
+                + MARKS.len(),
             "{written:?}"
         );
         assert_eq!(
@@ -9291,6 +9660,21 @@ mod tests {
                     ));
                 }
             }
+            for ((name, _, _, screen), (full, phone)) in PAYING.iter().zip(&page.paying) {
+                let most = match screen {
+                    Screen::Desktop => 800,
+                    Screen::Phone => 540,
+                };
+                if full.width > most || phone.width != 360 || phone.width > full.width {
+                    wrong.push(format!(
+                        "{lang:?} pay-{name}: {}×{} и {}×{}",
+                        full.width, full.height, phone.width, phone.height
+                    ));
+                }
+            }
+            if page.paying.len() != PAYING.len() {
+                wrong.push(format!("{lang:?}: снимков уплаты {}", page.paying.len()));
+            }
             if page.report.width != 720 || page.report.height != 1560 {
                 wrong.push(format!(
                     "{lang:?}: экран Kvartik {}×{}, а не телефон 360 точек",
@@ -9336,6 +9720,258 @@ mod tests {
                 .expect("язык страницы");
             if !html.contains(&format!("href=\"{}\"", guide_path(lang, Guide::File))) {
                 wrong.push(format!("{page}: в подвале нет руководства подачи"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководство уплаты (задача 163): ответ сверху называет дни срока
+    /// файла правил и единый счёт ядра; у шагов с правилом — акт ссылкой
+    /// и день сверки: срок — запись `turnover_due`, ՀՎՀՀ — ст. 18, ч. 5–6
+    /// с новостью ՊԵԿ, другие долги — ст. 325, день уплаты — ст. 18, ч. 4
+    /// (главная статья, решение человека 2026-12-11); счёт — в каждом шаге,
+    /// где его вписывают или сверяют, комиссия и час кабинета — из
+    /// постоянных; что это не страница ՊԵԿ и день снимков — на месте, шагов
+    /// семь, а у поля ՀՎՀՀ нет «обязательно» от нас (решение человека: только
+    /// словами ՊԵԿ и закона).
+    #[test]
+    fn the_paying_guide_takes_every_number_from_the_core() {
+        let all = rules::armenia();
+        let day = checked().expect("правила сверены");
+        let due = paying(all, day).expect("запись срока есть");
+        let sources = paying_sources();
+        assert_eq!(
+            (
+                sources.day.article.as_str(),
+                sources.payer.article.as_str(),
+                sources.debts.article.as_str()
+            ),
+            (
+                "հոդված 18, մաս 4",
+                "հոդված 18, մաս 5, կետեր 1, 2; մաս 6",
+                "հոդված 325, մասեր 5, 6"
+            ),
+            "статьи страницы — решение человека 2026-12-11: сменились — сверить слова"
+        );
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::Pay);
+            let days = turnover_days(lang, all, day).expect("дни срока");
+            let checked_on = |date: Date| {
+                escape(&fill(
+                    t(lang, Key::TaxPageChecked),
+                    &[&i18n::date(lang, date)],
+                ))
+            };
+            let answer = piece(&html, "<p class=\"answer\">", "</p>").unwrap_or_default();
+            if !answer.contains(&escape(&days)) || !answer.contains(UNIFIED_ACCOUNT) {
+                wrong.push(format!("{lang:?}: в ответе нет дней срока или счёта"));
+            }
+            for (id, source, what) in [
+                ("amount", due, "срок уплаты"),
+                ("account", &sources.payer, "поле ՀՎՀՀ"),
+                ("account", &sources.debts, "другие долги"),
+                ("when", &sources.day, "день уплаты"),
+            ] {
+                let section = filing_section(&html, id);
+                if !section.contains(&source_links(source))
+                    || !section.contains(&checked_on(source.checked))
+                {
+                    wrong.push(format!("{lang:?}: у раздела «{what}» нет источника"));
+                }
+            }
+            if !filing_section(&html, "account")
+                .contains("href=\"https://www.src.am/am/getNews/1154\"")
+            {
+                wrong.push(format!("{lang:?}: нет новости ՊԵԿ о поле ՀՎՀՀ"));
+            }
+            for id in ["account", "cabinet", "bank", "other"] {
+                if !filing_section(&html, id).contains(UNIFIED_ACCOUNT) {
+                    wrong.push(format!("{lang:?}: в разделе {id} нет счёта"));
+                }
+            }
+            let cabinet = filing_section(&html, "cabinet");
+            if !cabinet.contains(&escape(&i18n::percent(lang, PAY_CABINET_FEE)))
+                || !cabinet.contains(PAY_CABINET_AFTER)
+                || !filing_section(&html, "when").contains(PAY_CABINET_AFTER)
+            {
+                wrong.push(format!(
+                    "{lang:?}: комиссия или час кабинета не из постоянных"
+                ));
+            }
+            for (want, what) in [
+                (escape(t(lang, Key::GuidePayNotSrc)), "не страница ՊԵԿ"),
+                (
+                    escape(&fill(
+                        t(lang, Key::GuidePayShotsDay),
+                        &[&i18n::date(lang, PAY_SHOTS_DAY)],
+                    )),
+                    "день снимков",
+                ),
+                (escape(t(lang, Key::GuidePayBankLater)), "квитанции ещё нет"),
+            ] {
+                if !html.contains(&want) {
+                    wrong.push(format!("{lang:?}: нет — {what}"));
+                }
+            }
+            let steps = html.matches("<h2 id=").count();
+            if steps != 7 {
+                wrong.push(format!("{lang:?}: разделов {steps}, а не семь шагов"));
+            }
+            let lower = html.to_lowercase();
+            if ["обязательно", "must", "պարտադիր պետք"]
+                .iter()
+                .any(|word| lower.contains(word))
+            {
+                wrong.push(format!("{lang:?}: «обязательно» от себя"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Снимки руководства уплаты (задача 163): каждый — с описанием
+    /// и подписью своего языка, телефоном и полным файлом в `srcset`,
+    /// размером, по мере прокрутки и ссылкой на полный файл; кабинет — во
+    /// всю ширину, приложение — колонкой телефона; армянские имена кнопок —
+    /// как на экране, в кавычках языка страницы.
+    #[test]
+    fn the_paying_guide_shows_every_shot_captioned() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::Pay);
+            for ((name, caption, alt, screen), (full, phone)) in
+                PAYING.iter().zip(&MEDIA_SAMPLE.paying)
+            {
+                let link = format!("<a href=\"/{}\">", full.url);
+                let figure = html
+                    .find(&link)
+                    .map(|at| {
+                        let open = html[..at].rfind("<figure").unwrap_or(at);
+                        &html[open..at + html[at..].find("</figure>").unwrap_or(0)]
+                    })
+                    .unwrap_or("");
+                let words = escape(&fill(t(lang, *caption), &[UNIFIED_ACCOUNT]));
+                let class = match screen {
+                    Screen::Desktop => "<figure class=\"cabinet\">",
+                    Screen::Phone => "<figure class=\"app\">",
+                };
+                for (ok, what) in [
+                    (!figure.is_empty(), "нет снимка со ссылкой на полный файл"),
+                    (figure.starts_with(class), "не тот вид снимка"),
+                    (
+                        figure.contains(&format!(
+                            " srcset=\"/{} {}w, /{} {}w\"",
+                            phone.url, phone.width, full.url, full.width
+                        )),
+                        "нет srcset телефона и полного",
+                    ),
+                    (
+                        figure.contains(&format!(
+                            "width=\"{}\" height=\"{}\"",
+                            full.width, full.height
+                        )),
+                        "нет размера",
+                    ),
+                    (figure.contains("loading=\"lazy\""), "качается сразу"),
+                    (
+                        figure.contains(&format!("alt=\"{}\"", escape(t(lang, *alt)))),
+                        "нет описания",
+                    ),
+                    (figure.contains(&words), "нет подписи"),
+                ] {
+                    if !ok {
+                        wrong.push(format!("{lang:?} {name}: {what}"));
+                    }
+                }
+            }
+            for button in [
+                "«Ստեղծել Վճարման Կարգադրություն»",
+                "«Վճարել»",
+                "«Փոխանցում»",
+                "«Բյուջե»",
+                "«20 ՊԵԿ հարկեր և տուրքեր»",
+                "«Վճարողի ՀՎՀՀ»",
+                "«Փոխանցել»",
+                "«Պետական վճարումներ»",
+            ] {
+                let button = match lang {
+                    Lang::En => button.replace('«', "“").replace('»', "”"),
+                    Lang::Ru | Lang::Am => button.to_owned(),
+                };
+                if !html.contains(&escape(&button)) {
+                    wrong.push(format!("{lang:?}: нет кнопки {button}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководство уплаты называет места в программе словами окна (задача
+    /// 163): главный экран, экран и карточку налога, шаг и кнопку отметки —
+    /// в кавычках языка. Подпись в окне сменилась — слова страницы тоже,
+    /// иначе человек ищет кнопку, которой нет.
+    #[test]
+    fn the_paying_guide_names_the_window_in_its_words() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::Pay);
+            let quoted = |words: &str| match lang {
+                Lang::En => format!("“{words}”"),
+                Lang::Ru | Lang::Am => format!("«{words}»"),
+            };
+            let mut words = vec![
+                quoted(&fill(t(lang, Key::TaxToPayBy), &["…"])),
+                quoted(t(lang, Key::TaxStepsTitle)),
+                quoted(t(lang, Key::TaxStepPaid)),
+                quoted(t(lang, Key::TaxPaidMark)),
+            ];
+            words.push(match lang {
+                Lang::En => format!("the {} screen", t(lang, Key::TaxTitle)),
+                Lang::Ru | Lang::Am => quoted(t(lang, Key::TaxTitle)),
+            });
+            for want in words {
+                if !html.contains(&escape(&want)) {
+                    wrong.push(format!("{lang:?}: нет слов окна {want}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководство уплаты открывают программа (шаг «Уплата налога» — по
+    /// `release::paying_path`), шаг 7 руководства подачи и подвал каждой
+    /// страницы — по адресу, где сборка его пишет.
+    #[test]
+    fn every_link_leads_to_the_paying_guide() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let path = guide_path(lang, Guide::Pay);
+            if path != kvartik_core::release::paying_path(lang) {
+                wrong.push(format!(
+                    "{lang:?}: программа ведёт на {}, а страница — {path}",
+                    kvartik_core::release::paying_path(lang)
+                ));
+            }
+            if guide_name(lang, Guide::Pay, checked()).is_none() {
+                wrong.push(format!("{lang:?}: страницы руководства нет"));
+            }
+            let link = format!(
+                "<p><a href=\"{path}\">{}</a></p>",
+                escape(t(lang, Key::GuidePayLink))
+            );
+            if !filing_section(&guide_sample(lang, Guide::File), "pay").contains(&link) {
+                wrong.push(format!(
+                    "{lang:?}: шаг 7 подачи не ведёт на руководство уплаты"
+                ));
+            }
+        }
+        for (page, html) in every_page() {
+            let lang = Lang::ALL
+                .into_iter()
+                .find(|lang| page.starts_with(&format!("{lang:?} ")))
+                .expect("язык страницы");
+            if !html.contains(&format!("href=\"{}\"", guide_path(lang, Guide::Pay))) {
+                wrong.push(format!("{page}: в подвале нет руководства уплаты"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

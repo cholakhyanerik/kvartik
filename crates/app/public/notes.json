@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.266",
+      "date": "2026-12-11",
+      "hy": [
+        "«Հարկ» էկրանին՝ «Հարկի վճարում» քայլում, նոր հղում կա՝ «Ինչպես վճարել շրջանառության հարկը»։ Այն բացում է kvartik.com-ի ուղեցույցը. միասնական հաշիվը, ՀՎՀՀ-ն ճիշտ դաշտում, և քայլ առ քայլ՝ քարտով ՊԵԿ անձնական գրասենյակում կամ Fastbank հավելվածից։"
+      ],
+      "ru": [
+        "На экране «Налог», в шаге «Уплата налога», появилась ссылка «Как уплатить налог с оборота». Она открывает руководство на kvartik.com: единый счёт, ИНН (ՀՎՀՀ) в нужном поле и шаги — картой в кабинете КГД (ՊԵԿ) или из приложения Fastbank."
+      ],
+      "en": [
+        "On the Tax screen, in the “Paying the tax” step, there's a new link, “How to pay turnover tax”. It opens a guide on kvartik.com: the unified account, your TIN (ՀՎՀՀ) in the right field, and the steps — by card in the SRC (ՊԵԿ) cabinet or from the Fastbank app."
+      ]
+    },
+    {
       "version": "0.0.265",
       "date": "2026-12-10",
       "hy": [
@@ -266,22 +279,6 @@
       ],
       "en": [
         "Own 20% or more of a company? Then turnover tax is closed to you — the profile form, the tax screen and the website now say so. Check with your accountant: the app doesn't ask about shares."
-      ]
-    },
-    {
-      "version": "0.0.246",
-      "date": "2026-12-05",
-      "hy": [
-        "Արտահանում հաշվապահի համար. եթե հարկի վճարումը նշել եք, իսկ եռամսյակը հետո կրկին փակվել է ավելի մեծ հարկով, «Փակված եռամսյակներ» թերթի նոր սյունակում ասված է, որ տարբերության վճարումը նշված չէ։ Առաջ այնտեղ միայն նշման օրն էր։",
-        "Այդպիսի եռամսյակի իրադարձությունն անձնական օրացույցում ասում է, որ դրա գումարն ամբողջ հարկն է. եթե վճարել եք միայն նախորդ հաշվարկի հարկը, վճարեք տարբերությունը, ապա կրկին նշեք վճարման օրը։"
-      ],
-      "ru": [
-        "Выгрузка для бухгалтера: если уплату налога отметили, а квартал потом закрыли снова с налогом больше, в новом столбце листа «Закрытые кварталы» сказано, что уплата разницы не отмечена. Раньше там был только день отметки.",
-        "Событие такого квартала в личном календаре говорит, что сумма в нём — весь налог: если вы заплатили только налог прежнего расчёта, доплатите разницу, а потом отметьте день уплаты ещё раз."
-      ],
-      "en": [
-        "Export for your accountant: if you marked the tax paid and the quarter was later closed again with a bigger tax, a new column on the “Closed quarters” sheet says paying the difference isn't marked. Before, it showed only the day of the mark.",
-        "Such a quarter's event in your personal calendar says its amount is the whole tax: if you paid only the tax of the earlier return, pay the difference, then mark the payment day again."
       ]
     }
   ]

@@ -1393,10 +1393,11 @@ async function landing(browser) {
       await page.go(`${ORIGIN}${lang === "hy" ? "/" : `/${lang}/`}`);
       checks.check(`лендинг ${lang}: карточка ведёт на страницу о налоге`, await page.waitFor(`return document
         .querySelector('section.card a.button[href="${at}"]') && document.querySelector('footer a[href="${at}"]') ? true : null;`));
-      checks.check(`лендинг ${lang}: подвал ведёт на три руководства, карточка — на руководство подачи`, await page.eval(`return document
+      checks.check(`лендинг ${lang}: подвал ведёт на четыре руководства, карточка — на руководство подачи`, await page.eval(`return document
         .querySelector('footer a[href="${guidePath(lang, "deadlines")}"]')
         && document.querySelector('footer a[href="${guidePath(lang, "health-insurance")}"]')
         && document.querySelector('footer a[href="${guidePath(lang, "file-turnover")}"]')
+        && document.querySelector('footer a[href="${guidePath(lang, "pay-turnover")}"]')
         && document.querySelector('section.card a.button[href="${guidePath(lang, "file-turnover")}"]') ? true : null;`));
     }
     // Руководства (задача 128): своего языка, заголовок с годом по шаблону
@@ -1409,8 +1410,12 @@ async function landing(browser) {
     const titled = (template) => new RegExp(`^${template.replace(/[.*+?^$()|[\]\\/]/g, "\\$&").replace("{}", "\\d{4}")}$`);
     // Руководство подачи (задача 156) — без года в заголовке и ответе: в
     // ответе — форма 286, а снимки кабинета и программы — отдельным шагом.
+    // Руководство уплаты (задача 163) — тоже без года: в ответе — номер
+    // единого счёта, источники на arlis.am — у трёх шагов с правилом
+    // (срок, ИНН и долги, день уплаты), а шаги кабинета и банка стоят на
+    // снимках.
     for (const [slug, title] of [["deadlines", "GuideDeadlinesTitle"], ["health-insurance", "GuideHealthTitle"],
-      ["file-turnover", "GuideFileTitle"]]) {
+      ["file-turnover", "GuideFileTitle"], ["pay-turnover", "GuidePayTitle"]]) {
       for (const lang of ["hy", "ru", "en"]) {
         const at = guidePath(lang, slug);
         await page.go(`${ORIGIN}${at}`);
@@ -1431,10 +1436,11 @@ async function landing(browser) {
           });
           const ok = document.documentElement.lang === ${JSON.stringify(lang)}
             && ${titled(t(title, lang))}.test(h1) && document.title === h1
-            && (${JSON.stringify(slug)} === "file-turnover" ? answer.includes("286") : /\\d{4}/.test(answer))
+            && (${JSON.stringify(slug)} === "file-turnover" ? answer.includes("286")
+              : ${JSON.stringify(slug)} === "pay-turnover" ? answer.includes("900008000490") : /\\d{4}/.test(answer))
             && (${JSON.stringify(slug)} === "deadlines"
               ? rows.length >= 12 && rows.every((tr) => tr.querySelector(${JSON.stringify(`td.source ${arlis}`)}))
-              : sections.length >= 4 && sourced.length >= 4)
+              : sections.length >= 4 && sourced.length >= (${JSON.stringify(slug)} === "pay-turnover" ? 3 : 4))
             && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif")
             && window.cspRefused.length === 0;
           return ok ? true : null;`);
@@ -1461,10 +1467,13 @@ async function landing(browser) {
           const cards = !table || getComputedStyle(cell).display === "block";
           return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth && (!table || table.scrollWidth <= table.clientWidth) && cards
             ? true : { width: d.clientWidth, scroll: d.scrollWidth, table: table?.scrollWidth, cell: cell && getComputedStyle(cell).display };`));
-        // Снимки руководства подачи: каждый файл отдаётся картинкой WebP —
-        // ленивые снимки браузер не качает, пока до них не долистали.
-        if (slug === "file-turnover") {
-          verdict(`руководство ${at}: снимки кабинета и программы на месте и подписаны`, await page.eval(`
+        // Снимки руководств подачи и уплаты: каждый файл отдаётся картинкой
+        // WebP — ленивые снимки браузер не качает, пока до них не долистали.
+        // У подачи — 8 снимков (7 кабинета на двух ширинах и экран
+        // программы), у уплаты — 7 (кабинет и банк на двух ширинах).
+        if (slug === "file-turnover" || slug === "pay-turnover") {
+          const [figuresWant, urlsWant] = slug === "file-turnover" ? [8, 15] : [7, 14];
+          verdict(`руководство ${at}: снимки на месте и подписаны`, await page.eval(`
             const figures = [...document.querySelectorAll("article.guide figure")];
             const urls = [...new Set(figures.flatMap((f) => [...f.querySelectorAll("img")].flatMap((img) =>
               [img.getAttribute("src"), ...(img.getAttribute("srcset") ?? "").split(",").map((s) => s.trim().split(" ")[0])])
@@ -1475,7 +1484,7 @@ async function landing(browser) {
               if (!r.ok || r.headers.get("content-type") !== "image/webp") bad.push(url + " " + r.status);
             }
             const captioned = figures.every((f) => f.querySelector("img[alt]")?.alt && f.querySelector("figcaption")?.textContent);
-            return figures.length === 8 && urls.length === 15 && bad.length === 0 && captioned
+            return figures.length === ${figuresWant} && urls.length === ${urlsWant} && bad.length === 0 && captioned
               ? true : { figures: figures.length, urls: urls.length, bad, captioned };`));
         }
       }

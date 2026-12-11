@@ -1919,6 +1919,14 @@ fn PayMark(
                             ().into_any()
                         }
                     })}
+                    // Как заплатить — руководство сайта на языке окна
+                    // (задача 163), новой вкладкой: только когда платить есть
+                    // что и отметки, покрывающей налог, нет.
+                    <p class="hint">
+                        <a href=move || release::paying_path(lang.get()) target="_blank" rel="noopener">
+                            {tr(lang, Key::GuidePayLink)}
+                        </a>
+                    </p>
                     <label>
                         {tr(lang, Key::TaxPaidDay)}
                         <input type="date" min=first max=today.map(Date::iso) bind:value=day />

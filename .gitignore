@@ -36,3 +36,6 @@ kvartik-license/
 .dev.vars*
 .env
 .env.*
+
+# Байткод Python от инструментов tools/*.py — не исходник.
+__pycache__/

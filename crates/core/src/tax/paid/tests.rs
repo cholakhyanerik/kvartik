@@ -442,3 +442,21 @@ fn closed_before_marks_is_before_the_release_of_marks() {
     // 2026-12-04 02:10 UTC — минута после выкладки 0.0.239 (CI 47247169581).
     assert_eq!(since, 1_796_350_200_000);
 }
+
+/// Единый счёт (задача 163) — ровно тот номер, что называет ՊԵԿ и ставят сами
+/// кабинет и приложение банка на снимках руководства уплаты: двенадцать
+/// цифр счёта казначейства, и контрольная цифра по правилу ЦБ сходится —
+/// опечатка в одной цифре увела бы платёж человека не туда.
+#[test]
+fn the_unified_account_is_the_treasury_account() {
+    use crate::model::bank::BankAccount;
+    assert_eq!(UNIFIED_ACCOUNT, "900008000490");
+    assert!(
+        UNIFIED_ACCOUNT.len() == 12 && UNIFIED_ACCOUNT.bytes().all(|b| b.is_ascii_digit()),
+        "{UNIFIED_ACCOUNT}"
+    );
+    assert!(
+        !BankAccount::mistyped(UNIFIED_ACCOUNT, None),
+        "контрольная цифра {UNIFIED_ACCOUNT} не сходится"
+    );
+}

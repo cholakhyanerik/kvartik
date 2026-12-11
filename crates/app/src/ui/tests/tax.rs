@@ -1776,6 +1776,23 @@ async fn the_tax_payment_is_marked_and_unmarked() {
     if !wait_for(&host, &title).await {
         wrong.push("у закрытого квартала нет итога".to_owned());
     }
+    // Как уплатить — руководство сайта своего языка, новой вкладкой (задача
+    // 163; адрес — тот, где его пишет сборка, `landing::Guide::Pay`): под
+    // итогом и в шаге 4, пока уплата не отмечена.
+    let pay_guide = format!(
+        "a[href=\"{}\"][target=\"_blank\"]",
+        kvartik_core::release::paying_path(lang)
+    );
+    let guide_in = |at: &str| {
+        host.query_selector(&format!("{at} .pay-mark {pay_guide}"))
+            .ok()
+            .flatten()
+            .and_then(|link| link.text_content())
+            .is_some_and(|text| text.trim() == t(lang, Key::GuidePayLink))
+    };
+    if !guide_in("#tax .quarter-done") {
+        wrong.push("под итогом нет ссылки «Как уплатить налог с оборота»".to_owned());
+    }
     let marked = fill(t(lang, Key::TaxPaidMarked), &[&i18n::date(lang, today)]);
     match button(&host, &[t(lang, Key::TaxPaidMark)]) {
         Some(mark) => mark.click(),
@@ -1783,6 +1800,9 @@ async fn the_tax_payment_is_marked_and_unmarked() {
     }
     if !wait_for(&host, &marked).await {
         wrong.push("отмеченный день не назван".to_owned());
+    }
+    if guide_in("#tax .quarter-done") {
+        wrong.push("ссылка на руководство уплаты и после отметки".to_owned());
     }
     let marks = paid_marks().await;
     match Paid::current(&marks, previous) {
@@ -1833,6 +1853,9 @@ async fn the_tax_payment_is_marked_and_unmarked() {
     }
     if !text(&host, "#tax .quarter-steps").contains(t(lang, Key::TaxStepPaid)) {
         wrong.push("нет шага 4 «Уплата налога»".to_owned());
+    }
+    if !guide_in("#tax .quarter-steps li:nth-child(4)") {
+        wrong.push("в шаге 4 нет ссылки «Как уплатить налог с оборота»".to_owned());
     }
     match button(&host, &[t(lang, Key::TaxPaidMark)]) {
         Some(mark) => mark.click(),

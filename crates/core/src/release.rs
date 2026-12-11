@@ -266,6 +266,20 @@ pub const fn filing_path(lang: Lang) -> &'static str {
     }
 }
 
+/// Руководство «Как уплатить налог с оборота» (задача 163) на языке `lang`
+/// от корня сайта — как [`filing_path`] (`crates/sw/src/landing.rs`,
+/// `Guide::Pay`: что адрес тот же, держит тест сборки). Его открывает шаг
+/// «Уплата налога» на экране налога — у открытого квартала в карточке шагов
+/// и под итогом закрытого. Адрес — навсегда: на него ведут прежние версии
+/// программы.
+pub const fn paying_path(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Am => "/pay-turnover/",
+        Lang::Ru => "/ru/pay-turnover/",
+        Lang::En => "/en/pay-turnover/",
+    }
+}
+
 /// Цена ключа «Стандарт» на год (решение человека 2026-11-09, была задача
 /// 42): на старте продаётся только он, а помесячный — потом, с выдачей без
 /// рук, и так, чтобы год помесячно выходил дороже. Число одно на страницу
@@ -658,19 +672,20 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    /// Страницы «Купить», «Отзывы и предложения» (задача 114) и руководство
-    /// подачи расчёта (задача 156) — у каждого языка свои, в папке страницы
-    /// этого языка, рядом с его юридическими текстами, и ни одна не ложится
-    /// на юридический текст или на другую.
+    /// Страницы «Купить», «Отзывы и предложения» (задача 114) и руководства
+    /// подачи расчёта (задача 156) и уплаты налога (задача 163) — у каждого
+    /// языка свои, в папке страницы этого языка, рядом с его юридическими
+    /// текстами, и ни одна не ложится на юридический текст или на другую.
     #[test]
     fn buy_and_feedback_pages_sit_next_to_the_legal_texts() {
         /// Адрес страницы на языке.
         type Path = fn(Lang) -> &'static str;
         let mut wrong = Vec::new();
-        let pages: [(Path, &str); 3] = [
+        let pages: [(Path, &str); 4] = [
             (buy_path, "buy/"),
             (feedback_path, "feedback/"),
             (filing_path, "file-turnover/"),
+            (paying_path, "pay-turnover/"),
         ];
         for (page, name) in pages {
             for lang in Lang::ALL {
@@ -692,10 +707,7 @@ mod tests {
                 {
                     wrong.push(format!("{own} — у двух языков"));
                 }
-                if buy_path(lang) == feedback_path(lang)
-                    || filing_path(lang) == buy_path(lang)
-                    || filing_path(lang) == feedback_path(lang)
-                {
+                if pages.iter().filter(|(other, _)| other(lang) == own).count() != 1 {
                     wrong.push(format!("{lang:?}: у двух страниц один адрес"));
                 }
             }
