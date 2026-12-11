@@ -51,6 +51,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { Browser, sleep } from "./cdp.mjs";
+import { go, hasText, must, tap, typeSlowly } from "./demo.mjs";
 import { DEPLOYED, REPO, own } from "./serve.mjs";
 import { t } from "./strings.mjs";
 
@@ -250,50 +251,6 @@ function records(lang) {
 const STORED = ["hy", "ru", "en"].map((lang) => t("StorageTitle", lang));
 const READY = `return [...document.querySelectorAll("#backup h2")].some((h) => ${JSON.stringify(STORED)}.includes(h.textContent)) ? true : null;`;
 
-async function must(page, code, what, ms = 20000) {
-  const v = await page.waitFor(code, ms);
-  if (!v) throw new Error(`не дождались: ${what}`);
-  return v;
-}
-
-/// Нажать видимое по тексту — с кружком касания на месте нажатия: в ролике
-/// видно, куда нажали. Кружок рисует страница (CSSOM, как точка мыши окна,
-/// CLAUDE.md, Правило 6), в программе его нет.
-async function tap(page, text, { contains = false } = {}) {
-  const r = await page.eval(`const want = ${JSON.stringify(text)};
-    const el = [...document.querySelectorAll("button, a, [role=button], summary")].find((e) =>
-      (${contains ? "e.textContent.includes(want)" : "e.textContent.trim() === want"} || e.getAttribute("aria-label") === want)
-      && e.getClientRects().length > 0);
-    if (!el) return { error: "нет видимой кнопки «" + want + "»" };
-    el.scrollIntoView({ block: "nearest" });
-    const r = el.getBoundingClientRect();
-    const dot = document.createElement("div");
-    for (const [k, v] of Object.entries({ position: "fixed", left: (r.x + r.width / 2 - 24) + "px",
-      top: (r.y + r.height / 2 - 24) + "px", width: "48px", height: "48px", "border-radius": "50%",
-      background: "var(--accent)", opacity: "0.4", "pointer-events": "none", "z-index": "2147483647" })) dot.style.setProperty(k, v);
-    document.body.append(dot);
-    setTimeout(() => { dot.remove(); el.click(); }, 380);
-    return true;`);
-  if (r !== true) throw new Error(r?.error ?? `не нажалось «${text}»`);
-  await sleep(450);
-}
-
-/// Ввести по буквам в поле с подписью `label` — как набирает человек.
-async function typeSlowly(page, label, text, ms = 55) {
-  const field = `[...document.querySelectorAll("label")].filter((l) => l.getClientRects().length > 0)
-    .find((l) => (l.firstChild?.textContent ?? "").trim() === ${JSON.stringify(label)})?.querySelector("input, textarea")`;
-  const r = await page.eval(`const el = ${field}; if (!el) return { error: "нет поля" };
-    el.scrollIntoView({ block: "center" }); el.focus(); el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); return true;`);
-  if (r !== true) throw new Error(`«${label}»: ${r?.error}`);
-  await sleep(300);
-  for (let i = 1; i <= text.length; i++) {
-    await page.eval(`const el = ${field}; el.value = ${JSON.stringify(text)}.slice(0, ${i});
-      el.dispatchEvent(new Event("input", { bubbles: true })); return true;`);
-    await sleep(ms);
-  }
-  await page.eval(`const el = ${field}; el.dispatchEvent(new Event("change", { bubbles: true })); el.blur(); return true;`);
-}
-
 /// Программа с demo-данными `rows` на языке `lang` в своём контексте браузера.
 async function open(browser, lang, rows) {
   const page = await browser.page({ context: true });
@@ -363,15 +320,6 @@ async function shot(page, file, selector) {
   fs.writeFileSync(file, Buffer.from(data, "base64"));
   console.log("  снимок", path.relative(REPO, file), fs.statSync(file).size, "Б");
 }
-
-async function go(page, hash, ready) {
-  await page.eval(`location.hash = ${JSON.stringify(hash)}; return true;`);
-  if (ready) await must(page, ready, hash);
-  await sleep(500);
-}
-
-const hasText = (text) => `return document.querySelector("main") && [...document.querySelectorAll("h1, h2, h3, p, li, span, strong")]
-  .some((e) => e.getClientRects().length > 0 && e.textContent.includes(${JSON.stringify(text)})) ? true : null;`;
 
 async function closeQuarter(page, lang) {
   await go(page, "#/tax");
