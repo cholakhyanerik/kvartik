@@ -460,3 +460,25 @@ fn the_unified_account_is_the_treasury_account() {
         "контрольная цифра {UNIFIED_ACCOUNT} не сходится"
     );
 }
+
+/// Совет платить заранее — «хотя бы за рабочий день до срока и днём, до …»
+/// (решение человека 2026-12-11) — с часом кабинета на всех трёх языках,
+/// и общий календарь говорит его теми же словами: шаблон без `{}` оставил бы
+/// совет без часа, а с лишним — «{}» в словах.
+#[test]
+fn paying_early_names_the_hour() {
+    assert_eq!(PAY_BEFORE, "17:00", "час кабинета сменился — снимок заново");
+    let mut wrong = Vec::new();
+    for lang in Lang::ALL {
+        let words = pay_early(lang);
+        if !words.contains(PAY_BEFORE) || words.contains("{}") {
+            wrong.push(format!("{lang:?}: «{words}»"));
+        }
+        let calendar = crate::tax::calendar::public(lang).replace("\r\n ", "");
+        // Текст события — по RFC 5545: запятая — с обратной чертой.
+        if !calendar.contains(&words.replace(',', "\\,")) {
+            wrong.push(format!("{lang:?}: в общем календаре нет совета с часом"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

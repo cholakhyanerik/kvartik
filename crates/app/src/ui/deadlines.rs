@@ -23,7 +23,7 @@ use kvartik_core::tax::calendar;
 use kvartik_core::tax::deadlines::{
     self, AHEAD_DAYS, Applying, Deadline, Kind, Reminder, When, what,
 };
-use kvartik_core::tax::paid::Payment;
+use kvartik_core::tax::paid::{self, Payment};
 use kvartik_core::tax::payroll;
 use kvartik_core::tax::turnover::Books;
 use leptos::ev::MouseEvent;
@@ -706,7 +706,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
             }
         })}
         <p class="hint">{tr(lang, Key::DeadlinesShiftRule)}</p>
-        <p class="hint">{tr(lang, Key::DeadlinesPayEarly)}</p>
+        <p class="hint">{move || paid::pay_early(lang.get())}</p>
         <Calendar ctx mine=Signal::derive(move || {
             list.with(|list| {
                 list.as_ref()

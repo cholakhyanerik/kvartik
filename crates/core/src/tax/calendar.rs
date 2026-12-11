@@ -48,7 +48,7 @@
 use super::annual::{self, Annual, Health, Total};
 use super::closing::Closing;
 use super::deadlines::{self, AHEAD_DAYS, Deadline, Kind};
-use super::paid::Payment;
+use super::paid::{self, Payment};
 use super::payroll;
 use super::rules;
 use super::turnover::{self, Books, Regime};
@@ -226,7 +226,7 @@ fn common_lines(lang: Lang, deadline: Deadline, lines: &mut Vec<String>) {
     // стороны, — строки под первым взносом медстраховки обе (`notes`).
     lines.extend(deadlines::notes(lang, deadline.kind, deadline.by_law, None));
     if tax_payment(deadline.kind) {
-        lines.push(t(lang, Key::DeadlinesPayEarly).to_owned());
+        lines.push(paid::pay_early(lang));
     }
 }
 

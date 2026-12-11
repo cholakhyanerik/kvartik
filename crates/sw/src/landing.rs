@@ -97,7 +97,7 @@ use kvartik_core::release::{
     SELLER_TIN, TELEGRAM, buy_path, feedback_path, mailto,
 };
 use kvartik_core::tax::deadlines::Kind;
-use kvartik_core::tax::paid::UNIFIED_ACCOUNT;
+use kvartik_core::tax::paid::{PAY_BEFORE, UNIFIED_ACCOUNT};
 use kvartik_core::tax::{calendar, deadlines, example, rules, turnover};
 
 use super::{digest, legal};
@@ -274,12 +274,28 @@ enum Screen {
 const PAY_SHOTS_DAY: Date = Date::new(2026, 12, 11).expect("11 декабря 2026 года в календаре есть");
 
 /// Надписи страницы платёжного поручения кабинета ՊԵԿ на день снимков
-/// (снимок `order`): комиссия (միջնորդավճար) — сотыми процента, 0,17 %, —
-/// и час, после которого платёж кабинет покажет в следующий рабочий день.
-/// Страница говорит их словами кабинета; другие на новых снимках — числа
-/// здесь.
+/// (снимок `order`): комиссия (միջնորդավճար) — сотыми процента, 0,17 %;
+/// другая на новых снимках — число здесь. Комиссия — сверху: на единый
+/// счёт уходит весь налог, а с карты списывают его и комиссию (проверил
+/// человек 2026-12-11 вводом суммы в форму, без оплаты: 10 000 → 17 →
+/// 10 017, 12 345 → 21 → 12 366, 150 000 → 255 → 150 255; держит тест
+/// `the_cabinet_fee_is_on_top`). Час, после которого платёж кабинет покажет
+/// в следующий рабочий день, — в ядре (`tax::paid::PAY_BEFORE`): до него
+/// советуют платить и окно, и календари.
 const PAY_CABINET_FEE: i64 = 17;
-const PAY_CABINET_AFTER: &str = "17:00";
+
+/// Налог на снимке поручения (`order`, решение человека 2026-12-11): из
+/// него шаг 4 и подпись снимка считают комиссию и сумму к списанию
+/// ([`cabinet_charge`]) — те же, что форма показала на снимке.
+const PAY_FEE_SHOT: i64 = 10_000;
+
+/// Сколько спишут с карты за налог `tax` драмов в кабинете ՊԵԿ: налог
+/// и комиссия [`PAY_CABINET_FEE`] сверху, до целого драма — так форма
+/// поручения считала 2026-12-11 (12 345 ֏ → 21 ֏, а не 20,99). Половину
+/// драма она не показала ни разу, и к ближайшему — прочтение программы.
+const fn cabinet_charge(tax: i64) -> i64 {
+    tax + (tax * PAY_CABINET_FEE + 5_000) / 10_000
+}
 
 /// Папка логотипов платёжных систем рядом с `landing.css` (задача 90):
 /// их сборка кладёт в корень сайта под именем с хэшем содержимого, как
@@ -3882,7 +3898,10 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
             format!(
                 "{}{}{}",
                 sourced(&fill(t(lang, Key::GuideFilePayText), &[&days]), filing.due),
-                sourced(t(lang, Key::GuideFilePayHow), &sources.account),
+                sourced(
+                    &fill(t(lang, Key::GuideFilePayHow), &[PAY_BEFORE]),
+                    &sources.account
+                ),
                 guide_name(lang, Guide::Pay, Some(checked))
                     .map(|name| format!(
                         "        <p><a href=\"{}\">{}</a></p>\n",
@@ -4063,10 +4082,15 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
     };
     let text = |key: Key| escape(t(lang, key));
     let sources = paying_sources();
+    let money = |drams: i64| i18n::money(lang, Money::new(drams, Currency::Amd));
+    // Налог на снимке поручения и сумма к списанию с комиссией сверху — шаг 4
+    // и подпись снимка (решение человека 2026-12-11).
+    let (fee_tax, fee_charge) = (money(PAY_FEE_SHOT), money(cabinet_charge(PAY_FEE_SHOT)));
     let shot = |index: usize| {
         let (_, caption, alt, screen) = PAYING[index];
         let caption = match caption {
             Key::GuidePayShotForm => fill(t(lang, caption), &[UNIFIED_ACCOUNT]),
+            Key::GuidePayShotOrder => fill(t(lang, caption), &[&fee_tax, &fee_charge]),
             _ => t(lang, caption).to_owned(),
         };
         media
@@ -4115,7 +4139,7 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
             "when",
             Key::GuidePayWhen,
             sourced(
-                &fill(t(lang, Key::GuidePayWhenText), &[PAY_CABINET_AFTER]),
+                &fill(t(lang, Key::GuidePayWhenText), &[PAY_BEFORE, PAY_BEFORE]),
                 &sources.day,
             ),
         ),
@@ -4127,7 +4151,10 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
                 paragraph(Key::GuidePayCabinetText),
                 shot(0),
                 filled(Key::GuidePayOrderText, &[UNIFIED_ACCOUNT]),
-                filled(Key::GuidePayCabinetNotes, &[&fee, PAY_CABINET_AFTER]),
+                filled(
+                    Key::GuidePayCabinetNotes,
+                    &[&fee, &fee_tax, &fee_charge, PAY_BEFORE]
+                ),
                 shot(1),
             ),
         ),
@@ -4166,7 +4193,7 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
         "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
         escape(&fill(
             t(lang, Key::GuidePayAnswer),
-            &[&days, UNIFIED_ACCOUNT]
+            &[&days, UNIFIED_ACCOUNT, PAY_BEFORE]
         )),
         byline(lang),
         text(Key::GuidePayNotSrc),
@@ -9513,6 +9540,10 @@ mod tests {
                     wrong.push(format!("{lang:?}: у раздела «{what}» нет источника"));
                 }
             }
+            // Совет платить днём — с часом ядра (решение человека 2026-12-11).
+            if !filing_section(&html, "pay").contains(PAY_BEFORE) {
+                wrong.push(format!("{lang:?}: в шаге уплаты нет часа ядра"));
+            }
             let fields = filing_section(&html, "fields");
             for row in ["19", "22", "27"] {
                 if !fields.contains(row) {
@@ -9767,6 +9798,22 @@ mod tests {
             if !answer.contains(&escape(&days)) || !answer.contains(UNIFIED_ACCOUNT) {
                 wrong.push(format!("{lang:?}: в ответе нет дней срока или счёта"));
             }
+            // Совет «хотя бы за рабочий день до срока и днём, до …» — с часом
+            // ядра и в ответе, и в шаге «Когда» (решение человека 2026-12-11).
+            if !answer.contains(PAY_BEFORE)
+                || filing_section(&html, "when").matches(PAY_BEFORE).count() != 2
+            {
+                wrong.push(format!("{lang:?}: совет платить днём — без часа ядра"));
+            }
+            // Счёт в Fastbank человек вписывает сам: поле пустое, а «ставит
+            // само» было ошибкой страницы (решение человека 2026-12-11).
+            let bank = filing_section(&html, "bank").to_lowercase();
+            if ["ставит сам", "fills in", "լրացնում է ինքը"]
+                .iter()
+                .any(|word| bank.contains(word))
+            {
+                wrong.push(format!("{lang:?}: счёт будто ставит приложение"));
+            }
             for (id, source, what) in [
                 ("amount", due, "срок уплаты"),
                 ("account", &sources.payer, "поле ՀՎՀՀ"),
@@ -9792,11 +9839,35 @@ mod tests {
             }
             let cabinet = filing_section(&html, "cabinet");
             if !cabinet.contains(&escape(&i18n::percent(lang, PAY_CABINET_FEE)))
-                || !cabinet.contains(PAY_CABINET_AFTER)
-                || !filing_section(&html, "when").contains(PAY_CABINET_AFTER)
+                || !cabinet.contains(PAY_BEFORE)
+                || !filing_section(&html, "when").contains(PAY_BEFORE)
             {
                 wrong.push(format!(
                     "{lang:?}: комиссия или час кабинета не из постоянных"
+                ));
+            }
+            // Комиссия — сверху (решение человека 2026-12-11): налог снимка
+            // и сумма к списанию — в шаге 4 и в подписи снимка поручения.
+            let money = |drams: i64| escape(&i18n::money(lang, Money::new(drams, Currency::Amd)));
+            let (tax, charge) = (money(PAY_FEE_SHOT), money(cabinet_charge(PAY_FEE_SHOT)));
+            let notes = escape(&fill(
+                t(lang, Key::GuidePayCabinetNotes),
+                &[
+                    &i18n::percent(lang, PAY_CABINET_FEE),
+                    &i18n::money(lang, Money::new(PAY_FEE_SHOT, Currency::Amd)),
+                    &i18n::money(
+                        lang,
+                        Money::new(cabinet_charge(PAY_FEE_SHOT), Currency::Amd),
+                    ),
+                    PAY_BEFORE,
+                ],
+            ));
+            if !cabinet.contains(&notes)
+                || cabinet.matches(tax.as_str()).count() < 2
+                || cabinet.matches(charge.as_str()).count() < 2
+            {
+                wrong.push(format!(
+                    "{lang:?}: в шаге 4 и под снимком нет налога {tax} и списания {charge}"
                 ));
             }
             for (want, what) in [
@@ -9829,6 +9900,26 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+    /// Комиссия кабинета — сверху и до целого драма: суммы, которые форма
+    /// поручения посчитала 2026-12-11 при вводе (проверил человек, без
+    /// оплаты), — числа формы, а не этого кода.
+    #[test]
+    fn the_cabinet_fee_is_on_top() {
+        let seen = [(10_000, 10_017), (12_345, 12_366), (150_000, 150_255)];
+        let wrong: Vec<String> = seen
+            .iter()
+            .filter(|(tax, charge)| cabinet_charge(*tax) != *charge)
+            .map(|(tax, charge)| {
+                format!("{tax}: форма — {charge}, а код — {}", cabinet_charge(*tax))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert_eq!(
+            PAY_FEE_SHOT, 10_000,
+            "налог на снимке поручения сменился — снимок заново"
+        );
+    }
+
     /// Снимки руководства уплаты (задача 163): каждый — с описанием
     /// и подписью своего языка, телефоном и полным файлом в `srcset`,
     /// размером, по мере прокрутки и ссылкой на полный файл; кабинет — во
@@ -9850,7 +9941,14 @@ mod tests {
                         &html[open..at + html[at..].find("</figure>").unwrap_or(0)]
                     })
                     .unwrap_or("");
-                let words = escape(&fill(t(lang, *caption), &[UNIFIED_ACCOUNT]));
+                let money = |drams: i64| i18n::money(lang, Money::new(drams, Currency::Amd));
+                let words = escape(&match *caption {
+                    Key::GuidePayShotOrder => fill(
+                        t(lang, *caption),
+                        &[&money(PAY_FEE_SHOT), &money(cabinet_charge(PAY_FEE_SHOT))],
+                    ),
+                    _ => fill(t(lang, *caption), &[UNIFIED_ACCOUNT]),
+                });
                 let class = match screen {
                     Screen::Desktop => "<figure class=\"cabinet\">",
                     Screen::Phone => "<figure class=\"app\">",

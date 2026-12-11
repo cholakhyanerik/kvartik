@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.267",
+      "date": "2026-12-11",
+      "hy": [
+        "Ժամկետների տակ և օրացույցի իրադարձություններում վճարման խորհուրդն այժմ ավելի ճշգրիտ է. հարկը համարվում է վճարված այն օրը, երբ գումարը մուտքագրվել է միասնական հաշվին, ուստի վճարեք ժամկետից առնվազն մեկ աշխատանքային օր առաջ և ցերեկը՝ մինչև ժամը 17:00։",
+        "kvartik.com-ի վճարման ուղեցույցում ուղղվել է Fastbank-ի քայլը. միասնական հաշվի համարը գրում եք ինքներդ, հավելվածն այն չի լրացնում։ Իսկ ՊԵԿ անձնական գրասենյակում քարտով վճարելիս 0,17% միջնորդավճարն ավելանում է հարկին. 10 000 ֏ հարկի դեպքում քարտից կգանձվի 10 017 ֏։"
+      ],
+      "ru": [
+        "Под сроками и в событиях календаря совет об уплате теперь точнее: налог считается уплаченным в день, когда деньги пришли на единый счёт, — поэтому платите хотя бы за рабочий день до срока и днём, до 17:00.",
+        "В руководстве уплаты на kvartik.com исправлен шаг Fastbank: номер единого счёта вписывают сами — приложение его не ставит. А при оплате картой в кабинете КГД (ՊԵԿ) комиссия 0,17 % берётся сверху: при налоге 10 000 ֏ с карты спишут 10 017 ֏."
+      ],
+      "en": [
+        "The payment advice under the deadlines and in calendar events is now more precise: tax counts as paid on the day the money reaches the unified account, so pay at least one working day before the deadline and during the day, before 17:00.",
+        "The Fastbank step of the payment guide on kvartik.com is fixed: you enter the unified account number yourself — the app doesn't fill it in. And when you pay by card in the SRC (ՊԵԿ) cabinet, the 0.17% fee comes on top: for 10,000 ֏ of tax, 10,017 ֏ is charged to the card."
+      ]
+    },
+    {
       "version": "0.0.266",
       "date": "2026-12-11",
       "hy": [
@@ -266,19 +282,6 @@
       "en": [
         "Own 20% or more of a company? Then you can't be a micro-entrepreneurship entity either — the micro-entrepreneurship years in the profile form and that year's tax screen now say so. Check with your accountant.",
         "The answer at the top of the website's turnover tax page now names a share in a company too, with the articles of the law."
-      ]
-    },
-    {
-      "version": "0.0.247",
-      "date": "2026-12-05",
-      "hy": [
-        "Ունե՞ք 20% և ավելի բաժնեմաս կազմակերպությունում։ Այդ դեպքում դուք չեք կարող լինել շրջանառության հարկ վճարող. այժմ դա ասում են պրոֆիլի ձևը, հարկի էկրանն ու կայքը։ Ճշտեք հաշվապահի հետ. բաժնեմասի մասին ծրագիրը չի հարցնում։"
-      ],
-      "ru": [
-        "Есть доля 20 % и больше в фирме? Тогда налог с оборота вам закрыт — теперь это говорят форма профиля, экран налога и сайт. Сверьте с бухгалтером: о доле программа не спрашивает."
-      ],
-      "en": [
-        "Own 20% or more of a company? Then turnover tax is closed to you — the profile form, the tax screen and the website now say so. Check with your accountant: the app doesn't ask about shares."
       ]
     }
   ]

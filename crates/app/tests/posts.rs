@@ -19,6 +19,13 @@
 //! и пост ушёл бы в сеть с первой строкой о нас, как раздел 9. Тест видит,
 //! что заметка есть и полна; хороша ли зацепка — решает человек.
 //!
+//! А с 2026-12-11 (решение человека, тоже Правило 15) текст каждого поста
+//! кончается строкой хэштегов: 3–6, по делу, отдельной строкой после
+//! сведений, у поста на двух языках — одна общая с тегами обоих. Разделы 9
+//! и 11 опубликованы без них и не правятся, черновики получают строку перед
+//! публикацией (`UNTAGGED`). По делу ли теги и нет ли чужих брендов —
+//! решает человек: набор он утверждает (`docs/channels/plan.ru.md`).
+//!
 //! Тест машинный: читает файл с диска. Под wasm32 его нет — там нечего
 //! читать.
 #![cfg(not(target_arch = "wasm32"))]
@@ -182,14 +189,15 @@ fn posts_offer_the_trial_key_and_no_days_without_one() {
 /// поста по Правилу 15.
 const PARTS: [&str; 4] = ["Зацепка", "Польза", "Проблема", "Сведения"];
 
-/// Почему раздел `posts.md` пока без заметки «Структура».
+/// Почему раздел `posts.md` пока без заметки «Структура» (`EXEMPT`) или без
+/// строки хэштегов (`UNTAGGED`).
 #[derive(Clone, Copy)]
 enum Exempt {
     /// Письмо или ответ людям, а не пост: у них свой порядок (Правило 15).
     NotAPost,
-    /// Опубликован до Правила 15 и здесь не правится (шапка `posts.md`).
+    /// Опубликован до правила и здесь не правится (шапка `posts.md`).
     Published,
-    /// Черновик, написанный до Правила 15: приводится к порядку перед
+    /// Черновик, написанный до правила: приводится к нему перед
     /// публикацией. Переписан — номер уходит из списка, и тест начинает
     /// проверять раздел.
     Draft,
@@ -561,6 +569,358 @@ fn structure_note_is_read_strictly() {
         .is_some_and(|section| structure_problems(&section.lines, section.parts).is_empty())
     {
         wrong.push("заметка в блоке ``` засчитана".to_owned());
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Сколько хэштегов у поста: от и до (решение человека 2026-12-11) —
+/// только по делу, без набивки.
+const TAGS: std::ops::RangeInclusive<usize> = 3..=6;
+
+/// Разделы без строки хэштегов — по номеру `## N.`, с причиной у каждого.
+/// Список только сокращается: черновик или опубликованный пост, получивший
+/// строку, из него уходит (тест напомнит сам), а новый раздел с постом
+/// в него не попадает.
+const UNTAGGED: [(u32, Exempt, &str); 12] = [
+    (
+        1,
+        Exempt::Draft,
+        "бета по-русски — черновик до правила о хэштегах",
+    ),
+    (
+        2,
+        Exempt::Draft,
+        "запуск по-русски — черновик до правила о хэштегах",
+    ),
+    (
+        3,
+        Exempt::Draft,
+        "пост по-английски — черновик до правила о хэштегах",
+    ),
+    (
+        4,
+        Exempt::Draft,
+        "пост по-армянски — черновик до правила о хэштегах",
+    ),
+    (5, Exempt::NotAPost, "письмо бухгалтерам — не пост"),
+    (6, Exempt::NotAPost, "заготовки ответов — не пост"),
+    (7, Exempt::NotAPost, "ответ участнику беты — не пост"),
+    (
+        8,
+        Exempt::Draft,
+        "сообщение под постом Russian team — не публикуется",
+    ),
+    (
+        9,
+        Exempt::Published,
+        "пост в LinkedIn — опубликован 2026-11-29 без хэштегов и не правится",
+    ),
+    (
+        10,
+        Exempt::NotAPost,
+        "опрос участникам беты — сообщение, не пост",
+    ),
+    (
+        11,
+        Exempt::Published,
+        "пост в LinkedIn — опубликован 2026-12-11 без хэштегов и не правится",
+    ),
+    (
+        12,
+        Exempt::Draft,
+        "пост в Telegram — черновик до правила о хэштегах",
+    ),
+];
+
+/// Последний раздел `posts.md` на день правила о хэштегах (2026-12-11):
+/// номер выше в исключения не попадает.
+const LAST_BEFORE_TAGS: u32 = 12;
+
+/// Тексты постов по разделам: номер из `## N. …` и строки каждого блока
+/// ```` ```text ````. В таком блоке — текст поста, как его публикуют, а
+/// другие блоки (не `text`) — не пост.
+fn post_blocks(text: &str) -> Vec<(u32, Vec<Vec<&str>>)> {
+    let mut out: Vec<(u32, Vec<Vec<&str>>)> = Vec::new();
+    let mut current = false;
+    // Открытый блок: `Some(true)` — текст поста, `Some(false)` — другой.
+    let mut fence: Option<bool> = None;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if let Some(info) = trimmed.strip_prefix("```") {
+            match fence {
+                Some(_) => fence = None,
+                None => {
+                    let post = info.trim() == "text";
+                    fence = Some(post);
+                    if post
+                        && current
+                        && let Some((_, blocks)) = out.last_mut()
+                    {
+                        blocks.push(Vec::new());
+                    }
+                }
+            }
+            continue;
+        }
+        match fence {
+            Some(true) => {
+                if current
+                    && let Some((_, blocks)) = out.last_mut()
+                    && let Some(block) = blocks.last_mut()
+                {
+                    block.push(line);
+                }
+            }
+            Some(false) => {}
+            None => {
+                if let Some(heading) = line.strip_prefix("## ") {
+                    let number = heading.split_once(". ").and_then(|(n, _)| n.parse().ok());
+                    current = number.is_some();
+                    if let Some(number) = number {
+                        out.push((number, Vec::new()));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Письмо, которым написан текст: армянское, кириллица или латиница.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Script {
+    Armenian,
+    Cyrillic,
+    Latin,
+}
+
+fn script(c: char) -> Option<Script> {
+    match c {
+        '\u{0531}'..='\u{0587}' => Some(Script::Armenian),
+        '\u{0400}'..='\u{04FF}' => Some(Script::Cyrillic),
+        'A'..='Z' | 'a'..='z' => Some(Script::Latin),
+        _ => None,
+    }
+}
+
+/// Письмо, которого в тексте больше всего: язык части поста.
+fn main_script(lines: &[&str]) -> Option<Script> {
+    let mut counts = [0usize; 3];
+    for c in lines.iter().flat_map(|line| line.chars()) {
+        if let Some(found) = script(c) {
+            counts[found as usize] += 1;
+        }
+    }
+    let (at, count) = counts.iter().enumerate().max_by_key(|(_, count)| **count)?;
+    (*count > 0).then_some([Script::Armenian, Script::Cyrillic, Script::Latin][at])
+}
+
+/// Строка из одних хэштегов — слов, начатых `#`.
+fn tag_line(line: &str) -> Option<Vec<&str>> {
+    let tags: Vec<&str> = line.split_whitespace().collect();
+    (!tags.is_empty() && tags.iter().all(|tag| tag.starts_with('#'))).then_some(tags)
+}
+
+/// Что не так со строкой хэштегов текста поста; пусто — всё на месте.
+/// Строка — последняя непустая строка блока, отдельной строкой после
+/// сведений; в ней `TAGS` хэштегов — `#` и буквы, цифры или `_`, — без
+/// повторов; других строк из хэштегов в блоке нет: у поста на двух языках
+/// строка одна, общая, в конце, и в ней есть тег на языке каждой части
+/// (части — по `PART_BREAK`).
+fn tag_problems(block: &[&str]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let Some(last) = block.iter().rposition(|line| !line.trim().is_empty()) else {
+        return vec!["пустой текст поста".to_owned()];
+    };
+    let Some(tags) = tag_line(block[last]) else {
+        return vec![
+            "нет строки хэштегов в самом конце текста поста (Правило 15, решение человека 2026-12-11)"
+                .to_owned(),
+        ];
+    };
+    if !TAGS.contains(&tags.len()) {
+        problems.push(format!(
+            "хэштегов {}, а нужно от {} до {}",
+            tags.len(),
+            TAGS.start(),
+            TAGS.end()
+        ));
+    }
+    let mut seen = Vec::new();
+    for tag in &tags {
+        let word = &tag[1..];
+        if word.is_empty() || !word.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            problems.push(format!(
+                "«{tag}» — не хэштег: после # только буквы, цифры и _"
+            ));
+        }
+        let lower = tag.to_lowercase();
+        if seen.contains(&lower) {
+            problems.push(format!("«{tag}» — дважды"));
+        }
+        seen.push(lower);
+    }
+    let body = &block[..last];
+    if body.iter().any(|line| tag_line(line).is_some()) {
+        problems.push(
+            "строка хэштегов не только в конце: у поста на двух языках она одна, общая".to_owned(),
+        );
+    }
+    for part in body.split(|line| line.trim() == PART_BREAK) {
+        let Some(want) = main_script(part) else {
+            continue;
+        };
+        if !tags
+            .iter()
+            .any(|tag| tag.chars().find_map(script) == Some(want))
+        {
+            problems.push(format!("нет хэштега на языке части поста ({want:?})"));
+        }
+    }
+    problems
+}
+
+/// Каждый пост кончается строкой хэштегов (Правило 15, решение человека
+/// 2026-12-11; `.claude/rules/process/posts.md`, «Как проверять»).
+/// Исключения — `UNTAGGED`, и раздел, получивший строку, из него уходит.
+#[test]
+fn every_post_ends_with_hashtags() {
+    let text = posts_text();
+    let found = post_blocks(&text);
+    let mut wrong = Vec::new();
+    for (number, why, what) in UNTAGGED {
+        if number > LAST_BEFORE_TAGS {
+            wrong.push(format!(
+                "раздел {number} («{what}») в исключениях: разделы после {LAST_BEFORE_TAGS}-го написаны после правила \
+                 о хэштегах и проверяются всегда"
+            ));
+        }
+        let Some((_, blocks)) = found.iter().find(|(n, _)| *n == number) else {
+            wrong.push(format!(
+                "раздел {number} («{what}») в исключениях, а в файле его нет — номера сдвинулись?"
+            ));
+            continue;
+        };
+        if !matches!(why, Exempt::NotAPost)
+            && !blocks.is_empty()
+            && blocks.iter().all(|block| tag_problems(block).is_empty())
+        {
+            wrong.push(format!(
+                "у раздела {number} строка хэштегов есть — убрать его из `UNTAGGED`, и тест начнёт его проверять"
+            ));
+        }
+    }
+    for (number, blocks) in &found {
+        if UNTAGGED.iter().any(|(n, ..)| n == number) {
+            continue;
+        }
+        if blocks.is_empty() {
+            wrong.push(format!(
+                "раздел {number}: нет текста поста блоком ```text — проверять нечего"
+            ));
+        }
+        for block in blocks {
+            for problem in tag_problems(block) {
+                wrong.push(format!("раздел {number}: {problem}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "docs/channels/posts.md: {wrong:#?}");
+}
+
+/// Разбор строки хэштегов — на образцах: сломанный разбор пропустил бы
+/// любой пост.
+#[test]
+fn hashtag_line_is_read_strictly() {
+    let good: [(&str, &[&str]); 3] = [
+        (
+            "по-русски",
+            &["Текст поста по-русски.", "", "#Kvartik #ИП #налогсоборота"],
+        ),
+        (
+            "на двух языках, одна строка",
+            &[
+                "Հայերեն տեքստ",
+                PART_BREAK,
+                "Русский текст",
+                "",
+                "#Kvartik #ԱՁ #շրջանառությանհարկ #ИП #налог_с_оборота #Армения",
+            ],
+        ),
+        (
+            "по-английски",
+            &["English text", "#Kvartik #Armenia #TurnoverTax", ""],
+        ),
+    ];
+    let bad: [(&str, &[&str]); 9] = [
+        ("нет строки", &["Текст поста по-русски."]),
+        (
+            "теги внутри фразы",
+            &["Текст поста по-русски, #Kvartik #ИП #налогсоборота"],
+        ),
+        ("мало", &["Текст поста.", "#Kvartik #ИП"]),
+        (
+            "много",
+            &[
+                "Текст поста.",
+                "#Kvartik #ИП #налог #оборот #Армения #Ереван #бета",
+            ],
+        ),
+        ("повтор", &["Текст поста.", "#Kvartik #ИП #ип"]),
+        (
+            "знак в теге",
+            &["Текст поста.", "#Kvartik #ИП #налог-с-оборота"],
+        ),
+        ("пустой тег", &["Текст поста.", "#Kvartik #ИП # #налог"]),
+        (
+            "строка в середине",
+            &[
+                "Հայերեն տեքստ",
+                "#Kvartik #ԱՁ #Հայաստան",
+                PART_BREAK,
+                "Русский текст",
+                "#Kvartik #ИП #Армения",
+            ],
+        ),
+        (
+            "нет тега второго языка",
+            &[
+                "Հայերեն տեքստ",
+                PART_BREAK,
+                "Русский текст",
+                "#Kvartik #ԱՁ #Հայաստան",
+            ],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (what, block) in good {
+        let problems = tag_problems(block);
+        if !problems.is_empty() {
+            wrong.push(format!("{what}: зря {problems:?}"));
+        }
+    }
+    for (what, block) in bad {
+        if tag_problems(block).is_empty() {
+            wrong.push(format!("{what}: не замечено"));
+        }
+    }
+    // Блок не `text` — не пост, а `## ` в блоке — не заголовок.
+    let text = "## 13. Пост\n\n```text\nТекст\n## 14. Не заголовок\n#Kvartik #ИП #Армения\n```\n\n\
+                ```json\n{\"a\": 1}\n```\n";
+    let found = post_blocks(text);
+    let shape: Vec<(u32, usize)> = found
+        .iter()
+        .map(|(number, blocks)| (*number, blocks.len()))
+        .collect();
+    if shape != [(13, 1)] {
+        wrong.push(format!("разделы и блоки {shape:?}, а нужно [(13, 1)]"));
+    }
+    if found
+        .first()
+        .and_then(|(_, blocks)| blocks.first())
+        .is_none_or(|block| !tag_problems(block).is_empty())
+    {
+        wrong.push("строка хэштегов блока ```text не прочитана".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
