@@ -24,7 +24,9 @@
 //! сведений, у поста на двух языках — одна общая с тегами обоих. Разделы 9
 //! и 11 опубликованы без них и не правятся, черновики получают строку перед
 //! публикацией (`UNTAGGED`). По делу ли теги и нет ли чужих брендов —
-//! решает человек: набор он утверждает (`docs/channels/plan.ru.md`).
+//! решает человек: набор он утвердил 2026-12-11 (`docs/channels/plan.ru.md`,
+//! «Хэштеги», без `#релокантыАрмения`), и тег поста не из этого набора —
+//! придуманный агентом или снятый человеком — тест не пропускает.
 //!
 //! Тест машинный: читает файл с диска. Под wasm32 его нет — там нечего
 //! читать.
@@ -923,4 +925,83 @@ fn hashtag_line_is_read_strictly() {
         wrong.push("строка хэштегов блока ```text не прочитана".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// План каналов, где лежит утверждённый набор хэштегов.
+fn plan_text() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/channels/plan.ru.md");
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// Утверждённые хэштеги: слова с `#` в `` `…` `` строк таблицы раздела
+/// `## Хэштеги…` плана каналов. Теги вне таблицы — в словах «чего в наборах
+/// нет» и в заметке «почему так» — не набор.
+fn approved_tags(plan: &str) -> Vec<&str> {
+    let mut inside = false;
+    let mut tags = Vec::new();
+    for line in plan.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            inside = heading.starts_with("Хэштеги");
+            continue;
+        }
+        if !inside || !line.trim_start().starts_with('|') {
+            continue;
+        }
+        for code in line.split('`').skip(1).step_by(2) {
+            tags.extend(code.split_whitespace().filter(|word| word.starts_with('#')));
+        }
+    }
+    tags
+}
+
+/// Теги постов — только из набора, который утвердил человек
+/// (`docs/channels/plan.ru.md`, «Хэштеги»; решение человека 2026-12-11,
+/// Правило 9: набор — слова, и новый тег — его решение). Без проверки
+/// снятый им `#релокантыАрмения` или тег, придуманный агентом под новый
+/// пост, ушли бы в сеть так же молча, как прежде слова прежней редакции.
+#[test]
+fn every_hashtag_is_from_the_approved_set() {
+    let plan = plan_text();
+    let approved = approved_tags(&plan);
+    let mut wrong = Vec::new();
+    if approved.is_empty() {
+        wrong.push("в plan.ru.md нет таблицы раздела «Хэштеги» — нечем сверять".to_owned());
+    }
+    let text = posts_text();
+    for (number, blocks) in post_blocks(&text) {
+        for block in &blocks {
+            let Some(last) = block.iter().rposition(|line| !line.trim().is_empty()) else {
+                continue;
+            };
+            let Some(tags) = tag_line(block[last]) else {
+                continue;
+            };
+            for tag in tags {
+                if !approved.contains(&tag) {
+                    wrong.push(format!(
+                        "раздел {number}: «{tag}» — не из утверждённого набора (plan.ru.md, «Хэштеги»)"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "docs/channels/posts.md: {wrong:#?}");
+}
+
+/// Набор читается только из таблицы своего раздела — на образце: теги
+/// в словах раздела, в строке таблицы вне `` `…` `` и в таблице другого
+/// раздела — не набор.
+#[test]
+fn approved_tags_are_read_from_their_table() {
+    let plan = "## Решения\n\n| Сеть | Строка |\n|---|---|\n| Где-то | `#чужой` |\n\n\
+                ## Хэштеги — утверждённый набор\n\nНе ставим `#бизнес`.\n\n\
+                | Сеть | Язык | Строка |\n|---|---|---|\n\
+                | LinkedIn | русский, без #вне_строки | `#Kvartik #ИП` |\n| Telegram | армянский | `#ԱՁ` |\n\
+                | Facebook | как LinkedIn | — |\n\n## Дальше\n\n| a | `#после` |\n";
+    let tags = approved_tags(plan);
+    assert_eq!(
+        tags,
+        ["#Kvartik", "#ИП", "#ԱՁ"],
+        "набор из таблицы раздела «Хэштеги»"
+    );
 }
