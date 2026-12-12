@@ -748,10 +748,17 @@ const KEEP_BLOBS = `if (!window.__kvartikBlobs) {
   }`;
 const BLOB_BYTES = (href) => `new Uint8Array(await window.__kvartikBlobs.get(${href}).arrayBuffer())`;
 
+/// Открыть меню «Выгрузка» над книгой («Kvartik Night», задача 168, этап 3):
+/// выгрузка — в нём, а не под списком.
+const OPEN_EXPORT = `const b = document.querySelector("#ledger .ledger-head .menu-button");
+  if (b && b.getAttribute("aria-expanded") !== "true") b.click(); return Boolean(b);`;
+
 async function exported(page, when) {
   await go(page, "#/ledger");
+  await page.waitFor(VISIBLE("#ledger .ledger-head"));
+  await page.eval(OPEN_EXPORT);
   const shown = await page.waitFor(VISIBLE("#ledger section.export"));
-  if (!checks.check(`${when}: выгрузка под книгой`, shown)) return;
+  if (!checks.check(`${when}: выгрузка в меню «Выгрузка» над книгой`, shown)) return;
   for (const [key, head, extension] of [["ExportXlsx", "504b0304", ".xlsx"], ["ExportCsvDocuments", "efbbbf", ".csv"]]) {
     const file = await page.eval(`${KEEP_BLOBS}
       const a = [...document.querySelectorAll("#ledger section.export a")]
@@ -797,6 +804,7 @@ async function drifted(page, when) {
     await sleep(100);
   }
   const seg = `[...document.querySelectorAll("#ledger section.export .seg button")]`;
+  await page.eval(OPEN_EXPORT);
   await page.eval(`${seg}[1].click(); return true;`);
   const words = s("ExportDrift").split("{}")[1].slice(0, 40);
   checks.check(`${when}: выгрузка за 2026 год говорит о разошедшемся закрытом квартале`,
@@ -1944,7 +1952,7 @@ async function motion(browser) {
     // Телефон (найдено на телефоне 2026-11-07, с вкладками внизу): посреди
     // перехода на верхнюю строку не ложится ничего (`overMenu`), и ☰ с «+»
     // нажимаются. Снимок прежнего экрана браузер рисует над страницей, а
-    // книга прокручена: необрезанный, он лёг бы на строку тем, что ушло под
+    // экран прокручен: необрезанный, он лёг бы на строку тем, что ушло под
     // неё (задача 168). «Новый счёт» у счетов закреплён у окна, а экран
     // въезжает сдвигом: пока экран не встал, кнопки нет, а не стоит она не
     // на месте. Экран счетов — сначала показать: он частью wasm.
@@ -1953,8 +1961,10 @@ async function motion(browser) {
     await media("no-preference");
     await page.eval(`location.hash = "#/documents"; return true;`);
     await page.waitFor(`return document.querySelector("#documents .fab") ? true : null;`);
-    await page.eval(`location.hash = "#/ledger"; return true;`);
-    await page.waitFor(VISIBLE("#ledger .export"));
+    // Прокручивается экран настроек: он длиннее окна телефона и в пустой
+    // базе, а книга с этапа 3 задачи 168 — нет (выгрузка ушла в меню).
+    await page.eval(`location.hash = "#/settings"; return true;`);
+    await page.waitFor(VISIBLE("#settings .color-pick"));
     await sleep(900);
     const scrolled = await page.eval(`scrollTo(0, 240); await new Promise((r) => requestAnimationFrame(r)); return scrollY;`);
     const middle = await page.eval(`${freeze("#/clients")}

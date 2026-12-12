@@ -1660,3 +1660,144 @@ async fn an_expense_of_a_sale_goes_to_its_row_before_the_sale() {
     forget_device();
     assert!(wrong.is_empty(), "расход продажи до продажи: {wrong:#?}");
 }
+
+/// Книга («Kvartik Night», задача 168, этап 3, стр. 15): вкладки «Все»,
+/// «Доходы», «Расходы» — со счётчиком строк квартала; столбец «Сумма»
+/// сортирует по сумме в драмах — по убыванию, нажали ещё — по возрастанию,
+/// без заголовков месяцев; «Дата» — снова по дню, по месяцам; меню
+/// «Выгрузка» над книгой открывает выгрузку для бухгалтера.
+#[wasm_bindgen_test]
+async fn the_ledger_sorts_by_its_columns_and_counts_its_tabs() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let now = clock::now();
+    let entry = |text: &str, flow: Flow, minor: i64| OperationData {
+        flow,
+        date: today,
+        paid: None,
+        amount: amd(minor),
+        rate: None,
+        text: super::documents::line(text),
+        client: None,
+        supplier: Line::default(),
+        proof: (flow == Flow::Expense).then_some(Proof::SettlementInvoice),
+        nature: (flow == Flow::Expense).then_some(Nature::Ordinary),
+        cost: None,
+        activity: None,
+        income_kind: None,
+        attachments: Vec::new(),
+    };
+    let mut writes = Writes::default();
+    for (text, flow, minor) in [
+        ("Урок", Flow::Income, 5_000),
+        ("Курс", Flow::Income, 20_000),
+        ("Хостинг", Flow::Expense, 1_000),
+    ] {
+        writes.insert(&Operation::create(entry(text, flow, minor), now).expect("годна"));
+    }
+    commit(writes).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/ledger");
+    let mut wrong = Vec::new();
+    if !wait_selector(&host, "ul.ledger li").await {
+        wrong.push("строк нет".to_owned());
+    }
+    let tab = |key: Key| {
+        let buttons = host
+            .query_selector_all("#ledger .ledger-tabs button")
+            .ok()?;
+        (0..buttons.length())
+            .filter_map(|at| buttons.item(at))
+            .map(JsCast::unchecked_into::<HtmlElement>)
+            .find(|button| {
+                button
+                    .query_selector(".label")
+                    .ok()
+                    .flatten()
+                    .and_then(|label| label.text_content())
+                    .is_some_and(|label| label == t(lang, key))
+            })
+    };
+    for (key, expected) in [
+        (Key::FilterAll, "3"),
+        (Key::LedgerIncomes, "2"),
+        (Key::LedgerExpenses, "1"),
+    ] {
+        let count = tab(key)
+            .and_then(|button| button.query_selector(".seg-count").ok().flatten())
+            .and_then(|count| count.text_content());
+        if count.as_deref() != Some(expected) {
+            wrong.push(format!("вкладка {key:?}: {count:?}, а не {expected}"));
+        }
+    }
+    let amounts = || {
+        host.query_selector_all("#ledger ul.ledger .entry-amount")
+            .map(|list| {
+                (0..list.length())
+                    .filter_map(|at| list.item(at))
+                    .filter_map(|node| node.text_content())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    let months = || {
+        host.query_selector_all("#ledger h2.month")
+            .map_or(0, |list| list.length())
+    };
+    let money = |minor: i64| i18n::money(lang, amd(minor));
+    let sorter = |at: u32| {
+        host.query_selector_all("#ledger .ledger-columns button.sort")
+            .ok()
+            .and_then(|list| list.item(at))
+            .map(JsCast::unchecked_into::<HtmlElement>)
+    };
+    match sorter(1) {
+        Some(by_sum) => by_sum.click(),
+        None => wrong.push("нет столбца «Сумма»".to_owned()),
+    }
+    if !wait_until(|| amounts() == [money(20_000), money(5_000), money(1_000)]).await {
+        wrong.push(format!("сумма по убыванию: {:?}", amounts()));
+    }
+    // Заголовок прежнего месяца снимает внешний список, а строки под ним
+    // внутренний опустошает раньше: ждать заголовка, а не строк.
+    if !wait_until(|| months() == 0).await {
+        wrong.push(format!("по сумме — заголовков месяцев {}", months()));
+    }
+    if let Some(by_sum) = sorter(1) {
+        by_sum.click();
+    }
+    if !wait_until(|| amounts() == [money(1_000), money(5_000), money(20_000)]).await {
+        wrong.push(format!("сумма по возрастанию: {:?}", amounts()));
+    }
+    if let Some(by_day) = sorter(0) {
+        by_day.click();
+    }
+    if !wait_until(|| months() == 1).await {
+        wrong.push(format!("по дню — заголовков месяцев {}", months()));
+    }
+    // Выгрузка — в меню над книгой.
+    let menu = host
+        .query_selector("#ledger .ledger-head .menu-button")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into::<HtmlElement>);
+    match menu {
+        Some(menu) => menu.click(),
+        None => wrong.push("нет меню «Выгрузка»".to_owned()),
+    }
+    let shown = || {
+        host.query_selector("#ledger .menu-panel:not([hidden]) section.export")
+            .ok()
+            .flatten()
+            .is_some()
+    };
+    if !wait_until(shown).await {
+        wrong.push("меню «Выгрузка» не открыло выгрузку".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "столбцы книги: {wrong:#?}");
+}

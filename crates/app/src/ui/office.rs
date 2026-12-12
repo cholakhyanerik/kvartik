@@ -1031,7 +1031,16 @@ fn Summary(
             let lang = lang.get();
             let body = if !open.get() {
                 view! { <p class="hint">{t(lang, Key::OfficeSummaryLocked)}</p> }.into_any()
-            } else if let Some(found) = rows.get() {
+            } else if let Some(mut found) = rows.get() {
+                // По статусу квартала (стр. 16 «Kvartik Night», задача 168,
+                // этап 3): сверху — кому сейчас нужно внимание
+                // (`summary::Row::urgency`); не прочиталась база — выше всех,
+                // пустая — ниже. Внутри — порядок списка ИП.
+                found.sort_by_key(|(_, row)| match row {
+                    Err(_) => 0,
+                    Ok(Some(row)) => 1 + row.urgency(),
+                    Ok(None) => u8::MAX,
+                });
                 let items = found
                     .into_iter()
                     .map(|(id, row)| {
@@ -1041,12 +1050,12 @@ fn Summary(
                             .unwrap_or_default();
                         let row = match row {
                             Ok(Some(row)) => lines(lang, row).into_any(),
-                            Ok(None) => view! { <span class="entry-meta">{t(lang, Key::OfficeSummaryEmpty)}</span> }.into_any(),
-                            Err(_) => view! { <span class="entry-meta">{t(lang, Key::OfficeSummaryFailed)}</span> }.into_any(),
+                            Ok(None) => view! { <span class="entry-meta office-wide">{t(lang, Key::OfficeSummaryEmpty)}</span> }.into_any(),
+                            Err(_) => view! { <span class="entry-meta office-wide">{t(lang, Key::OfficeSummaryFailed)}</span> }.into_any(),
                         };
                         view! {
                             <li class="entry">
-                                <span class="entry-main">
+                                <span class="entry-main office-row">
                                     <span class="entry-title">{named}</span>
                                     {row}
                                 </span>
@@ -1054,13 +1063,25 @@ fn Summary(
                         }
                     })
                     .collect_view();
-                view! { <ul class="list office-summary">{items}</ul> }.into_any()
+                // Шапка таблицы — на широком (`base.css`); строки и так
+                // говорят словами, поэтому диктору она не нужна.
+                view! {
+                    <div class="office-columns" aria-hidden="true">
+                        <span>{t(lang, Key::OfficeColName)}</span>
+                        <span>{t(lang, Key::OfficeColNext)}</span>
+                        <span>{t(lang, Key::OfficeColQuarter)}</span>
+                        <span>{t(lang, Key::AnnualTitle)}</span>
+                    </div>
+                    <ul class="list office-summary">{items}</ul>
+                }
+                .into_any()
             } else {
                 view! { <p class="hint">{t(lang, Key::PartLoading)}</p> }.into_any()
             };
             view! {
                 <h2>{t(lang, Key::OfficeSummaryTitle)}</h2>
                 <p class="hint">{t(lang, Key::OfficeSummaryAbout)}</p>
+                {open.get().then(|| view! { <p class="hint">{t(lang, Key::OfficeSummaryOrder)}</p> })}
                 {body}
             }
         })
@@ -1114,7 +1135,8 @@ async fn row_of(name: &str, current: &str, base: Base, today: Date) -> Summed {
 
 /// Строки сводки одного ИП — словами карточек главного экрана: ближайший срок
 /// — как напоминание о сроках, прошлый квартал — как карточка налога, годовые
-/// платежи — как их карточка. Чего нет, той строки нет.
+/// платежи — как их карточка. Чего нет, той строки нет, а на широком —
+/// пустая ячейка таблицы (`office-cell`), чтобы столбцы не съезжали.
 fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
     let next = row.next.map(
         |Next {
@@ -1212,7 +1234,14 @@ fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
         }
         view! { <span class="entry-meta">{spans(words)}</span> }
     });
-    (next, previous, annual)
+    let cell = |class: &'static str, inner: Option<AnyView>| {
+        view! { <span class=class>{inner}</span> }
+    };
+    (
+        cell("office-cell", next.map(IntoAny::into_any)),
+        cell("office-cell", previous.map(IntoAny::into_any)),
+        cell("office-cell", annual.map(IntoAny::into_any)),
+    )
 }
 
 /// Слова — частями строки, через точку (`.entry-meta` в `base.css`).

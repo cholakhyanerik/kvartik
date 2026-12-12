@@ -35,7 +35,7 @@ mod board;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
-use kvartik_core::model::money::{Currency, Money};
+use kvartik_core::model::money::{Currency, Lumas, Money};
 use kvartik_core::model::payroll::{Employee, Salary};
 use kvartik_core::model::profile::{ProfileData, Related};
 use kvartik_core::model::record::{RecordId, Timestamp};
@@ -1337,6 +1337,12 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                 }}
             }
         })}
+        // Две колонки на широком (стр. 14 «Kvartik Night», задача 168, этап 3):
+        // слева — карточки чисел, что не так, закрытие квартала по шагам;
+        // справа — «Как посчитали» с правилом и оговоркой. На телефоне —
+        // одна под другой.
+        <div class="tax-layout">
+        <div class="tax-main">
         {move || closing.with(Option::is_none).then(|| deadline.get()).flatten().map(|deadline| view! {
             <div class="tax-deadline">
                 <p>{move || fill(t(lang.get(), Key::TaxDeadline), &[&i18n::date(lang.get(), deadline.day)])}</p>
@@ -1355,7 +1361,7 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
             match (tax.not_yet, closing.get()) {
                 (Some(not_yet), None) => view! { <NotYetNotice lang not_yet ie /> }.into_any(),
                 (None, None) if tax.micro() => view! { <MicroQuarter lang tax today=ctx.today ie link_ended /> }.into_any(),
-                (_, closing) => view! { <Quarterly lang tax closing today=ctx.today ie link_ended /> }.into_any(),
+                (_, closing) => view! { <Quarterly lang tax closing today=ctx.today ie link_ended side=false /> }.into_any(),
             }
         })}
         // Первый год без связи ՍՊԸ (`Related::freed_in`, задача 148, этап 5а):
@@ -1536,12 +1542,26 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                 </div>
             })
         }}
+        </div>
+        <div class="tax-side">
+            // «Как посчитали» — у квартала с расчётом: доход по месяцам
+            // и строки формы; у квартала до регистрации и года
+            // микропредпринимательства — только оговорка.
+            {move || tax.get().filter(|tax| tax.not_yet.is_none() || closing.with(Option::is_some)).filter(|tax| !tax.micro() || closing.with(Option::is_some)).map(|tax| {
+                let ie = ctx.sources.profiles.with(|profile| profile.is_none_or(ProfileData::pays_for_self));
+                let link_ended = ctx.sources.profiles.with(|profile| {
+                    profile.and_then(|data| data.related).and_then(Related::until)
+                });
+                view! { <Quarterly lang tax closing=closing.get() today=ctx.today ie link_ended side=true /> }
+            })}
+            <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
+            {rules_checked(lang)}
+        </div>
+        </div>
         <AnnualEntry ctx />
         <DeadlinesEntry ctx />
         <PayrollEntry ctx />
         <AssistantEntry lang />
-        <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>
-        {rules_checked(lang)}
     }
 }
 
@@ -2052,6 +2072,9 @@ fn Quarterly(
     today: Option<Date>,
     ie: bool,
     link_ended: Option<Date>,
+    /// Правая колонка экрана («Kvartik Night», задача 168, этап 3): доход по
+    /// месяцам и «Как посчитали»; левая — карточки чисел и слова.
+    side: bool,
 ) -> impl IntoView {
     let snapshot = closing.as_ref().map(Closing::data);
     let sum = snapshot.map_or(tax.tax, |data| data.tax);
@@ -2088,13 +2111,84 @@ fn Quarterly(
     // с оборота. ՍՊԸ отвечает о долях в профиле (задача 148, этап 2): у него
     // слов ԱՁ нет.
     let turnover = ie && tax.regime == Regime::Turnover;
+    if side {
+        // Месяцы снимок не хранит: разошёлся — месяцы расчёта не сошлись бы
+        // с доходом снимка.
+        return view! {
+            <section class="tax-how-card">
+                {(!changed).then(|| view! {
+                    <h2>{tr(lang, Key::TaxByMonth)}</h2>
+                    <dl class="pairs months">
+                        {months.into_iter().map(|(year, month, income)| view! {
+                            <div>
+                                <dt>{move || i18n::month_heading(lang.get(), year, month, this_year)}</dt>
+                                <dd>{move || drams(lang.get(), income)}</dd>
+                            </div>
+                        }).collect_view()}
+                    </dl>
+                })}
+                {(!lines.is_empty()).then(|| view! {
+                    <details class="tax-how">
+                        <summary>{tr(lang, Key::TaxHow)}</summary>
+                        {lines.into_iter().map(|line| view! { <LineCard lang line /> }).collect_view()}
+                    </details>
+                })}
+            </section>
+        }
+        .into_any();
+    }
+    // Доход квартала — суммой месяцев расчёта, в драмах с лумами; у
+    // разошедшегося закрытого его нет, как и месяцев.
+    let income = (!changed && subtitle != Subtitle::NotCounted)
+        .then(|| Lumas::new(tax.months.iter().map(|lumas| lumas.get()).sum()));
+    // Порог года (стр. 14) — карточкой со шкалой: доля оборота года и те же
+    // слова, что раньше стояли подсказкой (`Hint::Threshold`); у оборота
+    // у порога вместо них — предупреждение под карточками (`near`).
+    let threshold = tax
+        .threshold
+        .filter(|_| matches!(tax.regime, Regime::Turnover | Regime::Micro) && tax.year_turnover > 0)
+        .map(|threshold| {
+            (
+                share_percent(tax.year_turnover, threshold).clamp(0, 100),
+                Hint::Threshold {
+                    year: tax.quarter.year(),
+                    turnover: tax.year_turnover,
+                    threshold,
+                },
+                (tax.year_turnover, threshold),
+            )
+        });
+    let close_to = near.is_some();
     view! {
-        <div class="hero-card" data-tilt="">
-            <span class="hero-label">{tr(lang, Key::TaxTurnover)}</span>
-            {(subtitle != Subtitle::NotCounted).then(|| view! {
-                <span class="hero-sum">{move || drams(lang.get(), sum)}</span>
+        <div class="stats tax-stats">
+            <div class="stat-tax">
+                <div class="hero-card" data-tilt="">
+                    <span class="hero-label">{icon(Icon::Percent)}{tr(lang, Key::TaxTurnover)}</span>
+                    {(subtitle != Subtitle::NotCounted).then(|| view! {
+                        <span class="hero-sum">{move || drams(lang.get(), sum)}</span>
+                    })}
+                    <span class="hero-note">{move || subtitle.text(lang.get())}</span>
+                </div>
+            </div>
+            {income.map(|income| view! {
+                <div class="stat">
+                    <span class="stat-title">{icon(Icon::Up)}{tr(lang, Key::HomeIncome)}</span>
+                    <span class="stat-value">{move || i18n::lumas(lang.get(), income)}</span>
+                </div>
             })}
-            <span class="hero-note">{move || subtitle.text(lang.get())}</span>
+            {threshold.map(|(percent, hint, (turnover, threshold))| view! {
+                <div class="stat tax-threshold">
+                    <span class="stat-title">{icon(Icon::Shield)}{tr(lang, Key::TaxThresholdTitle)}</span>
+                    <span class="stat-value">{move || share(lang.get(), turnover, threshold)}</span>
+                    <svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+                        <rect class="meter-track" width="100" height="4" rx="2" />
+                        <rect class="meter-fill" class:near=close_to width=percent height="4" rx="2" />
+                    </svg>
+                    // У порога — не спокойные слова доли, а предупреждение под
+                    // карточками (`near`, задача 141): одно вместо другого.
+                    {(!close_to).then(|| view! { <span class="stat-note">{move || hint.text(lang.get())}</span> })}
+                </div>
+            })}
         </div>
         {about_now.then(|| view! { <p class="hint">{tr(lang, Key::TaxClosedNow)}</p> })}
         // Закрытый квартал года, который потом отметили
@@ -2107,30 +2201,13 @@ fn Quarterly(
             <p role="alert">{move || alert.text(lang.get())}</p>
         }).collect_view()}
         {near.map(|near| view! { <p class="warning">{move || near.text(lang.get())}</p> })}
-        {hints.into_iter().map(|hint| view! {
+        // Доля порога — на карточке выше, а не подсказкой.
+        {hints.into_iter().filter(|hint| !matches!(hint, Hint::Threshold { .. })).map(|hint| view! {
             <p class="hint">{move || hint.text(lang.get())}</p>
         }).collect_view()}
         {turnover.then(|| view! { <p class="hint">{tr(lang, Key::RelatedShare)}</p> })}
-        // Месяцы снимок не хранит: разошёлся — месяцы расчёта не сошлись бы
-        // с доходом снимка.
-        {(!changed).then(|| view! {
-            <h2>{tr(lang, Key::TaxByMonth)}</h2>
-            <dl class="pairs months">
-                {months.into_iter().map(|(year, month, income)| view! {
-                    <div>
-                        <dt>{move || i18n::month_heading(lang.get(), year, month, this_year)}</dt>
-                        <dd>{move || drams(lang.get(), income)}</dd>
-                    </div>
-                }).collect_view()}
-            </dl>
-        })}
-        {(!lines.is_empty()).then(|| view! {
-            <details class="tax-how">
-                <summary>{tr(lang, Key::TaxHow)}</summary>
-                {lines.into_iter().map(|line| view! { <LineCard lang line /> }).collect_view()}
-            </details>
-        })}
     }
+    .into_any()
 }
 
 /// Строка расчёта по полям формы ՊԵԿ (приказ 299-Ն): доход, ставка, налог

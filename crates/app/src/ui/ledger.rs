@@ -48,6 +48,7 @@ use super::clients::Clients;
 use super::documents::{DateField, Documents, kind_key, number_problem, retype, shown_problem};
 use super::form::{CURRENCIES, Forms, TextField, currency_code, currency_key, optional};
 use super::icon::{Icon, icon};
+use super::menu::Menu;
 use super::office;
 use super::profile::Profiles;
 use super::route::{Router, Screen};
@@ -578,6 +579,22 @@ const FILTERS: [(Option<Flow>, Key); 3] = [
     (Some(Flow::Expense), Key::LedgerExpenses),
 ];
 
+/// Месяц заголовка над строками — год и номер; `None` — строки подряд, без
+/// заголовка (по сумме).
+type Month = Option<(u16, u8)>;
+
+/// Порядок строк — по столбцу («Kvartik Night», задача 168, этап 3, стр. 15):
+/// по дню (свежие сверху — как до этапа 3 — или старые) или по сумме
+/// в драмах (строка в валюте без курса — в конце: её в драмах не сравнить).
+/// По сумме — подряд, без месяцев.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum LineSort {
+    DateDown,
+    DateUp,
+    AmountDown,
+    AmountUp,
+}
+
 /// Список квартала: переключатель квартала, итог в драмах, «Добавить
 /// доход» и «Добавить расход», строки по месяцам — свежие сверху,
 /// удалённые записи — по кнопке.
@@ -590,6 +607,7 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
     let busy = RwSignal::new(false);
     let failure = RwSignal::new(None::<Problem>);
     let flow = RwSignal::new(None::<Flow>);
+    let sort = RwSignal::new(LineSort::DateDown);
     let limit = RwSignal::new(PAGE);
     let show_deleted = RwSignal::new(false);
     // Квартал — сегодняшний; часы без даты — квартал самой свежей строки.
@@ -626,21 +644,47 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
     // его строки.
     let filtered = Memo::new(move |_| {
         let shown_flow = flow.get();
-        quarterly.with(|quarterly| {
+        let order = sort.get();
+        let mut lines = quarterly.with(|quarterly| {
             quarterly
                 .lines
                 .iter()
                 .filter(|line| shown_flow.is_none_or(|flow| line.flow == flow))
                 .cloned()
                 .collect::<Vec<_>>()
+        });
+        // Строки книги приходят свежими сверху; сортировка устойчива, и при
+        // равной сумме порядок дня остаётся.
+        match order {
+            LineSort::DateDown => {}
+            LineSort::DateUp => lines.reverse(),
+            LineSort::AmountDown => {
+                lines.sort_by_key(|line| (line.amd.is_none(), line.amd.map(std::cmp::Reverse)));
+            }
+            LineSort::AmountUp => lines.sort_by_key(|line| (line.amd.is_none(), line.amd)),
+        }
+        lines
+    });
+    // Сколько строк каждого вида — счётчики у вкладок (стр. 15).
+    let counts = Memo::new(move |_| {
+        quarterly.with(|quarterly| {
+            FILTERS.map(|(value, _)| {
+                quarterly
+                    .lines
+                    .iter()
+                    .filter(|line| value.is_none_or(|flow| line.flow == flow))
+                    .count()
+            })
         })
     });
+    // По дню — по месяцам, по сумме — подряд, без заголовков.
     let months = Memo::new(move |_| {
         let limit = limit.get();
+        let by_day = matches!(sort.get(), LineSort::DateDown | LineSort::DateUp);
         filtered.with(|lines| {
-            let mut months: Vec<((u16, u8), Vec<Shown>)> = Vec::new();
+            let mut months: Vec<(Month, Vec<Shown>)> = Vec::new();
             for line in lines.iter().take(limit) {
-                let month = (line.date.year(), line.date.month());
+                let month = by_day.then(|| (line.date.year(), line.date.month()));
                 match months.last_mut() {
                     Some((last, list)) if *last == month => list.push(line.clone()),
                     _ => months.push((month, vec![line.clone()])),
@@ -649,6 +693,19 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
             months
         })
     });
+    // Столбец сортировки: нажали тот же — порядок обратный, другой — сверху
+    // большее (у дня — свежее).
+    let sort_by = move |by_amount: bool| {
+        sort.update(|order| {
+            *order = match (by_amount, *order) {
+                (false, LineSort::DateDown) => LineSort::DateUp,
+                (false, _) => LineSort::DateDown,
+                (true, LineSort::AmountDown) => LineSort::AmountUp,
+                (true, _) => LineSort::AmountDown,
+            }
+        });
+        limit.set(PAGE);
+    };
     let deleted = Memo::new(move |_| {
         ledger.with(|operations, _| {
             Operation::deleted(operations)
@@ -700,6 +757,30 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
             .into_any(),
         })}
         {move || failure.get().map(|problem| view! { <p role="alert">{tr(lang, problem.key())}</p> })}
+        // Над книгой (стр. 15): что она берёт сама — слева, «Новый доход»,
+        // «Новый расход» и меню «Выгрузка» — справа. Выгрузка — та же, что
+        // была под списком (`Export`): квартал или год, XLSX и два CSV.
+        <div class="ledger-head">
+            <p class="hint">{tr(lang, Key::LedgerAbout)}</p>
+            <div class="actions ledger-add">
+                <button type="button" class="secondary" on:click=move |_| start(Flow::Income)>
+                    <span class="label">{tr(lang, Key::LedgerAddIncome)}</span>
+                </button>
+                <button type="button" class="secondary" on:click=move |_| start(Flow::Expense)>
+                    <span class="label">{tr(lang, Key::LedgerAddExpense)}</span>
+                </button>
+                <Menu
+                    lang
+                    mark=icon(Icon::Download).into_any()
+                    label=Signal::derive(move || t(lang.get(), Key::ExportMenu).to_owned())
+                    name=Key::ExportMenu
+                    end=true
+                    wide=true
+                >
+                    <Export ctx quarter />
+                </Menu>
+            </div>
+        </div>
         <div class="quarter-bar">
             <button
                 type="button"
@@ -719,52 +800,39 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
                 {icon(Icon::Forward)}
             </button>
         </div>
-        <div class="ledger-card">
-            <dl class="pairs">
-                <div>
-                    <dt>{tr(lang, Key::LedgerIncome)}</dt>
-                    <dd class="ledger-sum">{move || {
-                        let lang = lang.get();
-                        quarterly.with(|q| q.totals.map(|totals| i18n::lumas(lang, totals.income)))
-                    }}</dd>
-                </div>
-                <div>
-                    <dt>{tr(lang, Key::LedgerExpenses)}</dt>
-                    <dd class="ledger-sum">{move || {
-                        let lang = lang.get();
-                        quarterly.with(|q| q.totals.map(|totals| i18n::lumas(lang, totals.expense)))
-                    }}</dd>
-                </div>
-            </dl>
-            {move || {
-                let unrated = quarterly.with(|q| q.totals.map_or(0, |totals| totals.unrated));
-                (unrated > 0).then(|| view! {
-                    <p role="alert">{move || {
-                        let lang = lang.get();
-                        fill(t(lang, Key::LedgerUnrated), &[&i18n::integer(lang, unrated as i64)])
-                    }}</p>
-                })
-            }}
+        // Итог квартала — двумя карточками чисел (стр. 15), как на главной.
+        <div class="stats ledger-card">
+            <div class="stat">
+                <span class="stat-title">{icon(Icon::Up)}{tr(lang, Key::LedgerIncome)}</span>
+                <span class="stat-value ledger-sum">{move || {
+                    let lang = lang.get();
+                    quarterly.with(|q| q.totals.map(|totals| i18n::lumas(lang, totals.income)))
+                }}</span>
+            </div>
+            <div class="stat">
+                <span class="stat-title">{icon(Icon::Down)}{tr(lang, Key::LedgerExpenses)}</span>
+                <span class="stat-value ledger-sum">{move || {
+                    let lang = lang.get();
+                    quarterly.with(|q| q.totals.map(|totals| i18n::lumas(lang, totals.expense)))
+                }}</span>
+            </div>
         </div>
-        // Доход и расход — одного веса в ряд (задача 133): доход по счетам
-        // и актам книга берёт сама, и руками чаще вносят расход, а главная
-        // «Добавить доход» над второстепенной «Добавить расход» во всю ширину
-        // каждая занимали на 360 точек полэкрана до списка. Без значка «+»:
-        // с ним подпись на 360 точек шла в две строки на всех трёх языках
-        // (замер глазного прогона задачи 133), а «Новый» говорит то же.
-        <div class="actions ledger-add">
-            <button type="button" class="secondary" on:click=move |_| start(Flow::Income)>
-                <span class="label">{tr(lang, Key::LedgerAddIncome)}</span>
-            </button>
-            <button type="button" class="secondary" on:click=move |_| start(Flow::Expense)>
-                <span class="label">{tr(lang, Key::LedgerAddExpense)}</span>
-            </button>
-        </div>
-        <p class="hint">{tr(lang, Key::LedgerAbout)}</p>
-        <div class="seg" role="group" aria-label=move || t(lang.get(), Key::LedgerFilter)>
+        {move || {
+            let unrated = quarterly.with(|q| q.totals.map_or(0, |totals| totals.unrated));
+            (unrated > 0).then(|| view! {
+                <p role="alert">{move || {
+                    let lang = lang.get();
+                    fill(t(lang, Key::LedgerUnrated), &[&i18n::integer(lang, unrated as i64)])
+                }}</p>
+            })
+        }}
+        // Доходы и расходы — вкладками одного экрана, со счётчиком у каждой
+        // (стр. 15).
+        <div class="seg ledger-tabs" role="group" aria-label=move || t(lang.get(), Key::LedgerFilter)>
             {FILTERS
                 .into_iter()
-                .map(|(value, key)| view! {
+                .enumerate()
+                .map(|(at, (value, key))| view! {
                     <button
                         type="button"
                         aria-pressed=move || (flow.get() == value).to_string()
@@ -774,15 +842,45 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
                         }
                     >
                         <span class="label">{tr(lang, key)}</span>
+                        <span class="seg-count">{move || i18n::integer(lang.get(), counts.with(|counts| counts[at]) as i64)}</span>
                     </button>
                 })
                 .collect_view()}
         </div>
+        // Столбцы — день и сумма сортируют (стр. 15); на телефоне это та же
+        // строка двумя кнопками.
+        {move || (!filtered.with(Vec::is_empty)).then(|| view! {
+            <div class="ledger-columns">
+                <button
+                    type="button"
+                    class="sort"
+                    aria-pressed=move || matches!(sort.get(), LineSort::DateDown | LineSort::DateUp).to_string()
+                    class:up=move || sort.get() == LineSort::DateUp
+                    on:click=move |_| sort_by(false)
+                >
+                    <span class="label">{tr(lang, Key::DocsColDate)}</span>
+                    {icon(Icon::Chevron)}
+                </button>
+                <span class="ledger-col-what">{tr(lang, Key::LedgerColWhat)}</span>
+                <button
+                    type="button"
+                    class="sort end"
+                    aria-pressed=move || matches!(sort.get(), LineSort::AmountDown | LineSort::AmountUp).to_string()
+                    class:up=move || sort.get() == LineSort::AmountUp
+                    on:click=move |_| sort_by(true)
+                >
+                    <span class="label">{tr(lang, Key::LedgerColAmount)}</span>
+                    {icon(Icon::Chevron)}
+                </button>
+            </div>
+        })}
         {move || months.with(Vec::is_empty).then(|| view! {
             <p class="hint">{tr(lang, Key::LedgerEmpty)}</p>
         })}
         <For each=move || months.with(|months| months.iter().map(|(month, _)| *month).collect::<Vec<_>>()) key=|month| *month let(month)>
-            <h2 class="month">{move || i18n::month_heading(lang.get(), month.0, month.1, this_year())}</h2>
+            {month.map(|(year, number)| view! {
+                <h2 class="month">{move || i18n::month_heading(lang.get(), year, number, this_year())}</h2>
+            })}
             <ul class="list ledger">
                 <For
                     each=move || months.with(|months| {
@@ -844,7 +942,6 @@ fn LedgerList(ledger: Ledger) -> impl IntoView {
                 </ul>
             </Show>
         </Show>
-        <Export ctx quarter />
     }
 }
 
@@ -919,6 +1016,9 @@ fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
         </span>
     };
     let when = move || i18n::date(lang.get(), date);
+    // День — своим столбцом на широком (стр. 15), а на телефоне — в строке
+    // подробностей, как до этапа 3 (`.led-day` и `.led-meta-day` в `base.css`).
+    let day = move || view! { <span class="led-day">{when}</span> };
     match origin {
         Origin::Document {
             kind,
@@ -926,7 +1026,8 @@ fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
             client,
         } => view! {
             <li>
-                <a class="entry" href=Screen::Document(id).href()>
+                <a class="entry led-row" href=Screen::Document(id).href()>
+                    {day()}
                     <span class="entry-main">
                         <span class="entry-title">{client}</span>
                         <span class="entry-meta">
@@ -934,7 +1035,7 @@ fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
                                 let lang = lang.get();
                                 fill(t(lang, Key::DocNumbered), &[t(lang, kind_key(kind)), &number])
                             }}</span>
-                            <span>{when}</span>
+                            <span class="led-meta-day">{when}</span>
                         </span>
                     </span>
                     {side}
@@ -959,12 +1060,13 @@ fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
                 <li>
                     <button
                         type="button"
-                        class="entry"
+                        class="entry led-row"
                         on:click=move |_| {
                             notice.set(None);
                             mode.set(Mode::Edit(id));
                         }
                     >
+                        {day()}
                         <span class="entry-main">
                             <span class="entry-title">{text}</span>
                             <span class="entry-meta">
@@ -979,7 +1081,7 @@ fn LineEntry(ledger: Ledger, line: Shown) -> impl IntoView {
                                     }
                                 }}</span>
                                 {who.map(|who| view! { <span>{who}</span> })}
-                                <span>{when}</span>
+                                <span class="led-meta-day">{when}</span>
                                 {(files > 0).then(|| view! {
                                     <span>{move || {
                                         let lang = lang.get();

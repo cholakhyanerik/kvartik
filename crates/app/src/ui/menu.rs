@@ -37,6 +37,9 @@ pub fn Menu(
     name: Key,
     #[prop(optional)] end: bool,
     #[prop(optional)] primary: bool,
+    /// Карточка шире вариантов — в ней форма (выгрузка книги).
+    #[prop(optional)]
+    wide: bool,
     children: Children,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
@@ -85,6 +88,7 @@ pub fn Menu(
         <div
             class="menu"
             class:end=end
+            class:wide=wide
             node_ref=root
             on:keydown=move |event: ev::KeyboardEvent| {
                 if event.key() == "Escape" && open.get_untracked() {

@@ -674,6 +674,9 @@ macro_rules! en {
     (LedgerAddIncome) => { "New income" };
     (LedgerAddExpense) => { "New expense" };
     (LedgerFilter) => { "Which entries to show" };
+    (ExportMenu) => { "Export" };
+    (LedgerColWhat) => { "Description" };
+    (LedgerColAmount) => { "Amount" };
     (LedgerIncomes) => { "Income" };
     (LedgerEmpty) => { "Nothing in this quarter." };
     (LedgerInDrams) => { "{} at the CBA rate" };
@@ -916,6 +919,7 @@ macro_rules! en {
     (TaxMicroNone) => { "No taxes on your activity: you're a micro-entrepreneurship entity (Tax Code, Art.\u{A0}269(1))." };
     (TaxMicroAbout) => { "The regime also ends without the threshold: for anyone receiving royalties, rent or interest under a current contract (except interest on a current account balance) and for the services it's closed to (Tax Code, Art.\u{A0}267(5))\u{A0}— the app can't tell this from your records and only warns about codes that look like such services or trade, so check with an accountant. Anyone who is a micro-entrepreneurship entity only for activities in Annex 3 to the Code doesn't file the annual turnover report (Art.\u{A0}270(1))." };
     (TaxThreshold) => { "Turnover for {}: {}\u{A0}— {} of the {} threshold." };
+    (TaxThresholdTitle) => { "Annual threshold" };
     (TaxThresholdUnderOne) => { "Turnover for {}: {}\u{A0}— less than {} of the {} threshold." };
     (TaxThresholdNear) => { "Turnover for {}: {}\u{A0}— already {} of the {} threshold. From the day the year's turnover goes over it, it's the general regime and VAT on the part above the threshold (Tax Code, Art.\u{A0}255 and\u{A0}59): talk to your accountant about what comes next in advance." };
     (TaxMicroThresholdNear) => { "Turnover for {}: {}\u{A0}— already {} of the {} micro-entrepreneurship threshold. From the day the year's turnover goes over it until the end of the year, you're not a micro-entrepreneurship entity (Tax Code, Art.\u{A0}268(1)(2)), and the turnover tax application is due within 20 days: talk to your accountant about what comes next in advance." };
@@ -1135,6 +1139,10 @@ macro_rules! en {
     (OfficeOwnKey) => { "own key" };
     (OfficeSummaryTitle) => { "Summary" };
     (OfficeSummaryAbout) => { "For each entrepreneur: the nearest deadline, the last quarter and the annual payments. There's no grand total: each entrepreneur pays their own." };
+    (OfficeColName) => { "IE" };
+    (OfficeColNext) => { "Next deadline" };
+    (OfficeColQuarter) => { "Previous quarter" };
+    (OfficeSummaryOrder) => { "At the top\u{A0}— those who need attention now: a deadline has passed, a return is not filed or a payment is not marked." };
     (OfficeSummaryLocked) => { "The summary is open with a “Pro” key, a trial one included." };
     (OfficeSummaryEmpty) => { "There's no data for this entrepreneur yet." };
     (OfficeSummaryFailed) => { "This entrepreneur's data couldn't be read." };

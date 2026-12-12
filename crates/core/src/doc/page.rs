@@ -52,7 +52,9 @@ pub struct Text {
     pub text: String,
 }
 
-/// Отрезок линии.
+/// Отрезок линии; цвет — ролью: линии таблицы — `Ink::Rule`, полоса над
+/// страницей и линия под шапкой таблицы — `Ink::Accent` («Kvartik Night»,
+/// задача 168, этап 3, стр. 20).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Rule {
     pub x1: Pt,
@@ -60,6 +62,7 @@ pub struct Rule {
     pub x2: Pt,
     pub y2: Pt,
     pub width: Pt,
+    pub ink: Ink,
 }
 
 /// Место логотипа: левый верхний угол, ширина и высота.

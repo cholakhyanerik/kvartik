@@ -131,7 +131,7 @@
   --fill-paper: #ffffff;
   --on-fill-paper: #201e1d; /* 16.6 на fill-paper */
   --on-fill-paper-muted: #645c50; /* 6.5 на fill-paper */
-  --on-fill-paper-accent: #8c491a; /* 6.8 на fill-paper */
+  --on-fill-paper-accent: #4b3fd0; /* 7.1 на fill-paper */
   --decor-paper-rule: #dcd3c4;
 
   /* Заливка кнопки под мышью (задача 86): растекается из точки, где
@@ -317,7 +317,7 @@
   --fill-paper: #ffffff;
   --on-fill-paper: #201e1d; /* 16.6 на fill-paper */
   --on-fill-paper-muted: #645c50; /* 6.5 на fill-paper */
-  --on-fill-paper-accent: #8c491a; /* 6.8 на fill-paper */
+  --on-fill-paper-accent: #4b3fd0; /* 7.1 на fill-paper */
   --decor-paper-rule: #dcd3c4;
 
   --fill-hover: #4a39d2;

@@ -26,9 +26,10 @@ use super::image::Picture;
 use super::page::{Fonts, Ink, Mark, PAGE_HEIGHT, PAGE_WIDTH, Page, Pt};
 use crate::i18n::Lang;
 
-/// Цвет роли — копия переменной светлой темы `tokens.css` (Правило 4):
-/// бумага белая, как и у превью в окне. Сверяет их тест окна
-/// `crates/app/tests/tokens.rs`.
+/// Цвет роли — копия переменной `tokens.css` (Правило 4): бумага белая
+/// в обеих темах, как и у превью в окне. Сверяет их тест окна
+/// `crates/app/tests/tokens.rs`. Акцент — индиго «Kvartik Night» (задача 168,
+/// этап 3, стр. 20; до 0.0.276 — терракота «Kvartik Design», #8c491a).
 pub const fn rgb(ink: Ink) -> [u8; 3] {
     match ink {
         // --on-fill-paper
@@ -36,7 +37,7 @@ pub const fn rgb(ink: Ink) -> [u8; 3] {
         // --on-fill-paper-muted
         Ink::Muted => [0x64, 0x5C, 0x50],
         // --on-fill-paper-accent
-        Ink::Accent => [0x8C, 0x49, 0x1A],
+        Ink::Accent => [0x4B, 0x3F, 0xD0],
         // --decor-paper-rule
         Ink::Rule => [0xDC, 0xD3, 0xC4],
     }
@@ -268,7 +269,7 @@ fn content(page: &Page, fonts: &Fonts<'_>, used: &mut BTreeMap<usize, Used>) -> 
                 let _ = writeln!(
                     out,
                     "{} RG {} w {} {} m {} {} l S",
-                    color(rgb(Ink::Rule)),
+                    color(rgb(rule.ink)),
                     num(rule.width),
                     num(rule.x1),
                     y(rule.y1),

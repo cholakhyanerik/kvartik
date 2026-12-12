@@ -381,6 +381,15 @@ const fn text_class(face: Face, ink: Ink) -> &'static str {
     }
 }
 
+/// Класс линии страницы: цвет — переменной `tokens.css`, как у PDF ролью
+/// (`doc::page::Rule::ink`).
+const fn rule_class(ink: Ink) -> &'static str {
+    match ink {
+        Ink::Accent => "paper-rule accent",
+        Ink::Text | Ink::Muted | Ink::Rule => "paper-rule",
+    }
+}
+
 /// Страница — картинкой SVG в сотых долях пункта, как её разложило ядро.
 /// Текст — на языке документа (`lang` у картинки), а не окна.
 fn sheet_page(
@@ -407,7 +416,7 @@ fn sheet_page(
             .into_any(),
             Mark::Rule(rule) => view! {
                 <line
-                    class="paper-rule"
+                    class=rule_class(rule.ink)
                     x1=rule.x1
                     y1=rule.y1
                     x2=rule.x2

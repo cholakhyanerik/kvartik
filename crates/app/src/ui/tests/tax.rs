@@ -278,7 +278,7 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
     // итога: над ней — отметка уплаты со своей кнопкой (задача 140).
     if text(
         &host,
-        "#tax .hero-card ~ .tax-close .quarter-done > button.secondary",
+        "#tax .tax-stats ~ .tax-close .quarter-done > button.secondary",
     ) != t(lang, Key::TaxReopen)
     {
         wrong.push("«Открыть снова» — не под карточкой налога".to_owned());
@@ -314,7 +314,7 @@ async fn the_quarter_tax_is_shown_closed_and_reopened() {
         other => wrong.push(format!("снимки после «Открыть снова»: {other:?}")),
     }
     // Слова о сделанном — у кнопки, где нажимали, а не над карточкой.
-    if !text(&host, "#tax .hero-card ~ .tax-close .notice-row")
+    if !text(&host, "#tax .tax-stats ~ .tax-close .notice-row")
         .contains(t(lang, Key::TaxReopenedNotice))
     {
         wrong.push("«Квартал открыт снова» — не у кнопок закрытия".to_owned());

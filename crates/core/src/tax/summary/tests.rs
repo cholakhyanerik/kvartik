@@ -283,6 +283,83 @@ fn the_first_monthly_premium_is_near_as_on_the_home_screen() {
 
 /// Налог посчитан не весь — так и сказано: доход без кода деятельности, а в
 /// профиле кодов нет. Сумма — посчитанной части, как у карточки.
+/// Порядок сводки по статусу квартала (`Row::urgency`, задача 168, этап 3)
+/// — на строках из тех же книг, что тесты выше: открытый квартал до срока —
+/// 1, он же после срока — 0, закрытый без отметки уплаты до срока — 2,
+/// закрытый и оплаченный — 4, ИП, зарегистрированный после прошлого
+/// квартала, — 5. Числа
+/// выписаны руками по описанию `urgency`.
+#[test]
+fn the_office_order_puts_what_needs_attention_first() {
+    let profile = citizen();
+    let operations = [income(day(2026, 8, 5), 1_000_000)];
+    let open = books(&profile, &operations, &[]);
+    let before = turnover::quarter(open, quarter(2026, 3));
+    let closing = Closing::close(
+        &before,
+        day(2026, 10, 15),
+        Timestamp::from_unix_millis(1_796_400_000_000),
+    )
+    .expect("квартал закрывается");
+    let closed = books(&profile, &operations, std::slice::from_ref(&closing));
+    let mark = crate::tax::paid::Paid::mark(
+        None,
+        &[],
+        quarter(2026, 3),
+        day(2026, 10, 16),
+        day(2026, 10, 16),
+        Timestamp::from_unix_millis(1_760_000_000_000),
+    )
+    .expect("день годен")
+    .expect("новая отметка");
+    let paid = Books {
+        paid: std::slice::from_ref(&mark),
+        ..closed
+    };
+    // Зарегистрирован после прошлого квартала — его строки нет, как
+    // в `a_new_ie_has_no_previous_quarter`.
+    let new_ie = ProfileData {
+        person: Person {
+            registered: Some(day(2026, 10, 5)),
+            ..citizen().person
+        },
+        ..citizen()
+    };
+    let mut wrong = Vec::new();
+    for (name, got, expected) in [
+        (
+            "открытый до срока",
+            row(open, day(2026, 10, 14)).urgency(),
+            1,
+        ),
+        (
+            "открытый после срока",
+            row(open, day(2026, 10, 25)).urgency(),
+            0,
+        ),
+        (
+            "закрытый без отметки до срока",
+            row(closed, day(2026, 10, 16)).urgency(),
+            2,
+        ),
+        (
+            "закрытый и оплаченный",
+            row(paid, day(2026, 10, 16)).urgency(),
+            4,
+        ),
+        (
+            "новый ИП",
+            row(books(&new_ie, &[], &[]), day(2026, 10, 14)).urgency(),
+            5,
+        ),
+    ] {
+        if got != expected {
+            wrong.push(format!("{name}: {got}, а ждали {expected}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn an_incomplete_quarter_says_so() {
     let profile = ProfileData {

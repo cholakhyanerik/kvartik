@@ -1420,6 +1420,103 @@ section > .button + p {
   margin-top: 0;
 }
 
+/* Сводка конторы («Kvartik Night», задача 168, этап 3, стр. 16): на
+   компьютере — таблицей с шапкой (ИП, ближайший срок, прошлый квартал,
+   годовые платежи), строки — по статусу квартала (`summary::Row::urgency`);
+   на телефоне — строками, как раньше. */
+.office-columns {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  #office {
+    max-width: none;
+  }
+
+  .office-columns,
+  .office-summary .office-row {
+    display: grid;
+    grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1.1fr);
+    align-items: start;
+    column-gap: var(--space-4);
+  }
+
+  .office-columns {
+    margin-top: var(--space-4);
+    padding: 0 var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--font-size-caption);
+    font-weight: var(--weight-strong);
+  }
+
+  .office-summary .office-wide {
+    grid-column: 2 / -1;
+  }
+}
+
+/* Экран налога («Kvartik Night», задача 168, этап 3, стр. 14): карточки
+   чисел — налог, доход квартала, порог года со шкалой — в ряд, ниже — две
+   колонки: закрытие квартала слева, «Как посчитали» справа; на телефоне —
+   одна под другой. Шкала порога — SVG, ширина — атрибутом прямоугольника:
+   `style` CSP не пускает. */
+.tax-stats {
+  margin-top: var(--space-4);
+}
+
+.meter {
+  width: 100%;
+  height: 0.375rem;
+  margin: var(--space-1) 0;
+}
+
+.meter-track {
+  fill: var(--surface-sunken);
+}
+
+.meter-fill {
+  fill: var(--chart-1);
+}
+
+/* У порога (80 % и больше) — цветом предупреждения; что за порогом, говорят
+   слова под карточкой. */
+.meter-fill.near {
+  fill: var(--warning-text);
+}
+
+.tax-how-card {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.tax-how-card > h2:first-child {
+  margin-top: 0;
+}
+
+.tax-side {
+  margin-top: var(--space-5);
+}
+
+@media (min-width: 64rem) {
+  #tax {
+    max-width: none;
+  }
+
+  .tax-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(17rem, 1fr);
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .tax-side {
+    position: sticky;
+    top: var(--space-5);
+    margin-top: 0;
+  }
+}
+
 /* Шаги закрытия квартала (`ui/tax.rs`, задача 136): та же карточка и те же
    кружки, что у первых шагов, — сделанный галочкой и словом для диктора,
    нынешний номером на акценте (Правило 4), — а под заголовком шага его слова
@@ -2316,6 +2413,37 @@ h2.month::first-letter {
   display: none;
 }
 
+/* Меню с формой — выгрузка книги: карточка шире. */
+.menu.wide .menu-panel {
+  width: min(26rem, calc(100vw - 2 * var(--space-4)));
+  max-width: none;
+  padding: var(--space-4);
+}
+
+/* На узком экране карточка меню — во всю ширину блока, где стоят меню
+   (`.docs-tools`, `.ledger-head`): у кнопки у левого края карточка,
+   прижатая вправо, ушла бы за край экрана. Не `fixed`: блок списка —
+   контейнер `@container`, и в части браузеров он стал бы ей окном. */
+.docs-tools,
+.ledger-head {
+  position: relative;
+}
+
+@media (width < 40rem) {
+  .menu {
+    position: static;
+  }
+
+  .menu-panel,
+  .menu.end .menu-panel,
+  .menu.wide .menu-panel {
+    right: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+  }
+}
+
 /* Подзаголовок части меню — «Сортировка», «Вид»: мелко, прописными. */
 .menu-head {
   margin: var(--space-2) var(--space-3) var(--space-1);
@@ -2763,6 +2891,12 @@ dl.pairs dd {
 
 .paper-rule {
   stroke: var(--decor-paper-rule);
+}
+
+/* Полоса над страницей и линия под шапкой таблицы — акцентом, как в PDF
+   (`doc::page::Rule::ink`, задача 168, этап 3). */
+.paper-rule.accent {
+  stroke: var(--on-fill-paper-accent);
 }
 
 /* История документа — свежее сверху, точкой слева: оливковой у сделанного,
@@ -3530,41 +3664,135 @@ li.payroll-row > p {
   margin-top: 0;
 }
 
-.ledger-card {
+/* Книга («Kvartik Night», задача 168, этап 3, стр. 15): над ней — что она
+   берёт сама, «Новый доход», «Новый расход» и меню «Выгрузка»; итог
+   квартала — двумя карточками чисел (`.stats`, как на главной); доходы
+   и расходы — вкладками со счётчиками; строки — с днём своим столбцом на
+   широком. */
+.ledger-head {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-5);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
+  margin-bottom: var(--space-4);
 }
 
-.ledger-card > *,
-.ledger-card dl.pairs {
-  margin: 0;
+.ledger-card {
+  margin-top: var(--space-2);
 }
 
-/* Итог — крупно и табличными цифрами, как сумма в карточке документа. */
-.ledger-sum {
-  font-weight: var(--weight-strong);
-  font-size: var(--font-size-xl);
-  font-variant-numeric: tabular-nums;
+.ledger-tabs {
+  margin-top: var(--space-2);
 }
 
-/* Выгрузка для бухгалтера (задача 30) — под списком книги: она нужна раз
-   в квартал, а список — каждый день. Выбор периода — над ссылками. */
+/* Выгрузка для бухгалтера (задача 30) — в меню «Выгрузка» над книгой
+   (с этапа 3 задачи 168; до него — под списком). Выбор периода — над
+   ссылками. */
+.export h2 {
+  margin-top: var(--space-1);
+}
+
 .export .seg,
 .export .actions {
   margin-top: var(--space-3);
 }
 
-/* «Новый доход» и «Новый расход» — поровну в ряд, второстепенными и ниже
-   главной кнопки (задача 133): во всю ширину каждая, одна под другой, они
-   занимали на 360 точек полэкрана до списка. */
-.ledger-add button {
+/* «Новый доход» и «Новый расход» — поровну в ряд, второстепенными (задача
+   133): во всю ширину каждая, одна под другой, они занимали на 360 точек
+   полэкрана до списка. Рядом — меню «Выгрузка». */
+.ledger-add {
+  margin-top: 0;
+}
+
+.ledger-add > button {
   flex: 1 1 0;
-  min-height: var(--touch);
+  margin-top: 0;
   padding-inline: var(--space-4);
   font-size: var(--font-size-md);
+}
+
+/* Столбцы книги — день и сумма сортируют (стр. 15): кнопкой со стрелкой
+   (вниз — большее сверху, вверх — меньшее); нажатая — `aria-pressed`. На
+   телефоне — та же строка, «Описание» спрятано. */
+.ledger-columns {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0 var(--space-4);
+}
+
+.ledger-columns .sort {
+  min-height: var(--touch);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-strong);
+}
+
+.ledger-columns .sort[aria-pressed="true"] {
+  color: var(--accent-text);
+}
+
+.ledger-columns .sort .icon {
+  width: 1rem;
+  height: 1rem;
+  visibility: hidden;
+}
+
+.ledger-columns .sort[aria-pressed="true"] .icon {
+  visibility: visible;
+}
+
+.ledger-columns .sort.up .icon {
+  rotate: 180deg;
+}
+
+.ledger-col-what {
+  display: none;
+}
+
+.led-day {
+  display: none;
+}
+
+@container (min-width: 40rem) {
+  .ledger-columns,
+  .led-row {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
+  }
+
+  .ledger-col-what {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--font-size-caption);
+    font-weight: var(--weight-strong);
+  }
+
+  .ledger-columns .sort {
+    justify-self: start;
+  }
+
+  .ledger-columns .sort.end {
+    justify-self: end;
+  }
+
+  .led-day {
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .led-meta-day {
+    display: none;
+  }
+}
+
+#ledger {
+  container-type: inline-size;
 }
 
 /* Файлы записи: миниатюра и имя — ссылкой на файл, размер и «Убрать» —
@@ -3665,11 +3893,6 @@ button.rate-line {
 
 /* Вопрос о строке налога под «Ещё» — не вплотную к «Аннулировать». */
 .rate-box + .actions {
-  margin-top: var(--space-4);
-}
-
-/* Подсказка книги — не вплотную к кнопкам над ней. */
-.ledger-add + .hint {
   margin-top: var(--space-4);
 }
 

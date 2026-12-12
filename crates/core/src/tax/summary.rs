@@ -96,6 +96,29 @@ pub struct Yearly {
     pub total: Total,
 }
 
+impl Row {
+    /// Насколько строка просит внимания — порядок сводки конторы «по статусу
+    /// квартала» («Kvartik Night», задача 168, этап 3, стр. 16): чем меньше,
+    /// тем выше. 0 — срок прошёл, а расчёт не подан или уплата не отмечена
+    /// (`When::Overdue`); 1 — прошлый квартал не закрыт, расчёт ждёт подачи;
+    /// 2 — закрыт, а уплата не отмечена или отмечена до закрытия с налогом
+    /// больше; 3 — ИП ушёл с режима, квартал — у бухгалтера; 4 — закрыт
+    /// и оплачен; 5 — прошлого квартала нет. Слова у строк — прежние, это
+    /// только порядок.
+    pub fn urgency(&self) -> u8 {
+        if self.next.is_some_and(|next| next.when == When::Overdue) {
+            return 0;
+        }
+        match self.previous {
+            Some(Previous::ToPay { .. }) => 1,
+            Some(Previous::Filed { paid: false, .. }) => 2,
+            Some(Previous::Left { .. }) => 3,
+            Some(Previous::Filed { paid: true, .. }) => 4,
+            None => 5,
+        }
+    }
+}
+
 /// Строка сводки ИП по его книге `books` в день `today`.
 pub fn row(books: Books<'_>, today: Date) -> Row {
     let next = match deadlines::overdue(books, today) {

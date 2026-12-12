@@ -1,6 +1,28 @@
 {
   "notes": [
     {
+      "version": "0.0.276",
+      "date": "2026-12-12",
+      "hy": [
+        "Հարկի էկրանի վերևում քարտեր են՝ հարկը, եռամսյակի եկամուտը և «Տարվա շեմը»՝ սանդղակով, իսկ համակարգչում աջ կողմում՝ «Ինչպես ենք հաշվել»։",
+        "Մատյանում եկամուտներն ու ծախսերը ներդիրներ են՝ տողերի թվով, տողերը դասավորվում են ըստ ամսաթվի և գումարի, իսկ արտահանումը հաշվապահի համար «Արտահանում» ընտրացանկում է՝ մատյանի վերևում։",
+        "Գրասենյակում ԱՁ-ների ամփոփումն աղյուսակ է, իսկ վերևում են նրանք, ում հիմա ուշադրություն է պետք։",
+        "Հաշվի և ակտի PDF-ը նոր դիզայնի գույներով է՝ վերևի շերտը, համարը և աղյուսակի գլխագիրն ինդիգո են, իսկ դասավորությունն ու տեքստերը՝ նույնը։"
+      ],
+      "ru": [
+        "На экране налога сверху\u00a0— карточки: налог, доход квартала и «Порог года» со шкалой, а на компьютере справа\u00a0— «Как посчитали».",
+        "В книге доходы и расходы\u00a0— вкладками с числом строк, строки сортируются по дате и по сумме, а выгрузка для бухгалтера\u00a0— в меню «Выгрузка» над книгой.",
+        "В конторе сводка ИП\u00a0— таблицей, а сверху\u00a0— кому сейчас нужно внимание.",
+        "PDF счёта и акта\u00a0— в цветах нового дизайна: полоса сверху, номер и шапка таблицы индиго, а раскладка и тексты прежние."
+      ],
+      "en": [
+        "The tax screen opens with cards: the tax, the quarter’s income and “Annual threshold” with a scale, and on a computer “How it's calculated” sits on the right.",
+        "In the ledger, income and expenses are tabs with their counts, rows sort by date and by amount, and the export for your accountant is in the “Export” menu above the ledger.",
+        "In the office, the IE summary is a table, with those who need attention now at the top.",
+        "Invoice and act PDFs use the new design’s colours: an indigo band at the top, number and table header, with the same layout and texts."
+      ]
+    },
+    {
       "version": "0.0.275",
       "date": "2026-12-12",
       "hy": [
@@ -284,19 +306,6 @@
       ],
       "en": [
         "The kvartik.com turnover tax page and guides now show who prepared them, with a link to the section about the author, and the bottom of the bookkeepers’ page no longer tells you to check the numbers with an accountant. Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.256",
-      "date": "2026-12-07",
-      "hy": [
-        "kvartik.com կայքի գլխավոր էջում, առաջին էկրանի տակ, այժմ «Kvartik-ը մեկ ամիս անվճար» բլոկն է՝ փորձնական բանալու նամակով վաճառողին, իսկ հաշվապահների համար նոր էջ կա՝ «Pro» բանալին մեկ ամիս անվճար։ Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "На главной kvartik.com под первым экраном теперь «Месяц Kvartik бесплатно» с письмом продавцу о пробном ключе, а для бухгалтеров — своя страница: месяц «Pro» бесплатно. В программе ничего не изменилось."
-      ],
-      "en": [
-        "The kvartik.com home page now has “A month of Kvartik free” right below the first screen, with an email to the seller for a trial key, and bookkeepers get their own page: a month of “Pro” free. Nothing changed in the app."
       ]
     }
   ]

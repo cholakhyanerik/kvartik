@@ -48,6 +48,28 @@ const LOGO_HEIGHT: Pt = 56 * PT;
 /// Толщина линий таблицы.
 const RULE: Pt = 60;
 
+/// Линия под шапкой таблицы — толще линий строк, акцентом (стр. 20).
+const HEAD_RULE: Pt = 150;
+
+/// Полоса над каждой страницей — акцентом, во всю ширину листа, у самого
+/// верхнего края (стр. 20 «Kvartik Night», задача 168): набор она не
+/// сдвигает, до верхнего поля в 50 пунктов ей хватает места.
+const STRIPE: Pt = 6 * PT;
+
+/// Новая страница — с полосой сверху.
+fn blank() -> Page {
+    Page {
+        marks: vec![Mark::Rule(Rule {
+            x1: 0,
+            y1: STRIPE / 2,
+            x2: PAGE_WIDTH,
+            y2: STRIPE / 2,
+            width: STRIPE,
+            ink: Ink::Accent,
+        })],
+    }
+}
+
 /// Межстрочное расстояние кегля `size`: 1,4 кегля.
 const fn leading(size: Pt) -> Pt {
     size * 14 / 10
@@ -283,7 +305,7 @@ impl Sheet {
     pub fn pages(&self, fonts: &Fonts<'_>, logo: Option<(u32, u32)>) -> Vec<Page> {
         let mut pen = Pen {
             fonts,
-            pages: vec![Page::default()],
+            pages: vec![blank()],
             y: MARGIN_TOP,
         };
         self.header(&mut pen, logo);
@@ -325,19 +347,21 @@ impl Sheet {
                 baseline(y, SIZE_TITLE),
                 SIZE_TITLE,
                 Face::Strong,
-                Ink::Accent,
+                Ink::Text,
                 line,
             );
             y += leading(SIZE_TITLE);
         }
         y += 4 * PT;
         let width = pen.fonts.width(Face::Strong, SIZE_NUMBER, &self.number);
+        // Номер — акцентом, название — цветом текста (стр. 20 «Kvartik
+        // Night», задача 168; до 0.0.276 акцентом было название).
         block.text(
             right - width,
             baseline(y, SIZE_NUMBER),
             SIZE_NUMBER,
             Face::Strong,
-            Ink::Text,
+            Ink::Accent,
             self.number.clone(),
         );
         y += leading(SIZE_NUMBER);
@@ -469,14 +493,23 @@ impl Sheet {
     fn items(&self, pen: &mut Pen<'_, '_>) {
         pen.gap(22 * PT);
         let columns = self.columns(pen.fonts);
-        let head = self.row_block(
+        // Шапка таблицы — акцентом и толстой акцентной линией под ней (стр. 20
+        // «Kvartik Night», задача 168); начертание и кегль прежние — ширины
+        // столбцов от них не сдвигаются.
+        let mut head = self.row_block(
             pen.fonts,
             &columns,
             &self.head,
             Face::Regular,
             SIZE_LABEL,
-            Ink::Muted,
+            Ink::Accent,
         );
+        for mark in &mut head.marks {
+            if let Mark::Rule(rule) = mark {
+                rule.ink = Ink::Accent;
+                rule.width = HEAD_RULE;
+            }
+        }
         // Шапка не остаётся внизу страницы без единой строки под ней.
         let first = self.rows.first().map_or(0, |row| {
             self.row_block(
@@ -516,7 +549,7 @@ impl Sheet {
             baseline(top, SIZE_TOTAL),
             SIZE_TOTAL,
             Face::Strong,
-            Ink::Accent,
+            Ink::Text,
             self.total.1.clone(),
         );
         let label = pen.fonts.width(Face::Regular, SIZE_TEXT, &self.total.0);
@@ -572,6 +605,7 @@ impl Sheet {
             x2: MARGIN_X + WIDTH,
             y2: height,
             width: RULE,
+            ink: Ink::Rule,
         }));
         block.height = height;
         block
@@ -683,6 +717,7 @@ impl Sheet {
                 x2: x + column - 20 * PT,
                 y2: y,
                 width: RULE,
+                ink: Ink::Rule,
             }));
             y += 4 * PT;
             // Под линией — кто подписал: директор ՍՊԸ, а под ним — от чьего
@@ -947,7 +982,7 @@ impl Pen<'_, '_> {
     }
 
     fn new_page(&mut self) {
-        self.pages.push(Page::default());
+        self.pages.push(blank());
         self.y = MARGIN_TOP;
     }
 
