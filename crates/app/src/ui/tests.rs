@@ -759,9 +759,9 @@ fn shown_screens(host: &HtmlElement) -> Vec<String> {
         .collect()
 }
 
-/// Адреса вкладок меню, отмеченных открытыми (`aria-current`).
+/// Адреса пунктов бокового меню, отмеченных открытыми (`aria-current`).
 fn current_tabs(host: &HtmlElement) -> Vec<String> {
-    let Ok(tabs) = host.query_selector_all(r#".tabs a[aria-current="page"]"#) else {
+    let Ok(tabs) = host.query_selector_all(r#".app > .nav a[aria-current="page"]"#) else {
         return Vec::new();
     };
     (0..tabs.length())
@@ -777,9 +777,9 @@ fn current_tabs(host: &HtmlElement) -> Vec<String> {
 /// (Chrome, 2026-11-06). Поэтому тест ждёт состояния, а не времени.
 const LOOK_TRIES: usize = 100;
 
-/// Подождать, пока окно покажет один экран `screen` с открытой вкладкой
-/// `tab`, но не дольше `LOOK_TRIES` раз по 20 мс, — и записать в `wrong`,
-/// что видно, если не дождались.
+/// Подождать, пока окно покажет один экран `screen` с открытым пунктом
+/// меню `tab`, но не дольше `LOOK_TRIES` раз по 20 мс, — и записать
+/// в `wrong`, что видно, если не дождались.
 async fn look(host: &HtmlElement, step: &str, screen: &str, tab: &str, wrong: &mut Vec<String>) {
     let mut seen = (Vec::new(), Vec::new());
     for _ in 0..LOOK_TRIES {
@@ -791,16 +791,17 @@ async fn look(host: &HtmlElement, step: &str, screen: &str, tab: &str, wrong: &m
     }
     let (shown, current) = seen;
     wrong.push(format!(
-        "{step}: видны {shown:?}, открыта вкладка {current:?}"
+        "{step}: видны {shown:?}, открыт пункт меню {current:?}"
     ));
 }
 
 /// Экран — по адресу: окно, открытое с `#/clients`, показывает клиентов,
-/// а остальные экраны прячет; вкладок пять, клиентов среди них нет, и у их
-/// экрана открыта вкладка счетов, а «назад» ведёт к счетам (задача 137);
-/// вкладка меню открывает свой экран и отмечена открытой; «Назад» браузера
-/// возвращает прежний экран, а не уводит из программы; книга — своей
-/// вкладкой; копия — экран внутри профиля; чужой адрес — главный экран.
+/// а остальные экраны прячет; в боковом меню (задача 168) клиенты —
+/// пунктом группы «Документы», она раскрыта и пункт открыт, а «назад» ведёт
+/// к счетам (задача 137); в меню — пункт каждого экрана с адресом, а пункта
+/// конторы при одном ИП нет; пункт меню открывает свой экран и отмечен
+/// открытым; «Назад» браузера возвращает прежний экран, а не уводит из
+/// программы; копия — пунктом группы «Данные»; чужой адрес — главный экран.
 #[wasm_bindgen_test]
 async fn screens_follow_the_address() {
     use crate::platform::{hash, set_hash};
@@ -809,18 +810,34 @@ async fn screens_follow_the_address() {
     Device::new().set_ui_lang(lang);
     let (host, mounted) = mount_at("#/clients");
     let mut wrong = Vec::new();
-    look(&host, "с #/clients", "clients", "#/documents", &mut wrong).await;
-    let tabs: Vec<String> = host
-        .query_selector_all(".tabs a")
-        .map(|tabs| {
-            (0..tabs.length())
-                .filter_map(|at| tabs.item(at))
-                .filter_map(|tab| tab.unchecked_into::<Element>().get_attribute("href"))
+    look(&host, "с #/clients", "clients", "#/clients", &mut wrong).await;
+    let links: Vec<String> = host
+        .query_selector_all(".app > .nav a[href^=\"#/\"]")
+        .map(|links| {
+            (0..links.length())
+                .filter_map(|at| links.item(at))
+                .filter_map(|link| link.unchecked_into::<Element>().get_attribute("href"))
                 .collect()
         })
         .unwrap_or_default();
-    if tabs != ["#/", "#/documents", "#/ledger", "#/tax", "#/profile"] {
-        wrong.push(format!("вкладки меню: {tabs:?}"));
+    for screen in Screen::PLAIN {
+        let href = screen.href();
+        let listed = links.contains(&href);
+        // Контора — пунктом, только когда ИП больше одного (стр. 11).
+        if listed == (screen == Screen::Office) {
+            wrong.push(format!("в меню {href}: {listed}"));
+        }
+    }
+    match host
+        .query_selector("#nav-documents")
+        .ok()
+        .flatten()
+        .map(|list| list.has_attribute("hidden"))
+    {
+        Some(false) => {}
+        other => wrong.push(format!(
+            "группа «Документы» на клиентах не раскрыта: {other:?}"
+        )),
     }
 
     match host
@@ -846,20 +863,20 @@ async fn screens_follow_the_address() {
     if let Some(window) = web_sys::window() {
         let _ = window.history().map(|history| history.back());
     }
-    look(&host, "«Назад»", "clients", "#/documents", &mut wrong).await;
+    look(&host, "«Назад»", "clients", "#/clients", &mut wrong).await;
 
     match host
-        .query_selector(r##".tabs a[href="#/ledger"]"##)
+        .query_selector(r##".app > .nav a[href="#/ledger"]"##)
         .ok()
         .flatten()
     {
-        Some(tab) => tab.unchecked_into::<HtmlElement>().click(),
-        None => wrong.push("нет вкладки книги".to_owned()),
+        Some(link) => link.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("нет пункта книги".to_owned()),
     }
-    look(&host, "вкладка книги", "ledger", "#/ledger", &mut wrong).await;
+    look(&host, "пункт книги", "ledger", "#/ledger", &mut wrong).await;
 
     set_hash("#/backup");
-    look(&host, "копия", "backup", "#/profile", &mut wrong).await;
+    look(&host, "копия", "backup", "#/backup", &mut wrong).await;
 
     set_hash("#/nothing");
     look(&host, "чужой адрес", "home", "#/", &mut wrong).await;
@@ -871,8 +888,226 @@ async fn screens_follow_the_address() {
         web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.remove_item("kvartik.lang");
+        let _ = storage.remove_item("kvartik.nav_open");
     }
     assert!(wrong.is_empty(), "экраны: {wrong:#?}");
+}
+
+/// Элемент окна по селектору.
+fn element(host: &HtmlElement, selector: &str) -> Option<HtmlElement> {
+    host.query_selector(selector)
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into)
+}
+
+/// Подождать, пока выдвижное меню станет открытым или закрытым (`open`) —
+/// и экран под ним неактивным или нет, — не дольше двух секунд.
+async fn drawer_is(host: &HtmlElement, open: bool) -> bool {
+    for _ in 0..LOOK_TRIES {
+        let nav = element(host, ".app > .nav").is_some_and(|nav| nav.class_list().contains("open"));
+        let inert = element(host, ".app > main").is_some_and(|main| main.has_attribute("inert"));
+        if nav == open && inert == open {
+            return true;
+        }
+        sleep(20).await;
+    }
+    false
+}
+
+/// Отпустить клавишу `key` на окне.
+fn press_key(key: &str) {
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_key(key);
+    init.set_bubbles(true);
+    if let (Some(window), Ok(event)) = (
+        web_sys::window(),
+        web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init),
+    ) {
+        let _ = window.dispatch_event(&event);
+    }
+}
+
+/// Палец по меню: лёг в `from`, поднялся в `to`.
+fn swipe(nav: &HtmlElement, from: (i32, i32), to: (i32, i32)) {
+    for (kind, (x, y)) in [("pointerdown", from), ("pointerup", to)] {
+        let init = web_sys::PointerEventInit::new();
+        init.set_bubbles(true);
+        init.set_pointer_type("touch");
+        init.set_client_x(x);
+        init.set_client_y(y);
+        if let Ok(event) = web_sys::PointerEvent::new_with_event_init_dict(kind, &init) {
+            let _ = nav.dispatch_event(&event);
+        }
+    }
+}
+
+/// Выдвижное меню телефона (задача 168, стр. 10): ☰ открывает его, экран под
+/// ним неактивен (`inert`), фокус — на ✕; закрывают ✕, Esc, нажатие на
+/// затемнение, свайп влево и переход по пункту, и фокус после закрытия — на
+/// ☰, а после перехода — на заголовке нового экрана. Свайп вниз меню не
+/// закрывает. Ширина окна тесту не нужна: состояние меню — разметкой. База
+/// — пустая и открытая: данные прошлого теста будили бы окно посреди шагов
+/// (в общем прогоне фокус после ✕ уходил на заголовок главного).
+#[wasm_bindgen_test]
+async fn the_drawer_opens_and_closes() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount();
+    let mut wrong = Vec::new();
+    look(&host, "главный", "home", "#/", &mut wrong).await;
+    if !opened(&host, lang).await {
+        wrong.push("база не открылась".to_owned());
+    }
+    let opener = element(&host, ".topbar .menu-open");
+    let open = || {
+        if let Some(button) = &opener {
+            button.click();
+        }
+    };
+    let focused = |selector: &str| {
+        document()
+            .active_element()
+            .is_some_and(|active| active.matches(selector).unwrap_or(false))
+    };
+
+    open();
+    if !drawer_is(&host, true).await {
+        wrong.push("☰ не открыл меню".to_owned());
+    }
+    for _ in 0..LOOK_TRIES {
+        if focused(".nav-close") {
+            break;
+        }
+        sleep(20).await;
+    }
+    if !focused(".nav-close") {
+        wrong.push("открытое меню — фокус не на ✕".to_owned());
+    }
+    if let Some(close) = element(&host, ".nav-close") {
+        close.click();
+    }
+    if !drawer_is(&host, false).await {
+        wrong.push("✕ не закрыл меню".to_owned());
+    }
+    for _ in 0..LOOK_TRIES {
+        if focused(".menu-open") {
+            break;
+        }
+        sleep(20).await;
+    }
+    if !focused(".menu-open") {
+        let active = document()
+            .active_element()
+            .map(|active| active.outer_html().chars().take(120).collect::<String>());
+        wrong.push(format!("меню закрыто ✕ — фокус не на ☰, а на {active:?}"));
+    }
+
+    open();
+    drawer_is(&host, true).await;
+    press_key("Escape");
+    if !drawer_is(&host, false).await {
+        wrong.push("Esc не закрыл меню".to_owned());
+    }
+
+    open();
+    drawer_is(&host, true).await;
+    if let Some(scrim) = element(&host, ".scrim") {
+        scrim.click();
+    }
+    if !drawer_is(&host, false).await {
+        wrong.push("затемнение не закрыло меню".to_owned());
+    }
+
+    open();
+    drawer_is(&host, true).await;
+    if let Some(nav) = element(&host, ".app > .nav") {
+        swipe(&nav, (200, 300), (190, 420));
+        sleep(100).await;
+        if !nav.class_list().contains("open") {
+            wrong.push("свайп вниз закрыл меню".to_owned());
+        }
+        swipe(&nav, (220, 300), (60, 310));
+    }
+    if !drawer_is(&host, false).await {
+        wrong.push("свайп влево не закрыл меню".to_owned());
+    }
+
+    open();
+    drawer_is(&host, true).await;
+    if let Some(link) = element(&host, r##".app > .nav a[href="#/ledger"]"##) {
+        link.click();
+    }
+    look(
+        &host,
+        "пункт из выдвижного меню",
+        "ledger",
+        "#/ledger",
+        &mut wrong,
+    )
+    .await;
+    if !drawer_is(&host, false).await {
+        wrong.push("переход по пункту не закрыл меню".to_owned());
+    }
+
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    documents::forget_device();
+    assert!(wrong.is_empty(), "выдвижное меню: {wrong:#?}");
+}
+
+/// Раскрытые группы меню — запись устройства (стр. 11 и 21 дизайна): группа,
+/// раскрытая нажатием, раскрыта и в окне, открытом заново, а свёрнутая —
+/// свёрнута; запись прежней или будущей версии с незнакомым кодом меню не
+/// ломает.
+#[wasm_bindgen_test]
+async fn open_groups_stay_open() {
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    Device::new().set_nav_open("ledger");
+    let (host, mounted) = mount();
+    let mut wrong = Vec::new();
+    look(&host, "главный", "home", "#/", &mut wrong).await;
+    let expanded = |host: &HtmlElement| {
+        element(host, r#"button[aria-controls="nav-taxes"]"#)
+            .and_then(|button| button.get_attribute("aria-expanded"))
+    };
+    if expanded(&host).as_deref() != Some("false") {
+        wrong.push(format!(
+            "«Налоги» раскрыты без нажатия: {:?}",
+            expanded(&host)
+        ));
+    }
+    if let Some(button) = element(&host, r#"button[aria-controls="nav-taxes"]"#) {
+        button.click();
+    }
+    for _ in 0..LOOK_TRIES {
+        if expanded(&host).as_deref() == Some("true") {
+            break;
+        }
+        sleep(20).await;
+    }
+    if Device::new().nav_open().as_deref() != Some("taxes") {
+        wrong.push(format!("запись: {:?}", Device::new().nav_open()));
+    }
+    drop(mounted);
+    host.remove();
+
+    let (host, mounted) = mount();
+    look(&host, "открыто заново", "home", "#/", &mut wrong).await;
+    if expanded(&host).as_deref() != Some("true") {
+        wrong.push("«Налоги» не раскрыты в окне, открытом заново".to_owned());
+    }
+    match element(&host, "#nav-taxes a[href=\"#/annual\"]") {
+        Some(link) if link.get_bounding_client_rect().height() > 0.0 => {}
+        _ => wrong.push("в раскрытых «Налогах» не виден пункт годовых платежей".to_owned()),
+    }
+    drop(mounted);
+    host.remove();
+    documents::forget_device();
+    assert!(wrong.is_empty(), "раскрытые группы: {wrong:#?}");
 }
 
 /// Пора сделать копию — метка о ней стоит под заголовком каждого экрана,
@@ -902,6 +1137,22 @@ async fn backup_label_stands_on_every_screen_when_due() {
     }
     if host.query_selector(&home_chip).ok().flatten().is_some() {
         wrong.push("на главном рядом с карточкой копии — ещё и метка".to_owned());
+    }
+    // В меню — счётчик у копии словом (задача 168): «нет» — копии не было.
+    let mut counted = None;
+    for _ in 0..100 {
+        counted = host
+            .query_selector(r##".app > .nav a[href="#/backup"] .count.due"##)
+            .ok()
+            .flatten()
+            .and_then(|count| count.text_content());
+        if counted.is_some() {
+            break;
+        }
+        sleep(20).await;
+    }
+    if counted.as_deref() != Some(t(lang, Key::NavNone)) {
+        wrong.push(format!("счётчик копии в меню: {counted:?}"));
     }
     for screen in Screen::PLAIN {
         if matches!(screen, Screen::Home | Screen::Backup) {
@@ -935,11 +1186,11 @@ async fn backup_label_stands_on_every_screen_when_due() {
     assert!(wrong.is_empty(), "метка копии: {wrong:#?}");
 }
 
-/// Главная телефона (задача 132): заголовок — сам день, под ним метка
-/// последней копии, пока не пора её делать, а «Новый счёт» — круглой кнопкой
-/// с подписью для диктора, и она открывает форму счёта.
+/// Главная (задачи 132 и 168): заголовок — сам день, под ним метка
+/// последней копии, пока не пора её делать, а «Новый счёт» на телефоне — «+»
+/// верхней строки с подписью для диктора, и он открывает форму счёта.
 #[wasm_bindgen_test]
-async fn home_shows_the_day_the_backup_and_a_round_new_invoice() {
+async fn home_shows_the_day_the_backup_and_a_new_invoice_on_top() {
     documents::fresh_base_with_client().await;
     let lang = Lang::Ru;
     Device::new().set_ui_lang(lang);
@@ -982,24 +1233,32 @@ async fn home_shows_the_day_the_backup_and_a_round_new_invoice() {
     {
         wrong.push("копия сегодня, а на главном карточка «пора»".to_owned());
     }
-    let fab = format!(
-        "#home button.fab[aria-label=\"{}\"]",
+    let plus = format!(
+        ".app > .topbar button.new-top[aria-label=\"{}\"]",
         t(lang, Key::DocNewInvoice)
     );
-    match host.query_selector(&fab).ok().flatten() {
+    if host
+        .query_selector("#home button.fab")
+        .ok()
+        .flatten()
+        .is_some()
+    {
+        wrong.push("на главном осталась круглая кнопка: «+» — в верхней строке".to_owned());
+    }
+    match host.query_selector(&plus).ok().flatten() {
         Some(button) => {
             button.unchecked_into::<HtmlElement>().click();
             if !wait_for(&host, t(lang, Key::DocWhoInvoice)).await {
-                wrong.push("круглая кнопка не открыла форму счёта".to_owned());
+                wrong.push("«+» не открыл форму счёта".to_owned());
             }
             if crate::platform::hash() != Screen::Documents.href() {
                 wrong.push(format!(
-                    "круглая кнопка ведёт не к счетам: {}",
+                    "«+» ведёт не к счетам: {}",
                     crate::platform::hash()
                 ));
             }
         }
-        None => wrong.push("на главном нет круглой кнопки «Новый счёт»".to_owned()),
+        None => wrong.push("в верхней строке нет «+» — «Новый счёт»".to_owned()),
     }
     drop(mounted);
     host.remove();

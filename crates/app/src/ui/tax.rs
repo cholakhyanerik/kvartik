@@ -30,6 +30,8 @@
 
 use std::sync::Arc;
 
+mod board;
+
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
@@ -735,13 +737,16 @@ pub fn TaxCard(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// Карточка: квартал, налог к уплате или пока набежавший, срок — и что не
-/// так. Вся карточка — ссылка на экран налога, а под ней, когда числа для
-/// расчёта есть, — ссылка на них (задача 132): ссылка в ссылке — неверный
-/// HTML. Пока данные читаются или сказать нечего — карточки нет: ноль без
-/// дохода выглядел бы расчётом. У квартала к уплате, когда о сроке пора
-/// напомнить, — насколько он близок, вместо строки напоминания (`Home`), а
-/// у оборота года у порога — строка о нём (задача 141).
+/// Карточка: квартал, налог к уплате или пока набежавший — и что не так.
+/// Вся карточка — ссылка на экран налога, а под ней, когда числа для расчёта
+/// есть, — ссылка на них (задача 132): ссылка в ссылке — неверный HTML. Пока
+/// данные читаются или сказать нечего — карточки нет: ноль без дохода
+/// выглядел бы расчётом. У оборота года у порога — строка о нём (задача 141).
+/// Срок квартала — день, насколько он близок, и перенос — с этапа 2 задачи
+/// 168 на соседней карточке «До срока» (`board::DeadlineStat`, стр. 12
+/// дизайна), а не здесь: один срок — одна карточка (решение человека
+/// 2026-12-02), а напоминание над карточками его по-прежнему не повторяет
+/// (`Home`).
 #[component]
 fn Card(ctx: Ctx, home: Home) -> impl IntoView {
     let Ctx { lang, sources, .. } = ctx;
@@ -769,16 +774,6 @@ fn Card(ctx: Ctx, home: Home) -> impl IntoView {
             } else {
                 Key::TaxSoFar
             };
-            // Последний день расчёта и налога, перенесённый с нерабочего
-            // (задача 21), если расчёт за квартал подают: у квартала к уплате —
-            // в подписи над суммой, у текущего — строкой под ней, словами
-            // экрана налога (задача 132; до неё у текущего дня не было).
-            let deadline = sources
-                .with_books(|books| deadlines::quarter_deadline(books, quarter))
-                .flatten();
-            // Срок близко или прошёл — словами напоминания, но без дня: он
-            // уже в подписи над суммой.
-            let when = if due { home.when(quarter) } else { None };
             // Числа для расчёта — то же условие, что у кнопки на экране налога.
             let numbers = report::report(&tax, sources.closing(quarter).as_ref()).is_ok();
             // Квартал к уплате, а уплата уже отмечена (задача 140): заплатить
@@ -788,24 +783,8 @@ fn Card(ctx: Ctx, home: Home) -> impl IntoView {
             view! {
                 <a class="hero-card" data-tilt="" href=Screen::Tax.href() on:click=move |_| chosen.set(Some(quarter))>
                     <span class="hero-meta">{move || i18n::quarter(lang.get(), quarter)}</span>
-                    <span class="hero-label">{move || {
-                        let lang = lang.get();
-                        match deadline.filter(|_| due) {
-                            Some(deadline) => fill(t(lang, Key::TaxToPayBy), &[&i18n::date(lang, deadline.day)]),
-                            None => t(lang, label).to_owned(),
-                        }
-                    }}</span>
+                    <span class="hero-label">{icon(Icon::Percent)}{tr(lang, label)}</span>
                     {sum.map(|sum| view! { <span class="hero-sum">{move || drams(lang.get(), sum)}</span> })}
-                    {when.map(|when| view! { <span class="hero-note reminder">{move || due_words(lang.get(), when)}</span> })}
-                    {deadline.filter(|_| !due).map(|deadline| view! {
-                        <span class="hero-note">{move || {
-                            let lang = lang.get();
-                            fill(t(lang, Key::TaxDeadline), &[&i18n::date(lang, deadline.day)])
-                        }}</span>
-                    })}
-                    {deadline.map(|deadline| move || deadlines::moved(lang.get(), deadline.kind, deadline.by_law).map(|note| view! {
-                        <span class="hero-note">{note}</span>
-                    }))}
                     {(tax.regime == Regime::Micro && note.is_none()).then(|| view! { <span class="hero-note">{tr(lang, Key::TaxMicroNone)}</span> })}
                     {paid.map(|day| view! {
                         <span class="hero-note">{move || {
@@ -1029,8 +1008,26 @@ pub(super) fn content(ctx: Ctx, part: Part) -> AnyView {
                 <DeadlineReminder ctx home />
                 <SettlementReminder lang=ctx.lang documents=ctx.sources.documents today=ctx.today />
                 <DriftCard ctx />
-                <Card ctx home />
+                // Четыре карточки с числами (стр. 12): на компьютере — в ряд,
+                // на телефоне — по две (стр. 17).
+                <div class="stats">
+                    <div class="stat-tax">
+                        <Card ctx home />
+                    </div>
+                    <board::IncomeStat ctx />
+                    <board::UnpaidStat ctx />
+                    <board::DeadlineStat ctx home />
+                </div>
                 <AnnualCard ctx />
+                // График дохода и расхода и справа — налог по кварталам
+                // и ближайшие сроки (стр. 12); на телефоне — одним столбцом.
+                <div class="board">
+                    <board::Chart ctx />
+                    <div class="board-side">
+                        <board::QuarterBars ctx />
+                        <board::NextDeadlines ctx />
+                    </div>
+                </div>
             }
             .into_any()
         }

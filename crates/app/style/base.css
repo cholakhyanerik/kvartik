@@ -23,11 +23,11 @@ body {
 }
 
 /* Ширина строки — не больше ~70 знаков: длинную строку глаз теряет при
-   переходе на следующую. Снизу — место под вкладки меню: содержимое под
-   ними не прячется. */
+   переходе на следующую. Вкладок внизу с задачи 168 нет — снизу только
+   воздух под круглой кнопкой счетов (`.fab`). */
 main {
   max-width: 40rem;
-  padding: var(--space-5) var(--space-5) calc(var(--control) + var(--space-8));
+  padding: var(--space-5) var(--space-4) var(--space-8);
 }
 
 /* Спрятанный экран не виден, что бы ни говорили его классы: `display`
@@ -65,76 +65,283 @@ h1[tabindex="-1"]:focus {
   height: 1.5rem;
 }
 
-/* Меню разделов (`ui/nav.rs`). На телефоне — вкладки внизу экрана,
-   поверх содержимого; на компьютере — колонка слева (ниже, `@media`). */
+/* Боковое меню (`ui/nav.rs`; «Kvartik Night», задача 168, стр. 4, 10, 11
+   и 17 дизайна). Уже 64rem — верхняя строка с ☰, знаком и «+», а меню
+   выдвигается слева панелью поверх экрана, под ним — затемнение; с 64rem —
+   колонка слева во всю высоту окна (ниже, `@media`). Нижних вкладок нет:
+   на телефоне — только ☰ (решение человека 2026-12-12). */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: var(--touch) minmax(0, 1fr) var(--touch);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.brand {
+  display: flex;
+  color: var(--text);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.topbar .brand {
+  justify-self: start;
+  min-height: var(--touch);
+  font-size: var(--font-size-lg);
+}
+
+/* Квадратные кнопки ☰, «+» и ✕ — 44 px, скругление кнопки (стр. 4). «+» —
+   главное действие, заливкой акцента; ☰ и ✕ — рамкой 3:1 к фону. */
+.topbar button.round,
+.nav-close {
+  border-radius: var(--radius-button);
+}
+
+.menu-open,
+.nav-close {
+  border: 1px solid var(--border-strong);
+}
+
+.topbar .new-top {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Затемнение под открытым меню — фоном страницы с прозрачностью: своего
+   цвета у него нет (Правило 4). Нажатие на него закрывает меню. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: var(--surface);
+  opacity: 0.72;
+}
+
 .nav {
   position: fixed;
-  inset: auto 0 0;
-  z-index: 1;
-  padding: var(--space-1) var(--space-2) var(--space-2);
-  border-top: 1px solid var(--border);
-  background: var(--surface-raised);
-}
-
-/* На телефоне в меню — только вкладки: «Новый счёт» и напоминание о копии
-   есть на главном экране, а настройки — строкой профиля (задача 88;
-   с задачи 137 шестерёнки на главном нет — решение человека 2026-11-30). */
-.nav .brand,
-.nav .new,
-.nav .chip,
-.nav .settings-link {
-  display: none;
-}
-
-.tabs {
+  inset: 0 auto 0 0;
+  z-index: 4;
   display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: min(var(--drawer-width), 88vw);
+  padding: var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-end: 1px solid var(--border);
+  background: var(--surface);
+  /* Закрытое не видно и не встаёт фокусом (`visibility`), а не только
+     уехало за край. */
+  translate: -100% 0;
+  visibility: hidden;
+}
+
+.nav.open {
+  translate: 0 0;
+  visibility: visible;
+}
+
+.nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-2);
+}
+
+.nav-head .brand {
+  align-items: center;
+  min-height: var(--touch);
+  font-size: var(--font-size-xl);
+}
+
+.nav-head .logo {
+  font-size: 1.25em;
+}
+
+/* ИП — карточкой: на телефоне сверху, под знаком (стр. 17), на компьютере
+   внизу, над «Новым счётом» (стр. 12). */
+.identity-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.identity-link .avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: var(--font-size-sm);
+}
+
+.identity-words {
+  display: grid;
+  min-width: 0;
+  line-height: var(--leading-tight);
+}
+
+.identity-name {
+  overflow: hidden;
+  font-size: var(--font-size-menu);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity-tin {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* Дерево: пункт — значок и подпись, группа — кнопкой со стрелкой.
+   Открытый пункт — заливкой и полосой слева, жирнее (стр. 4): не одним
+   цветом (Правило 4); группа открытого экрана — цветом ссылки. Цель
+   пальца — 44 px, под мышью — 38 px (стр. 3, ниже — `pointer: fine`). */
+.tree {
+  display: grid;
+  gap: 0.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Вкладка: значок над подписью. Подпись — в строку, а длинная забирает
-   себе места больше коротких (`flex: auto`). Вкладок пять (задача 137):
-   при шести с «Հաճախորդներ» подписи были в 11 точек, и армянские занимали
-   304 из 360 (замер 2026-10-20), а без неё подписи крупнее — размер
-   и замер на трёх языках у `.tabs a`. Открытая — цветом акцента и жирнее:
-   не одним цветом (Правило 4). */
-.tabs li {
-  flex: auto;
+.tree.rare {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
-.tabs a {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.tree ul {
+  display: grid;
   gap: 0.125rem;
+  margin: 0.125rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree a,
+.tree button.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
   min-height: var(--touch);
-  padding: var(--space-2) 0.125rem 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-menu);
+  font-weight: var(--weight-regular);
   line-height: var(--leading-tight);
-  text-align: center;
+  text-align: start;
   text-decoration: none;
-  white-space: nowrap;
-  /* Нажатая вкладка сама становится открытой — цветом акцента и жирнее.
-     Полупрозрачный прямоугольник, которым Chrome на Android (голубой,
-     Chrome 157, 2026-11-08) и Safari на iPhone отмечают нажатую ссылку,
-     ложился бы поверх значка и подписи вторым откликом и не по форме
-     вкладки. У других ссылок и кнопок он остаётся: своего отклика на
-     нажатие у них нет. */
   -webkit-tap-highlight-color: transparent;
 }
 
-.tabs a[aria-current="page"] {
-  color: var(--accent-text);
+/* Пункты группы — под подписью группы, без значка. */
+.tree ul a {
+  padding-inline-start: calc(var(--space-3) + 1.25rem + var(--space-3));
+  color: var(--text-muted);
+}
+
+.tree .label {
+  flex: auto;
+  min-width: 0;
+}
+
+.tree .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.tree a[aria-current="page"] {
+  background: var(--fill-selected);
+  box-shadow: inset 3px 0 0 var(--focus);
+  color: var(--on-fill-selected);
   font-weight: var(--weight-strong);
 }
 
+.tree button.here {
+  color: var(--accent-text);
+}
+
+/* Стрелка группы: свёрнута — вниз, раскрыта — вверх. */
+.tree button.top > .icon:last-child {
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-muted);
+}
+
+.tree button[aria-expanded="true"] > .icon:last-child {
+  rotate: 180deg;
+}
+
+/* Счётчик — словом, плашкой (стр. 4): «2», «8 дн.», «Pro»; пора — заливкой
+   напоминания. У свёрнутой группы — счётчики её пунктов. */
+.counts {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.count {
+  flex: none;
+  padding: 0.0625rem var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--fill-muted);
+  color: var(--on-fill-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
+.count.due {
+  background: var(--fill-notice);
+  color: var(--on-fill-notice);
+}
+
+.count.pro {
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+}
+
+/* «Новый счёт» — внизу меню, во всю его ширину. */
+.nav .new {
+  width: 100%;
+  min-height: var(--button-height);
+  margin: auto 0 0;
+  border-radius: var(--radius-button);
+  font-size: var(--font-size-menu);
+}
+
+@media (pointer: fine) {
+  .tree a,
+  .tree button.top {
+    min-height: var(--nav-item);
+  }
+}
+
 /* Метки копии и срока лицензии (задача 92): когда была последняя копия или
-   сколько дней осталось — словами, а пора ли, говорит и заливка. В меню — на
-   компьютере; на телефоне, когда пора, — метка копии под заголовком экрана,
-   а метка срока над экранами (`nudge`), и на главном она — всегда. Зазор
-   справа — на случай двух в строку. */
+   сколько дней осталось — словами, а пора ли, говорит и заливка. На главном
+   — всегда, а когда пора, — метка копии под заголовком экрана и метка срока
+   над экранами (`nudge`), на любой ширине: в боковом меню (задача 168) — только
+   счётчики. Зазор справа — на случай двух в строку. */
 .chip.nudge {
   display: inline-flex;
   margin-bottom: var(--space-4);
@@ -174,166 +381,30 @@ h1[tabindex="-1"]:focus {
   display: inline-flex;
 }
 
-/* Компьютер: меню — колонкой слева во всю высоту окна, с крупным знаком
-   программы, «Новым счётом» и меткой копии внизу. В rem: у человека
-   с крупным шрифтом колонка уступает место телефонной раскладке раньше. */
+/* Широкий экран — с 56,25rem: строка длиннее, а открытый документ встаёт
+   рядом со списком. В rem: у человека с крупным шрифтом раскладка уступает
+   телефонной раньше. */
 @media (min-width: 56.25rem) {
-  .app {
-    display: grid;
-    grid-template-columns: 16rem minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .nav {
-    position: sticky;
-    top: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    box-sizing: border-box;
-    height: 100vh;
-    padding: var(--space-7) var(--space-4) var(--space-5);
-    border-top: 0;
-  }
-
-  .nav .brand {
-    display: flex;
-    padding: 0 var(--space-3) var(--space-4);
-    color: var(--text);
-    font-weight: var(--weight-strong);
-    font-size: var(--font-size-2xl);
-    line-height: var(--leading-tight);
-    text-decoration: none;
-  }
-
-  .nav .new {
-    display: inline-flex;
-    margin: 0 0 var(--space-4);
-  }
-
-  /* Настройки (задача 88) — строкой внизу колонки, над меткой копии: видом
-     как вкладка, но отдельно от разделов с данными. Открытые — своей
-     заливкой и жирнее: подсветки вкладок, которая переезжает под ними, пока
-     они открыты, нет. */
-  .nav .settings-link {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 3rem;
-    margin-top: auto;
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-round);
-    color: var(--text);
-    text-decoration: none;
-  }
-
-  .nav .settings-link[aria-current="page"] {
-    background: var(--fill-selected);
-    color: var(--on-fill-selected);
-    font-weight: var(--weight-strong);
-  }
-
-  .nav .chip {
-    display: flex;
-    margin-top: var(--space-3);
-  }
-
-  .chip.nudge {
-    display: none;
-  }
-
-  .tabs {
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .tabs a {
-    flex-direction: row;
-    gap: var(--space-3);
-    min-height: 3rem;
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-round);
-    color: var(--text);
-    font-size: var(--font-size-md);
-    text-align: start;
-  }
-
-  .tabs a[aria-current="page"] {
-    background: var(--fill-selected);
-    color: var(--on-fill-selected);
-  }
-
-  /* Подсветка открытой вкладки — одна на всё меню, подложкой первой
-     строки: к новой вкладке она переезжает сдвигом (`translate`, раздел
-     «Движение» ниже), под подписями, а подписи меняют цвет на месте.
-     Снимком перехода (View Transitions) вкладка переезжала вместе
-     с подписью, и посреди пути две подписи сливались в одну — «Счетая» из
-     «Счета» и «Книга» (задача 86, найдено 2026-11-08). Место — по номеру
-     открытой вкладки: шаг — своя высота (`100%` у `translate`) и промежуток
-     между строками. Строки одной высоты: `min-height` выше, а подпись —
-     в строку (`white-space: nowrap`). Вкладок шесть (`TABS` в `ui/nav.rs`):
-     у седьмой — седьмое правило. Браузер без `:has()` красит саму открытую
-     вкладку, как выше. */
-  @supports selector(:has(*)) {
-    .tabs {
-      isolation: isolate;
-    }
-
-    .tabs > li:first-child {
-      position: relative;
-    }
-
-    .tabs:has([aria-current="page"]) > li:first-child::before {
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      border-radius: var(--radius-round);
-      background: var(--fill-selected);
-      content: "";
-    }
-
-    .tabs:has(> :nth-child(2) > [aria-current="page"]) > :first-child::before {
-      translate: 0 calc(100% + var(--space-1));
-    }
-
-    .tabs:has(> :nth-child(3) > [aria-current="page"]) > :first-child::before {
-      translate: 0 calc(2 * (100% + var(--space-1)));
-    }
-
-    .tabs:has(> :nth-child(4) > [aria-current="page"]) > :first-child::before {
-      translate: 0 calc(3 * (100% + var(--space-1)));
-    }
-
-    .tabs:has(> :nth-child(5) > [aria-current="page"]) > :first-child::before {
-      translate: 0 calc(4 * (100% + var(--space-1)));
-    }
-
-    .tabs:has(> :nth-child(6) > [aria-current="page"]) > :first-child::before {
-      translate: 0 calc(5 * (100% + var(--space-1)));
-    }
-
-    .tabs a[aria-current="page"] {
-      background: none;
-    }
-  }
-
   main {
     max-width: 76rem;
     padding: var(--space-7) var(--space-8);
   }
 
   /* Ширина строки — не больше ~70 знаков (выше, `main`); экран документов
-     шире: список и карточка документа встают рядом. */
+     и главный шире: список и карточка документа встают рядом, а карточки
+     и графики главной — в ряд (задача 168). */
   .screen,
   main > .notice {
     max-width: 48rem;
   }
 
-  #documents {
+  #documents,
+  #home {
     max-width: none;
   }
 
-  /* Новый счёт на компьютере — в меню, круглая кнопка не нужна. */
+  /* «Новый счёт» на широком — «+» верхней строки или в меню, круглая кнопка
+     не нужна. */
   .fab {
     display: none;
   }
@@ -367,12 +438,95 @@ h1[tabindex="-1"]:focus {
   }
 }
 
-/* Главный экран: заголовок — сам день (задача 132; до неё — «Здравствуйте»
-   под днём мелким шрифтом). Мельче заголовков других экранов: день длиннее
-   слова. Шестерёнки настроек справа от него с задачи 137 нет: настройки на
-   телефоне — строкой профиля (решение человека 2026-11-30). */
-.greeting {
+/* Компьютер — с 64rem (1024 px, стр. 3): меню колонкой в 17rem слева во
+   всю высоту окна, верхней строки и затемнения нет; ИП и «Новый счёт» —
+   внизу колонки. */
+@media (min-width: 64rem) {
+  .app {
+    display: grid;
+    grid-template-columns: var(--nav-width) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .topbar,
+  .scrim,
+  .nav-close {
+    display: none;
+  }
+
+  .nav {
+    position: sticky;
+    top: 0;
+    grid-row: 1;
+    grid-column: 1;
+    width: auto;
+    height: 100vh;
+    padding: var(--space-5) var(--space-4);
+    translate: none;
+    visibility: visible;
+  }
+
+  .nav .identity-link {
+    order: 1;
+    margin-top: auto;
+  }
+
+  .nav .new {
+    order: 2;
+    margin-top: 0;
+  }
+
+  main {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+/* Главный экран («Kvartik Night», задача 168, стр. 12 и 17): заголовок —
+   сам день (задача 132), под ним квартал и его месяцы; «Новый счёт» —
+   справа от заголовка на компьютере, а на телефоне — «+» верхней строки. */
+.home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
+}
+
+.home-head h1 {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+/* С заглавной буквы: запись дня (`i18n::day_long`) — по CLDR, со строчной. */
+.home-head h1::first-letter {
+  text-transform: uppercase;
+}
+
+.home-sub {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.home-new {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .home-head h1 {
+    font-size: var(--font-size-title);
+  }
+
+  button.home-new {
+    display: inline-flex;
+    min-height: var(--button-height);
+    margin: 0;
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-button);
+    font-size: var(--font-size-menu);
+  }
 }
 
 /* Раздел «Установка» на главном (`ui/pwa.rs`) — блоком с тем же отступом,
@@ -388,26 +542,10 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--space-3);
 }
 
-.greeting h1 {
-  margin: 0;
-  font-size: var(--font-size-xl);
-}
-
-/* С заглавной буквы: запись дня (`i18n::day_long`) — по CLDR, со строчной. */
-.greeting h1::first-letter {
-  text-transform: uppercase;
-}
-
-@media (min-width: 56.25rem) {
-  .greeting h1 {
-    font-size: var(--font-size-2xl);
-  }
-}
-
-/* Метки срока лицензии и копии на главном телефона (задача 132) — одним
-   рядом с зазором поуже, чем под каждой: вместе в 360 точек они не
-   помещаются, и две строки по отступу каждой отодвигали карточки. Нет ни
-   одной — нет и ряда; на компьютере метки в меню. */
+/* Метки срока лицензии и копии под днём (задача 132) — одним рядом с зазором
+   поуже, чем под каждой: вместе в 360 точек они не помещаются, и две строки
+   по отступу каждой отодвигали карточки. Нет ни одной — нет и ряда. С
+   задачи 168 — и на компьютере: в меню о них только счётчики. */
 .home-chips {
   display: flex;
   flex-wrap: wrap;
@@ -423,22 +561,540 @@ h1[tabindex="-1"]:focus {
   display: none;
 }
 
-@media (min-width: 56.25rem) {
-  .home-chips {
-    display: none;
-  }
+/* Четыре карточки с числами (стр. 12): на телефоне — по две в ряд
+   (стр. 17), с 64rem — в ряд. Карточка налога — та же, что раньше, но видом
+   карточки числа; с её строками о квартале на телефоне — во всю ширину. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
-/* «Новый счёт» в конце главного — только на компьютере, как до задачи 132:
-   на телефоне он круглой кнопкой над вкладками (`.fab`). */
-.home-new {
+.stats:not(:has(.stat, .hero-card)) {
   display: none;
 }
 
-@media (min-width: 56.25rem) {
-  button.home-new {
-    display: inline-flex;
+.stat-tax {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.stat-tax:not(:has(.hero-card)) {
+  display: none;
+}
+
+.stat,
+.stats .hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.stats .hero-card {
+  height: 100%;
+}
+
+.stats .hero-card::before {
+  display: none;
+}
+
+.stats .hero-card + .hero-numbers {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.stat-title,
+.stats .hero-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-regular);
+}
+
+.stat-title .icon,
+.stats .hero-label .icon,
+.card-title .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.stat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+}
+
+/* Число карточки — 27 px на компьютере (стр. 3), на телефоне мельче: две
+   карточки в 360 точек. Табличными цифрами (Правило 4). */
+.stat-value,
+.stats .hero-sum {
+  font-size: var(--font-size-xl);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stat-value.words {
+  font-size: var(--font-size-md);
+}
+
+.stat-note,
+.stats .hero-note,
+.stats .hero-meta {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+@media not all and (min-width: 64rem) {
+  .stat-tax:has(.hero-note) {
+    grid-column: 1 / -1;
   }
+}
+
+/* С 64rem — в ряд, сколько их есть: карточки «Ждут оплаты» без
+   неоплаченных и «До срока» без срока нет, и пустого места не остаётся. */
+@media (min-width: 64rem) {
+  .stats {
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  }
+
+  .stat-value,
+  .stats .hero-sum {
+    font-size: var(--font-size-stat);
+  }
+}
+
+/* Плашки (стр. 4): день срока, сколько просрочено, изменение к прошлому
+   периоду — словом или числом и значком, цвет только помогает (Правило 4). */
+.tag,
+.trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--fill-muted);
+  color: var(--on-fill-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.tag .icon,
+.trend .icon {
+  width: 0.9em;
+  height: 0.9em;
+}
+
+.trend {
+  background: var(--fill-done);
+  color: var(--on-fill-done);
+}
+
+.trend.down {
+  background: var(--fill-late);
+  color: var(--on-fill-late);
+}
+
+.tag.soon {
+  background: var(--fill-waiting);
+  color: var(--on-fill-waiting);
+}
+
+.tag.late {
+  background: var(--fill-late);
+  color: var(--on-fill-late);
+}
+
+/* График и справа налог по кварталам и ближайшие сроки (стр. 12); на
+   телефоне — одним столбцом. */
+.board {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.board:not(:has(.card)) {
+  display: none;
+}
+
+.board-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+@media (min-width: 64rem) {
+  .board {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.card-heading {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.card-heading p {
+  margin: 0;
+}
+
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+}
+
+/* «Все сроки ›», «Как посчитали ›», «Все счета ›» — ссылкой цвета ссылки,
+   высотой пальца. */
+.see-all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch);
+  color: var(--accent-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.see-all .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.chart-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--font-size-sm);
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend::before {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--radius-round);
+  background: var(--chart-1);
+  content: "";
+}
+
+.legend.expense::before {
+  background: var(--chart-2);
+}
+
+.chart-tools select {
+  width: auto;
+  min-height: var(--touch);
+  margin: 0;
+  padding-block: 0;
+  padding-inline-start: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-button);
+  background-color: var(--surface-sunken);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+}
+
+/* Поле графика: ось слева, линии — SVG во всю ширину (`preserveAspectRatio`
+   — «none»: линия не меняет толщины, `vector-effect`), а месяцы — кнопками
+   поверх, столбцами по двенадцатой. Подпись оси — ровно на своей линии:
+   строки нулевой высоты, разложенные по высоте поля. */
+.chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.chart-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--chart-height);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.chart-axis li {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 0;
+  white-space: nowrap;
+}
+
+.chart-plot {
+  display: grid;
+}
+
+.chart-plot > svg,
+.chart-plot > .chart-months {
+  grid-area: 1 / 1;
+}
+
+.chart-plot svg {
+  display: block;
+  width: 100%;
+  height: var(--chart-height);
+  overflow: visible;
+}
+
+.chart-plot path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-plot .grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-plot .area {
+  fill: var(--chart-1);
+  fill-opacity: 0.18;
+}
+
+.chart-plot .line {
+  stroke-width: 2.5;
+}
+
+.chart-plot .income {
+  stroke: var(--chart-1);
+}
+
+.chart-plot .expense {
+  stroke: var(--chart-2);
+}
+
+.chart-plot .soon {
+  stroke-dasharray: 4 6;
+}
+
+.chart-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  height: calc(var(--chart-height) + 1.75rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chart-month {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 var(--space-1);
+  border-radius: var(--radius-tag);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-regular);
+}
+
+button.chart-month:hover,
+button.chart-month:focus-visible {
+  background: var(--fill-hover-soft);
+}
+
+/* Подсказка месяца — под мышью и в фокусе: сумма дохода и расхода. У краёв
+   — к своему краю, а не за край карточки. */
+.chart-month .tip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  display: none;
+  width: max-content;
+  max-width: 12rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--surface-overlay);
+  color: var(--text);
+  font-size: var(--font-size-caption);
+  text-align: start;
+  translate: -50% 0;
+}
+
+button.chart-month:hover .tip,
+button.chart-month:focus-visible .tip {
+  display: block;
+}
+
+.chart-months li:nth-child(-n + 3) .tip {
+  left: 0;
+  translate: none;
+}
+
+.chart-months li:nth-last-child(-n + 3) .tip {
+  right: 0;
+  left: auto;
+  translate: none;
+}
+
+/* На телефоне — подпись каждого третьего месяца (стр. 17): двенадцать
+   в 360 точек ложились бы одна на другую. */
+@media not all and (min-width: 40rem) {
+  .chart-months li:not(:nth-child(3n + 1)) .month {
+    visibility: hidden;
+  }
+}
+
+/* Налог по кварталам — столбцами SVG: высота — атрибутом прямоугольника,
+   цвет — `--chart-1`, идущий квартал — бледнее (стр. 12). */
+.bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.bars li {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+}
+
+.bar-value {
+  min-height: 1.2em;
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.bars svg {
+  display: block;
+  width: 2.5rem;
+  height: 5rem;
+}
+
+.bars rect {
+  fill: var(--chart-1);
+}
+
+.bars .now rect {
+  fill-opacity: 0.5;
+}
+
+.bar-label {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* Ближайшие сроки: день — крупно в рамке, месяц — коротко, рядом — что за
+   срок; строка — ссылкой туда, где дело делается. */
+.next {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.next a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-1) 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.next-day {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  line-height: var(--leading-tight);
+}
+
+.next-number {
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-strong);
+}
+
+.next-month {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.next-what {
+  font-size: var(--font-size-sm);
+}
+
+/* «Ждут оплаты» — заголовком части с «Все счета ›» справа. */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
 }
 
 /* Главное действие экрана — во всю ширину. */
@@ -1587,13 +2243,14 @@ h2.month::first-letter {
   margin-top: var(--space-4);
 }
 
-/* Новый счёт на телефоне — круглая кнопка в правом нижнем углу, над
-   вкладками меню, у счетов и на главном (задача 132); место под неё —
-   в конце экрана. */
+/* Новый счёт на телефоне у счетов — круглая кнопка в правом нижнем углу
+   (задача 132; на главном с задачи 168 вместо неё «+» верхней строки);
+   место под неё — в конце экрана. Вкладок внизу с задачи 168 нет —
+   кнопка у самого края. */
 .fab {
   position: fixed;
   right: var(--space-5);
-  bottom: calc(var(--touch) + var(--space-8));
+  bottom: var(--space-5);
   z-index: 1;
   width: 3.75rem;
   min-height: 3.75rem;
@@ -3217,9 +3874,9 @@ ul.report-fields {
    (у «Нового счёта» на телефоне `position: fixed`). */
 
 /* Переход экрана: прежний растворяется, новый въезжает снизу, документ из
-   списка перетекает в заголовок своей карточки, а на компьютере подсветка
-   открытой вкладки переезжает к новой — сама, сдвигом (ниже), а не
-   снимком. Снимок (View Transitions) — только у прежнего экрана
+   списка перетекает в заголовок своей карточки, а открытый пункт бокового
+   меню меняет заливку на месте (задача 168). Снимок (View Transitions) —
+   только у прежнего экрана
    и документа: имя `screen` прежнему экрану и `doc` строке документа на
    время перехода даёт `ui/motion.rs`. Сама
    страница не снимается (`:root`): снятое не рисуется на своём месте и не
@@ -3229,14 +3886,12 @@ ul.report-fields {
    экран при запуске стоит на месте сразу (Правило 1). Прежний — снимком
    поверх него, сквозь который нажатия идут странице (`pointer-events`).
 
-   Меню не снимается вовсе: снятая вкладка переезжала бы к новой значком
-   и подписью, поверх соседних, — на телефоне две вкладки ложились одна на
-   другую (найдено на телефоне, 2026-11-07), а на компьютере посреди пути
-   сливались две подписи (2026-11-08). Поэтому открытая вкладка меняет цвет
-   на месте, а на компьютере под ней переезжает подсветка. Снять меню
-   целиком тоже нельзя: оно не отвечало бы на нажатия. А снимок рисуется
-   над всей страницей, и прежний экран лёг бы на вкладки тем, что было под
-   ними, — его снимок обрезан по верхнему краю меню (`ui/motion.rs`). */
+   Меню не снимается вовсе: снятый пункт переезжал бы к новому значком
+   и подписью, поверх соседних (так было с вкладками — найдено на телефоне,
+   2026-11-07, и на компьютере, 2026-11-08), а снятое меню не отвечало бы на
+   нажатия. А снимок рисуется над всей страницей, и прежний экран лёг бы на
+   верхнюю строку телефона тем, что было под ней, — его снимок обрезан по
+   нижнему краю строки (`ui/motion.rs`). */
 @media (prefers-reduced-motion: no-preference) {
   :root {
     view-transition-name: none;
@@ -3275,12 +3930,17 @@ ul.report-fields {
   }
 }
 
-/* Подсветка открытой вкладки на компьютере (выше, `.tabs`) переезжает
-   к новой сдвигом — его ведёт видеокарта (Правило 1), — пока экран
-   сменяется переходом. Переходы подряд она догоняет с того места, где
-   была. */
-@media (prefers-reduced-motion: no-preference) and (min-width: 56.25rem) {
-  .tabs > li:first-child::before {
+/* Выдвижное меню телефона (задача 168) выезжает и уезжает сдвигом — его
+   ведёт видеокарта (Правило 1); `visibility` прячет закрытое только после
+   того, как оно уехало. На компьютере меню стоит колонкой и не ездит. */
+@media (prefers-reduced-motion: no-preference) and (width < 64rem) {
+  .nav {
+    transition:
+      translate var(--motion-duration) var(--motion-ease),
+      visibility 0s linear var(--motion-duration);
+  }
+
+  .nav.open {
     transition: translate var(--motion-duration) var(--motion-ease);
   }
 }
@@ -3347,8 +4007,8 @@ ul.report-fields {
   /* Цвет под мышью меняется мягко, а не щелчком. */
   .seg button,
   .langs button,
-  .tabs a,
-  .settings-link,
+  .tree a,
+  .tree button.top,
   .entry {
     transition: background-color var(--motion-duration) var(--motion-ease),
       color var(--motion-duration) var(--motion-ease);
@@ -3412,13 +4072,13 @@ ul.report-fields {
      `opacity`: заливка — круг, растущий из точки входа, блик — готовое
      пятно, которое едет за мышью. `clip-path` и градиент с новым центром
      перерисовывали кнопку и карточку каждый кадр (замер задачи 87). */
-  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *)) {
+  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *, .tree *, .chart-month)) {
     position: relative;
     isolation: isolate;
     overflow: hidden;
   }
 
-  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *))::before {
+  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *, .tree *, .chart-month))::before {
     position: absolute;
     top: calc(var(--pointer-y) * 100%);
     left: calc(var(--pointer-x) * 100%);
@@ -3433,7 +4093,7 @@ ul.report-fields {
     content: "";
   }
 
-  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *)):hover::before {
+  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *, .tree *, .chart-month)):hover::before {
     scale: 1;
   }
 
@@ -3443,14 +4103,14 @@ ul.report-fields {
      строки (армянская «Ակտ այս հաշվի համար» в карточке документа — и на
      компьютере) тень первой строки вставала внутри кнопки второй надписью
      (0.0.177). */
-  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *)) .label {
+  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *, .tree *, .chart-month)) .label {
     text-shadow: 0 var(--motion-flip) transparent;
     transition:
       translate var(--motion-duration) var(--motion-ease),
       text-shadow 0s linear var(--motion-duration);
   }
 
-  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *)):hover .label {
+  :where(button, .button):where(:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *, .tree *, .chart-month)):hover .label {
     translate: 0 calc(-1 * var(--motion-flip));
     text-shadow: 0 var(--motion-flip) var(--on-fill-hover);
     transition: translate var(--motion-duration) var(--motion-ease);
@@ -3458,11 +4118,11 @@ ul.report-fields {
 
   /* Второстепенная — заливкой тона напоминаний (её цвета — после общих:
      `:where` не прибавляет весу, и решает порядок). */
-  :where(button, .button):where(.secondary:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *))::before {
+  :where(button, .button):where(.secondary:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *, .tree *, .chart-month))::before {
     background: var(--fill-hover-soft);
   }
 
-  :where(button, .button):where(.secondary:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *)):hover .label {
+  :where(button, .button):where(.secondary:not(.link, .round, .entry, .disabled, :disabled, .seg *, .langs *, .notice.due *, .tree *, .chart-month)):hover .label {
     text-shadow: 0 var(--motion-flip) var(--on-fill-hover-soft);
   }
 

@@ -47,6 +47,25 @@ pub enum Icon {
     Gear,
     /// Лицензия — ключ (задача 92): кольцо, стержень и две бородки.
     Key,
+    /// Меню на телефоне — три полосы ☰ (задача 168).
+    Menu,
+    /// Закрыть — косой крест.
+    Close,
+    /// Группа меню раскрывается — угол вниз; раскрытая поворачивает его
+    /// стилем (`base.css`).
+    Chevron,
+    /// Данные — цилиндр базы.
+    Data,
+    /// Контора — дом с окнами.
+    Office,
+    /// Ждут оплаты — часы.
+    Clock,
+    /// Налог по кварталам — столбцы.
+    Bars,
+    /// Изменение к прошлому периоду — стрелка вверх вправо и вниз вправо:
+    /// рост от падения отличает не только цвет (Правило 4).
+    Up,
+    Down,
 }
 
 /// Знак Kvartik «Kvartik Night» (задача 168, стр. 2 дизайна): четыре квадрата,
@@ -135,6 +154,27 @@ pub fn icon(icon: Icon) -> impl IntoView {
             <path d="M10.7 13.3 20.5 3.5M17 7l2.5 2.5M14 10l2 2" />
         }
         .into_any(),
+        Icon::Menu => view! { <path d="M4 6h16M4 12h16M4 18h16" /> }.into_any(),
+        Icon::Close => view! { <path d="M6 6l12 12M18 6 6 18" /> }.into_any(),
+        Icon::Chevron => view! { <path d="m6 9 6 6 6-6" /> }.into_any(),
+        Icon::Data => view! {
+            <ellipse cx="12" cy="6" rx="7" ry="3" />
+            <path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" />
+        }
+        .into_any(),
+        Icon::Office => view! {
+            <rect x="5" y="3" width="14" height="18" rx="1" />
+            <path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" />
+        }
+        .into_any(),
+        Icon::Clock => view! {
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 8v4l3 2" />
+        }
+        .into_any(),
+        Icon::Bars => view! { <path d="M5 20V11M12 20V5M19 20v-6" /> }.into_any(),
+        Icon::Up => view! { <path d="M7 17 17 7M9 7h8v8" /> }.into_any(),
+        Icon::Down => view! { <path d="M7 7l10 10M17 9v8H9" /> }.into_any(),
     };
     view! {
         <svg

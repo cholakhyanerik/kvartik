@@ -35,8 +35,9 @@ mod locale;
 mod ru;
 
 pub use locale::{
-    ParseError, amount, date, day_long, deadline_day, decimal, integer, lumas, money, month_day,
-    month_heading, parse_decimal, parse_money, parse_rate, percent, quarter, rate, rate_pair,
+    ParseError, amount, compact, date, day_long, day_month, deadline_day, decimal, integer, lumas,
+    money, month_day, month_heading, month_name, month_short, parse_decimal, parse_money,
+    parse_rate, percent, quarter, quarter_short, rate, rate_pair,
 };
 
 use serde::de::{self, Deserializer};
@@ -335,14 +336,69 @@ strings! {
     ProfileApp;
     ProfilePrivacy;
 
-    /// Меню разделов (дизайн «Kvartik Design»): внизу экрана на телефоне,
-    /// слева на компьютере, — для экранного диктора.
+    /// Меню разделов («Kvartik Night», задача 168): боковое меню слева на
+    /// компьютере, выдвижное по ☰ на телефоне, — для экранного диктора.
     NavSections;
-    /// Разделы меню. Клиенты — `ClientsTitle`: подпись раздела и вкладки
-    /// одна. Вкладка счетов — коротко, а экран — «Счета и акты».
+    /// Разделы меню и «назад» экранов. Клиенты — `ClientsTitle`: подпись
+    /// пункта и экрана одна. «Назад» к счетам — коротко, а экран и пункт
+    /// меню — «Счета и акты» (`DocsTitle`).
     NavHome;
     NavDocuments;
     NavProfile;
+    /// Группы бокового меню (стр. 11 дизайна): «Документы» — счета и акты
+    /// и клиенты, «Налоги» — налог квартала, годовые платежи, сроки, числа
+    /// для расчёта, ИИ-помощник, «Данные» — копия и другое устройство;
+    /// «Контора» — пункт, видный, когда ИП больше одного.
+    NavDocumentsGroup;
+    NavTaxes;
+    NavTaxQuarter;
+    NavData;
+    NavOffice;
+    /// Кнопки ☰ и ✕ выдвижного меню на телефоне — для диктора.
+    NavOpen;
+    NavClose;
+    /// Счётчик в пункте меню — словом, коротко (стр. 4): сколько дней без
+    /// копии и сколько осталось срока лицензии — «8 дн.»; срок кончился —
+    /// `NavEnded`.
+    NavDays;
+    NavEnded;
+    /// Счётчик копии, когда копии не было вовсе.
+    NavNone;
+    /// Главная («Kvartik Night», стр. 12): под днём — квартал и его месяцы,
+    /// «IV квартал 2026 · октябрь — декабрь».
+    HomeQuarterSpan;
+    /// Карточка «Доход квартала» и изменение последнего целого месяца к
+    /// месяцу до него: «ноябрь — к прошлому месяцу».
+    HomeIncome;
+    HomeIncomeChange;
+    /// Изменение к прошлому периоду — для диктора: стрелка значком не
+    /// читается, и рост от падения отличает не только цвет (Правило 4).
+    HomeUp;
+    HomeDown;
+    /// Карточка «Ждут оплаты»: сколько счетов и сколько из них просрочено.
+    HomeInvoicesOne;
+    HomeInvoicesFew;
+    HomeInvoicesMany;
+    HomeOverdue;
+    /// Карточка «До срока»: ближайший срок квартала — сколько дней и какой.
+    HomeDeadline;
+    /// График дохода и расхода по месяцам года: заголовок, «по 12 декабря»
+    /// у идущего года, сравнение с прошлым годом, выбор года, строка месяца
+    /// для диктора и пустой год.
+    HomeChartYear;
+    HomeChartUntil;
+    HomeChartVs;
+    HomeChartPick;
+    HomeChartMonth;
+    HomeChartEmpty;
+    /// Налог по кварталам года столбцами, «посчитано не всё» у итога
+    /// и ссылка на экран налога.
+    HomeQuarters;
+    HomeYearPartial;
+    HomeHowCounted;
+    /// Ближайшие сроки списком и ссылка ко всем счетам под «Ждут оплаты».
+    HomeNextDeadlines;
+    HomeAllInvoices;
 
     /// Настройки (задача 88): шестерёнкой внизу меню на компьютере, в углу
     /// главного экрана на телефоне и строкой в профиле.

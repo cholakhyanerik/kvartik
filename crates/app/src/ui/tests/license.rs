@@ -489,7 +489,7 @@ async fn without_a_key_a_trial_key_is_offered() {
     let (host, mounted) = launch_at("#/");
     let all = license::FREE_DOCUMENTS.to_string();
     let free = &fill(t(lang, Key::LicenseChipFree), &[&all, &all]);
-    match wait_chip(&host, "nav", free).await {
+    match wait_chip(&host, "#home", free).await {
         Ok(chip) if chip.class_list().contains("due") => {
             wrong.push("без ключа метка цвета напоминания".to_owned())
         }
@@ -721,7 +721,7 @@ async fn the_fourth_document_needs_a_key() {
     let one = fill(t(lang, Key::LicenseChipFree), &["1", &all]);
     let (host, mounted) = launch_at("#/");
     let mut wrong = Vec::new();
-    if let Err(seen) = wait_chip(&host, "nav", &one).await {
+    if let Err(seen) = wait_chip(&host, "#home", &one).await {
         wrong.push(format!("два выпущено — метка «{seen}», а не «{one}»"));
     }
     if !open_draft(&host).await {
@@ -749,7 +749,7 @@ async fn the_fourth_document_needs_a_key() {
         wrong.push(format!("третий не выпустился: выпущено {third}"));
     }
     let none = t(lang, Key::LicenseChipNone);
-    if let Err(seen) = wait_chip(&host, "nav", none).await {
+    if let Err(seen) = wait_chip(&host, "#home", none).await {
         wrong.push(format!("три выпущено — метка «{seen}», а не «{none}»"));
     }
 
@@ -810,7 +810,7 @@ async fn the_fourth_document_needs_a_key() {
 
     // Открыли снова — документов без ключа не прибавилось.
     let (host, mounted) = launch_at("#/");
-    if let Err(seen) = wait_chip(&host, "nav", none).await {
+    if let Err(seen) = wait_chip(&host, "#home", none).await {
         wrong.push(format!(
             "после нового открытия метка «{seen}», а не «{none}»"
         ));
@@ -862,7 +862,7 @@ async fn a_stale_tab_does_not_issue_past_the_free_documents() {
     let one = fill(t(lang, Key::LicenseChipFree), &["1", &all]);
     let (host, mounted) = launch_at("#/");
     let mut wrong = Vec::new();
-    if let Err(seen) = wait_chip(&host, "nav", &one).await {
+    if let Err(seen) = wait_chip(&host, "#home", &one).await {
         wrong.push(format!("два выпущено — метка «{seen}», а не «{one}»"));
     }
     if !open_draft(&host).await || free_in_form(&host).await.as_deref() != Some(one.as_str()) {
@@ -894,7 +894,7 @@ async fn a_stale_tab_does_not_issue_past_the_free_documents() {
         wrong.push("после отказа «Выпустить» осталось".to_owned());
     }
     let none = t(lang, Key::LicenseChipNone);
-    if let Err(seen) = wait_chip(&host, "nav", none).await {
+    if let Err(seen) = wait_chip(&host, "#home", none).await {
         wrong.push(format!("после отказа метка «{seen}», а не «{none}»"));
     }
     drop(mounted);
@@ -1223,10 +1223,11 @@ async fn shows(host: &HtmlElement, id: &str) -> bool {
 /// Метка над экранами — на телефоне, в последнюю неделю и после конца срока.
 const ABOVE: &str = "main >";
 
-/// Срок на виду (задача 92): метка в меню и на главном экране — сколько дней
-/// осталось ключа, а над остальными экранами её нет, пока до конца больше
-/// недели; в последнюю неделю она цвета напоминания и стоит над каждым
-/// экраном, кроме главного, где она и так есть, и экрана лицензии. Ключ,
+/// Срок на виду (задача 92): метка на главном экране — сколько дней осталось
+/// ключа, а над остальными экранами её нет, пока до конца больше недели;
+/// в последнюю неделю она цвета напоминания и стоит над каждым экраном, кроме
+/// главного, где она и так есть, и экрана лицензии, а в меню — счётчик
+/// у «Лицензии» (задача 168; до неё в меню стояла метка). Ключ,
 /// найденный частью, устройство помнит записью: со следующего открытия метка
 /// встанет, не дожидаясь части. Пробный ключ (задача 113) — тот же ключ.
 #[wasm_bindgen_test]
@@ -1243,7 +1244,7 @@ async fn the_term_is_always_on_view() {
     store_key(today.add_days(9).expect("дата")).await;
     let ten = fill(t(lang, Key::LicenseChipKey), &[&days(lang, 10)]);
     let (host, mounted) = mount_at("#/");
-    for scope in ["nav", "#home"] {
+    for scope in ["#home"] {
         match wait_chip(&host, scope, &ten).await {
             Ok(chip) if chip.class_list().contains("due") => {
                 wrong.push(format!("{scope}: за десять дней метка цвета напоминания"));
@@ -1271,12 +1272,22 @@ async fn the_term_is_always_on_view() {
     Device::new().set_key_told(crate::store::DB_NAME, soon);
     let three = fill(t(lang, Key::LicenseChipKey), &[&days(lang, 3)]);
     let (host, mounted) = mount_at("#/");
-    match wait_chip(&host, "nav", &three).await {
+    match wait_chip(&host, "#home", &three).await {
         Ok(chip) if !chip.class_list().contains("due") => {
             wrong.push("за три дня метка тихая".to_owned())
         }
         Ok(_) => {}
-        Err(seen) => wrong.push(format!("меню: метка «{seen}», а не «{three}»")),
+        Err(seen) => wrong.push(format!("главный: метка «{seen}», а не «{three}»")),
+    }
+    // В меню (задача 168) — счётчик у «Лицензии» словом, цвета напоминания.
+    let counted = host
+        .query_selector(r##".app > .nav a[href="#/license"] .count.due"##)
+        .ok()
+        .flatten()
+        .and_then(|count| count.text_content());
+    let short = fill(t(lang, Key::NavDays), &["3"]);
+    if counted.as_deref() != Some(short.as_str()) {
+        wrong.push(format!("меню: счётчик срока {counted:?}, а не «{short}»"));
     }
     for screen in Screen::PLAIN {
         set_hash(&screen.href());
@@ -1308,7 +1319,7 @@ async fn the_term_is_always_on_view() {
     store_key(until).await;
     let year = fill(t(lang, Key::LicenseChipKey), &[&days(lang, 365)]);
     let (host, mounted) = mount_at("#/");
-    if let Err(seen) = wait_chip(&host, "nav", &year).await {
+    if let Err(seen) = wait_chip(&host, "#home", &year).await {
         wrong.push(format!("с ключом метка «{seen}», а не «{year}»"));
     }
     let remembered = Device::new().key_term(crate::store::DB_NAME);
@@ -1362,7 +1373,7 @@ async fn an_ended_term_opens_the_license_screen_at_launch() {
 
     let (host, mounted) = mount_at("#/clients");
     let ended = t(lang, Key::LicenseChipKeyEnded);
-    if let Err(seen) = wait_chip(&host, "nav", ended).await {
+    if let Err(seen) = wait_chip(&host, "#home", ended).await {
         wrong.push(format!("перезагрузка: метка «{seen}», а не «{ended}»"));
     }
     sleep(300).await;
@@ -1382,7 +1393,7 @@ async fn an_ended_term_opens_the_license_screen_at_launch() {
     forget_found_term();
     let (host, mounted) = launch_at("#/");
     let fourteen = fill(t(lang, Key::LicenseChipKey), &[&days(lang, 14)]);
-    if let Err(seen) = wait_chip(&host, "nav", &fourteen).await {
+    if let Err(seen) = wait_chip(&host, "#home", &fourteen).await {
         wrong.push(format!("срок идёт: метка «{seen}», а не «{fourteen}»"));
     }
     sleep(300).await;
@@ -1451,7 +1462,7 @@ async fn the_trial_travels_with_the_data() {
     crate::store::delete_database(crate::store::DB_NAME).await;
     let (host, mounted) = mount_at("#/");
     let chip = t(lang, Key::LicenseChipTrialEnded);
-    if let Err(seen) = wait_chip(&host, "nav", chip).await {
+    if let Err(seen) = wait_chip(&host, "#home", chip).await {
         wrong.push(format!("следующий запуск: метка «{seen}», а не «{chip}»"));
     }
     drop(mounted);
@@ -1566,7 +1577,7 @@ async fn a_key_ending_within_a_week_asks_once() {
     forget_found_term();
     let (host, mounted) = mount_at("#/");
     let five = fill(t(lang, Key::LicenseChipKey), &[&days(lang, 5)]);
-    if let Err(seen) = wait_chip(&host, "nav", &five).await {
+    if let Err(seen) = wait_chip(&host, "#home", &five).await {
         wrong.push(format!("метка «{seen}», а не «{five}»"));
     }
     sleep(500).await;
@@ -2078,7 +2089,7 @@ async fn an_empty_base_with_a_pro_seat_opens_home() {
         t(lang, Key::LicenseChipKey),
         &[&days(lang, until.days_since(today) + 1)],
     );
-    if let Err(seen) = wait_chip(&host, "nav", &chip).await {
+    if let Err(seen) = wait_chip(&host, "#home", &chip).await {
         wrong.push(format!("метка «{seen}», а не «{chip}»"));
     }
     if shown_screens(&host) != ["home"] {

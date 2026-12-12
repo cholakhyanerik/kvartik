@@ -60,6 +60,59 @@ pub fn set_theme(scheme: Scheme) {
         Scheme::Light => root.set_attribute("data-theme", Scheme::Light.code()),
         Scheme::Dark => root.remove_attribute("data-theme"),
     };
+    tint_bar();
+}
+
+/// Полоса окна — мета-тег `theme-color` (задача 168, по слову человека
+/// 2026-12-12): цвет фона страницы, `--surface` темы окна или своих цветов,
+/// а не всегда ночной. Им Chrome на Android красит полосу адреса и окно
+/// установленной программы (у неё мета-тег сильнее `theme_color` манифеста,
+/// а тот — ночной, основная тема): у светлой темы полоса иначе была бы
+/// тёмной над светлым окном. Цвет — у самой страницы (`getComputedStyle`),
+/// а не литералом в коде (Правило 4); мета-тега нет — окно его ставит.
+/// Первый кадр у выбравшего светлую тему или свои цвета ставит service
+/// worker из копии палитры (`sw.js`, `dressed`).
+fn tint_bar() {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let Some(document) = window.document() else {
+        return;
+    };
+    let Some(root) = document.document_element() else {
+        return;
+    };
+    let Some(color) = window
+        .get_computed_style(&root)
+        .ok()
+        .flatten()
+        .and_then(|style| style.get_property_value("--surface").ok())
+    else {
+        return;
+    };
+    let color = color.trim();
+    if color.is_empty() {
+        return;
+    }
+    let meta = match document
+        .query_selector("meta[name=theme-color]")
+        .ok()
+        .flatten()
+    {
+        Some(meta) => meta,
+        None => {
+            let Some(head) = document.query_selector("head").ok().flatten() else {
+                return;
+            };
+            let Ok(meta) = document.create_element("meta") else {
+                return;
+            };
+            let _ = meta.set_attribute("name", "theme-color");
+            let _ = head.append_child(&meta);
+            meta
+        }
+    };
+    let _ = meta.set_attribute("content", color);
 }
 
 /// Поставить палитру из записи устройства при открытии
@@ -73,6 +126,7 @@ pub fn put(scheme: Scheme, colors: &[(&str, &str)]) {
         let _ = style.set_property(name, color);
     }
     let _ = style.set_property("color-scheme", scheme.code());
+    tint_bar();
 }
 
 /// Кружок у курсора — атрибутом `data-cursor` на `<html>`: рисовать ли его,
@@ -122,6 +176,7 @@ pub fn paint(palette: Option<&Paint>) {
             let _ = take_copy();
         }
     }
+    tint_bar();
 }
 
 /// Стиль самого `<html>`; `None` — документа нет.
@@ -205,6 +260,9 @@ mod tests {
             format!(r#"get("{COPY_SCHEME}")"#),
             format!(r#"get("{COPY_MARK}")"#),
             "data-look=".to_owned(),
+            // Полоса окна первого кадра — `--surface` копии (задача 168).
+            "--surface:".to_owned(),
+            r#"name="theme-color""#.to_owned(),
         ] {
             assert!(sw.contains(&needed), "в sw.js нет {needed}");
         }

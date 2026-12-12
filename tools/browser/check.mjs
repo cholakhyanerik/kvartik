@@ -680,11 +680,13 @@ async function card(page, when) {
 }
 
 /// Карточка документа закрывается на телефоне (найдено 2026-11-08): экран
-/// открывается с начала, и строка документа может оказаться под меню —
+/// открывается с начала, и строка документа может оказаться за краем окна —
 /// тогда заголовок карточки в неё не перетекает, а растворяется: его
-/// снимок, летящий к строке, лёг бы на вкладки. Высота окна — такая, чтобы
-/// верх меню пришёлся на середину последней строки списка. А в строку на
-/// виду (первую) заголовок перетекает по-прежнему.
+/// снимок, летящий к строке, ушёл бы за край. Высота окна — такая, чтобы
+/// низ окна пришёлся на середину последней строки списка. А в строку на
+/// виду (первую) заголовок перетекает по-прежнему. И на верхнюю строку
+/// телефона (задача 168; до неё — на вкладки внизу) посреди перехода не
+/// ложится ничего (`overMenu`).
 async function cardClose(page) {
   const media = (motion) => page.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: motion }],
@@ -694,9 +696,8 @@ async function cardClose(page) {
       .filter((a) => a.getClientRects().length > 0);
     if (rows.length < 2) return null;
     const last = rows.at(-1).getBoundingClientRect();
-    const menu = document.querySelector(".app > .nav").getBoundingClientRect();
     return { first: rows[0].getAttribute("href"), last: rows.at(-1).getAttribute("href"),
-      height: Math.round(last.top + scrollY + last.height / 2 + menu.height) };`);
+      height: Math.round(last.top + scrollY + last.height / 2) };`);
   // Ответ — объект строк для следующих шагов, а «да» — что он пришёл: объект
   // `Checks` успехом не считает (ошибка скрипта страницы — тоже объект).
   if (!checks.check("с сетью: в списке документов две строки — для карточки на телефоне",
@@ -706,14 +707,18 @@ async function cardClose(page) {
   await go(page, rows.last);
   await sleep(900);
   const low = await page.eval(`${freeze("#/documents", 300)}
-    const menu = document.querySelector(".app > .nav").getBoundingClientRect();
-    const top = Math.ceil(menu.top) + 2;
-    return { clip: { x: 0, y: top, width: Math.floor(menu.width), height: Math.floor(menu.bottom) - top, scale: 1 } };`);
+    const bar = document.querySelector(".app > .topbar").getBoundingClientRect();
+    return {
+      flown: window.__frozen.some((a) => a.effect?.pseudoElement === "::view-transition-group(doc)"),
+      clip: { x: 0, y: 0, width: Math.floor(bar.width), height: Math.floor(bar.bottom) - 2, scale: 1 },
+    };`);
   if (!low?.clip) {
     checks.check("движение, телефон: карточка закрылась переходом", false, low?.error ?? "");
   } else {
+    checks.check("движение, телефон: карточка закрылась, строка за краем окна — заголовок в неё не перетекает",
+      low.flown === false, JSON.stringify(low.flown));
     const menu = await overMenu(page, low.clip);
-    checks.check("движение, телефон: карточка закрылась, строка под меню — на меню посреди перехода ничего не лежит",
+    checks.check("движение, телефон: карточка закрылась — на верхней строке посреди перехода ничего не лежит",
       menu.ok, menu.detail);
   }
   await go(page, rows.first);
@@ -1799,17 +1804,17 @@ const freeze = (hash, at = 150) => `
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));`;
 const THAW = `for (const a of window.__frozen ?? []) a.finish(); window.__frozen = null; return true;`;
 
-/// Меню телефона посреди замороженного перехода (`freeze`): ложится ли на
-/// него что-нибудь из перехода — снимок прежнего экрана, вкладки, заголовка
-/// карточки — и та же ли вкладка открыта, что после. Кадр сравнивается
-/// побайтно с тем же кадром, где слой перехода (`::view-transition`)
-/// прозрачен: разница — только то, что кладёт сам переход. Не с кадром
-/// после перехода: без видеокарты, как в CI, Chrome растрирует то же меню
-/// в другом состоянии страницы чуть иначе. При закрытой карточке кадры
-/// разошлись в CI (Chrome 156), хотя на меню не лежало ничего, а у Chrome
-/// 157 с `--disable-gpu` — на 33 точки сглаживания края значка «%»
-/// у «Налога» (2026-11-08); кадры одного состояния совпадают. Вкладка — по
-/// разметке. Отпускает переход (`THAW`).
+/// Верхняя строка телефона посреди замороженного перехода (`freeze`, задача
+/// 168; до неё — вкладки внизу): ложится ли на неё что-нибудь из перехода —
+/// снимок прежнего экрана, заголовка карточки — и тот же ли пункт меню
+/// открыт, что после. Кадр сравнивается побайтно с тем же кадром, где слой
+/// перехода (`::view-transition`) прозрачен: разница — только то, что кладёт
+/// сам переход. Не с кадром после перехода: без видеокарты, как в CI, Chrome
+/// растрирует то же меню в другом состоянии страницы чуть иначе. При закрытой
+/// карточке кадры разошлись в CI (Chrome 156), хотя на меню не лежало ничего,
+/// а у Chrome 157 с `--disable-gpu` — на 33 точки сглаживания края значка
+/// (2026-11-08); кадры одного состояния совпадают. Пункт — по разметке.
+/// Отпускает переход (`THAW`).
 async function overMenu(page, clip) {
   const shot = async () => (await page.send("Page.captureScreenshot", { format: "png", clip })).data;
   const TAB = `return document.querySelector('.app > .nav a[aria-current="page"]')?.getAttribute("href") ?? "";`;
@@ -1917,33 +1922,32 @@ async function motion(browser) {
       return c && c.dataset.over === "press" && getComputedStyle(c).display === ${JSON.stringify(pointing ? "block" : "none")}
         ? true : null;`, 3000));
 
-    // Подсветка открытой вкладки едет к новой сама, сдвигом под подписями,
-    // а снимает переход только прежний экран (и документ): снятая вкладка
-    // переезжала вместе с подписью, и посреди пути две подписи сливались
-    // в одну — «Счетая» (2026-11-08). Смотреть — в первых кадрах перехода:
-    // сдвиг идёт полсекунды.
+    // Боковое меню переход не снимает — только прежний экран (и документ):
+    // снятый пункт переезжал бы вместе с подписью, а снятое меню не
+    // нажималось бы (как было с вкладками, 2026-11-08). Открытый пункт
+    // меняет заливку на месте (задача 168). Смотреть — в первых кадрах
+    // перехода.
     const pill = await page.eval(`location.hash = "#/ledger";
       const moving = () => document.getAnimations().some((a) => String(a.effect?.pseudoElement ?? "").startsWith("::view-transition"));
       for (let i = 0; i < 300 && !moving(); i++) await new Promise((r) => requestAnimationFrame(r));
       const all = document.getAnimations();
       return {
         moving: moving(),
-        pill: all.some((a) => a instanceof CSSTransition && a.transitionProperty === "translate"
-          && a.effect?.pseudoElement === "::before" && a.effect.target.matches(".tabs > li:first-child")),
+        current: document.querySelector('.app > .nav a[aria-current="page"]')?.getAttribute("href") ?? "",
         snapped: [...new Set(all.map((a) => String(a.effect?.pseudoElement ?? ""))
           .filter((p) => p.startsWith("::view-transition") && !/\\((screen|doc)\\)$/.test(p)))],
       };`);
-    checks.check("движение: подсветка вкладки едет сдвигом, вкладка не снимается",
-      pill?.moving && pill.pill && pill.snapped?.length === 0, JSON.stringify(pill));
+    checks.check("движение: меню переход не снимает, открытый пункт — новый экран",
+      pill?.moving && pill.current === "#/ledger" && pill.snapped?.length === 0, JSON.stringify(pill));
     await sleep(700);
 
-    // Телефон (найдено на телефоне 2026-11-07): посреди перехода на меню
-    // вкладок не ложится ничего (`overMenu`). Снимок прежнего экрана браузер
-    // рисует над страницей, и у книги под меню лежит выгрузка: необрезанный,
-    // он лёг бы на вкладки; снятая открытая вкладка переезжала бы к новой
-    // значком и подписью и не нажималась бы. «Новый счёт» закреплён у окна,
-    // а экран въезжает сдвигом: пока экран не встал, кнопки нет, а не стоит
-    // она не на месте. Экран счетов — сначала показать: он частью wasm.
+    // Телефон (найдено на телефоне 2026-11-07, с вкладками внизу): посреди
+    // перехода на верхнюю строку не ложится ничего (`overMenu`), и ☰ с «+»
+    // нажимаются. Снимок прежнего экрана браузер рисует над страницей, а
+    // книга прокручена: необрезанный, он лёг бы на строку тем, что ушло под
+    // неё (задача 168). «Новый счёт» у счетов закреплён у окна, а экран
+    // въезжает сдвигом: пока экран не встал, кнопки нет, а не стоит она не
+    // на месте. Экран счетов — сначала показать: он частью wasm.
     await mouse(5, 5);
     await page.emulate(360);
     await media("no-preference");
@@ -1952,22 +1956,23 @@ async function motion(browser) {
     await page.eval(`location.hash = "#/ledger"; return true;`);
     await page.waitFor(VISIBLE("#ledger .export"));
     await sleep(900);
+    const scrolled = await page.eval(`scrollTo(0, 240); await new Promise((r) => requestAnimationFrame(r)); return scrollY;`);
     const middle = await page.eval(`${freeze("#/clients")}
-      const menu = document.querySelector(".app > .nav").getBoundingClientRect();
-      const top = Math.ceil(menu.top) + 2;
+      const bar = document.querySelector(".app > .topbar").getBoundingClientRect();
       return {
-        missed: [...document.querySelectorAll(".tabs a")].filter((a) => {
-          const r = a.getBoundingClientRect();
-          return !a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-        }).map((a) => a.getAttribute("href")),
-        clip: { x: 0, y: top, width: Math.floor(menu.width), height: Math.floor(menu.bottom) - top, scale: 1 },
+        missed: [...document.querySelectorAll(".app > .topbar button")].filter((b) => {
+          const r = b.getBoundingClientRect();
+          return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }).map((b) => b.className),
+        clip: { x: 0, y: 0, width: Math.floor(bar.width), height: Math.floor(bar.bottom) - 2, scale: 1 },
       };`);
     if (!middle?.clip) {
       checks.check("движение, телефон: экран сменился переходом", false, middle?.error ?? "");
     } else {
       const menu = await overMenu(page, middle.clip);
-      checks.check("движение, телефон: посреди перехода на меню ничего не лежит", menu.ok, menu.detail);
-      checks.check("движение, телефон: посреди перехода каждая вкладка нажимается", middle.missed.length === 0,
+      checks.check(`движение, телефон: посреди перехода с прокрученного экрана (${scrolled}) на верхней строке ничего не лежит`,
+        menu.ok && scrolled > 0, menu.detail);
+      checks.check("движение, телефон: посреди перехода ☰ и «+» нажимаются", middle.missed.length === 0,
         middle.missed.join(", "));
     }
     const FAB = `const b = document.querySelector("#documents .fab"); const r = b.getBoundingClientRect();

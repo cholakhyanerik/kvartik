@@ -781,7 +781,17 @@ async fn a_micro_application_is_marked_filed_on_the_deadlines_screen() {
 
     set_hash("#/deadlines");
     let what = fill(t(lang, Key::DeadlineMicroApplication), &[&year.to_string()]);
-    if !wait_for(&host, &what).await {
+    // На самом экране сроков: те же слова есть и в «Ближайших сроках» главного
+    // (задача 168), и ожидание по всему окну кончалось раньше экрана.
+    let mut listed = false;
+    for _ in 0..100 {
+        if super::section_text(&host, "deadlines").contains(&what) {
+            listed = true;
+            break;
+        }
+        sleep(50).await;
+    }
+    if !listed {
         wrong.push(format!("на экране сроков нет «{what}»"));
     }
     match button(&host, &[t(lang, Key::ApplyMark)]) {

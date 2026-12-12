@@ -493,7 +493,11 @@ pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) 
     let none = move || view! { <p class="hint">{tr(lang, Key::HomeNoneAwaiting)}</p> };
     view! {
         <Show when=move || ready.get() && today.is_some()>
-            <h2>{tr(lang, Key::HomeAwaiting)}</h2>
+            // «Все счета ›» — справа от заголовка (стр. 12 дизайна, задача 168).
+            <div class="section-head">
+                <h2>{tr(lang, Key::HomeAwaiting)}</h2>
+                <a class="see-all" href=Screen::Documents.href()>{tr(lang, Key::HomeAllInvoices)}{icon(Icon::Forward)}</a>
+            </div>
             {move || {
                 if any.get() {
                     let view = BookView::Awaiting(lang, documents, clients, today);

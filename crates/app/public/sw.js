@@ -224,8 +224,11 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Страница — со ссылкой на копию палитры, если она есть, и с её темой
-// у мета-тега color-scheme: полосы прокрутки первого кадра — тоже в тон.
+// Страница — со ссылкой на копию палитры, если она есть, с её темой
+// у мета-тега color-scheme: полосы прокрутки первого кадра — тоже в тон, —
+// и с её фоном у мета-тега theme-color: полосу адреса и окно установленной
+// программы Chrome на Android красит им, и у светлой темы она не ночная
+// (задача 168). Фон — `--surface` копии, только если это цвет `#rrggbb`.
 // Копию ищет caches.match с cacheName: caches.open завёл бы пустой кэш
 // у каждого, у кого своих цветов нет. Тема и отметка — заголовками копии,
 // и вписываются они, только если это они: в разметку не попадёт ничего,
@@ -246,7 +249,9 @@ async function dressed(page) {
   if (head < 0) {
     return page;
   }
-  const link = `<link rel="stylesheet" href="${SHEET}" data-look="${mark}">`;
+  const surface = ((await look.clone().text()).match(/[{;]--surface:(#[0-9a-f]{6});/) || [])[1];
+  const bar = surface ? `<meta name="theme-color" content="${surface}">` : "";
+  const link = `<link rel="stylesheet" href="${SHEET}" data-look="${mark}">${bar}`;
   // Мета-тег — заменой целиком: сжатая разметка пишет его по-своему
   // (`<meta content="light dark" name=color-scheme>`).
   const body = text.slice(0, head).replace(COLOR_SCHEME, `<meta name="color-scheme" content="${scheme}">`)

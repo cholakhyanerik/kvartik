@@ -136,6 +136,8 @@ pub(super) fn forget_device() {
         let _ = storage.remove_item("kvartik.pdf_made");
         // Шаг 2 закрытия квартала (задача 136): числа квартала скопированы.
         let _ = storage.remove_item("kvartik.numbers_handed");
+        // Раскрытые группы бокового меню (задача 168).
+        let _ = storage.remove_item("kvartik.nav_open");
     }
 }
 
@@ -3575,7 +3577,9 @@ async fn clients_are_reached_from_invoices_and_return_to_them() {
 
 /// Просроченный счёт в «Ждут оплаты» на главном говорит, на сколько дней
 /// (задача 136): «Просрочен на 3 дня», а не одно «Просрочен»; счёт, срок
-/// которого не прошёл, — своим словом, без дней.
+/// которого не прошёл, — своим словом, без дней. В меню у «Счетов и актов» —
+/// счётчик «2» (задача 168), а карточка «Ждут оплаты» — «2 счёта»
+/// и «просрочено: 1».
 #[wasm_bindgen_test]
 async fn an_overdue_invoice_says_by_how_many_days() {
     let client = fresh_base_with_client().await;
@@ -3623,6 +3627,27 @@ async fn an_overdue_invoice_says_by_how_many_days() {
             }
         }
         None => wrong.push("нет счёта со сроком впереди".to_owned()),
+    }
+    let counted = host
+        .query_selector(r##".app > .nav a[href="#/documents"] .count"##)
+        .ok()
+        .flatten()
+        .and_then(|count| count.text_content());
+    if counted.as_deref() != Some("2") {
+        wrong.push(format!("счётчик «ждут оплаты» в меню: {counted:?}"));
+    }
+    let two = fill(t(lang, Key::HomeInvoicesFew), &["2"]);
+    let late_count = fill(t(lang, Key::HomeOverdue), &["1"]);
+    let card = host
+        .query_selector(r##"#home .stats a.stat[href="#/documents"]"##)
+        .ok()
+        .flatten()
+        .and_then(|card| card.text_content())
+        .unwrap_or_default();
+    if !card.contains(&two) || !card.contains(&late_count) {
+        wrong.push(format!(
+            "карточка «Ждут оплаты» без «{two}» и «{late_count}»: {card}"
+        ));
     }
     drop(mounted);
     host.remove();

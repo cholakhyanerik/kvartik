@@ -117,6 +117,13 @@ pub struct Documents {
     /// (задача 23). Тоже здесь: напоминание на главном экране открывает
     /// список уже таким (`show_unsettled`).
     unsettled: RwSignal<bool>,
+    /// Сколько счетов ждут оплаты — счётчик у «Счетов и актов» в меню
+    /// (задача 168). Считает часть книги, которая читает документы
+    /// ([`read`]): `Document::awaiting` со статусами и суммами в главном wasm
+    /// стоил бы каждому первому заходу (Правило 1), а меню нужно только число.
+    unpaid: RwSignal<u32>,
+    /// Счёт уже заведён — один на окно, а не на каждое чтение.
+    counting: StoredValue<bool>,
 }
 
 /// Где документы.
@@ -143,7 +150,15 @@ impl Documents {
             mode: RwSignal::new(Mode::List),
             notice: RwSignal::new(None),
             unsettled: RwSignal::new(false),
+            unpaid: RwSignal::new(0),
+            counting: StoredValue::new(false),
         }
+    }
+
+    /// Сколько счетов ждут оплаты — отслеживаемое; пока документы не
+    /// прочитаны — ноль.
+    pub fn unpaid(&self) -> u32 {
+        self.unpaid.get()
     }
 
     /// Открыть форму нового счёта — из меню и с главного экрана. Без живого
@@ -325,6 +340,7 @@ pub(super) async fn read(documents: Documents, store: &Store, today: Option<Date
         recurrings: Arc::new(recurrings.records),
         unreadable: listed.unreadable + recurrings.unreadable,
     });
+    count_unpaid(documents);
     if let Some(today) = due {
         // Не вышло — черновики появятся при следующем открытии, а об
         // ошибке хранилище скажет на первом же действии.
@@ -338,6 +354,26 @@ pub(super) async fn read(documents: Documents, store: &Store, today: Option<Date
             }
         }
     }
+}
+
+/// Счёт ждущих оплаты для меню ([`Documents::unpaid`]) — здесь, в части книги,
+/// один раз на окно: дальше он следует за документами сам. Сегодня — один
+/// раз (Архитектура, «Время — параметр»); часы без даты — ноль.
+fn count_unpaid(documents: Documents) {
+    if documents.counting.get_value() {
+        return;
+    }
+    documents.counting.set_value(true);
+    let today = clock::today();
+    Effect::new(move |_| {
+        let count = today.map_or(0, |today| {
+            documents.with(|list, _, _| Document::awaiting(list, today).len())
+        });
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        if documents.unpaid.get_untracked() != count {
+            documents.unpaid.set(count);
+        }
+    });
 }
 
 /// Черновики повторов, которым к дню `today` пора, — одной транзакцией

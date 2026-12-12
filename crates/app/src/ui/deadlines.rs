@@ -84,7 +84,7 @@ pub(super) fn when(lang: Lang, when: When, day: Date) -> String {
 /// и медстраховка — их экран, месячный расчёт агента — экран зарплаты
 /// (задача 148, этап 5б), заявление, отчёт, годовой расчёт и декларация —
 /// экран сроков: их подают в системе ՊԵԿ, а не здесь.
-const fn place(kind: Kind) -> Screen {
+pub(super) const fn place(kind: Kind) -> Screen {
     match kind {
         Kind::Turnover(_) => Screen::Tax,
         Kind::Annual(_) | Kind::MicroAnnual(_) | Kind::HealthYear(_) | Kind::HealthMonth { .. } => {

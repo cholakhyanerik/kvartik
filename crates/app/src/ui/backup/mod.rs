@@ -91,7 +91,7 @@ use restore::*;
 pub(super) use auto::{AutoCards, AutoView, auto_view};
 use kvartik_core::format::office as office_route;
 pub(super) use make::chip;
-pub use make::{BackupChip, BackupEntry, BackupReminder};
+pub use make::{BackupChip, BackupCount, BackupEntry, BackupReminder};
 pub(super) use merge::{IssuerAsk, arrived, unlisted, who};
 
 /// Что окно знает о копиях.

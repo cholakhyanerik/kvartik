@@ -60,7 +60,7 @@ use icon::{Icon, icon};
 use lang::{LangSwitch, WindowLang};
 use ledger::{LedgerScreen, Operations};
 use license::{LicenseChip, LicenseEntry, LicenseScreen, Licenses, Place};
-use nav::Nav;
+use nav::{Drawer, Nav};
 use office::{Office, OfficeBar, OfficeEntry, OfficeScreen};
 use onboarding::Welcome;
 use payroll::{PAYROLL_OPEN, PayrollScreen};
@@ -317,6 +317,17 @@ pub fn App() -> impl IntoView {
     // Первый запуск и окно под окнами «Что нового» и о конце ключа неактивны:
     // ни нажать, ни встать фокусом.
     let inert = move || blocked.get() || licenses.covering();
+    // Выдвижное меню телефона (задача 168): пока оно открыто, экран под ним
+    // и верхняя строка неактивны — Tab ходит только по меню (`ui/nav.rs`).
+    let drawer = Drawer::new();
+    let menu = nav::Sources {
+        documents,
+        clients,
+        backups,
+        licenses,
+        office,
+        profiles,
+    };
     view! {
         {move || welcome.get().then(|| view! {
             <div inert=inert>
@@ -325,7 +336,7 @@ pub fn App() -> impl IntoView {
         })}
         <div class="app" hidden=move || welcome.get() inert=inert>
             // «К содержимому» — первой при переходе клавишей Tab: иначе до
-            // экрана — десять пунктов меню (полный прогон 2026-11-10, п. 23).
+            // экрана — пункты меню (полный прогон 2026-11-10, п. 23).
             // Видна только в фокусе и ведёт к заголовку открытого экрана, а не
             // по адресу `#…`: адрес здесь — экран (`ui/route.rs`).
             <a
@@ -338,8 +349,8 @@ pub fn App() -> impl IntoView {
             >
                 {tr(lang, Key::SkipToContent)}
             </a>
-            <Nav lang router documents clients backups licenses />
-            <main>
+            <Nav lang router drawer sources=menu />
+            <main inert=move || drawer.is_open()>
                 <UpdateNotice lang program forms />
                 <StorageAlert lang storage />
                 <OfficeBar ctx=office_ctx />

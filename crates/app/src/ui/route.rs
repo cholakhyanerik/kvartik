@@ -138,26 +138,6 @@ impl Screen {
         }
     }
 
-    /// Раздел, который подсвечен в меню на этом экране: копия, лицензия,
-    /// «О программе», ИП в программе и другое устройство — часть профиля,
-    /// годовые платежи, сроки,
-    /// числа для расчёта, ИИ-помощник и зарплата — налога, документ и клиенты
-    /// (задача 137) — раздела документов.
-    pub const fn section(self) -> Screen {
-        match self {
-            Screen::Backup | Screen::License | Screen::About | Screen::Office | Screen::Sync => {
-                Screen::Profile
-            }
-            Screen::Annual
-            | Screen::Deadlines
-            | Screen::Report
-            | Screen::Assistant
-            | Screen::Payroll => Screen::Tax,
-            Screen::Document(_) | Screen::Clients => Screen::Documents,
-            other => other,
-        }
-    }
-
     /// `id` разметки страницы экрана.
     pub const fn id(self) -> &'static str {
         match self.page() {
@@ -356,54 +336,37 @@ mod tests {
         assert!(wrong.is_empty(), "адреса экранов: {wrong:#?}");
     }
 
-    /// В меню подсвечен раздел экрана: у копии — профиль, у годовых
-    /// платежей, сроков и чисел для расчёта — налог, у документа
-    /// и клиентов — документы; документ показан на странице документов,
-    /// а клиенты — на своей, по прежнему адресу.
+    /// Документ показан на странице документов, рядом со списком, а клиенты,
+    /// копия, годовые платежи, сроки, числа для расчёта, ИИ-помощник,
+    /// зарплата, лицензия, «О программе» и контора — каждый на своей, по
+    /// прежнему адресу. В какой группе бокового меню каждый, — тест
+    /// `every_screen_has_its_place` в `ui/nav.rs` (задача 168).
     #[test]
-    fn screens_live_in_their_sections() {
+    fn screens_live_on_their_pages() {
         let document = Screen::Document(RecordId::random());
-        assert_eq!(Screen::Clients.section(), Screen::Documents);
-        assert_eq!(Screen::Clients.page(), Screen::Clients);
-        assert_eq!(Screen::Clients.href(), "#/clients");
-        assert_eq!(Screen::Backup.section(), Screen::Profile);
-        assert_eq!(Screen::Annual.section(), Screen::Tax);
-        assert_eq!(Screen::Annual.page(), Screen::Annual);
-        assert_eq!(Screen::Deadlines.section(), Screen::Tax);
-        assert_eq!(Screen::Deadlines.page(), Screen::Deadlines);
-        assert_eq!(Screen::Report.section(), Screen::Tax);
-        assert_eq!(Screen::Report.page(), Screen::Report);
-        assert_eq!(Screen::Report.href(), "#/report");
-        assert_eq!(Screen::Assistant.section(), Screen::Tax);
-        assert_eq!(Screen::Assistant.page(), Screen::Assistant);
-        assert_eq!(Screen::Assistant.href(), "#/ask");
-        assert_eq!(Screen::Payroll.section(), Screen::Tax);
-        assert_eq!(Screen::Payroll.page(), Screen::Payroll);
-        assert_eq!(Screen::Payroll.href(), "#/payroll");
-        assert_eq!(document.section(), Screen::Documents);
         assert_eq!(document.page(), Screen::Documents);
         assert_eq!(document.id(), "documents");
-        assert_eq!(Screen::Backup.page(), Screen::Backup);
-        assert_eq!(Screen::License.section(), Screen::Profile);
-        assert_eq!(Screen::License.page(), Screen::License);
-        assert_eq!(Screen::License.href(), "#/license");
-        assert_eq!(Screen::About.section(), Screen::Profile);
-        assert_eq!(Screen::About.page(), Screen::About);
-        assert_eq!(Screen::About.href(), "#/about");
-        assert_eq!(Screen::Office.section(), Screen::Profile);
-        assert_eq!(Screen::Office.page(), Screen::Office);
-        assert_eq!(Screen::Office.href(), "#/office");
-        assert_eq!(Screen::Settings.href(), "#/settings");
-        for screen in [
-            Screen::Home,
-            Screen::Documents,
-            Screen::Ledger,
-            Screen::Tax,
-            Screen::Profile,
-            Screen::Settings,
+        for (screen, href) in [
+            (Screen::Home, "#/"),
+            (Screen::Documents, "#/documents"),
+            (Screen::Ledger, "#/ledger"),
+            (Screen::Clients, "#/clients"),
+            (Screen::Tax, "#/tax"),
+            (Screen::Annual, "#/annual"),
+            (Screen::Deadlines, "#/deadlines"),
+            (Screen::Report, "#/report"),
+            (Screen::Assistant, "#/ask"),
+            (Screen::Payroll, "#/payroll"),
+            (Screen::Profile, "#/profile"),
+            (Screen::Backup, "#/backup"),
+            (Screen::License, "#/license"),
+            (Screen::About, "#/about"),
+            (Screen::Office, "#/office"),
+            (Screen::Settings, "#/settings"),
+            (Screen::Sync, "#/sync"),
         ] {
-            assert_eq!(screen.section(), screen);
             assert_eq!(screen.page(), screen);
+            assert_eq!(screen.href(), href);
         }
     }
 }

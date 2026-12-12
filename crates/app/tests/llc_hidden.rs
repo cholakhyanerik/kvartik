@@ -127,7 +127,7 @@ const PAYROLL_GATE: &str = "pub(super) const PAYROLL_OPEN: bool = cfg!(test);";
 /// экран идут адресом — его закрывает `route.rs`). В файле экрана — строка
 /// на экране налога и содержимое экрана, `page` (ревью безопасности 0.0.264:
 /// любой вход изнутри части книги проходит через него).
-const PAYROLL_FILES: [(&str, &[&str]); 6] = [
+const PAYROLL_FILES: [(&str, &[&str]); 7] = [
     (PAYROLL, &["PAYROLL_OPEN.then(|| {", "if PAYROLL_OPEN {"]),
     // Адрес `#/payroll` — главный экран, пока зарплата закрыта.
     (
@@ -146,6 +146,8 @@ const PAYROLL_FILES: [(&str, &[&str]); 6] = [
     ("crates/app/src/ui/deadlines.rs", &[]),
     // Сводка конторы читает работников ради ближайшего срока.
     ("crates/app/src/ui/office.rs", &[]),
+    // Пункт «Зарплата» бокового меню (задача 168) — только когда открыта.
+    ("crates/app/src/ui/nav.rs", &["if PAYROLL_OPEN {"]),
 ];
 
 /// Зарплата работника (задача 148, этапы 4–5б) людям пока не видна:

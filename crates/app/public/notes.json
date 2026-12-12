@@ -1,6 +1,28 @@
 {
   "notes": [
     {
+      "version": "0.0.273",
+      "date": "2026-12-12",
+      "hy": [
+        "Բոլոր բաժինները հիմա ձախ կողմի մեկ ընտրացանկում են՝ խմբերով․ բաց էկրանի խումբը բաց է, իսկ որոնք եք բացել, հիշում է այս սարքը։ Էկրանների հասցեները նույնն են։",
+        "Հեռախոսում ներքևի ներդիրներ այլևս չկան՝ վերևում ընտրացանկի կոճակն է, Kvartik‑ի նշանը և «+»-ը՝ նոր հաշիվ, իսկ ընտրացանկը բացվում է ձախից և փակվում խաչով, ձախ սահեցնելով, կողքին սեղմելով կամ Esc-ով։",
+        "Գլխավորում հիմա թվերով քարտեր են՝ եռամսյակի հարկ, եռամսյակի եկամուտ, վճարման սպասող հաշիվներ և մինչև ժամկետը, ինչպես նաև տարվա եկամտի և ծախսի գրաֆիկ, հարկը եռամսյակներով և մոտակա ժամկետները։",
+        "Android-ում զննարկչի և տեղադրված ծրագրի գոտին հիմա պատուհանի ֆոնի գույնն ունի՝ բաց թեմայում այն այլևս մուգ չէ։"
+      ],
+      "ru": [
+        "Все разделы\u00a0— в одном боковом меню слева, по группам: группа открытого экрана раскрыта, а какие раскрыты, помнит это устройство. Адреса экранов прежние.",
+        "На телефоне вкладок внизу больше нет: сверху кнопка меню, знак Kvartik и «+»\u00a0— новый счёт, а меню выдвигается слева и закрывается крестиком, свайпом влево, нажатием мимо него или Esc.",
+        "На главной\u00a0— карточки с числами: налог квартала, доход квартала, счета, которые ждут оплаты, и «До срока», а ещё график дохода и расхода за год, налог по кварталам и ближайшие сроки.",
+        "Полоса браузера и установленной программы на Android\u00a0— цвета фона окна: у светлой темы она больше не ночная."
+      ],
+      "en": [
+        "All sections are now in one side menu on the left, in groups: the group of the open screen is expanded, and this device remembers which ones you expanded. Screen addresses are the same.",
+        "On phones the tabs at the bottom are gone: at the top there are the menu button, the Kvartik mark and “+” for a new invoice, and the menu slides in from the left and closes with the cross, a swipe left, a tap beside it or Esc.",
+        "Home now has cards with numbers\u00a0— quarter tax, quarter income, invoices awaiting payment and “Until the deadline”\u00a0— plus a chart of income and expenses for the year, tax by quarter and upcoming deadlines.",
+        "On Android the browser and installed-app bar now takes the window background color, so it is no longer dark in the light theme."
+      ]
+    },
+    {
       "version": "0.0.272",
       "date": "2026-12-12",
       "hy": [
@@ -269,19 +291,6 @@
       ],
       "en": [
         "In the “How to file the return yourself” guide, step 5 now translates the parts of the activity code: section, division (two cells), group, class, subclass. Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.253",
-      "date": "2026-12-07",
-      "hy": [
-        "Կայքում նոր ուղեցույց կա՝ «Ինչպես ինքնուրույն ներկայացնել հաշվարկը». ՊԵԿ file-online համակարգում 286 ձևը քայլ առ քայլ՝ նկարներով։ Այն բացվում է «Թվեր հաշվարկի համար» էկրանի և եռամսյակի փակման «Հաշվարկի ներկայացում» քայլի հղումով։"
-      ],
-      "ru": [
-        "На сайте — руководство «Как подать расчёт самому»: форма 286 в системе ՊԵԿ file-online по шагам, со снимками. Его открывает ссылка на экране «Числа для расчёта» и в шаге «Подача расчёта» закрытия квартала."
-      ],
-      "en": [
-        "New on the website: “How to file the return yourself”, form 286 in the SRC's file-online system step by step, with screenshots. The link to it is on the “Numbers for the return” screen and in the “Filing the return” step of closing a quarter."
       ]
     }
   ]

@@ -79,6 +79,33 @@ pub fn BackupChip(
     }
 }
 
+/// Счётчик копии в боковом меню («Kvartik Night», задача 168, стр. 4 и 12):
+/// пора сделать копию — сколько дней её нет, коротко — «8 дн.», — а копии не
+/// было вовсе — «нет»; не пора — счётчика нет. Пора — и словом, и заливкой
+/// напоминания (Правило 4). Когда была последняя копия, всегда говорит метка
+/// на главном ([`BackupChip`] с `home`), а под заголовками остальных экранов,
+/// когда пора, — она же с `nudge`.
+#[component]
+pub fn BackupCount(lang: ReadSignal<Lang>, backups: Backups) -> impl IntoView {
+    move || {
+        if !backups.due() {
+            return None;
+        }
+        let lang = lang.get();
+        let words = match (backups.last.get(), backups.today) {
+            (Some(last), Some(today)) => fill(
+                t(lang, Key::NavDays),
+                &[&i18n::integer(
+                    lang,
+                    i64::from(today.days_since(last).max(0)),
+                )],
+            ),
+            _ => t(lang, Key::NavNone).to_owned(),
+        };
+        Some(view! { <span class="count due">{words}</span> })
+    }
+}
+
 /// Метка — ссылка со значком и словами (дизайн «Kvartik Design»): у копии
 /// и у срока лицензии (задача 92) одна разметка — и одна её копия в главном
 /// wasm (Правило 1). `due` — пора: и заливкой, и словами; `nudge` — она же

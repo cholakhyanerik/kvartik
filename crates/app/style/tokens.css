@@ -189,6 +189,25 @@
   --radius-xl: 1.75rem;
   --radius-round: 999px;
 
+  /* «Kvartik Night» (задача 168, стр. 3 дизайна) — экранам по этапам:
+     кегли числа карточки (27 px), заголовка экрана (24), текста и пунктов
+     меню (14,5), подписей и осей (12,5); скругления плашки (6), кнопки (10),
+     карточки (14); боковое меню — 272 px колонкой с ширины 1024 px, 300 px
+     выдвижным уже, пункт — 38 px под мышью (пальцу — --touch); высота
+     графика главной. С этапа 2 — у меню и главной. */
+  --font-size-stat: 1.6875rem;
+  --font-size-title: 1.5rem;
+  --font-size-menu: 0.90625rem;
+  --font-size-caption: 0.78125rem;
+  --radius-tag: 0.375rem;
+  --radius-button: 0.625rem;
+  --radius-card: 0.875rem;
+  --nav-width: 17rem;
+  --drawer-width: 18.75rem;
+  --nav-item: 2.375rem;
+  --button-height: 2.5rem;
+  --chart-height: 11rem;
+
   /* Наименьшая цель для пальца — 44 px (Apple, Human Interface Guidelines).
      Главные кнопки и поля — 56 px: «крупные кнопки» из дизайна. */
   --touch: 2.75rem;

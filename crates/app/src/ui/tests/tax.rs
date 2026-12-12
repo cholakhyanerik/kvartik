@@ -405,11 +405,12 @@ async fn a_quarter_closed_under_earlier_rules_says_so() {
     assert!(wrong.is_empty(), "квартал прежних правил: {wrong:#?}");
 }
 
-/// Текущий квартал на главном (задача 132): «пока» — со сроком расчёта
-/// и уплаты, тем же днём, что на экране налога, а под карточкой — ссылка на
-/// числа для расчёта того же квартала. Дизайнер (74.10.0) с доходом
-/// 500 000 ֏ в этом квартале — 10 %, 50 000 ֏; прошлый пуст, и карточка —
-/// о текущем.
+/// Текущий квартал на главном (задачи 132 и 168): «пока», а срок расчёта
+/// и уплаты, тем же днём, что на экране налога, — на соседней карточке
+/// «До срока», с днём, что за срок и через сколько дней; под карточкой
+/// налога — ссылка на числа для расчёта того же квартала. Дизайнер (74.10.0)
+/// с доходом 500 000 ֏ в этом квартале — 10 %, 50 000 ֏; прошлый пуст,
+/// и карточка — о текущем.
 #[wasm_bindgen_test]
 async fn the_current_quarter_card_has_its_deadline_and_numbers() {
     crate::store::delete_database(crate::store::DB_NAME).await;
@@ -435,13 +436,39 @@ async fn the_current_quarter_card_has_its_deadline_and_numbers() {
     let day = kvartik_core::tax::deadlines::turnover(quarter)
         .expect("срок квартала есть")
         .day;
-    let deadline = fill(t(lang, Key::TaxDeadline), &[&i18n::date(lang, day)]);
     match card(&host) {
         Some(text)
             if text.contains(&drams(lang, 50_000))
                 && text.contains(&i18n::quarter(lang, quarter))
-                && text.contains(&deadline) => {}
-        other => wrong.push(format!("карточка без «{deadline}»: {other:?}")),
+                && !text.contains(&i18n::day_month(lang, day)) => {}
+        other => wrong.push(format!("карточка налога: {other:?}")),
+    }
+    let left = day.days_since(today);
+    let days = fill(
+        i18n::plural(
+            lang,
+            u64::from(left.unsigned_abs()),
+            Key::DaysOne,
+            Key::DaysFew,
+            Key::DaysMany,
+        ),
+        &[&i18n::integer(lang, i64::from(left))],
+    );
+    let what = deadlines::what(lang, deadlines::Kind::Turnover(quarter));
+    let mut stat = String::new();
+    for _ in 0..100 {
+        stat = text(&host, "#home .deadline-stat");
+        if !stat.is_empty() {
+            break;
+        }
+        sleep(20).await;
+    }
+    if !(stat.contains(&i18n::day_month(lang, day)) && stat.contains(&days) && stat.contains(&what))
+    {
+        wrong.push(format!(
+            "карточка «До срока» без «{days}», «{}» и «{what}»: {stat}",
+            i18n::day_month(lang, day)
+        ));
     }
     let numbers: Option<HtmlElement> = host
         .query_selector("#home .hero-card + a.hero-numbers")
@@ -482,10 +509,11 @@ async fn the_current_quarter_card_has_its_deadline_and_numbers() {
 }
 
 /// Срок квартала к уплате — одной карточкой (задача 141): прошлый квартал
-/// не закрыт, и о его сроке говорит карточка налога — днём «к уплате до …»,
-/// а когда срок через неделю или прошёл, ещё и тем, насколько он близок, —
-/// а строки о нём в напоминании над ней нет. Что сказать, зависит от дня
-/// прогона: тест считает это сам, по сроку квартала из ядра.
+/// не закрыт, карточка налога — «к уплате», а о его сроке говорит соседняя
+/// карточка «До срока» (задача 168) — днём и тем, насколько он близок:
+/// «Срок прошёл», «Сегодня последний день», «Завтра последний день» или
+/// сколько дней, — а строки о нём в напоминании над ними нет. Что сказать,
+/// зависит от дня прогона: тест считает это сам, по сроку квартала из ядра.
 #[wasm_bindgen_test]
 async fn the_due_quarter_deadline_is_said_once() {
     crate::store::delete_database(crate::store::DB_NAME).await;
@@ -508,42 +536,39 @@ async fn the_due_quarter_deadline_is_said_once() {
     let day = deadlines::turnover(previous)
         .expect("срок квартала есть")
         .day;
-    let label = fill(t(lang, Key::TaxToPayBy), &[&i18n::date(lang, day)]);
-    if !wait_for(&host, &label).await {
-        wrong.push(format!("на главном нет «{label}»"));
+    if !wait_for(&host, t(lang, Key::TaxToPay)).await {
+        wrong.push(format!("на главном нет «{}»", t(lang, Key::TaxToPay)));
     }
     let left = day.days_since(today);
     let expected = match left {
-        ..0 => Some(t(lang, Key::TaxDueOverdue).to_owned()),
-        0 => Some(t(lang, Key::RemindToday).to_owned()),
-        1 => Some(t(lang, Key::RemindTomorrow).to_owned()),
-        2..=deadlines::REMIND_DAYS => {
-            let count = fill(
-                i18n::plural(
-                    lang,
-                    u64::from(left.unsigned_abs()),
-                    Key::DaysOne,
-                    Key::DaysFew,
-                    Key::DaysMany,
-                ),
-                &[&i18n::integer(lang, i64::from(left))],
-            );
-            Some(fill(t(lang, Key::TaxDueIn), &[&count]))
-        }
-        _ => None,
+        ..0 => t(lang, Key::TaxDueOverdue).to_owned(),
+        0 => t(lang, Key::RemindToday).to_owned(),
+        1 => t(lang, Key::RemindTomorrow).to_owned(),
+        _ => fill(
+            i18n::plural(
+                lang,
+                u64::from(left.unsigned_abs()),
+                Key::DaysOne,
+                Key::DaysFew,
+                Key::DaysMany,
+            ),
+            &[&i18n::integer(lang, i64::from(left))],
+        ),
     };
+    let mut stat = String::new();
+    for _ in 0..100 {
+        stat = text(&host, "#home .deadline-stat");
+        if !stat.is_empty() {
+            break;
+        }
+        sleep(20).await;
+    }
+    if !(stat.contains(&expected) && stat.contains(&i18n::day_month(lang, day))) {
+        wrong.push(format!("карточка «До срока» без «{expected}»: {stat}"));
+    }
     let shown = card(&host).unwrap_or_default();
-    match &expected {
-        Some(words) if !shown.contains(words.as_str()) => {
-            wrong.push(format!("карточка без «{words}»: {shown}"));
-        }
-        None if [Key::TaxDueOverdue, Key::RemindToday, Key::RemindTomorrow]
-            .iter()
-            .any(|key| shown.contains(t(lang, *key))) =>
-        {
-            wrong.push(format!("срок далеко, а карточка торопит: {shown}"));
-        }
-        _ => {}
+    if shown.contains(&i18n::date(lang, day)) || shown.contains(&expected) {
+        wrong.push(format!("срок и на карточке налога: {shown}"));
     }
     let quarter_row = deadlines::what(lang, deadlines::Kind::Turnover(previous));
     let reminder = text(&host, "#home .deadline-reminder");

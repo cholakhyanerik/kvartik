@@ -1007,16 +1007,15 @@ pub(super) fn LicenseCard(ctx: tax::Ctx) -> impl IntoView {
     }
 }
 
-/// Где стоит метка срока.
+/// Где стоит метка срока. В боковом меню метки нет («Kvartik Night», задача
+/// 168): там — счётчик у «Лицензии», когда срок близко ([`LicenseCount`]).
 #[derive(Clone, Copy)]
 pub enum Place {
-    /// В меню — на компьютере, всегда.
-    Menu,
-    /// На главном экране под приветствием — на телефоне, всегда.
+    /// На главном экране под днём — всегда.
     Home,
-    /// Над остальными экранами — на телефоне, в последние
-    /// [`license::SOON_DAYS`] дней и после конца срока; на главном и на
-    /// экране лицензии её нет — там о сроке сказано и так.
+    /// Над остальными экранами — в последние [`license::SOON_DAYS`] дней
+    /// и после конца срока; на главном и на экране лицензии её нет — там
+    /// о сроке сказано и так.
     Screens(Router),
 }
 
@@ -1025,10 +1024,9 @@ pub enum Place {
 /// срока не было вовсе — сколько документов база ещё выпустит без ключа,
 /// «Без ключа: осталось 2 из 3 документов» (задача 135), а выпустила —
 /// «Пробный ключ — бесплатно» (задача 113).
-/// Ведёт на экран лицензии; где стоит и когда видна — [`Place`], а на
-/// компьютере ли она или на телефоне, решают стили (`.nav .chip`,
-/// `.chip.nudge`), как у метки копии. Громче — и заливкой, и словами, не
-/// одним цветом (Правило 4).
+/// Ведёт на экран лицензии; где стоит и когда видна — [`Place`], на любой
+/// ширине (с задачи 168 меню её не показывает). Громче — и заливкой,
+/// и словами, не одним цветом (Правило 4).
 ///
 /// В главном wasm — срок без проверки подписи ([`Licenses::shown`]); пока он
 /// неизвестен или часы без даты, метки нет: у купившего ключ мелькнуло бы
@@ -1062,13 +1060,33 @@ pub fn LicenseChip(lang: ReadSignal<Lang>, licenses: Licenses, place: Place) -> 
             Some(free) => free_words(lang, free),
             None => chip_words(lang, term, left),
         };
-        Some(chip(
-            Screen::License.href(),
-            Icon::Key,
-            words,
-            loud,
-            !matches!(place, Place::Menu),
-        ))
+        Some(chip(Screen::License.href(), Icon::Key, words, loud, true))
+    }
+}
+
+/// Счётчик срока в боковом меню («Kvartik Night», задача 168): когда срок
+/// подходит к концу ([`license::SOON_DAYS`]) — сколько дней осталось, «8 дн.»,
+/// а кончился — «кончился»; иначе счётчика нет, и срока не было вовсе —
+/// тоже: метка на главном ([`LicenseChip`]) говорит о нём всегда. И словом,
+/// и заливкой напоминания (Правило 4).
+#[component]
+pub fn LicenseCount(lang: ReadSignal<Lang>, licenses: Licenses) -> impl IntoView {
+    move || {
+        let today = licenses.today?;
+        let access = licenses.shown()?;
+        access.term()?;
+        if !access.soon(today) {
+            return None;
+        }
+        let lang = lang.get();
+        let words = match access.days_left(today) {
+            Some(left) => fill(
+                t(lang, Key::NavDays),
+                &[&i18n::integer(lang, i64::from(left))],
+            ),
+            None => t(lang, Key::NavEnded).to_owned(),
+        };
+        Some(view! { <span class="count due">{words}</span> })
     }
 }
 

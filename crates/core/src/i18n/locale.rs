@@ -263,6 +263,83 @@ pub fn month_heading(lang: Lang, year: u16, month: u8, this_year: u16) -> String
     }
 }
 
+/// Месяц одним словом, в именительном падеже, со строчной: `октябрь`,
+/// `հոկտեմբեր`, `October` — CLDR `LLLL`, как у [`month_heading`] в своём
+/// году (задача 168: «ноябрь — к прошлому месяцу» на главной).
+pub fn month_name(lang: Lang, month: u8) -> &'static str {
+    let index = usize::from(month.clamp(1, 12) - 1);
+    match lang {
+        Lang::Am => HY_MONTHS_ALONE[index],
+        Lang::Ru => RU_MONTHS_ALONE[index],
+        Lang::En => EN_MONTHS_LONG[index],
+    }
+}
+
+/// Месяц коротко — подпись оси графика (задача 168): CLDR `LLL`
+/// (`stand-alone` `abbreviated`; по браузеру: CLDR 48 через ICU 78.3
+/// в Node 26.15, сверено 2026-12-12) — `янв.`, `март`, `հնվ`, `Jan`.
+pub fn month_short(lang: Lang, month: u8) -> &'static str {
+    let index = usize::from(month.clamp(1, 12) - 1);
+    match lang {
+        Lang::Am => HY_MONTHS_SHORT[index],
+        Lang::Ru => RU_MONTHS_SHORT[index],
+        Lang::En => EN_MONTHS[index],
+    }
+}
+
+/// День с месяцем словом, без года и дня недели (задача 168, карточка
+/// «До срока»): `20 января`, `հունվարի 20`, `January 20` — CLDR `MMMMd`
+/// (сверено там же). В отличие от [`deadline_day`] — без армянского «-ը»:
+/// это дата на метке, а не срок в предложении.
+pub fn day_month(lang: Lang, day: Date) -> String {
+    let month = usize::from(day.month() - 1);
+    match lang {
+        Lang::Am => format!("{}{NBSP}{}", HY_MONTHS[month], day.day()),
+        Lang::Ru => format!("{}{NBSP}{}", day.day(), RU_MONTHS[month]),
+        Lang::En => format!("{}{NBSP}{}", EN_MONTHS_LONG[month], day.day()),
+    }
+}
+
+/// Число коротко — подпись оси графика (задача 168): CLDR `short` compact
+/// (сверено там же) — `250 тыс.`, `1,5 млн`, `2 млрд`, `250 հզր`, `1,5 մլն`,
+/// `250K`, `1.5M`; меньше тысячи — как есть. Дробь — одна цифра и только
+/// когда она не ноль: шкала графика круглая (`tax::overview::scale`), и
+/// `1,2 млн` точно, а не округлено. Пробел — неразрывный, как в CLDR.
+pub fn compact(lang: Lang, n: i64) -> String {
+    let (unit, words) = match n.unsigned_abs() {
+        0..1_000 => return integer(lang, n),
+        1_000..1_000_000 => (1_000, ["հզր", "тыс.", "K"]),
+        1_000_000..1_000_000_000 => (1_000_000, ["մլն", "млн", "M"]),
+        _ => (1_000_000_000, ["մլրդ", "млрд", "B"]),
+    };
+    let tenths = n / (unit / 10);
+    let mut out = decimal(lang, tenths, 1);
+    let word = match lang {
+        Lang::Am => words[0],
+        Lang::Ru => words[1],
+        Lang::En => words[2],
+    };
+    if lang != Lang::En {
+        out.push(NBSP);
+    }
+    out.push_str(word);
+    out
+}
+
+/// Квартал коротко, без года — подпись столбца (задача 168): `IV кв.`,
+/// `IV եռմս.`, `Q4`. Римская цифра — как у [`quarter`]; сокращение — CLDR
+/// `abbreviated` квартала (`4-й кв.`, `4-րդ եռմս.`, `Q4`), но с римской
+/// цифрой, как пишут программа и отчёты.
+pub fn quarter_short(lang: Lang, number: u8) -> String {
+    const ROMAN: [&str; 4] = ["I", "II", "III", "IV"];
+    let at = usize::from(number.clamp(1, 4) - 1);
+    match lang {
+        Lang::Am => format!("{}{NBSP}եռմս.", ROMAN[at]),
+        Lang::Ru => format!("{}{NBSP}кв.", ROMAN[at]),
+        Lang::En => format!("Q{}", at + 1),
+    }
+}
+
 /// Квартал — заголовком книги (задача 14): «III квартал 2026», по-армянски
 /// «III եռամսյակ 2026» — так в дизайне «Kvartik Design» (экран 10),
 /// по-английски «Q3 2026». Римская цифра квартала — как пишут в русских
@@ -365,6 +442,27 @@ const RU_MONTHS_ALONE: [&str; 12] = [
     "октябрь",
     "ноябрь",
     "декабрь",
+];
+
+/// Месяцы CLDR `hy`, `stand-alone` `abbreviated`.
+const HY_MONTHS_SHORT: [&str; 12] = [
+    "հնվ", "փտվ", "մրտ", "ապր", "մյս", "հնս", "հլս", "օգս", "սեպ", "հոկ", "նոյ", "դեկ",
+];
+
+/// Месяцы CLDR `ru`, `stand-alone` `abbreviated`.
+const RU_MONTHS_SHORT: [&str; 12] = [
+    "янв.",
+    "февр.",
+    "март",
+    "апр.",
+    "май",
+    "июнь",
+    "июль",
+    "авг.",
+    "сент.",
+    "окт.",
+    "нояб.",
+    "дек.",
 ];
 
 /// Месяцы CLDR `hy`, `format` `wide` — в родительном падеже: «հոկտեմբերի
@@ -659,6 +757,44 @@ const fn comma_groups(lang: Lang) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Подписи главной (задача 168) — по CLDR 48 (ICU 78.3 в Node 26.15,
+    /// `Intl.DateTimeFormat` и `Intl.NumberFormat` с `notation: "compact"`,
+    /// сверено 2026-12-12): короткий месяц, день с месяцем, число коротко
+    /// и квартал без года.
+    #[test]
+    fn home_labels_follow_cldr() {
+        let mut wrong = Vec::new();
+        let day = Date::new(2027, 1, 20).expect("дата");
+        let cases: [(String, &str); 20] = [
+            (month_short(Lang::Am, 1).to_owned(), "հնվ"),
+            (month_short(Lang::Ru, 2).to_owned(), "февр."),
+            (month_short(Lang::Ru, 3).to_owned(), "март"),
+            (month_short(Lang::En, 9).to_owned(), "Sep"),
+            (month_name(Lang::Ru, 11).to_owned(), "ноябрь"),
+            (month_name(Lang::Am, 11).to_owned(), "նոյեմբեր"),
+            (day_month(Lang::Am, day), "հունվարի\u{A0}20"),
+            (day_month(Lang::Ru, day), "20\u{A0}января"),
+            (day_month(Lang::En, day), "January\u{A0}20"),
+            (compact(Lang::Ru, 250_000), "250\u{A0}тыс."),
+            (compact(Lang::Ru, 1_500_000), "1,5\u{A0}млн"),
+            (compact(Lang::Am, 1_500_000), "1,5\u{A0}մլն"),
+            (compact(Lang::Am, 12_000), "12\u{A0}հզր"),
+            (compact(Lang::En, 250_000), "250K"),
+            (compact(Lang::En, 1_500_000), "1.5M"),
+            (compact(Lang::Ru, 2_000_000_000), "2\u{A0}млрд"),
+            (compact(Lang::Ru, 400), "400"),
+            (quarter_short(Lang::Ru, 4), "IV\u{A0}кв."),
+            (quarter_short(Lang::Am, 1), "I\u{A0}եռմս."),
+            (quarter_short(Lang::En, 3), "Q3"),
+        ];
+        for (got, expected) in cases {
+            if got != expected {
+                wrong.push(format!("{got:?} вместо {expected:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 
     /// День срока без года словом (задача 126): месяц в падеже даты с днём,
     /// по-армянски — с артиклем «-ը».
