@@ -1,10 +1,12 @@
 //! Настройки (задача 88): кружок у курсора — только когда его включили,
-//! и выбор помнит устройство; свои цвета встают на страницу сразу, остаются
+//! и выбор помнит устройство; тема окна (задача 168) — тёмная, пока не
+//! выбрали светлую, и выбор помнит устройство; свои цвета встают на страницу
+//! сразу, остаются
 //! после нового открытия окна, о плохо читаемой паре окно говорит числом,
 //! а «Вернуть цвета программы» снимает всё.
 
 use kvartik_core::i18n::{Key, Lang, t};
-use kvartik_core::theme::{Pick, Record, Rgb};
+use kvartik_core::theme::{Pick, Record, Rgb, Scheme};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::{Event, HtmlElement, HtmlInputElement};
@@ -18,9 +20,11 @@ use crate::store::device::Device;
 fn forget() {
     let device = Device::new();
     device.set_cursor(false);
+    device.set_theme(Scheme::Dark);
     device.clear_colors();
     look::paint(None);
     look::show_cursor(false);
+    look::set_theme(Scheme::Dark);
     if let Some(storage) =
         web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
@@ -45,6 +49,25 @@ fn cursor_marked() -> bool {
         .and_then(|window| window.document())
         .and_then(|document| document.document_element())
         .is_some_and(|root| root.has_attribute("data-cursor"))
+}
+
+/// Метка темы у страницы: по ней `tokens.css` берёт светлую тему.
+fn theme_marked() -> Option<String> {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.document_element())
+        .and_then(|root| root.get_attribute("data-theme"))
+}
+
+/// Подождать, пока условие сбудется; `false` — не дождались за две секунды.
+async fn settled(done: impl Fn() -> bool) -> bool {
+    for _ in 0..100 {
+        if done() {
+            return true;
+        }
+        sleep(20).await;
+    }
+    done()
 }
 
 /// Подождать, пока в окне есть элемент; `None` — не дождались за две секунды.
@@ -81,6 +104,10 @@ fn choose(field: &HtmlInputElement, color: Rgb) {
 /// Переключатель кружка у курсора: первым на экране стоит переключатель
 /// выпуска (задача 41).
 const MOUSE_SWITCH: &str = "#settings li.mouse input[role=switch]";
+
+/// Варианты темы на экране настроек.
+const THEME_LIGHT: &str = "#settings input[name=theme][value=light]";
+const THEME_DARK: &str = "#settings input[name=theme][value=dark]";
 
 /// Тёмно-синий фон и текст почти его цвета.
 const NAVY: Rgb = Rgb::from_u32(0x0b1d33);
@@ -150,6 +177,70 @@ async fn the_cursor_circle_follows_the_setting() {
     assert!(wrong.is_empty(), "кружок у курсора: {wrong:#?}");
 }
 
+/// Тема (задача 168): окно — в тёмной, основной, без метки на странице;
+/// «Светлая» ставит метку `data-theme` сразу и помнит выбор на устройстве,
+/// окно, открытое заново, ставит её до первой отрисовки, а «Тёмная» снимает
+/// и метку, и запись.
+#[wasm_bindgen_test]
+async fn the_theme_switch_paints_the_window_and_stays() {
+    forget();
+    Device::new().set_ui_lang(Lang::Ru);
+    let (host, mounted) = mount_at("#/settings");
+    let mut wrong = Vec::new();
+    if let Some(mark) = theme_marked() {
+        wrong.push(format!("тема не выбрана, а метка «{mark}»"));
+    }
+    let Some(light) = element(&host, THEME_LIGHT).await else {
+        drop(mounted);
+        host.remove();
+        forget();
+        panic!("на экране настроек нет «Светлой»");
+    };
+    if light.unchecked_ref::<HtmlInputElement>().checked() {
+        wrong.push("тема не выбрана, а отмечена светлая".to_owned());
+    }
+    light.click();
+    if !settled(|| theme_marked().as_deref() == Some("light")).await {
+        wrong.push("«Светлая» — метки на странице нет".to_owned());
+    }
+    if Device::new().theme() != Scheme::Light {
+        wrong.push("«Светлая» — устройство не помнит".to_owned());
+    }
+    // Окно открыто заново — тема, какой её оставили, ещё до экрана.
+    drop(mounted);
+    host.remove();
+    look::set_theme(Scheme::Dark);
+    let (host, mounted) = mount_at("#/settings");
+    if theme_marked().as_deref() != Some("light") {
+        wrong.push("после нового открытия метки светлой нет".to_owned());
+    }
+    let Some(dark) = element(&host, THEME_DARK).await else {
+        drop(mounted);
+        host.remove();
+        forget();
+        panic!("после нового открытия нет «Тёмной»");
+    };
+    let light_checked = host
+        .query_selector(THEME_LIGHT)
+        .ok()
+        .flatten()
+        .is_some_and(|light| light.unchecked_ref::<HtmlInputElement>().checked());
+    if !light_checked {
+        wrong.push("после нового открытия «Светлая» не отмечена".to_owned());
+    }
+    dark.click();
+    if !settled(|| theme_marked().is_none()).await {
+        wrong.push("«Тёмная» — метка осталась".to_owned());
+    }
+    if Device::new().theme() != Scheme::Dark {
+        wrong.push("«Тёмная» — устройство помнит светлую".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    forget();
+    assert!(wrong.is_empty(), "тема окна: {wrong:#?}");
+}
+
 /// Выбранный фон встаёт на страницу сразу — со всей палитрой тёмной темы
 /// под тёмный фон, — устройство его помнит, и окно, открытое заново, ставит
 /// его до первой отрисовки. Плохо читаемый выбранный текст назван числом
@@ -210,13 +301,21 @@ async fn own_colors_paint_the_window_and_stay() {
         wrong.push("у фона нет «Свой цвет» и «Сбросить»".to_owned());
     }
 
-    // Текст почти цвета фона — читается плохо, и окно это говорит.
+    // Текст почти цвета фона — читается плохо, и окно это говорит — под
+    // строкой текста. Под строкой кнопок могут стоять свои слова: индиго
+    // кнопок программы на тёмно-синем своём фоне видно хуже 3:1 (задача 168).
     choose(&field(Pick::Text), DUSK);
     sleep(50).await;
     let low = host
-        .query_selector("#settings p.color-low")
+        .query_selector_all("#settings li.color-row")
         .ok()
-        .flatten()
+        .and_then(|rows| rows.item(3))
+        .and_then(|row| {
+            row.unchecked_into::<HtmlElement>()
+                .query_selector("p.color-low")
+                .ok()
+                .flatten()
+        })
         .and_then(|words| words.text_content())
         .unwrap_or_default();
     if !low.starts_with("Текст на фоне читается плохо: контраст 1,")

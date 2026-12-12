@@ -378,9 +378,6 @@ const fn text_class(face: Face, ink: Ink) -> &'static str {
         (Face::Strong, Ink::Text | Ink::Rule) => "paper-text strong",
         (Face::Strong, Ink::Muted) => "paper-text strong muted",
         (Face::Strong, Ink::Accent) => "paper-text strong accent",
-        (Face::Heading, Ink::Text | Ink::Rule) => "paper-text heading",
-        (Face::Heading, Ink::Muted) => "paper-text heading muted",
-        (Face::Heading, Ink::Accent) => "paper-text heading accent",
     }
 }
 

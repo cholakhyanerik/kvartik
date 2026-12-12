@@ -26,7 +26,7 @@ const { values: opt, positionals } = parseArgs({
     routes: { type: "string", default: "home" },
     langs: { type: "string", default: "hy,ru,en" },
     widths: { type: "string", default: "360,1280" },
-    themes: { type: "string", default: "light,dark" },
+    themes: { type: "string", default: "dark,light" },
     lang: { type: "string", default: "ru" },
     sample: { type: "string", default: "last" },
     script: { type: "string" },
@@ -100,6 +100,19 @@ async function restore(page, lang) {
     await page.waitFor(`return [...document.querySelectorAll("p[role=status]")].some((p) => p.textContent.startsWith(${JSON.stringify(done)})) ? true : null;`, 60000));
 }
 
+/// Тема окна (задача 168) — записью устройства `kvartik.theme`, как её ставит
+/// переключатель настроек, а не темой системы: окно её больше не слушает.
+/// Сменилась — перезагрузка: метку на `<html>` и радиокнопку настроек окно
+/// ставит при запуске. Сайт тёмный всегда, и темы у него нет.
+async function theme(page, value) {
+  const now = await page.eval(`return localStorage.getItem("kvartik.theme") === "light" ? "light" : "dark";`);
+  if (now === value) return;
+  await page.eval(`${value === "light" ? `localStorage.setItem("kvartik.theme", "light")` : `localStorage.removeItem("kvartik.theme")`};
+    location.reload(); return true;`);
+  await sleep(300);
+  await page.waitFor(WORKING);
+}
+
 /// Экраны `--routes` на `--langs` × `--widths` × `--themes`. `--script` —
 /// модуль с `export default async (page, ctx)`: шаги перед каждым снимком
 /// (открыть форму, ввести текст); `ctx` — `{ lang, width, theme, route, t, shot }`.
@@ -119,19 +132,20 @@ async function screens() {
       await page.setLang(lang);
       await page.waitFor(WORKING);
       for (const width of list(opt.widths).map(Number)) {
-        for (const theme of list(opt.themes)) {
-          await page.emulate(width, theme);
+        for (const look of list(opt.themes)) {
+          await page.emulate(width, look);
           // Снимок раскладки — без движения (задача 86): блок ниже первого
           // экрана иначе снят бы до прокрутки — ещё не выплывшим. Движение
           // включает своё `--script`.
           await page.send("Emulation.setEmulatedMedia", { features: [
-            { name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }] });
+            { name: "prefers-color-scheme", value: look }, { name: "prefers-reduced-motion", value: "reduce" }] });
+          await theme(page, look);
           for (const route of list(opt.routes)) {
             await page.eval(`location.hash = ${JSON.stringify(hash(route))}; return true;`);
             await sleep(400);
-            const name = `${route.replace(/^#?\/?/, "").replace(/[^\w-]+/g, "-") || "home"}-${lang}-${width}-${theme}`;
+            const name = `${route.replace(/^#?\/?/, "").replace(/[^\w-]+/g, "-") || "home"}-${lang}-${width}-${look}`;
             const shot = (suffix) => page.shot(path.join(OUT, `${name}${suffix ? `-${suffix}` : ""}.png`));
-            if (step) await step(page, { lang, width, theme, route, t: (key) => t(key, lang), shot });
+            if (step) await step(page, { lang, width, theme: look, route, t: (key) => t(key, lang), shot });
             const { scroll, client } = await shot();
             checks.check(`${name}: не шире экрана`, scroll <= client && (!page.device.mobile || client === width),
               `scrollWidth ${scroll}, clientWidth ${client}`);
@@ -236,11 +250,15 @@ async function update() {
       const text = await page.waitFor(DIALOG, 30000);
       checks.check(`${lang}: окно «Что нового» после перезагрузки`, text?.includes(t("UpdateTitle", lang)), text);
       for (const width of list(opt.widths).map(Number)) {
-        for (const theme of list(opt.themes)) {
-          await page.emulate(width, theme);
+        for (const look of list(opt.themes)) {
+          await page.emulate(width, look);
+          // Окно «Что нового» перезагрузкой не закрывается: тема — меткой
+          // сразу, без неё (запись — для перезагрузок после).
+          await page.eval(`${look === "light" ? `localStorage.setItem("kvartik.theme", "light"); document.documentElement.dataset.theme = "light"`
+            : `localStorage.removeItem("kvartik.theme"); delete document.documentElement.dataset.theme`}; return true;`);
           await sleep(300);
-          const { scroll, client } = await page.shot(path.join(OUT, `update-${lang}-${width}-${theme}.png`));
-          checks.check(`update-${lang}-${width}-${theme}: не шире экрана`, scroll <= client, `scrollWidth ${scroll}, clientWidth ${client}`);
+          const { scroll, client } = await page.shot(path.join(OUT, `update-${lang}-${width}-${look}.png`));
+          checks.check(`update-${lang}-${width}-${look}: не шире экрана`, scroll <= client, `scrollWidth ${scroll}, clientWidth ${client}`);
         }
       }
     }

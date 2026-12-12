@@ -30,7 +30,7 @@ use leptos::prelude::*;
 
 use super::clients::Clients;
 use super::documents::Documents;
-use super::icon::{Icon, icon};
+use super::icon::{Icon, icon, logo};
 use super::lang::WindowLang;
 use super::license::Licenses;
 use super::office::Office;
@@ -120,7 +120,7 @@ pub fn Welcome(
                 <span></span>
             </div>
             <div class="welcome-body">
-                <p class="brand">{tr(lang, Key::Brand)}</p>
+                <p class="brand">{logo()}{tr(lang, Key::Brand)}</p>
                 // Шаг языка спрятан, а не убран: он в первом кадре каждого нового
                 // устройства, а реактивная ветка вокруг него — лишний код в
                 // главном wasm (Правило 1).

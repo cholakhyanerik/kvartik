@@ -3,13 +3,14 @@
 //! Это файлы окна (`crates/app/public/fonts/`): их пишет `tools/fonts.py`
 //! подмножествами Noto по диапазонам знаков Google Fonts, а окно
 //! подключает правилами `@font-face` в `style/fonts.css`. Таблица ниже —
-//! копия тех правил для текста и заголовков: окно по ней знает, какие файлы
-//! взять у сайта для документа, а документ — в каком файле искать знак
-//! первым. Разойтись с `fonts.css` она не может: их сверяет тест окна
+//! копия тех правил: окно по ней знает, какие файлы взять у сайта для
+//! документа, а документ — в каком файле искать знак первым. Разойтись
+//! с `fonts.css` она не может: их сверяет тест окна
 //! `crates/app/tests/fonts.rs`.
 //!
-//! Caprasimo окна («Kvartik» и крупные суммы) здесь нет: в нём только знаки
-//! сумм, а текст документа — любой.
+//! Шрифт один — Noto Sans и Noto Sans Armenian, 400 и 600 («Kvartik Night»,
+//! задача 168): заголовок документа — выделенным, как заголовки окна. До
+//! 0.0.272 заголовок был Noto Serif 800 («Kvartik Design»).
 
 /// Начертание текста в документе.
 ///
@@ -19,33 +20,19 @@
 pub enum Face {
     /// Текст — Noto Sans и Noto Sans Armenian 400.
     Regular,
-    /// Выделенный текст — они же, 600.
+    /// Выделенный текст и заголовок — они же, 600.
     Strong,
-    /// Заголовок — Noto Serif и Noto Serif Armenian 800, как заголовки окна.
-    Heading,
 }
 
 impl Face {
     /// Все начертания.
-    pub const ALL: [Face; 3] = [Face::Regular, Face::Strong, Face::Heading];
+    pub const ALL: [Face; 2] = [Face::Regular, Face::Strong];
 
     /// Семейство в `fonts.css` и вес CSS — для окна и для проверки таблицы.
     pub const fn css(self) -> (&'static str, u16) {
         match self {
             Face::Regular => ("Kvartik Sans", 400),
             Face::Strong => ("Kvartik Sans", 600),
-            Face::Heading => ("Kvartik Serif", 800),
-        }
-    }
-
-    /// Где искать знак, которого нет в файлах начертания: у заголовка —
-    /// в выделенном тексте (в Noto Serif нет расширенной латиницы, шапка
-    /// `tools/fonts.py`). Так же делает окно: `--font-serif` в `tokens.css`
-    /// — «Kvartik Serif», потом «Kvartik Sans».
-    pub const fn fallback(self) -> Option<Face> {
-        match self {
-            Face::Regular | Face::Strong => None,
-            Face::Heading => Some(Face::Strong),
         }
     }
 }
@@ -168,24 +155,6 @@ pub const FILES: &[FontFile] = &[
         name: "noto-sans-armenian-600.ttf",
         face: Face::Strong,
         postscript: "NotoSansArmenian-SemiBold",
-        ranges: ARMENIAN,
-    },
-    FontFile {
-        name: "noto-serif-latin-800.ttf",
-        face: Face::Heading,
-        postscript: "NotoSerif-ExtraBold",
-        ranges: LATIN,
-    },
-    FontFile {
-        name: "noto-serif-cyrillic-800.ttf",
-        face: Face::Heading,
-        postscript: "NotoSerif-ExtraBold",
-        ranges: CYRILLIC,
-    },
-    FontFile {
-        name: "noto-serif-armenian-800.ttf",
-        face: Face::Heading,
-        postscript: "NotoSerifArmenian-ExtraBold",
         ranges: ARMENIAN,
     },
 ];

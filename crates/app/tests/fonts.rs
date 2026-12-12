@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
-use kvartik_core::i18n::{self, ALL_KEYS, Key, Lang, t};
+use kvartik_core::i18n::{self, ALL_KEYS, Lang, t};
 use kvartik_core::model::country::Country;
 use kvartik_core::model::date::Date;
 use kvartik_core::model::money::{Currency, Money};
@@ -26,27 +26,12 @@ fn app_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Что семейство обязано рисовать само.
-#[derive(Clone, Copy)]
-enum Coverage {
-    /// Всё, что окно может показать ([`needed`]): текст и заголовки.
-    All,
-    /// Только крупные суммы и «Kvartik» ([`display_needed`]): остальное
-    /// берёт следующее семейство стека `--font-display` (tokens.css).
-    Display,
-}
-
-/// Семейства окна (`tools/fonts.py`): имя в `fonts.css`, переменные весов
-/// его начертаний в `tokens.css` и что оно обязано рисовать.
-const FAMILIES: [(&str, &[&str], Coverage); 3] = [
-    (
-        "Kvartik Sans",
-        &["--weight-regular", "--weight-strong"],
-        Coverage::All,
-    ),
-    ("Kvartik Serif", &["--weight-heading"], Coverage::All),
-    ("Kvartik Display", &["--weight-regular"], Coverage::Display),
-];
+/// Семейства окна (`tools/fonts.py`): имя в `fonts.css` и переменные весов
+/// его начертаний в `tokens.css`. Семейство одно — Noto Sans и Noto Sans
+/// Armenian («Kvartik Night», задача 168): Noto Serif и Caprasimo ушли, и
+/// каждое начертание обязано рисовать всё, что окно может показать
+/// ([`needed`]).
+const FAMILIES: [(&str, &[&str]); 1] = [("Kvartik Sans", &["--weight-regular", "--weight-strong"])];
 
 /// Правило `@font-face`: семейство, вес, файл и диапазоны знаков.
 struct Face {
@@ -337,20 +322,6 @@ fn needed() -> BTreeSet<char> {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
-/// Знаки, которые окно пишет крупным шрифтом «Kvartik Display»: суммы на
-/// трёх языках во всех валютах и «Kvartik». ֏ в Caprasimo нет вовсе — его
-/// рисует следующее семейство стека, как и в дизайне.
-fn display_needed() -> BTreeSet<char> {
-    let mut text = String::new();
-    for lang in Lang::ALL {
-        text += t(lang, Key::Brand);
-        for currency in [Currency::Amd, Currency::Usd, Currency::Eur] {
-            text += &i18n::money(lang, Money::new(-1_234_567_890, currency));
-        }
-    }
-    text.chars().filter(|c| *c != '֏').collect()
-}
-
 /// Каждый нужный знак есть в каждом начертании каждого семейства: диапазон
 /// ведёт в файл, и файл знак содержит.
 #[test]
@@ -361,11 +332,8 @@ fn every_needed_char_is_in_the_fonts() {
         .map(|face| (face.file.as_str(), Font::open(&face.file).chars()))
         .collect();
     let mut wrong = Vec::new();
-    for (family, weights, coverage) in FAMILIES {
-        let chars = match coverage {
-            Coverage::All => needed(),
-            Coverage::Display => display_needed(),
-        };
+    let chars = needed();
+    for (family, weights) in FAMILIES {
         for weight in family_weights(weights) {
             let faces: Vec<&Face> = faces
                 .iter()
@@ -401,7 +369,7 @@ fn every_needed_char_is_in_the_fonts() {
 fn faces_match_the_weights_of_tokens() {
     let faces = read_faces();
     let mut wrong = Vec::new();
-    for (family, weights, _) in FAMILIES {
+    for (family, weights) in FAMILIES {
         let declared: BTreeSet<u16> = faces
             .iter()
             .filter(|face| face.family == family)
@@ -414,7 +382,7 @@ fn faces_match_the_weights_of_tokens() {
         }
     }
     for face in &faces {
-        if !FAMILIES.iter().any(|(family, _, _)| *family == face.family) {
+        if !FAMILIES.iter().any(|(family, _)| *family == face.family) {
             wrong.push(format!(
                 "{}: семейства «{}» нет в списке",
                 face.file, face.family
@@ -452,8 +420,8 @@ fn font_files_and_rules_match() {
 
 /// Табличные цифры: `font-variant-numeric: tabular-nums` работает, только
 /// если в шрифте есть `tnum` (Правило 4). Проверяется у файлов, где есть
-/// цифры. У Caprasimo `tnum` нет, но цифры одной ширины и так: тогда
-/// столбец не «пляшет» и без него.
+/// цифры; у шрифта с цифрами одной ширины и так `tnum` не нужен: столбец
+/// не «пляшет» и без него.
 #[test]
 fn digits_can_be_tabular() {
     let mut wrong = Vec::new();
@@ -481,23 +449,20 @@ fn digits_can_be_tabular() {
 }
 
 /// Шрифты документа (задача 12) — те же файлы, что у окна: таблица ядра
-/// `kvartik_core::doc::fonts::FILES` — копия правил `fonts.css` для текста
-/// и заголовков: файл, семейство, вес и диапазон, в том же порядке. По ней
+/// `kvartik_core::doc::fonts::FILES` — копия правил `fonts.css`: файл,
+/// семейство, вес и диапазон, в том же порядке. По ней
 /// окно берёт файлы для PDF, а PDF ищет знак, — разойдись она с `fonts.css`,
 /// превью и PDF взяли бы знак из разных файлов. Знаки самих строк документа
 /// проверяет [`every_needed_char_is_in_the_fonts`]: таблица строк одна
 /// на окно и документ.
 #[test]
 fn document_fonts_copy_the_font_faces() {
-    let faces: Vec<Face> = read_faces()
-        .into_iter()
-        .filter(|face| face.family != "Kvartik Display")
-        .collect();
+    let faces: Vec<Face> = read_faces();
     let files = kvartik_core::doc::fonts::FILES;
     let mut wrong = Vec::new();
     if faces.len() != files.len() {
         wrong.push(format!(
-            "в fonts.css {} правил текста и заголовков, в ядре {}",
+            "в fonts.css {} правил, в ядре {}",
             faces.len(),
             files.len()
         ));

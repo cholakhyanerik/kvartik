@@ -26,16 +26,18 @@ fn app_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Темы `tokens.css`: светлая — `:root` верхнего уровня, тёмная — `:root`
-/// внутри `@media (prefers-color-scheme: dark)`. Разбор построчный: файл
-/// пишется по образцу, и шаг в сторону тест замечает, а не угадывает.
+/// Темы `tokens.css` (задача 168): тёмная — основная, `:root` верхнего
+/// уровня, со всеми переменными; светлая — блок `:root[data-theme="light"]`
+/// (`theme::LIGHT_THEME`). `@media` в файле нет: тема по настройке системы
+/// не действует. Разбор построчный: файл пишется по образцу, и шаг в сторону
+/// тест замечает, а не угадывает.
 fn read_themes() -> (Theme, Theme) {
     let path = app_dir().join("style/tokens.css");
     let text = fs::read_to_string(&path).expect("tokens.css читается");
     let (mut light, mut dark) = (Theme::new(), Theme::new());
     let mut in_comment = false;
     let mut depth = 0_usize;
-    let mut dark_depth = None;
+    let mut light_depth = None;
     for raw in text.lines() {
         let line = raw.trim();
         if in_comment {
@@ -46,12 +48,17 @@ fn read_themes() -> (Theme, Theme) {
             in_comment = !line.contains("*/");
             continue;
         }
-        if line.starts_with("@media") {
+        assert!(
+            !line.starts_with("@media"),
+            "«{line}»: @media в tokens.css нет — тема окна меткой на <html>, а не системы"
+        );
+        if line.starts_with(":root[") {
             assert_eq!(
-                line, "@media (prefers-color-scheme: dark) {",
-                "в tokens.css одна @media — тёмная тема"
+                line,
+                format!("{} {{", kvartik_core::theme::LIGHT_THEME),
+                "второй блок tokens.css — светлая тема"
             );
-            dark_depth = Some(depth);
+            light_depth = Some(depth);
         }
         if let Some(rest) = line.strip_prefix("--") {
             let (name, rest) = rest
@@ -69,10 +76,10 @@ fn read_themes() -> (Theme, Theme) {
                 None if after.is_empty() => "",
                 None => panic!("«{line}»: после «;» — только комментарий"),
             };
-            let theme = if dark_depth.is_some() {
-                &mut dark
-            } else {
+            let theme = if light_depth.is_some() {
                 &mut light
+            } else {
+                &mut dark
             };
             let token = Token {
                 value: value.trim().to_owned(),
@@ -85,8 +92,8 @@ fn read_themes() -> (Theme, Theme) {
         }
         depth += line.matches('{').count();
         depth -= line.matches('}').count();
-        if dark_depth == Some(depth) {
-            dark_depth = None;
+        if light_depth == Some(depth) {
+            light_depth = None;
         }
     }
     (light, dark)
@@ -183,11 +190,13 @@ fn need(name: &str) -> Option<Need> {
         Some(Need::On(format!("--{fill}"), 4.5))
     } else if name.starts_with("--text") || name.ends_with("-text") {
         Some(Need::OnSurfaces(4.5))
-    } else if matches!(name, "--border-strong" | "--focus" | "--accent") {
+    } else if matches!(name, "--border-strong" | "--focus" | "--accent")
+        || name.starts_with("--chart-")
+    {
         Some(Need::OnSurfaces(3.0))
     } else if name.starts_with("--fill-") {
         Some(Need::Fill)
-    } else if name == "--border" || name.starts_with("--decor-") {
+    } else if name == "--border" || name.starts_with("--decor-") || name.starts_with("--logo-") {
         Some(Need::Decorative)
     } else {
         None
@@ -244,8 +253,8 @@ fn colors_are_hex_and_named_by_role() {
                 Some(Err(error)) => wrong.push(format!("{theme} {name}: {error}")),
                 Some(Ok(_)) if need(name).is_none() => wrong.push(format!(
                     "{theme} {name}: роль по имени не ясна — --surface…, --text…, …-text, \
-                     --fill-…, --on-…, --border, --border-strong, --focus, --accent \
-                     или --decor-…"
+                     --fill-…, --on-…, --border, --border-strong, --focus, --accent, \
+                     --chart-…, --decor-… или --logo-…"
                 )),
                 Some(Ok(_)) => {}
             }
@@ -254,18 +263,18 @@ fn colors_are_hex_and_named_by_role() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Тёмная тема переопределяет каждый цвет светлой и ничего, кроме цветов:
-/// забытый цвет остался бы светлым на тёмном фоне.
+/// Светлая тема переопределяет каждый цвет тёмной и ничего, кроме цветов:
+/// забытый цвет остался бы тёмным на светлом фоне.
 #[test]
-fn dark_theme_redefines_every_color() {
+fn light_theme_redefines_every_color() {
     let (light, dark) = read_themes();
-    let colors: Vec<&String> = light
+    let colors: Vec<&String> = dark
         .iter()
         .filter(|(_, token)| hex(&token.value).is_some())
         .map(|(name, _)| name)
         .collect();
-    let redefined: Vec<&String> = dark.keys().collect();
-    assert_eq!(redefined, colors, "тёмная тема — ровно цвета светлой");
+    let redefined: Vec<&String> = light.keys().collect();
+    assert_eq!(redefined, colors, "светлая тема — ровно цвета тёмной");
 }
 
 /// Каждая пара «текст на фоне» держит порог в обеих темах, а комментарий
@@ -354,15 +363,16 @@ fn sources() -> Vec<PathBuf> {
 }
 
 /// Манифест программы: цвета в нём — литералом, потому что JSON не читает
-/// `var(--…)`. Каждый — копия переменной светлой темы: окно установленной
-/// программы и заставка при запуске (задача 8). Цвет заставки — фон
-/// страницы, чтобы между заставкой и первым кадром не мигало.
+/// `var(--…)`. Каждый — копия переменной тёмной темы, основной (задача 168):
+/// окно установленной программы и заставка при запуске (задача 8). Цвет
+/// заставки — фон страницы, чтобы между заставкой и первым кадром не мигало,
+/// и полоса окна — тот же ночной фон, что у меню.
 fn manifest() -> PathBuf {
     app_dir().join("public/manifest.webmanifest")
 }
 
 const MANIFEST_COLORS: [(&str, &str); 2] = [
-    ("theme_color", "--accent"),
+    ("theme_color", "--surface"),
     ("background_color", "--surface"),
 ];
 
@@ -425,10 +435,10 @@ fn color_literals(text: &str) -> Vec<String> {
 #[test]
 fn no_color_literal_outside_tokens() {
     let tokens = app_dir().join("style/tokens.css");
-    let (light, _) = read_themes();
+    let (_, dark) = read_themes();
     let copies: Vec<&str> = MANIFEST_COLORS
         .iter()
-        .map(|(_, token)| light[*token].value.as_str())
+        .map(|(_, token)| dark[*token].value.as_str())
         .collect();
     let mut wrong = Vec::new();
     for path in sources() {
@@ -453,12 +463,12 @@ fn no_color_literal_outside_tokens() {
 /// цвета, и никто бы не заметил.
 #[test]
 fn manifest_colors_copy_tokens() {
-    let (light, _) = read_themes();
+    let (_, dark) = read_themes();
     let text = fs::read_to_string(manifest()).expect("манифест читается");
     let json: serde_json::Value = serde_json::from_str(&text).expect("манифест — JSON");
     let mut wrong = Vec::new();
     for (field, token) in MANIFEST_COLORS {
-        let expected = &light[token].value;
+        let expected = &dark[token].value;
         let got = json[field].as_str();
         if got != Some(expected.as_str()) {
             wrong.push(format!("{field}: {got:?}, а {token} — {expected}"));
@@ -475,7 +485,7 @@ fn manifest_colors_copy_tokens() {
 /// `var(--…)` в стилях и в коде окна должно быть объявлено.
 #[test]
 fn every_used_variable_is_declared() {
-    let (light, _) = read_themes();
+    let (_, dark) = read_themes();
     let mut wrong = Vec::new();
     for path in sources() {
         let text = code_only(&path);
@@ -484,7 +494,7 @@ fn every_used_variable_is_declared() {
                 .chars()
                 .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
                 .collect();
-            if !light.contains_key(&name) {
+            if !dark.contains_key(&name) {
                 wrong.push(format!("{}: {name}", path.display()));
             }
         }
@@ -637,8 +647,8 @@ fn own_colors_keep_every_derived_pair() {
 }
 
 /// Цвета PDF (`kvartik_core::doc::pdf::rgb`) — копии переменных бумаги
-/// светлой темы: превью в окне рисует ими же, и в превью тот же цвет, что
-/// в PDF (Правило 2). Поменяли цвет в `tokens.css` и забыли ядро — PDF
+/// (одни в обеих темах): превью в окне рисует ими же, и в превью тот же
+/// цвет, что в PDF (Правило 2). Поменяли цвет в `tokens.css` и забыли ядро — PDF
 /// остался бы прежнего цвета, и никто бы не заметил.
 #[test]
 fn pdf_colors_copy_tokens() {

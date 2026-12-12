@@ -26,7 +26,7 @@ use leptos::prelude::*;
 use super::backup::{BackupChip, Backups};
 use super::clients::Clients;
 use super::documents::Documents;
-use super::icon::{Icon, icon};
+use super::icon::{Icon, icon, logo};
 use super::license::{LicenseChip, Licenses, Place};
 use super::route::{Router, Screen};
 use super::tr;
@@ -61,7 +61,7 @@ pub fn Nav(
     };
     view! {
         <nav class="nav" aria-label=move || t(lang.get(), Key::NavSections)>
-            <a class="brand" href=Screen::Home.href()>{tr(lang, Key::Brand)}</a>
+            <a class="brand" href=Screen::Home.href()>{logo()}{tr(lang, Key::Brand)}</a>
             <button type="button" class="new" on:click=new_invoice>
                 {icon(Icon::Plus)}
                 <span class="label">{tr(lang, Key::DocNewInvoice)}</span>

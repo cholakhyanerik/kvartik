@@ -196,7 +196,7 @@ gh run watch <id> --exit-status
   `dist/`, профили Chrome, логи, git worktree проб (`git worktree list`);
   рабочие копии для поломок и проверок — сразу после каждой версии, а их
   сборка — общая с проектом, и после прогона в копии в проекте —
-  `git ls-files -z | xargs -0 touch` (`.claude/rules/process/checks.md`);
+  `git ls-files -z | xargs -0 touch -c` (`.claude/rules/process/checks.md`);
 - оставить `target/look/task-<номер>/` — это для человека.
 
 Временное прошлых задач, найденное по дороге, молча не стирать: назвать

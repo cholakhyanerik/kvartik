@@ -122,16 +122,13 @@ impl<'a> Fonts<'a> {
 
     /// Где взять знак `c` начертания `face`: первый файл, в чей диапазон он
     /// входит и в котором есть его глиф, — так же ищет браузер по
-    /// `unicode-range`. Нет в начертании — в запасном ([`Face::fallback`]).
-    /// `None` — знака нет ни в одном шрифте документа.
+    /// `unicode-range`. `None` — знака нет ни в одном шрифте документа.
     pub fn glyph(&self, face: Face, c: char) -> Option<Glyph> {
-        let found = self
-            .loaded
+        self.loaded
             .iter()
             .enumerate()
             .filter(|(_, (file, _))| file.face == face && file.covers(c))
-            .find_map(|(font, (_, f))| f.glyph(c).map(|id| Glyph { font, id }));
-        found.or_else(|| face.fallback().and_then(|face| self.glyph(face, c)))
+            .find_map(|(font, (_, f))| f.glyph(c).map(|id| Glyph { font, id }))
     }
 
     /// Ширина текста кеглем `size` — сумма ширин глифов. Знак, которого нет
@@ -186,9 +183,7 @@ pub fn needed_files<'s>(
         .flat_map(str::chars)
         .filter(|c| !c.is_control())
         .collect();
-    let mut wanted: BTreeSet<Face> = faces.iter().copied().collect();
-    // Запасное начертание заголовка — на случай знака не из его файлов.
-    wanted.extend(faces.iter().filter_map(|face| face.fallback()));
+    let wanted: BTreeSet<Face> = faces.iter().copied().collect();
     FILES
         .iter()
         .filter(|file| wanted.contains(&file.face))

@@ -318,13 +318,13 @@ impl Sheet {
         };
         let right = MARGIN_X + WIDTH;
         let mut y = 0;
-        for line in wrap(pen.fonts, Face::Heading, SIZE_TITLE, &self.title, column) {
-            let width = pen.fonts.width(Face::Heading, SIZE_TITLE, &line);
+        for line in wrap(pen.fonts, Face::Strong, SIZE_TITLE, &self.title, column) {
+            let width = pen.fonts.width(Face::Strong, SIZE_TITLE, &line);
             block.text(
                 right - width,
                 baseline(y, SIZE_TITLE),
                 SIZE_TITLE,
-                Face::Heading,
+                Face::Strong,
                 Ink::Accent,
                 line,
             );

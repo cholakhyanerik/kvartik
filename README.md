@@ -162,9 +162,10 @@ Rust 2024, шесть крейтов: `kvartik-core` (`crates/core/`) — всё
 их границы и правила работы над кодом
 описаны в [CLAUDE.md](CLAUDE.md), а подробности по областям — в
 [.claude/rules/](.claude/rules/); проверки оттуда же CI гоняет на каждый
-push. Дизайн окна — «Kvartik Design»,
-[docs/design/kvartik-design.html](docs/design/kvartik-design.html):
-страница открывается в браузере.
+push. Дизайн окна и сайта — «Kvartik Night» (с 0.0.272: тёмная тема
+и светлая по выбору в настройках, шрифт Noto Sans, знак — четыре квадрата),
+текстом — [docs/design/kvartik-night.md](docs/design/kvartik-night.md);
+экраны переходят на него по этапам задачи 168.
 
 ## Что изменилось
 

@@ -1,13 +1,14 @@
 """Значки программы: вкладка браузера, установка, экран «Домой» (задача 8).
 
 Пишет PNG в crates/app/public/icons/. Цвета не придуманы, а взяты из
-crates/app/style/tokens.css, светлая тема: фон — --accent, знак —
---on-accent (их контраст там записан и проверен). Тест
+crates/app/style/tokens.css, тёмная тема — основная («Kvartik Night»,
+задача 168): подложка — --surface, знак — --logo-dim и --logo-lit. Тест
 crates/app/tests/pwa.rs сверяет палитру каждого значка с tokens.css:
 поменяли цвет и не перезапустили скрипт — тест красный.
 
-Знак — круговая диаграмма с отодвинутой четвертью: квартал, ради которого
-программа и нужна, — и от имени программы он не зависит.
+Знак Kvartik — четыре квадрата, светится правый верхний: один квартал из
+четырёх, ради которого программа и нужна (стр. 2 дизайна), — и от имени
+программы он не зависит.
 Рисуется геометрией, без шрифтов и без сторонних библиотек: только
 стандартная библиотека Python.
 
@@ -35,34 +36,38 @@ OUT = ROOT / "crates" / "app" / "public" / "icons"
 SAMPLES = 4
 
 # Значки: имя, сторона в точках, с подложкой во весь квадрат или со
-# скруглёнными углами, радиус круга и сдвиг четверти — доли стороны.
+# скруглёнными углами, сторона знака (два квадрата и зазор) и зазор — доли
+# стороны.
 #
 # Во весь квадрат — «maskable» и для iPhone: форму значка там задаёт
 # система, а прозрачные углы iPhone закрасил бы чёрным. Знак maskable
 # обязан уместиться в круг радиусом 0,4 стороны от центра (W3C Web App
-# Manifest, «icon masks»): у нас 0,30 + 0,05/√2 ≈ 0,335.
+# Manifest, «icon masks»): у нас угол знака — 0,25·√2 ≈ 0,354.
 #
-# Значок вкладки — 32 точки: на 16–32 точках щель между четвертью и кругом
-# в 0,05 стороны слипается, поэтому у него круг и щель крупнее.
+# Значок вкладки — 32 точки: на 16–32 точках зазор в 0,06 стороны слипается,
+# поэтому у него знак и зазор крупнее.
 ICONS = [
-    ("icon-32.png", 32, "rounded", 0.34, 0.08),
-    ("icon-192.png", 192, "rounded", 0.30, 0.05),
-    ("icon-512.png", 512, "rounded", 0.30, 0.05),
-    ("icon-maskable-512.png", 512, "full", 0.30, 0.05),
-    ("apple-touch-icon.png", 180, "full", 0.30, 0.05),
+    ("icon-32.png", 32, "rounded", 0.72, 0.10),
+    ("icon-192.png", 192, "rounded", 0.56, 0.06),
+    ("icon-512.png", 512, "rounded", 0.56, 0.06),
+    ("icon-maskable-512.png", 512, "full", 0.50, 0.055),
+    ("apple-touch-icon.png", 180, "full", 0.50, 0.055),
 ]
 
-# Радиус скругления подложки — доля стороны.
+# Радиус скругления подложки — доля стороны, скругления квадрата знака —
+# доля его стороны.
 CORNER = 0.22
+SQUARE_CORNER = 0.22
 
 
-def light_color(name):
-    """Цвет переменной светлой темы tokens.css — (r, g, b)."""
+def main_color(name):
+    """Цвет переменной основной, тёмной темы tokens.css — (r, g, b): всё до
+    блока светлой темы."""
     text = TOKENS.read_text(encoding="utf-8")
-    light = text.split("@media", 1)[0]
-    match = re.search(r"^\s*" + re.escape(name) + r":\s*#([0-9a-fA-F]{6});", light, re.M)
+    main = text.split("\n:root[data-theme", 1)[0]
+    match = re.search(r"^\s*" + re.escape(name) + r":\s*#([0-9a-fA-F]{6});", main, re.M)
     if not match:
-        sys.exit(f"{name} не найдена в светлой теме {TOKENS}")
+        sys.exit(f"{name} не найдена в тёмной теме {TOKENS}")
     value = match.group(1)
     return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
 
@@ -74,35 +79,48 @@ def in_rounded(x, y):
     return (x - cx) ** 2 + (y - cy) ** 2 <= CORNER**2
 
 
-def in_glyph(x, y, r, d):
-    """Точка внутри знака: круг без правой верхней четверти и сама четверть,
-    отодвинутая вправо-вверх на d. Ось y — вниз, как на экране. Центр круга
-    сдвинут так, чтобы знак целиком стоял посередине."""
-    cx, cy = 0.5 - d / 2, 0.5 + d / 2
-    if (x - cx) ** 2 + (y - cy) ** 2 <= r * r and not (x > cx and y < cy):
-        return True
-    qx, qy = cx + d, cy - d
-    return x >= qx and y <= qy and (x - qx) ** 2 + (y - qy) ** 2 <= r * r
+def in_square(x, y, left, top, side):
+    """Точка внутри квадрата знака со скруглёнными углами."""
+    r = side * SQUARE_CORNER
+    cx = min(max(x, left + r), left + side - r)
+    cy = min(max(y, top + r), top + side - r)
+    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
 
-def render(size, backing, r, d):
-    """Значок: строки пикселей, пиксель — (доля знака, доля подложки) в
-    шестнадцатых долях выборки."""
+def in_glyph(x, y, grid, gap):
+    """Какой квадрат знака под точкой: 0 — никакой, 1 — тусклый, 2 —
+    светящийся (правый верхний). Ось y — вниз, как на экране; знак стоит
+    посередине."""
+    side = (grid - gap) / 2
+    start = 0.5 - grid / 2
+    for row in range(2):
+        for col in range(2):
+            left = start + col * (side + gap)
+            top = start + row * (side + gap)
+            if in_square(x, y, left, top, side):
+                return 2 if (row, col) == (0, 1) else 1
+    return 0
+
+
+def render(size, backing, grid, gap):
+    """Значок: строки пикселей, пиксель — (выборок тусклого квадрата,
+    выборок светящегося, выборок подложки) из шестнадцати."""
     n = SAMPLES
     rows = []
     for py in range(size):
         row = []
         for px in range(size):
-            glyph = backed = 0
+            dim = lit = backed = 0
             for sy in range(n):
                 y = (py + (sy + 0.5) / n) / size
                 for sx in range(n):
                     x = (px + (sx + 0.5) / n) / size
                     if backing == "full" or in_rounded(x, y):
                         backed += 1
-                        if in_glyph(x, y, r, d):
-                            glyph += 1
-            row.append((glyph, backed))
+                        square = in_glyph(x, y, grid, gap)
+                        dim += square == 1
+                        lit += square == 2
+            row.append((dim, lit, backed))
         rows.append(row)
     return rows
 
@@ -112,19 +130,21 @@ def chunk(kind, data):
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
 
-def write_png(path, rows, background, foreground):
-    """PNG с палитрой: цвет пикселя — смесь подложки и знака по доле знака,
-    прозрачность — по доле подложки."""
+def write_png(path, rows, background, dim_color, lit_color):
+    """PNG с палитрой: цвет пикселя — смесь подложки и квадрата по доле
+    квадрата (квадраты не касаются друг друга, и в пикселе их не больше
+    одного), прозрачность — по доле подложки."""
     full = SAMPLES * SAMPLES
     palette = {}
     indexed = []
     for row in rows:
         line = bytearray([0])  # фильтр строки: нет
-        for glyph, backed in row:
+        for dim, lit, backed in row:
             if backed == 0:
                 key = (0, 0, 0, 0)
             else:
-                t = glyph / backed
+                foreground = lit_color if lit else dim_color
+                t = (dim + lit) / backed
                 rgb = tuple(round(b + (f - b) * t) for b, f in zip(background, foreground))
                 key = (*rgb, round(255 * backed / full))
             if key not in palette:
@@ -148,11 +168,13 @@ def write_png(path, rows, background, foreground):
 
 
 def main():
-    background = light_color("--accent")
-    foreground = light_color("--on-accent")
+    background = main_color("--surface")
+    dim = main_color("--logo-dim")
+    lit = main_color("--logo-lit")
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, size, backing, r, d in ICONS:
-        bytes_, colors = write_png(OUT / name, render(size, backing, r, d), background, foreground)
+    for name, size, backing, grid, gap in ICONS:
+        rows = render(size, backing, grid, gap)
+        bytes_, colors = write_png(OUT / name, rows, background, dim, lit)
         print(f"{name}: {size}×{size}, {colors} цветов, {bytes_} Б")
 
 

@@ -300,10 +300,12 @@ async function licenses(page, when) {
   checks.check(`${when}: тексты лицензий`, got && got.parts.length === 0 && got.leptos && !got.wide, JSON.stringify(got));
 }
 
-/// Свои цвета (задача 88) на собранном сайте. Пока своих нет, образец фона —
-/// фон темы устройства, и тема, сменившаяся при открытом экране, меняет
-/// и его: экран, показанный однажды, не снимается (найдено глазным прогоном
-/// задачи 88 — образцы оставались светлыми в тёмной теме). Выбранный фон
+/// Тема окна (задача 168) и свои цвета (задача 88) на собранном сайте. Тема —
+/// тёмная, основная; «Светлая» в настройках ставит метку `data-theme` на
+/// `<html>` и запись устройства, образец фона идёт за ней (экран, показанный
+/// однажды, не снимается — найдено глазным прогоном задачи 88), а первый кадр
+/// после перезагрузки — уже светлый: копия палитры светлой темы в кэше, как
+/// у своих цветов. «Тёмная» снимает метку, запись и копию. Выбранный фон
 /// встаёт на страницу сразу — его ставит часть настроек, — а после
 /// перезагрузки его ставит главный wasm из записи устройства, ещё до части.
 /// «Вернуть цвета программы» снимает его со страницы и с устройства.
@@ -317,12 +319,39 @@ async function licenses(page, when) {
 async function settings(page) {
   const SURFACE = `getComputedStyle(document.documentElement).getPropertyValue("--surface").trim()`;
   const SWATCH = `return document.querySelector("#settings input[type=color]")?.value === ${SURFACE} ? true : null;`;
+  const THEME = (value) => `const radio = document.querySelector('#settings input[name="theme"][value="${value}"]');
+    if (!radio || !radio.getClientRects().length) return null;
+    if (!radio.checked) radio.click();`;
   await go(page, "#/settings");
-  checks.check("настройки: образец фона — фон темы устройства", await page.waitFor(SWATCH));
-  await page.emulate(360, "dark");
-  checks.check("настройки: тема сменилась — образец фона за ней", await page.waitFor(SWATCH, 3000));
-  await page.emulate(360);
-  checks.check("настройки: и обратно", await page.waitFor(SWATCH, 3000));
+  checks.check("настройки: образец фона — фон темы окна", await page.waitFor(SWATCH));
+  const dark = await page.eval(`return ${SURFACE};`);
+  checks.check("настройки: тема — тёмная, без метки и записи", await page.eval(`
+    return document.documentElement.dataset.theme === undefined && localStorage.getItem("kvartik.theme") === null
+      && document.querySelector('#settings input[name="theme"][value="dark"]')?.checked ? true : null;`), dark);
+  const light = await page.waitFor(`${THEME("light")}
+    return document.documentElement.dataset.theme === "light" && localStorage.getItem("kvartik.theme") === "light"
+      && ${SURFACE} !== ${JSON.stringify(dark)} ? ${SURFACE} : null;`);
+  checks.check("настройки: «Светлая» — метка на странице и запись устройства", light);
+  checks.check("настройки: светлая тема — образец фона за ней", await page.waitFor(SWATCH, 3000));
+  const lightCopy = await page.waitFor(`const look = await caches.match("look.css", { cacheName: "kvartik.look" });
+    return look && look.headers.get("Kvartik-Scheme") === "light" && (await look.text()).includes("--surface:${light};")
+      ? look.headers.get("Kvartik-Mark") : null;`);
+  checks.check("настройки: копия светлой темы — в кэше", lightCopy);
+  const lightFirst = await firstFrame(page);
+  const lightBack = await page.eval(`const probe = document.createElement("div");
+    probe.style.setProperty("color", ${JSON.stringify(light)}); document.body.append(probe);
+    const rgb = getComputedStyle(probe).color; probe.remove(); return rgb;`);
+  checks.check("настройки: светлая тема — с первого кадра, до wasm",
+    lightFirst && lightFirst.background === lightBack && lightFirst.inline === 0 && lightFirst.link === lightCopy
+      && lightFirst.scheme === "light", JSON.stringify({ lightFirst, lightBack }));
+  checks.check("настройки: светлая — и после перезагрузки, а ссылку на копию окно сняло",
+    (await page.waitFor(WORKING)) && (await page.waitFor(`return document.documentElement.dataset.theme === "light"
+      && ${SURFACE} === ${JSON.stringify(light)} && !document.querySelector("link[data-look]") ? true : null;`)));
+  await go(page, "#/settings");
+  checks.check("настройки: «Тёмная» — метки, записи и копии нет",
+    await page.waitFor(`${THEME("dark")}
+      return document.documentElement.dataset.theme === undefined && localStorage.getItem("kvartik.theme") === null
+        && ${SURFACE} === ${JSON.stringify(dark)} && !(await caches.has("kvartik.look")) ? true : null;`));
   const picked = await page.waitFor(`const field = document.querySelector("#settings input[type=color]");
     if (!field || !field.getClientRects().length) return null;
     field.value = "#0b1d33";
@@ -351,7 +380,7 @@ async function settings(page) {
   const background = (await page.waitFor(WORKING))
     && await page.eval(`return getComputedStyle(document.documentElement).backgroundColor;`);
   checks.check("настройки: без своих цветов первый кадр — в цветах программы",
-    plain && plain.link === null && plain.scheme === "light dark" && plain.background === background,
+    plain && plain.link === null && plain.scheme === "dark" && plain.background === background,
     `${JSON.stringify(plain)}, после запуска — ${background}`);
 }
 
@@ -968,10 +997,10 @@ async function landing(browser) {
       checks.check(`лендинг ${at}: страница своего языка`, await page.waitFor(`return document.documentElement.lang
         === ${JSON.stringify(lang)} && document.querySelector("h1")?.textContent
         === ${JSON.stringify(t("WelcomeHeadline", lang))} ? true : null;`));
-      // Оформление пришло: заголовок — засечками окна, кнопка — пилюлей.
+      // Оформление пришло: заголовок — шрифтом окна, кнопка — пилюлей.
       checks.check(`лендинг ${at}: оформление и ссылка в программу`, await page.waitFor(`
         const button = document.querySelector('a.button[href="/app/?lang=${lang}"]');
-        return button && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif")
+        return button && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Sans")
           && getComputedStyle(button).borderTopLeftRadius !== "0px" ? true : null;`));
       // С `clientWidth`, а не `innerWidth`: у страницы шире экрана телефон
       // растит `innerWidth` вместе с ней, и прежняя проверка (с 0.0.82)
@@ -1114,7 +1143,7 @@ async function landing(browser) {
         && [...document.querySelectorAll("article.buy .requisites .copy")].some((e) => e.textContent === ${JSON.stringify(ACCOUNT)})
         && decodeURIComponent(document.querySelector('article.buy a.button[href^="mailto:"]')?.href ?? "")
           .includes(${JSON.stringify(t("BuyAccept", lang))})
-        && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif") ? true : null;`));
+        && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Sans") ? true : null;`));
       checks.check(`«Купить» ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;
         return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth ? true : null;`));
       // Кнопка «Pro» лендинга (задача 127) ведёт к карточке, которая здесь есть.
@@ -1355,7 +1384,7 @@ async function landing(browser) {
           && rows.length >= 10 && rows.every((tr) => tr.querySelector('th[scope="row"]') && tr.querySelector(${JSON.stringify(`td.source ${arlis}`)}))
           && terms.length >= 4 && terms.every((li) => li.querySelector(${JSON.stringify(`.source ${arlis}`)}))
           && /\\d/.test(article.querySelector(".result .sum")?.textContent ?? "")
-          && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif")
+          && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Sans")
           && window.cspRefused.length === 0;
         return ok ? true : null;`);
       verdict(`о налоге ${at}: свой язык, ответ, ставки таблицей и сроки с источниками, пример`, page_ok,
@@ -1444,7 +1473,7 @@ async function landing(browser) {
             && (${JSON.stringify(slug)} === "deadlines"
               ? rows.length >= 12 && rows.every((tr) => tr.querySelector(${JSON.stringify(`td.source ${arlis}`)}))
               : sections.length >= 4 && sourced.length >= (${JSON.stringify(slug)} === "pay-turnover" ? 3 : 4))
-            && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif")
+            && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Sans")
             && window.cspRefused.length === 0;
           return ok ? true : null;`);
         verdict(`руководство ${at}: свой язык, заголовок с годом, ответ и источники на arlis.am`, content,
@@ -1522,7 +1551,7 @@ async function landing(browser) {
           .includes(${JSON.stringify(t("AboutTitle", lang))})
         && document.querySelector('article.feedback a.button[href="${TELEGRAM}"]')
         && document.querySelector('article.feedback .hint a[href="mailto:${EMAIL}"]')
-        && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif") ? true : null;`));
+        && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Sans") ? true : null;`));
       checks.check(`отзывы ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;
         return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth ? true : null;`));
     }
@@ -1553,7 +1582,7 @@ async function landing(browser) {
         && ${mailHas('#free ~ .actions a.button[href^="mailto:"]', ["TrialMailSource", "BuyAccept"])}
         && document.querySelector('section.plan a.button[href="${buyPath(lang)}#plan-pro"]')
         && document.querySelector('meta[name="description"]')?.content.length <= 160
-        && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif") ? true : null;`));
+        && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Sans") ? true : null;`));
       checks.check(`бухгалтерам ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;
         return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth ? true : null;`));
       const filing = `${home}file-turnover/`;
@@ -1573,7 +1602,7 @@ async function landing(browser) {
         checks.check(`текст ${at}: свой язык и название из файла`, await page.waitFor(`return document.documentElement.lang
           === ${JSON.stringify(lang)} && document.querySelector("article.legal h1")?.textContent === ${JSON.stringify(title)}
           && document.querySelectorAll("article.legal h2").length >= 5
-          && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Serif") ? true : null;`));
+          && getComputedStyle(document.querySelector("h1")).fontFamily.includes("Kvartik Sans") ? true : null;`));
         // Как у страниц языков: с `clientWidth` (418 против 360 у политики,
         // которой это не было видно, — глазной прогон задачи 32).
         checks.check(`текст ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;

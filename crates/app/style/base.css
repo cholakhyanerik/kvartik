@@ -36,13 +36,12 @@ main {
   display: none !important;
 }
 
-/* Заголовок экрана — засечками (Noto Serif), как в дизайне; заголовок
-   части экрана — жирным текстом. */
+/* Заголовок экрана — крупно и полужирным (Noto Sans 600, «Kvartik Night»,
+   задача 168); заголовок части экрана — помельче. */
 h1 {
   margin: 0 0 var(--space-4);
-  font-family: var(--font-serif);
   font-size: var(--font-size-2xl);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-strong);
   line-height: var(--leading-tight);
 }
 
@@ -198,10 +197,10 @@ h1[tabindex="-1"]:focus {
   }
 
   .nav .brand {
-    display: block;
+    display: flex;
     padding: 0 var(--space-3) var(--space-4);
     color: var(--text);
-    font-family: var(--font-display);
+    font-weight: var(--weight-strong);
     font-size: var(--font-size-2xl);
     line-height: var(--leading-tight);
     text-decoration: none;
@@ -1022,9 +1021,8 @@ section > .button + p {
 
 .update h2 {
   margin: 0;
-  font-family: var(--font-serif);
   font-size: var(--font-size-xl);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-strong);
 }
 
 /* Фокус на заголовок ставит окно, когда встаёт: это не элемент
@@ -1647,7 +1645,7 @@ h2.month::first-letter {
 }
 
 .amount {
-  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-hero);
   line-height: var(--leading-tight);
 }
@@ -1731,11 +1729,6 @@ dl.pairs dd {
 
 .paper-text.strong {
   font-weight: var(--weight-strong);
-}
-
-.paper-text.heading {
-  font-family: var(--font-serif);
-  font-weight: var(--weight-heading);
 }
 
 .paper-text.muted {
@@ -2020,7 +2013,7 @@ ul.list > li.color-row {
 }
 
 /* Экран копии (дизайн «Kvartik Design»): щит в оливковом круге над
-   заголовком засечками. */
+   заголовком экрана. */
 .hero-icon {
   display: inline-flex;
   align-items: center;
@@ -2040,9 +2033,8 @@ ul.list > li.color-row {
 
 h2.headline {
   margin: var(--space-4) 0 var(--space-2);
-  font-family: var(--font-serif);
   font-size: var(--font-size-xl);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-strong);
 }
 
 .backup-last {
@@ -2147,12 +2139,11 @@ button.round {
   background: var(--accent);
 }
 
-/* Вопрос шага — крупно и засечками, как заголовок экрана. */
+/* Вопрос шага — крупно и полужирным, как заголовок экрана. */
 legend.question {
   margin-top: var(--space-2);
-  font-family: var(--font-serif);
   font-size: var(--font-size-2xl);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-strong);
   line-height: var(--leading-tight);
   text-wrap: pretty;
 }
@@ -2292,7 +2283,7 @@ legend.question {
   right: -9rem;
   width: 21.25rem;
   height: 21.25rem;
-  background: var(--decor-olive);
+  background: var(--decor-circle-1);
 }
 
 .welcome-decor span:last-child {
@@ -2300,7 +2291,7 @@ legend.question {
   right: 4.375rem;
   width: 7.5rem;
   height: 7.5rem;
-  background: var(--decor-clay);
+  background: var(--decor-circle-2);
 }
 
 .welcome-body {
@@ -2319,16 +2310,43 @@ legend.question {
 
 .welcome .brand,
 .boot .brand {
-  font-family: var(--font-display);
+  display: flex;
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-2xl);
   line-height: var(--leading-tight);
 }
 
+/* Знак Kvartik (задача 168, стр. 2 дизайна): четыре квадрата, светится
+   правый верхний — квартал из четырёх. Размером со строку слова рядом
+   (`em`), цвета — `--logo-…`, и в светлой теме знак меняется сам
+   (`ui::icon::logo`, первый кадр — `index.html`). */
+.brand {
+  align-items: center;
+  gap: 0.4em;
+}
+
+.logo {
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(2, 0.42em);
+  gap: 0.12em;
+}
+
+.logo span {
+  height: 0.42em;
+  border-radius: 0.12em;
+  background: var(--logo-dim);
+}
+
+.logo span:nth-child(2) {
+  background: var(--logo-lit);
+}
+
 /* Первый кадр до запуска wasm (`index.html`, полный прогон 2026-11-10,
    п. 16): знак — там же, где у экрана первого запуска (`.welcome-body`),
-   и системным `serif` — тем, которым тот рисует знак, пока Caprasimo не
-   пришёл. Свой шрифт здесь — запрос 7 КБ рядом со скачиванием wasm:
-   рабочий экран на телефонном профиле 3,00 с вместо 2,97 (замер 0.0.117,
+   квадраты — CSS, а слово — системным гротеском, пока Noto Sans не пришёл.
+   Свой шрифт здесь — запрос рядом со скачиванием wasm: рабочий экран на
+   телефонном профиле 3,00 с вместо 2,97 (замер 0.0.117, тогда — Caprasimo,
    docs/measurements.md). */
 .boot {
   max-width: 30rem;
@@ -2337,7 +2355,7 @@ legend.question {
 }
 
 .boot .brand {
-  font-family: serif;
+  font-family: system-ui, sans-serif;
 }
 
 .welcome h1 {
@@ -2451,9 +2469,8 @@ legend.question {
 
 .quarter-name {
   margin: 0;
-  font-family: var(--font-serif);
   font-size: var(--font-size-xl);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-strong);
   text-align: center;
 }
 
@@ -2506,7 +2523,7 @@ li.payroll-row > p {
 
 /* Итог — крупно и табличными цифрами, как сумма в карточке документа. */
 .ledger-sum {
-  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-xl);
   font-variant-numeric: tabular-nums;
 }
@@ -2685,7 +2702,7 @@ button.rate-line {
 
 /* Сумма налога — крупно и табличными цифрами (Правило 4). */
 .hero-sum {
-  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-hero);
   line-height: var(--leading-tight);
   font-variant-numeric: tabular-nums;
@@ -2897,7 +2914,7 @@ ul.gives > li + li {
 
 /* Сумма — крупно и табличными цифрами (Правило 4). */
 .annual-sum {
-  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-xl);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

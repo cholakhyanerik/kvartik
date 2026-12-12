@@ -54,6 +54,7 @@ use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::office::Issuing;
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::release::Version;
+use kvartik_core::theme::Scheme;
 
 /// Записи устройства под своим префиксом: программа — под [`Device::new`],
 /// браузерные тесты — каждый под своим, чтобы не мешать друг другу.
@@ -69,6 +70,10 @@ const HANDOFF: &str = "calc";
 /// Имя записи кружка у курсора: его читает и лендинг (`site/landing.js`)
 /// под полным именем, и тест ниже держит их вместе.
 const CURSOR: &str = "cursor";
+
+/// Имя записи темы окна (задача 168): `light` — светлая, нет записи —
+/// тёмная.
+const THEME: &str = "theme";
 
 /// Имя записи языка, выбранного переключателем страниц сайта: её пишет
 /// лендинг (`site/landing.js`) под полным именем, и тест ниже держит их
@@ -649,6 +654,27 @@ impl Device {
         }
     }
 
+    /// Тема окна (задача 168): тёмная — основная, светлая — по выбору
+    /// «Тёмная / Светлая» в настройках. Запись — только у светлой: нет её
+    /// или в ней не то — тёмная (решение человека 2026-12-12: тема по
+    /// настройке системы больше не действует). Сайт её не читает: он тёмный
+    /// всегда.
+    pub fn theme(&self) -> Scheme {
+        match self.get(THEME).as_deref() {
+            Some(code) if code == Scheme::Light.code() => Scheme::Light,
+            _ => Scheme::Dark,
+        }
+    }
+
+    /// Запомнить тему. `false` — `localStorage` отказал: окно в ней сейчас,
+    /// а при следующем открытии будет в прежней.
+    pub fn set_theme(&self, scheme: Scheme) -> bool {
+        match scheme {
+            Scheme::Light => self.set(THEME, Scheme::Light.code()),
+            Scheme::Dark => self.remove(THEME),
+        }
+    }
+
     /// Свои цвета окна (задача 88) — текстом записи
     /// `kvartik_core::theme::Record`; `None` — не выбирали.
     pub fn colors(&self) -> Option<String> {
@@ -797,6 +823,7 @@ impl Device {
                 "office",
                 "base",
                 CURSOR,
+                THEME,
                 SITE_LANG,
                 "colors",
                 "license",

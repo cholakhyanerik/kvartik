@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.272",
+      "date": "2026-12-12",
+      "hy": [
+        "Ծրագիրն ունի նոր տեսք՝ «Kvartik Night»։ Մուգ թեմա՝ գիշերային կապույտ ֆոնով և ինդիգոյով, մեկ տառատեսակ՝ Noto Sans, և նոր նշան՝ չորս քառակուսի, որոնցից մեկը լուսավոր է՝ չորսից մեկ եռամսյակ։ Մյուս էկրանները նոր տեսքին կանցնեն հաջորդ տարբերակներում։",
+        "Բաց թեման «Կարգավորումներ»-ում է՝ «Մուգ / Բաց» ընտրությամբ, և ընտրությունը հիշում է այս սարքը։ Թեման այլևս չի փոխվում սարքի հետ միասին։",
+        "Հաշիվներն ու ակտերը PDF-ում նախկինի պես սպիտակ թերթի վրա են, իսկ փաստաթղթի վերնագիրն այժմ նույն տառատեսակով է, ինչ տեքստը։"
+      ],
+      "ru": [
+        "Новый вид «Kvartik Night»: тёмная тема с ночным синим фоном и индиго, один шрифт Noto Sans и новый знак — четыре квадрата, светится один: квартал из четырёх. Остальные экраны перейдут на новый вид в следующих версиях.",
+        "Светлая тема — в «Настройках», выбором «Тёмная / Светлая», и выбор помнит это устройство. Тема больше не меняется вслед за устройством.",
+        "Счета и акты в PDF по-прежнему на белом листе, а заголовок документа теперь тем же шрифтом, что и текст."
+      ],
+      "en": [
+        "A new look, Kvartik Night: a dark theme with a night-blue background and indigo, one typeface, Noto Sans, and a new mark — four squares with one lit, one quarter out of four. The other screens will move to the new look in the next versions.",
+        "The light theme is in Settings, under Dark / Light, and this device remembers the choice. The theme no longer follows your device.",
+        "Invoices and acts in PDF are still on white paper, and the document title now uses the same typeface as the text."
+      ]
+    },
+    {
       "version": "0.0.271",
       "date": "2026-12-12",
       "hy": [
@@ -263,19 +282,6 @@
       ],
       "en": [
         "New on the website: “How to file the return yourself”, form 286 in the SRC's file-online system step by step, with screenshots. The link to it is on the “Numbers for the return” screen and in the “Filing the return” step of closing a quarter."
-      ]
-    },
-    {
-      "version": "0.0.252",
-      "date": "2026-12-06",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]

@@ -342,14 +342,13 @@ body { width: 360px; height: 640px; position: relative; overflow: hidden; backgr
   color: var(--on-fill-hero); overflow: hidden; display: flex; align-items: center; }
 .card::after { content: ""; position: absolute; right: -44px; top: -44px; width: 104px; height: 104px;
   border-radius: 50%; background: var(--decor-hero); }
-.card p { position: relative; z-index: 1; margin: 0; font-family: var(--font-serif);
-  font-weight: var(--weight-heading); font-size: 22px; line-height: 1.22; }
+.card p { position: relative; z-index: 1; margin: 0; font-weight: var(--weight-strong); font-size: 22px; line-height: 1.22; }
 body.end { background: var(--surface); }
 .end .stack { position: absolute; left: 40px; right: 54px; top: 96px; height: 316px; display: flex;
   flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 .end img { width: 64px; height: 64px; border-radius: 14px; }
-.end .brand { margin: 0; font-family: var(--font-display); font-size: 40px; line-height: 1; color: var(--accent-text); }
-.end .big { margin: 4px 0 0; font-family: var(--font-serif); font-weight: var(--weight-heading); font-size: 24px;
+.end .brand { margin: 0; font-weight: var(--weight-strong); font-size: 40px; line-height: 1; color: var(--accent-text); }
+.end .big { margin: 4px 0 0; font-weight: var(--weight-strong); font-size: 24px;
   line-height: 1.2; color: var(--text); }
 .end .small { margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
 `;

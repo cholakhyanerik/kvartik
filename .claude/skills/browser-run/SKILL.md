@@ -54,8 +54,8 @@ node .claude/skills/browser-run/run.mjs <сценарий> --task <номер> [
 - `--routes home,documents,ledger,clients,profile,backup` — экраны именами
   (`home` — `#/`, остальные — `#/<имя>`, в том числе `documents/<id>`):
   Git Bash переписывает аргумент с `/` путём Windows. По умолчанию — `home`.
-- `--langs hy,ru,en`, `--widths 360,1280`, `--themes light,dark` —
-  по умолчанию все. `--lang ru` — язык окна сценариев, кроме `screens`.
+- `--langs hy,ru,en`, `--widths 360,1280`, `--themes dark,light` —
+  по умолчанию все (тёмная — основная, задача 168). `--lang ru` — язык окна сценариев, кроме `screens`.
 - `--sample v6` — восстановить этот образец копии из
   `crates/core/tests/backups/samples.rs` перед снимками (по умолчанию —
   последний, `none` — без данных). Пароль образца станет паролем копий
@@ -125,11 +125,14 @@ node .claude/skills/browser-run/run.mjs pdf --task 70 --pdf target/look/task-12/
 
 Всё ниже проверено вживую на машине автора (Windows 11, Chrome 155).
 
-- **Ширина 360 и тема — только эмуляцией** (`Emulation.setDeviceMetricsOverride`
-  с `mobile: true`, `Emulation.setEmulatedMedia` с `prefers-color-scheme`).
-  Окно уже ~500 точек headless Chrome не сужает: `--window-size=360,…` даёт
-  обрезанную справа страницу шириной 500. И тема берётся у Windows: при
-  тёмной теме системы «светлый» снимок выходит тёмным (2026-10-11).
+- **Ширина 360 — только эмуляцией** (`Emulation.setDeviceMetricsOverride`
+  с `mobile: true`). Окно уже ~500 точек headless Chrome не сужает:
+  `--window-size=360,…` даёт обрезанную справа страницу шириной 500.
+  **Тема окна — записью устройства `kvartik.theme`** и перезагрузкой
+  (`theme` в `run.mjs`, с 0.0.272, задача 168): тему системы окно больше не
+  слушает, а сайт тёмный всегда. Эмуляция `prefers-color-scheme` осталась —
+  её берут встроенные части браузера; без неё тема шла бы у Windows
+  (2026-10-11).
 - **Честность ширины — числом.** На телефоне полосы прокрутки нет,
   и `document.documentElement.clientWidth` равен 360; на 1280 вертикальная
   полоса занимает 15 точек. Страница едет вбок, когда `scrollWidth` больше

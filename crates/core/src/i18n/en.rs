@@ -85,8 +85,12 @@ macro_rules! en {
     (SettingsMouse) => { "Mouse" };
     (SettingsCursor) => { "Circle by the cursor" };
     (SettingsCursorHint) => { "Follows the mouse pointer and grows over things you can click. It shows only with a mouse and only when animations aren't turned off on your device." };
+    (SettingsTheme) => { "Theme" };
+    (SettingsThemeHint) => { "Only on this device. Invoices and acts in PDF stay on white paper in any theme." };
+    (ThemeDark) => { "Dark" };
+    (ThemeLight) => { "Light" };
     (SettingsColors) => { "Colors" };
-    (SettingsColorsAbout) => { "Your colors stay day and night: while they're set, the app doesn't switch between the light and dark theme with your device. The app picks the other colors to match so that text stays readable. Colors apply only on this device, and invoices and acts stay as they are." };
+    (SettingsColorsAbout) => { "Your colors go over the theme, dark or light. The app picks the other colors to match so that text stays readable. Colors apply only on this device, and invoices and acts stay as they are." };
     (ColorBackground) => { "Background" };
     (ColorButtons) => { "Buttons" };
     (ColorButtonText) => { "Button text" };

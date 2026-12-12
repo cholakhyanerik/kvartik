@@ -4,13 +4,16 @@
 //! знает (таблица слоёв CLAUDE.md).
 //!
 //! Палитра программы живёт в `crates/app/style/tokens.css` (Правило 4):
-//! две темы, светлая и тёмная по настройке устройства. Свои цвета действуют
-//! всегда, и днём, и ночью (решение человека 2026-11-09): окно пишет на
-//! `<html>` всю палитру переменными, и тема устройства её больше не меняет.
-//! Чего человек не выбирал, берётся у той темы программы, к которой ближе
-//! фон ([`Scheme::of`]): у светлого — у светлой, у тёмного — у тёмной.
-//! Производное от выбранного — карточки и поля от фона, приглушённый текст
-//! и рамки от текста, ссылки, кольцо фокуса и заливки под мышью от кнопок —
+//! две темы «Kvartik Night» (задача 168) — тёмная, основная, и светлая по
+//! выбору в настройках (решение человека 2026-12-12). Свои цвета действуют
+//! поверх обеих (решение человека 2026-11-09): окно пишет на `<html>` всю
+//! палитру переменными, и тема окна её больше не меняет. Чего человек не
+//! выбирал, берётся у той темы программы, к которой ближе фон
+//! ([`Scheme::of`]): у светлого — у светлой, у тёмного — у тёмной; без фона —
+//! у темы окна.
+//! Производное от выбранного — карточки, поля и всплывающее от фона, линии
+//! графиков на нём, приглушённый текст и рамки от текста, ссылки, кольцо
+//! фокуса и заливки под мышью от кнопок —
 //! окно считает само и дотягивает до порога WCAG 2.1 ([`readable`]): ссылки,
 //! рамки и слова статусов читаются на любом выбранном фоне. Сами выбранные
 //! пары — текст на фоне, текст на кнопке, кнопка на фоне — выбор человека:
@@ -29,10 +32,27 @@ pub const TEXT: f64 = 4.5;
 pub const LARGE: f64 = 3.0;
 
 /// Фоны палитры: с ними сравнивают текст (шапка `tokens.css`).
-const SURFACES: [&str; 3] = ["--surface", "--surface-raised", "--surface-sunken"];
-/// Слова о сделанном, о внимании и об ошибке: свой тон, на любом фоне
-/// дотянутый до порога.
-const STATUSES: [&str; 3] = ["--success-text", "--warning-text", "--danger-text"];
+const SURFACES: [&str; 4] = [
+    "--surface",
+    "--surface-raised",
+    "--surface-sunken",
+    "--surface-overlay",
+];
+/// Слова о сделанном, о внимании, об ошибке и сведения: свой тон, на любом
+/// фоне дотянутый до порога.
+const STATUSES: [&str; 4] = [
+    "--success-text",
+    "--warning-text",
+    "--danger-text",
+    "--info-text",
+];
+/// Линии и столбцы графиков (задача 168): свой тон, на любом фоне
+/// дотянутый до порога рамки — 3:1 (WCAG 1.4.11).
+const CHARTS: [&str; 2] = ["--chart-1", "--chart-2"];
+
+/// Начало блока светлой темы в `tokens.css`: тёмная — основная, `:root`
+/// верхнего уровня, а светлая — по метке темы окна на `<html>`.
+pub const LIGHT_THEME: &str = r#":root[data-theme="light"]"#;
 /// Тон кнопок на фоне и текст на нём: открытая вкладка меню на компьютере
 /// и второстепенная кнопка под мышью.
 const TINTS: [(&str, &str); 2] = [
@@ -267,17 +287,16 @@ impl Palette {
     }
 }
 
-/// Палитры светлой и тёмной темы из текста `tokens.css`: светлая — `:root`
-/// верхнего уровня, тёмная — `:root` внутри `@media (prefers-color-scheme:
-/// dark)`. Разбор построчный, по образцу файла: его держит тест
-/// `crates/app/tests/tokens.rs`, и он же сверяет, что этот разбор видит те
-/// же цвета. Значения не `#rrggbb` — шрифты, отступы, движение — не цвета
-/// и пропускаются.
+/// Палитры светлой и тёмной темы из текста `tokens.css` (задача 168): тёмная —
+/// основная, `:root` верхнего уровня, светлая — блок [`LIGHT_THEME`]. Разбор
+/// построчный, по образцу файла: его держит тест `crates/app/tests/tokens.rs`,
+/// и он же сверяет, что этот разбор видит те же цвета. Значения не `#rrggbb`
+/// — шрифты, отступы, движение — не цвета и пропускаются.
 pub fn palettes(css: &str) -> (Palette, Palette) {
     let (mut light, mut dark) = (Palette::default(), Palette::default());
     let mut in_comment = false;
     let mut depth = 0_usize;
-    let mut dark_depth = None;
+    let mut light_depth = None;
     for raw in css.lines() {
         let line = raw.trim();
         if in_comment {
@@ -288,25 +307,25 @@ pub fn palettes(css: &str) -> (Palette, Palette) {
             in_comment = !line.contains("*/");
             continue;
         }
-        if line.starts_with("@media") && line.contains("prefers-color-scheme: dark") {
-            dark_depth = Some(depth);
+        if line.starts_with(LIGHT_THEME) {
+            light_depth = Some(depth);
         }
         if let Some((name, rest)) = line.split_once(':')
             && name.starts_with("--")
             && let Some((value, _)) = rest.split_once(';')
             && let Some(color) = Rgb::parse(value.trim())
         {
-            let theme = if dark_depth.is_some() {
-                &mut dark
-            } else {
+            let theme = if light_depth.is_some() {
                 &mut light
+            } else {
+                &mut dark
             };
             theme.set(name, color);
         }
         depth += line.matches('{').count();
         depth = depth.saturating_sub(line.matches('}').count());
-        if dark_depth == Some(depth) {
-            dark_depth = None;
+        if light_depth == Some(depth) {
+            light_depth = None;
         }
     }
     (light, dark)
@@ -317,14 +336,14 @@ pub fn palettes(css: &str) -> (Palette, Palette) {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Choice {
     picks: [Option<Rgb>; 4],
-    /// Тема устройства, когда человек выбрал первый цвет, а после — тема
-    /// последнего выбранного фона: вернув фон программы, он остаётся в той
-    /// же теме, а не в чужой с выбранным под неё текстом.
+    /// Тема окна, когда человек выбрал первый цвет или сменил тему, а после —
+    /// тема последнего выбранного фона: вернув фон программы, он остаётся
+    /// в той же теме, а не в чужой с выбранным под неё текстом.
     scheme: Scheme,
 }
 
 impl Choice {
-    /// Ничего не выбрано; `scheme` — тема устройства сейчас.
+    /// Ничего не выбрано; `scheme` — тема окна сейчас.
     pub const fn new(scheme: Scheme) -> Self {
         Self {
             picks: [None; 4],
@@ -348,6 +367,12 @@ impl Choice {
         self.picks.iter().all(Option::is_none)
     }
 
+    /// Тема окна сменилась (задача 168): невыбранное без своего фона —
+    /// у новой. С выбранным фоном ничего не меняется — тему решает он.
+    pub fn rebase(&mut self, scheme: Scheme) {
+        self.scheme = scheme;
+    }
+
     /// Тема, у которой окно берёт невыбранное: по фону, а без фона — та,
     /// от которой начали.
     pub fn base(&self) -> Scheme {
@@ -366,12 +391,17 @@ pub struct Paint {
 /// Карточка и поле — светлее фона, утопленная дорожка — темнее, на столько
 /// же, сколько у тем программы: у светлой карточка — около 45 % пути
 /// к белому, дорожка — 6 % к чёрному, у тёмной — 6 % к белому и 32 %
-/// к чёрному. Но не дальше, чем держит текст своей темы: у светлой дорожка
-/// не темнее яркости 0,18, у тёмной карточка не светлее её — тогда чёрный
-/// или белый текст на всех трёх фонах держит 4,5:1. У почти белого фона
-/// светлее некуда, и карточка с дорожкой — на шаг и на два темнее него.
-fn surfaces(background: Rgb, scheme: Scheme) -> (Rgb, Rgb) {
+/// к чёрному. Всплывающее (меню выбора, подсказка; задача 168) — у светлой
+/// как карточка, у тёмной — в полтора раза дальше к белому: у «Kvartik Night»
+/// всплывающее отстоит от фона чуть дальше карточки (1,2:1 против 1,1:1).
+/// Но не дальше, чем держит текст своей темы: у светлой дорожка не темнее
+/// яркости 0,18, у тёмной карточка и всплывающее не светлее её — тогда
+/// чёрный или белый текст на всех четырёх фонах держит 4,5:1. У почти белого
+/// фона светлее некуда, и карточка с дорожкой — на шаг и на два темнее него.
+/// Вернёт карточку, дорожку и всплывающее.
+fn surfaces(background: Rgb, scheme: Scheme) -> (Rgb, Rgb, Rgb) {
     const STEPS: [u16; 5] = [60, 45, 30, 15, 0];
+    const OVERLAY: [u16; 7] = [90, 75, 60, 45, 30, 15, 0];
     match scheme {
         Scheme::Light => {
             let raised = background.mix(Rgb::WHITE, 450);
@@ -388,22 +418,28 @@ fn surfaces(background: Rgb, scheme: Scheme) -> (Rgb, Rgb) {
                 .map(|step| background.mix(Rgb::BLACK, step))
                 .find(|c| c.luminance() >= 0.18)
                 .unwrap_or(background);
-            (raised, sunken)
+            (raised, sunken, raised)
         }
         Scheme::Dark => {
-            let raised = STEPS
-                .into_iter()
-                .map(|step| background.mix(Rgb::WHITE, step))
-                .find(|c| c.luminance() <= 0.18)
-                .unwrap_or(background);
-            (raised, background.mix(Rgb::BLACK, 320))
+            let toward_white = |steps: &[u16]| {
+                steps
+                    .iter()
+                    .map(|&step| background.mix(Rgb::WHITE, step))
+                    .find(|c| c.luminance() <= 0.18)
+                    .unwrap_or(background)
+            };
+            (
+                toward_white(&STEPS),
+                background.mix(Rgb::BLACK, 320),
+                toward_white(&OVERLAY),
+            )
         }
     }
 }
 
 /// Палитра из выбранного: вся тема [`Choice::base`] без бумаги, выбранные
 /// цвета и производные от них (шапка модуля). Ничего не выбрано — `None`:
-/// окно держит палитру программы и тему устройства.
+/// окно держит палитру программы и тему окна.
 ///
 /// Невыбранный текст дотягивается до порога на выбранном фоне сам, как
 /// и производные; выбранный — как есть: это выбор человека ([`low`]).
@@ -432,10 +468,18 @@ pub fn paint(choice: &Choice, light: &Palette, dark: &Palette) -> Option<Paint> 
     let on_buttons_picked = choice.get(Pick::ButtonText);
 
     if let Some(background) = background {
-        let (raised, sunken) = surfaces(background, scheme);
+        let (raised, sunken, overlay) = surfaces(background, scheme);
         out.set("--surface", background);
         out.set("--surface-raised", raised);
         out.set("--surface-sunken", sunken);
+        out.set("--surface-overlay", overlay);
+        // Линии графиков — своим тоном, дотянутым до порога на новых фонах.
+        let backs = SURFACES.map(|name| at(&out, name));
+        for name in CHARTS {
+            if let Some(own) = out.get(name) {
+                out.set(name, readable(own, &backs, LARGE, ink));
+            }
+        }
     }
     let backs = SURFACES.map(|name| at(&out, name));
     let text = text_picked.unwrap_or_else(|| readable(at(&out, "--text"), &backs, TEXT, ink));
@@ -766,62 +810,69 @@ mod tests {
             "/* Шапка
                в несколько строк { с фигурной скобкой } */
             :root {
-              color-scheme: light dark;
-              --surface: #f5ead8;
-              --surface-raised: #f9f4ed;
-              --surface-sunken: #ebddc5;
-              --text: #201e1d; /* 13.9 на surface */
-              --text-muted: #645c50;
-              --border: #dcd3c4;
-              --border-strong: #82796a;
-              --focus: #b2622d;
-              --accent: #a85b27;
-              --on-accent: #fffaf3;
-              --accent-text: #8c491a;
-              --success-text: #56633f;
-              --warning-text: #7a3f15;
-              --danger-text: #a3301f;
-              --fill-selected: #ffe1d0;
-              --on-fill-selected: #402310;
-              --fill-muted: #eee7db;
-              --on-fill-muted: #474238;
+              color-scheme: dark;
+              --surface: #0a0f26;
+              --surface-raised: #111938;
+              --surface-sunken: #0d1431;
+              --surface-overlay: #18224a;
+              --text: #eef1fb; /* 16.7 на surface */
+              --text-muted: #a3acca;
+              --border: #212b54;
+              --border-strong: #6672a3;
+              --focus: #9d92ff;
+              --accent: #6b5cf0;
+              --on-accent: #ffffff;
+              --accent-text: #a69dff;
+              --success-text: #4fd69c;
+              --warning-text: #f2bd5b;
+              --danger-text: #ff8593;
+              --info-text: #6cc8f2;
+              --fill-selected: #1f2a57;
+              --on-fill-selected: #ffffff;
+              --fill-muted: #1e2750;
+              --on-fill-muted: #c6cce4;
+              --chart-1: #7b6ef6;
+              --chart-2: #38b6ea;
               --fill-paper: #ffffff;
               --on-fill-paper: #201e1d;
-              --fill-hover: #8c491a;
-              --on-fill-hover: #fffaf3;
-              --fill-hover-soft: #ffe1d0;
-              --on-fill-hover-soft: #402310;
+              --fill-hover: #5847e3;
+              --on-fill-hover: #ffffff;
+              --fill-hover-soft: #1f2a57;
+              --on-fill-hover-soft: #ffffff;
               --font-sans: \"Kvartik Sans\", system-ui, sans-serif;
               --space-1: 0.25rem;
             }
 
-            @media (prefers-color-scheme: dark) {
-              :root {
-                --surface: #1d1b18;
-                --surface-raised: #2a2722;
-                --surface-sunken: #141210;
-                --text: #f5ead8;
-                --text-muted: #c0b6a5;
-                --border: #3d3830;
-                --border-strong: #8a8172;
-                --focus: #f6a06b;
-                --accent: #e9915a;
-                --on-accent: #1d1b18;
-                --accent-text: #f6a06b;
-                --success-text: #aebf92;
-                --warning-text: #ffc6a5;
-                --danger-text: #ff9b87;
-                --fill-selected: #4d2b15;
-                --on-fill-selected: #ffe1d0;
-                --fill-muted: #3a3630;
-                --on-fill-muted: #eee7db;
-                --fill-paper: #ffffff;
-                --on-fill-paper: #201e1d;
-                --fill-hover: #f6a06b;
-                --on-fill-hover: #1d1b18;
-                --fill-hover-soft: #4d2b15;
-                --on-fill-hover-soft: #ffe1d0;
-              }
+            :root[data-theme=\"light\"] {
+              color-scheme: light;
+              --surface: #f3f4fa;
+              --surface-raised: #ffffff;
+              --surface-sunken: #eceef7;
+              --surface-overlay: #ffffff;
+              --text: #0f1533;
+              --text-muted: #515a78;
+              --border: #dfe3f0;
+              --border-strong: #7d86a5;
+              --focus: #5b4be6;
+              --accent: #5847e3;
+              --on-accent: #ffffff;
+              --accent-text: #4a39d2;
+              --success-text: #13744a;
+              --warning-text: #875400;
+              --danger-text: #bf2338;
+              --info-text: #0f6694;
+              --fill-selected: #ebe8ff;
+              --on-fill-selected: #2a1f8f;
+              --fill-muted: #eceef7;
+              --on-fill-muted: #3d4563;
+              --chart-1: #5847e3;
+              --chart-2: #1683b8;
+              --fill-paper: #ffffff;
+              --on-fill-paper: #201e1d;
+              --fill-hover: #4a39d2;
+              --on-fill-hover: #ffffff;
+              --fill-hover-soft: #ebe8ff;
+              --on-fill-hover-soft: #2a1f8f;
             }
             ",
         )
@@ -846,36 +897,55 @@ mod tests {
     }
 
     /// Контраст — по WCAG 2.1: чёрное на белом — 21, цвет сам с собой — 1,
-    /// текст на фоне светлой темы — 13,9, как пишет комментарий `tokens.css`.
+    /// текст на фоне тёмной темы — 16,7, как пишет комментарий `tokens.css`.
     #[test]
     fn contrast_follows_wcag() {
         assert!((contrast(Rgb::BLACK, Rgb::WHITE) - 21.0).abs() < 1e-9);
         assert!((contrast(rgb(0x8c491a), rgb(0x8c491a)) - 1.0).abs() < 1e-9);
-        let ratio = contrast(rgb(0x201e1d), rgb(0xf5ead8));
-        assert_eq!((ratio * 10.0).floor(), 139.0, "{ratio}");
+        let ratio = contrast(rgb(0xeef1fb), rgb(0x0a0f26));
+        assert_eq!((ratio * 10.0).floor(), 167.0, "{ratio}");
         assert_eq!(Rgb::BLACK.mix(Rgb::WHITE, 500), Rgb([128, 128, 128]));
         assert_eq!(rgb(0x102030).mix(Rgb::WHITE, 0), rgb(0x102030));
         assert_eq!(rgb(0x102030).mix(Rgb::WHITE, 1000), Rgb::WHITE);
     }
 
-    /// Разбор `tokens.css`: светлая тема — верхний `:root`, тёмная — внутри
-    /// `@media`, многострочный комментарий со скобками разбору не мешает,
-    /// а шрифты и отступы — не цвета.
+    /// Разбор `tokens.css` (задача 168): тёмная тема — верхний `:root`,
+    /// светлая — блок `:root[data-theme="light"]`, многострочный комментарий
+    /// со скобками разбору не мешает, а шрифты и отступы — не цвета.
     #[test]
     fn palettes_come_from_tokens_css() {
         let (light, dark) = themes();
-        assert_eq!(light.get("--surface"), Some(rgb(0xf5ead8)));
-        assert_eq!(dark.get("--surface"), Some(rgb(0x1d1b18)));
-        assert_eq!(light.get("--text"), Some(rgb(0x201e1d)));
-        assert_eq!(dark.get("--text"), Some(rgb(0xf5ead8)));
-        assert_eq!(light.get("--font-sans"), None);
-        assert_eq!(light.get("--space-1"), None);
-        assert_eq!(light.iter().count(), 24);
-        assert_eq!(dark.iter().count(), 24);
+        assert_eq!(light.get("--surface"), Some(rgb(0xf3f4fa)));
+        assert_eq!(dark.get("--surface"), Some(rgb(0x0a0f26)));
+        assert_eq!(light.get("--text"), Some(rgb(0x0f1533)));
+        assert_eq!(dark.get("--text"), Some(rgb(0xeef1fb)));
+        assert_eq!(dark.get("--font-sans"), None);
+        assert_eq!(dark.get("--space-1"), None);
+        assert_eq!(light.iter().count(), 28);
+        assert_eq!(dark.iter().count(), 28);
+    }
+
+    /// Тема окна сменилась — свои цвета без фона берут невыбранное у новой,
+    /// а с фоном тему по-прежнему решает он.
+    #[test]
+    fn the_window_theme_rebases_a_choice_without_a_background() {
+        let (light, dark) = themes();
+        let mut choice = Choice::new(Scheme::Dark);
+        choice.set(Pick::Buttons, Some(rgb(0x2266cc)));
+        choice.rebase(Scheme::Light);
+        let painted = paint(&choice, &light, &dark).expect("выбраны кнопки");
+        assert_eq!(painted.scheme, Scheme::Light);
+        assert_eq!(painted.colors.get("--surface"), light.get("--surface"));
+        choice.set(Pick::Background, Some(rgb(0x0b1d33)));
+        choice.rebase(Scheme::Light);
+        assert_eq!(
+            paint(&choice, &light, &dark).map(|p| p.scheme),
+            Some(Scheme::Dark)
+        );
     }
 
     /// Ничего не выбрано — палитры нет: окно держит цвета программы и тему
-    /// устройства.
+    /// окна.
     #[test]
     fn nothing_chosen_paints_nothing() {
         let (light, dark) = themes();
@@ -980,6 +1050,9 @@ mod tests {
                         }
                         need("--border-strong", &backs, LARGE);
                         need("--focus", &backs, LARGE);
+                        for name in CHARTS {
+                            need(name, &backs, LARGE);
+                        }
                         need("--on-accent", &[get("--accent")], TEXT);
                         need("--on-fill-hover", &[get("--fill-hover")], TEXT);
                         need("--on-fill-muted", &[get("--fill-muted")], TEXT);

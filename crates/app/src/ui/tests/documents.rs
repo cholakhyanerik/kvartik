@@ -1564,7 +1564,7 @@ async fn marked_paid_can_be_returned() {
 
 /// Файлы шрифтов документа — те же байты, что лежат в `public/fonts/`:
 /// раннер тестов раздаёт только свой wasm, а не папку шрифтов сайта.
-const FONT_FILES: [(&str, &[u8]); 11] = [
+const FONT_FILES: [(&str, &[u8]); 8] = [
     (
         "noto-sans-latin-400.ttf",
         include_bytes!("../../../public/fonts/noto-sans-latin-400.ttf"),
@@ -1596,18 +1596,6 @@ const FONT_FILES: [(&str, &[u8]); 11] = [
     (
         "noto-sans-armenian-600.ttf",
         include_bytes!("../../../public/fonts/noto-sans-armenian-600.ttf"),
-    ),
-    (
-        "noto-serif-latin-800.ttf",
-        include_bytes!("../../../public/fonts/noto-serif-latin-800.ttf"),
-    ),
-    (
-        "noto-serif-cyrillic-800.ttf",
-        include_bytes!("../../../public/fonts/noto-serif-cyrillic-800.ttf"),
-    ),
-    (
-        "noto-serif-armenian-800.ttf",
-        include_bytes!("../../../public/fonts/noto-serif-armenian-800.ttf"),
     ),
 ];
 

@@ -2,9 +2,10 @@
    файлом tokens.css и fonts.css окна — одним файлом с хэшем в имени
    (crates/sw/src/landing.rs), — поэтому здесь только переменные tokens.css
    (Правило 4): ни одного цвета литералом, это держит тест
-   crates/app/tests/tokens.rs. Вид — как у окна по дизайну «Kvartik Design»:
-   кремовый фон, круги первого запуска, кнопки пилюлей высотой 56 px,
-   заголовки засечками, «Kvartik» — Caprasimo. Каждая пара «текст на фоне»
+   crates/app/tests/tokens.rs. Цвета и шрифт — как у окна, «Kvartik Night»
+   (задача 168): тёмный всегда — светлой темы у сайта нет (решение человека
+   2026-12-12); раскладка — прежняя до этапа 4 задачи 168: круги первого
+   запуска, кнопки пилюлей высотой 56 px. Каждая пара «текст на фоне»
    здесь — из тех, что тест уже считает: текст и ссылки — на --surface
    и --surface-raised, языки — на --surface-sunken. */
 
@@ -58,7 +59,7 @@ body {
   right: -9rem;
   width: 21.25rem;
   height: 21.25rem;
-  background: var(--decor-olive);
+  background: var(--decor-circle-1);
 }
 
 .decor span:last-child {
@@ -66,7 +67,7 @@ body {
   right: 4.375rem;
   width: 7.5rem;
   height: 7.5rem;
-  background: var(--decor-clay);
+  background: var(--decor-circle-2);
 }
 
 /* Колонка страницы: на телефоне — во всю ширину с полями, на компьютере —
@@ -91,7 +92,7 @@ footer {
 }
 
 .brand {
-  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-2xl);
   line-height: var(--leading-tight);
   color: var(--text);
@@ -235,8 +236,7 @@ html {
 
 h1,
 h2 {
-  font-family: var(--font-serif);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-strong);
   line-height: var(--leading-tight);
   text-wrap: balance;
 }
@@ -749,11 +749,10 @@ footer .links {
 }
 
 /* Цена ключа (задача 35) — на лендинге и на странице «Купить»: крупно,
-   шрифтом «Kvartik» и крупных сумм окна, как суммы на его главном
-   экране. */
+   полужирным, как суммы на главном экране окна. */
 .price {
   margin: 0 0 var(--space-3);
-  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-hero);
   line-height: var(--leading-tight);
 }
@@ -927,9 +926,9 @@ main > .offers + section {
 
 /* Подтверждение ՀՎՀՀ перед оплатой (задача 147): плашкой ключа страницы
    заказа (`--surface-sunken`), номер — крупно и знаками сумм
-   (`--font-display`, табличные цифры), чтобы каждую цифру было видно;
+   (полужирным, табличные цифры), чтобы каждую цифру было видно;
    кнопки — в строку, где не помещаются, одна под другой (`.buy .actions`).
-   Приглушённый текст на этой плашке — 4.9, рамка кнопки — 3.2 (`tokens.css`). */
+   Приглушённый текст на этой плашке — 8.0, рамка кнопки — 3.8 (`tokens.css`). */
 .confirm {
   display: grid;
   gap: var(--space-2);
@@ -943,7 +942,7 @@ main > .offers + section {
 }
 
 .confirm-tin {
-  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
   font-size: var(--font-size-3xl);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -1261,9 +1260,8 @@ main > .offers + section {
 }
 
 .terms tr.month th {
-  font-family: var(--font-serif);
   font-size: var(--font-size-lg);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-strong);
 }
 
 /* Слова о переносе под датой — обычным начертанием, а не жирным ячейки. */

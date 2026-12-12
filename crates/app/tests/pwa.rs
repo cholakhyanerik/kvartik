@@ -168,16 +168,20 @@ fn manifest_makes_the_app_installable() {
 }
 
 /// Значки нарисованы цветами `tokens.css` (`tools/icons.py`): каждый цвет
-/// палитры — смесь `--accent` и `--on-accent` светлой темы, а края
-/// подложки — `--accent` с прозрачностью. Поменяли цвет в `tokens.css`
+/// палитры — смесь подложки `--surface` основной, тёмной темы с одним из
+/// квадратов знака — `--logo-dim` или `--logo-lit` (задача 168), а края
+/// подложки — `--surface` с прозрачностью. Поменяли цвет в `tokens.css`
 /// и не перерисовали значки — красный.
 #[test]
 fn icons_are_painted_with_tokens() {
     let tokens =
         fs::read_to_string(app_dir().join("style/tokens.css")).expect("tokens.css читается");
-    let light = tokens.split("@media").next().expect("светлая тема");
+    let main = tokens
+        .split("\n:root[data-theme")
+        .next()
+        .expect("тёмная тема");
     let color = |name: &str| -> [u8; 3] {
-        let line = light
+        let line = main
             .lines()
             .find(|line| line.trim_start().starts_with(&format!("{name}:")))
             .unwrap_or_else(|| panic!("{name} нет в tokens.css"));
@@ -186,7 +190,8 @@ fn icons_are_painted_with_tokens() {
             |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).expect("шестнадцатеричное");
         [channel(0), channel(2), channel(4)]
     };
-    let (back, front) = (color("--accent"), color("--on-accent"));
+    let back = color("--surface");
+    let fronts = [color("--logo-dim"), color("--logo-lit")];
 
     let dir = app_dir().join("public/icons");
     let mut files: Vec<String> = fs::read_dir(&dir)
@@ -212,25 +217,31 @@ fn icons_are_painted_with_tokens() {
             continue;
         }
         let opaque = |rgb: [u8; 3]| png.palette.contains(&[rgb[0], rgb[1], rgb[2], 255]);
-        if !opaque(back) || !opaque(front) {
-            wrong.push(format!("{name}: нет чистых --accent и --on-accent"));
+        if !opaque(back) || !fronts.iter().all(|&front| opaque(front)) {
+            wrong.push(format!(
+                "{name}: нет чистых --surface, --logo-dim и --logo-lit"
+            ));
         }
         for &[r, g, b, a] in &png.palette {
             if a == 0 {
                 continue;
             }
-            // Доля знака — по каналу, где цвета расходятся сильнее всего.
-            let widest = (0..3)
-                .max_by_key(|&i| back[i].abs_diff(front[i]))
-                .expect("три канала");
-            let share = (f64::from([r, g, b][widest]) - f64::from(back[widest]))
-                / (f64::from(front[widest]) - f64::from(back[widest]));
-            let mixed = (0..3).all(|i| {
-                let expected =
-                    f64::from(back[i]) + (f64::from(front[i]) - f64::from(back[i])) * share;
-                (f64::from([r, g, b][i]) - expected).abs() <= 1.5
-            });
-            if !mixed || !(-0.01..=1.01).contains(&share) {
+            // Смесь подложки с одним из квадратов: доля квадрата — по каналу,
+            // где цвета расходятся сильнее всего.
+            let mixed_with = |front: [u8; 3]| {
+                let widest = (0..3)
+                    .max_by_key(|&i| back[i].abs_diff(front[i]))
+                    .expect("три канала");
+                let share = (f64::from([r, g, b][widest]) - f64::from(back[widest]))
+                    / (f64::from(front[widest]) - f64::from(back[widest]));
+                (-0.01..=1.01).contains(&share)
+                    && (0..3).all(|i| {
+                        let expected =
+                            f64::from(back[i]) + (f64::from(front[i]) - f64::from(back[i])) * share;
+                        (f64::from([r, g, b][i]) - expected).abs() <= 1.5
+                    })
+            };
+            if !fronts.iter().any(|&front| mixed_with(front)) {
                 wrong.push(format!(
                     "{name}: цвет #{r:02x}{g:02x}{b:02x} — не из tokens.css"
                 ));

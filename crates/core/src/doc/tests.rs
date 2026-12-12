@@ -645,7 +645,7 @@ fn only_needed_font_files_are_asked_for() {
         .map(|f| f.name)
         .collect();
     assert!(names.contains(&"noto-sans-cyrillic-400.ttf"), "{names:?}");
-    assert!(names.contains(&"noto-serif-cyrillic-800.ttf"), "{names:?}");
+    assert!(names.contains(&"noto-sans-cyrillic-600.ttf"), "{names:?}");
     assert!(!names.iter().any(|n| n.contains("armenian")), "{names:?}");
     // «ß» из адреса клиента — латиница-1, расширенная не нужна.
     assert!(!names.iter().any(|n| n.contains("latin-ext")), "{names:?}");

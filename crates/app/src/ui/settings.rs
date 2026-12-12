@@ -1,5 +1,6 @@
 //! Настройки (задача 88): выпуск на этом устройстве (задача 41) — у каждого
-//! ИП свой (задача 116), — кружок у курсора и свои цвета окна.
+//! ИП свой (задача 116), — кружок у курсора, тема окна (задача 168) и свои
+//! цвета окна.
 //!
 //! Все — на устройстве (`store/device.rs`), а не в базе: это не данные
 //! человека, и в копию они не идут, как язык окна. Выпуск — потому что
@@ -9,12 +10,18 @@
 //! умолчанию выключен (решение человека 2026-11-09), и лендинг читает ту же
 //! запись: у его страниц кружок тот же.
 //!
-//! Свои цвета — фон, кнопки, текст на кнопках и текст — действуют всегда,
-//! и днём, и ночью: окно пишет на `<html>` всю палитру (`platform::look`),
-//! и тема устройства её не меняет (решение человека 2026-11-09). Какую,
-//! считает ядро (`kvartik_core::theme`): невыбранное — у той темы
-//! программы, к которой ближе фон, производное — дотянуто до порога WCAG,
-//! а плохо читаемую выбранную пару экран называет числом, но цвет применяет.
+//! Тема — «Тёмная / Светлая» (решение человека 2026-12-12): тёмная —
+//! основная, светлая — записью устройства и меткой `data-theme` на `<html>`
+//! (`platform::look::set_theme`); тема по настройке системы больше не
+//! действует. Ставит её главный wasm при открытии ([`Look::start`]), до
+//! первой отрисовки, — это одно чтение записи и один атрибут.
+//!
+//! Свои цвета — фон, кнопки, текст на кнопках и текст — поверх обеих тем:
+//! окно пишет на `<html>` всю палитру (`platform::look`), и тема её не меняет
+//! (решение человека 2026-11-09). Какую, считает ядро (`kvartik_core::theme`):
+//! невыбранное — у той темы программы, к которой ближе фон, а без фона —
+//! у темы окна, производное — дотянуто до порога WCAG, а плохо читаемую
+//! выбранную пару экран называет числом, но цвет применяет.
 //!
 //! Посчитанная палитра лежит в записи устройства целиком, и при открытии
 //! главный wasm только ставит её ([`Look::start`]) — до первой отрисовки,
@@ -25,7 +32,9 @@
 //!
 //! До запуска wasm палитру ставит стиль-копия, который service worker
 //! вписывает в страницу (задача 89, `platform::look`): иначе первый кадр был
-//! бы в цветах программы. Копия идёт вслед за записью устройства ([`copy`]),
+//! бы в цветах программы. У светлой темы без своих цветов копия — её
+//! палитра ([`first_frame`]): страница без метки темы — тёмная. Копия идёт
+//! вслед за записью устройства ([`copy`]),
 //! а читается при открытии одна запись: копия, разошедшаяся с ней — запись
 //! в кэш не удалась, — видна по отметке ссылки, и [`refresh`] её
 //! переписывает. Первый заход и браузер без service worker — в цветах
@@ -39,7 +48,9 @@ use std::cell::RefCell;
 
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::office::Issuing;
-use kvartik_core::theme::{self, Choice, Low, Paint, Pair, Palette, Pick, Record, Rgb, Sheet};
+use kvartik_core::theme::{
+    self, Choice, Low, Paint, Pair, Palette, Pick, Record, Rgb, Scheme, Sheet,
+};
 use leptos::prelude::*;
 
 use crate::platform::look;
@@ -62,10 +73,13 @@ const TOKENS: &str = include_str!("../../style/tokens.css");
 pub struct Look {
     /// Включён ли кружок у курсора.
     cursor: RwSignal<bool>,
+    /// Тема окна (задача 168).
+    theme: RwSignal<Scheme>,
 }
 
 impl Look {
-    /// При открытии, до первой отрисовки: свои цвета — на страницу сразу,
+    /// При открытии, до первой отрисовки: тема — меткой на `<html>`, свои
+    /// цвета — на страницу сразу,
     /// готовой палитрой из записи устройства (`theme::painted`: главному wasm
     /// не нужен ни разбор выбора, ни расчёт — Правило 1); кружок — каким его
     /// оставили. Запись не читается — окно в цветах программы, а экран
@@ -74,6 +88,8 @@ impl Look {
     /// сильнее любого стиля, и до неё ссылка ничего не меняет.
     pub fn start() -> Self {
         let device = Device::new();
+        let theme = device.theme();
+        look::set_theme(theme);
         let record = device.colors();
         if let Some((scheme, colors)) = record.as_deref().and_then(theme::painted) {
             look::put(scheme, &colors);
@@ -82,6 +98,7 @@ impl Look {
         look::show_cursor(on);
         Self {
             cursor: RwSignal::new(on),
+            theme: RwSignal::new(theme),
         }
     }
 
@@ -96,6 +113,17 @@ impl Look {
         Device::new().set_cursor(on);
         look::show_cursor(on);
         self.cursor.set(on);
+    }
+
+    /// Сменить тему: сразу и на этом устройстве. Сигнал — только к другой:
+    /// запись той же будила бы всех, кто за ним следит (CLAUDE.md, Правило 2,
+    /// «Общий сигнал»).
+    fn set_theme(self, scheme: Scheme) {
+        Device::new().set_theme(scheme);
+        look::set_theme(scheme);
+        if self.theme.get_untracked() != scheme {
+            self.theme.set(scheme);
+        }
     }
 }
 
@@ -161,7 +189,9 @@ split! {
             Job::Page(lang, look, backups) => view! { <SettingsPage lang look backups /> }.into_any(),
             Job::Refresh => {
                 let page = look::take_copy();
-                if page.is_some() || Device::new().colors().is_some() {
+                let device = Device::new();
+                let scheme = device.theme();
+                if page.is_some() || device.colors().is_some() || scheme == Scheme::Light {
                     let (light, dark) = themes();
                     let paint = repaint(&light, &dark);
                     // Что в кэше, говорит отметка ссылки, с которой пришла
@@ -169,7 +199,7 @@ split! {
                     COPIER.with_borrow_mut(|copier| {
                         copier.known.get_or_insert(page);
                     });
-                    copy(paint.as_ref());
+                    copy(first_frame(paint.as_ref(), scheme, &light));
                 }
                 ().into_any()
             }
@@ -444,10 +474,24 @@ fn follow(next: Issuing) {
     });
 }
 
-/// Копию палитры — вслед за записью устройства: палитра — стилем в кэш,
-/// `None` — убрать копию. Та, что уже там, второй раз не пишется.
-fn copy(paint: Option<&Paint>) {
-    let sheet = paint.map(Sheet::of);
+/// Копия для первого кадра: свои цвета — их палитра; без них у светлой темы —
+/// палитра светлой темы `tokens.css` без бумаги, как у своих цветов: страница
+/// до wasm без метки темы, и без копии её первый кадр был бы тёмным; у тёмной
+/// — копии нет, страница и так в её цветах.
+fn first_frame(paint: Option<&Paint>, scheme: Scheme, light: &Palette) -> Option<Sheet> {
+    match (paint, scheme) {
+        (Some(paint), _) => Some(Sheet::of(paint)),
+        (None, Scheme::Light) => Some(Sheet::of(&Paint {
+            scheme: Scheme::Light,
+            colors: light.clone(),
+        })),
+        (None, Scheme::Dark) => None,
+    }
+}
+
+/// Копию палитры — вслед за записью устройства: стиль — в кэш, `None` —
+/// убрать копию. Та, что уже там, второй раз не пишется.
+fn copy(sheet: Option<Sheet>) {
     let mark = sheet.as_ref().map(|sheet| sheet.mark.clone());
     let start = COPIER.with_borrow_mut(|copier| {
         if copier.known.as_ref() == Some(&mark) {
@@ -495,7 +539,7 @@ fn repaint(light: &Palette, dark: &Palette) -> Option<Paint> {
             }
             .to_text(),
         ) {
-            copy(Some(&paint));
+            copy(Some(Sheet::of(&paint)));
         }
     }
     Some(paint)
@@ -550,11 +594,8 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
     // показывает то, что стоит на странице.
     let themes = StoredValue::new(themes());
     themes.with_value(|(light, dark)| repaint(light, dark));
-    // Тема устройства — сигналом: экран, показанный однажды, живёт, пока
-    // открыто окно, а устройство меняет тему само. Слежка уходит вместе
-    // с экраном.
-    let scheme = RwSignal::new(look::device_scheme());
-    StoredValue::new_local(look::watch_scheme(move |now| scheme.set(now)));
+    // Тема окна — сигналом `Look`: её меняет переключатель ниже.
+    let scheme = look.theme;
     let record = Device::new().colors().and_then(|text| Record::parse(&text));
     let choice = RwSignal::new(record.as_ref().map_or_else(
         || Choice::new(scheme.get_untracked()),
@@ -579,13 +620,15 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
             None => device.clear_colors(),
         };
         if saved {
-            copy(paint.as_ref());
+            let sheet = themes.with_value(|(light, _)| {
+                first_frame(paint.as_ref(), scheme.get_untracked(), light)
+            });
+            copy(sheet);
         }
         choice.set(next);
         painted.set(paint);
     };
-    // Цвет в строке — тот, что сейчас у окна: своей палитры или темы
-    // устройства.
+    // Цвет в строке — тот, что сейчас у окна: своей палитры или темы окна.
     let shown = move |pick: Pick| {
         painted
             .with(|paint| {
@@ -601,8 +644,8 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
                 })
             })
     };
-    // Выбор, с которого начать: свой — как есть, а пустой — от темы
-    // устройства сейчас, а не той, что была при первом показе экрана.
+    // Выбор, с которого начать: свой — как есть, а пустой — от темы окна
+    // сейчас, а не той, что была при первом показе экрана.
     let current = move || {
         let now = choice.get_untracked();
         if now.is_empty() {
@@ -667,6 +710,40 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
         .collect_view();
 
     let reset_all = move |_| apply(Choice::new(scheme.get_untracked()));
+    // Тема: свои цвета без фона берут невыбранное у темы окна — перекрасить
+    // их под новую; без своих цветов — только копия первого кадра (у светлой
+    // она есть, у тёмной нет).
+    let choose_theme = move |next: Scheme| {
+        look.set_theme(next);
+        let mut own = choice.get_untracked();
+        if own.is_empty() {
+            let sheet = themes.with_value(|(light, _)| first_frame(None, next, light));
+            copy(sheet);
+        } else {
+            own.rebase(next);
+            apply(own);
+        }
+    };
+    let themes_row = [
+        (Scheme::Dark, Key::ThemeDark),
+        (Scheme::Light, Key::ThemeLight),
+    ]
+    .into_iter()
+    .map(|(option, label)| {
+        view! {
+            <label class="choice">
+                <input
+                    type="radio"
+                    name="theme"
+                    value=option.code()
+                    prop:checked=move || scheme.get() == option
+                    on:change=move |_| choose_theme(option)
+                />
+                {tr(lang, label)}
+            </label>
+        }
+    })
+    .collect_view();
     view! {
         // Выпуск — первым: от него зависят номера документов, а кружок
         // и цвета — только вид окна (Правило 14).
@@ -730,6 +807,13 @@ fn SettingsPage(lang: ReadSignal<Lang>, look: Look, backups: Backups) -> impl In
                 </label>
             </li>
         </ul>
+        // Тема — перед своими цветами: свои цвета ложатся поверх неё.
+        <h2>{tr(lang, Key::SettingsTheme)}</h2>
+        <p class="hint">{tr(lang, Key::SettingsThemeHint)}</p>
+        <fieldset class="group theme">
+            <legend class="visually-hidden">{tr(lang, Key::SettingsTheme)}</legend>
+            {themes_row}
+        </fieldset>
         <h2>{tr(lang, Key::SettingsColors)}</h2>
         <p class="hint">{tr(lang, Key::SettingsColorsAbout)}</p>
         <ul class="list colors">{rows}</ul>

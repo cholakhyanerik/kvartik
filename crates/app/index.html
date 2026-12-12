@@ -6,9 +6,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Тёмная тема с первого кадра: без этого браузер успевает показать
-         белый фон, пока не пришёл CSS. -->
-    <meta name="color-scheme" content="light dark" />
+    <!-- Тема первого кадра — тёмная, основная (задача 168): без мета-тега
+         браузер успевает показать белый фон, пока не пришёл CSS. У выбравшего
+         светлую тему service worker ставит сюда её вместе с копией палитры
+         (`sw.js`, `platform/look.rs`). -->
+    <meta name="color-scheme" content="dark" />
     <!-- Поисковикам — лендинг, а не программа (задача 34): текст её
          страницы рисует wasm, и в поиске она была бы пустой «Kvartik»
          рядом со страницами лендинга. Закрыть её в robots.txt нельзя:
@@ -65,9 +67,10 @@
          тот встаёт на его место (на компьютере — со сдвигом на полполосы
          прокрутки, если она есть). Слов на языке здесь нет — язык знает
          только wasm, — и окно снимает этот кадр, когда встаёт
-         (src/main.rs). Знак — системным шрифтом, а не своим: свой — запрос
-         рядом со скачиванием wasm, и рабочий экран его оплачивал (стиль
-         `.boot` в style/base.css, замер — docs/measurements.md, 0.0.117). -->
-    <div class="boot" aria-hidden="true"><p class="brand">Kvartik</p></div>
+         (src/main.rs). Знак — четыре квадрата CSS (задача 168, `ui::icon::logo`),
+         слово — системным шрифтом, а не своим: свой — запрос рядом со
+         скачиванием wasm, и рабочий экран его оплачивал (стиль `.boot`
+         в style/base.css, замер — docs/measurements.md, 0.0.117). -->
+    <div class="boot" aria-hidden="true"><p class="brand"><span class="logo"><span></span><span></span><span></span><span></span></span>Kvartik</p></div>
   </body>
 </html>

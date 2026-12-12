@@ -1,13 +1,14 @@
 //! Свои цвета на странице (задача 88): палитра человека — переменными на
-//! `<html>` — и тема устройства. Что за палитра, решает ядро
-//! (`kvartik_core::theme`), а здесь — только поставить её и снять.
+//! `<html>` — и тема окна, тёмная или светлая (задача 168). Что за палитра,
+//! решает ядро (`kvartik_core::theme`), а здесь — только поставить её
+//! и снять.
 //!
 //! Переменные — через CSSOM (`style.setProperty`): атрибут `style`
 //! в разметке CSP сайта не пускает, а CSSOM — пускает (CLAUDE.md,
 //! Правило 6). Свойство на самом `<html>` сильнее обеих тем `tokens.css`,
-//! и тёмная тема устройства палитру человека не перебивает — так и задумано
-//! (решение человека 2026-11-09). С ней — `color-scheme`: полосы прокрутки
-//! и поля дат браузер рисует в тон выбранной палитре, а не теме устройства.
+//! и тема окна палитру человека не перебивает — так и задумано (решение
+//! человека 2026-11-09). С ней — `color-scheme`: полосы прокрутки и поля дат
+//! браузер рисует в тон выбранной палитре, а не теме окна.
 //!
 //! Первый кадр, до wasm, палитру берёт у service worker (задача 89): окно
 //! кладёт копию палитры стилем (`kvartik_core::theme::Sheet`) в кэш
@@ -21,13 +22,14 @@
 //! каждом переходе, а соединение с базой из service worker мешало бы её новой
 //! версии (`.claude/rules/pitfalls/indexeddb.md`, «Старая вкладка молча держит
 //! базу»). Первый заход и браузер без service worker — без ссылки: страница в
-//! цветах программы, как до 0.0.156.
+//! цветах программы, как до 0.0.156. Светлая тема без своих цветов — тоже
+//! копией: её палитрой (`ui/settings.rs`, `first_frame`), иначе первый кадр
+//! у выбравшего её был бы тёмным.
 
 use js_sys::{Object, Reflect};
 use kvartik_core::theme::{Paint, Scheme, Sheet};
 use wasm_bindgen::JsCast;
-use wasm_bindgen::closure::Closure;
-use web_sys::{Cache, CssStyleDeclaration, HtmlElement, MediaQueryList, Response, ResponseInit};
+use web_sys::{Cache, CssStyleDeclaration, HtmlElement, Response, ResponseInit};
 
 /// Кэш копии палитры. Не сборки: имя не начинается с `kvartik-`, и новая
 /// версия программы, встав, его не удаляет (`activate` в `sw.js`), — иначе
@@ -42,56 +44,22 @@ const COPY_FILE: &str = "look.css";
 const COPY_SCHEME: &str = "Kvartik-Scheme";
 const COPY_MARK: &str = "Kvartik-Mark";
 
-/// Вопрос о тёмной теме устройства.
-fn dark_query() -> Option<MediaQueryList> {
-    web_sys::window()?
-        .match_media("(prefers-color-scheme: dark)")
-        .ok()
-        .flatten()
-}
-
-fn scheme_of(query: Option<&MediaQueryList>) -> Scheme {
-    if query.is_some_and(MediaQueryList::matches) {
-        Scheme::Dark
-    } else {
-        Scheme::Light
-    }
-}
-
-/// Тема устройства сейчас (`prefers-color-scheme`). Не сказало — светлая:
-/// так у стилей, тёмная там только по запросу.
-pub fn device_scheme() -> Scheme {
-    scheme_of(dark_query().as_ref())
-}
-
-/// Слежка за темой устройства: пока ручка жива, `changed` зовётся с новой
-/// темой. Устройство меняет её само — вечером, по расписанию, — и экран,
-/// показанный однажды, иначе остался бы с цветами прежней. Событие `change`
-/// у `matchMedia`, а не опрос: в покое работы нет (Правило 1).
-pub struct SchemeWatch {
-    query: MediaQueryList,
-    callback: Closure<dyn FnMut()>,
-}
-
-impl Drop for SchemeWatch {
-    fn drop(&mut self) {
-        let _ = self
-            .query
-            .remove_event_listener_with_callback("change", self.callback.as_ref().unchecked_ref());
-    }
-}
-
-/// Следить за темой устройства; `None` — браузер о ней не говорит.
-pub fn watch_scheme(changed: impl Fn(Scheme) + 'static) -> Option<SchemeWatch> {
-    let query = dark_query()?;
-    let callback = Closure::<dyn FnMut()>::new({
-        let query = query.clone();
-        move || changed(scheme_of(Some(&query)))
-    });
-    query
-        .add_event_listener_with_callback("change", callback.as_ref().unchecked_ref())
-        .ok()?;
-    Some(SchemeWatch { query, callback })
+/// Тема окна (задача 168) — меткой `data-theme="light"` на `<html>`: у
+/// светлой темы она есть, у тёмной — основной — её нет. Какие цвета у
+/// каждой, решает `tokens.css` (`:root` и `:root[data-theme="light"]`),
+/// а не этот код; тема по настройке системы не действует (решение человека
+/// 2026-12-12). Как кружок у курсора — атрибутом, а не разметкой окна.
+pub fn set_theme(scheme: Scheme) {
+    let Some(root) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.document_element())
+    else {
+        return;
+    };
+    let _ = match scheme {
+        Scheme::Light => root.set_attribute("data-theme", Scheme::Light.code()),
+        Scheme::Dark => root.remove_attribute("data-theme"),
+    };
 }
 
 /// Поставить палитру из записи устройства при открытии
@@ -125,7 +93,7 @@ pub fn show_cursor(on: bool) {
 }
 
 /// Поставить палитру на страницу — или, `None`, снять её: окно снова в цветах
-/// программы и в теме устройства. Переменные новой палитры ставятся поверх
+/// программы и в своей теме. Переменные новой палитры ставятся поверх
 /// прежних, без снятия: между ними окно не мигает цветами программы.
 pub fn paint(palette: Option<&Paint>) {
     let Some(style) = root_style() else {

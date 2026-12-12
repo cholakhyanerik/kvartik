@@ -186,16 +186,25 @@ fn accept(event: &JsValue, frame: &web_sys::HtmlElement, origin: &str) -> Option
     FromFrame::parse(&get(event, "data")?.as_string()?)
 }
 
-/// Свои цвета окна — рамке, как их ставит окно (`theme::painted`).
+/// Свои цвета окна — рамке, как их ставит окно (`theme::painted`). Своих нет,
+/// а тема окна светлая (задача 168), — одна тема, без переменных: рамка
+/// ставит её той же меткой, что окно, и цвета берёт у своего `tokens.css`.
+/// Тёмная — основная у обоих, и тогда рамке нечего сказать.
 fn colors() -> Option<Colors> {
-    let record = Device::new().colors()?;
-    let (scheme, vars) = theme::painted(&record)?;
-    Some(Colors {
-        scheme: scheme.code().to_owned(),
-        vars: vars
-            .into_iter()
-            .map(|(name, color)| (name.to_owned(), color.to_owned()))
-            .collect(),
+    let device = Device::new();
+    let record = device.colors();
+    if let Some((scheme, vars)) = record.as_deref().and_then(theme::painted) {
+        return Some(Colors {
+            scheme: scheme.code().to_owned(),
+            vars: vars
+                .into_iter()
+                .map(|(name, color)| (name.to_owned(), color.to_owned()))
+                .collect(),
+        });
+    }
+    (device.theme() == theme::Scheme::Light).then(|| Colors {
+        scheme: theme::Scheme::Light.code().to_owned(),
+        vars: Vec::new(),
     })
 }
 

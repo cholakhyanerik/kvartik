@@ -2,31 +2,36 @@
    (Правило 4). Остальной CSS и Rust берут их только через var(--…): цвет
    литералом вне этого файла не пройдёт тест crates/app/tests/tokens.rs.
 
-   Палитра — из дизайна «Kvartik Design» (решение человека 2026-10-14):
-   кремовый фон, терракотовый акцент, оливковый второй цвет. Где пара
-   дизайна не держала порог, цвет сдвинут, а не порог: главная кнопка —
-   #a85b27 вместо #b2622d (светлый текст на ней — 4.1:1), рамка поля —
-   #82796a вместо #dcd3c4 (1.3:1 на фоне поля).
+   Палитра — из дизайна «Kvartik Night» (задача 168, решение человека
+   2026-12-12; текстом — docs/design/kvartik-night.md): ночной синий фон,
+   индиго-акцент, второй цвет графиков — голубой. Цвета обеих тем и их
+   наименьший контраст — со стр. 3 дизайна; ролям, которых там нет
+   (кружки клиентов, напоминание, заливки под мышью, украшения), цвета
+   подобраны в духе палитры с тем же порогом.
 
-   Две темы: светлая и тёмная — по настройке системы (prefers-color-scheme;
-   решение человека 2026-10-11). В дизайне тёмной нет, и она собрана из тех
-   же оттенков: фон — тёмные тона нейтральной гаммы, акцент и статусы —
-   светлые тона своих гамм. Каждый цвет светлой темы обязан быть и в тёмной:
-   иначе тёмная взяла бы светлый цвет на тёмном фоне.
+   Две темы: тёмная — основная, `:root`; светлая — `:root[data-theme="light"]`,
+   по выбору «Тёмная / Светлая» в настройках (запись устройства; метку на
+   <html> ставит окно — `platform/look.rs`). Тема по настройке системы не
+   действует (решение человека 2026-12-12), поэтому `@media` в этом файле нет
+   вовсе — это держит тест. Сайт — всегда тёмный: метки он не ставит.
+   Каждый цвет тёмной темы обязан быть и в светлой: иначе светлая взяла бы
+   тёмный цвет на светлом фоне.
 
    Цвет — только #rrggbb, без прозрачности: контраст полупрозрачного цвета
    зависит от того, что под ним, и тест его посчитать не может.
 
    Имя цвета говорит, с чем он обязан контрастировать (WCAG 2.1, тест
    перебирает все сочетания в обеих темах):
-     --surface…           фоны: страница, карточка, поле ввода;
+     --surface…           фоны: страница, карточка, поле ввода, меню;
      --text…, …-text      текст: 4.5:1 на каждом фоне;
      --fill-…             заливка плашки или карточки, на которой свой текст;
      --on-X               текст на заливке --X: 4.5:1 на ней;
      --on-X-…             второй текст на той же заливке: --on-fill-paper-muted;
      --border-strong,     рамки полей и кнопок, кольцо фокуса, заливка
-     --focus, --accent    кнопки: 3:1 на каждом фоне (WCAG 1.4.11);
-     --border, --decor-…  разделитель и украшение: без порога.
+     --focus, --accent,   кнопки, линии и столбцы графиков: 3:1 на каждом
+     --chart-…            фоне (WCAG 1.4.11);
+     --border, --decor-…, разделитель, украшение и знак Kvartik: без порога
+     --logo-…             (у знака его нет и в WCAG, 1.4.11).
    В комментарии у цвета — его коэффициенты, округлённые вниз; тест
    сверяет и их, так что число в комментарии не устаревает молча.
    Не проходит порог — менять цвет, а не порог.
@@ -37,75 +42,92 @@
 :root {
   /* Встроенные части браузера (полосы прокрутки, поля дат) берут тему
      отсюда же. */
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  /* Фоны: страница, карточка и поле ввода, утопленная дорожка. */
-  --surface: #f5ead8;
-  --surface-raised: #f9f4ed;
-  --surface-sunken: #ebddc5;
+  /* Фоны: страница и меню, карточка, поле ввода и дорожка, всплывающее —
+     меню выбора и подсказка. */
+  --surface: #0a0f26;
+  --surface-raised: #111938;
+  --surface-sunken: #0d1431;
+  --surface-overlay: #18224a;
 
   /* Текст. */
-  --text: #201e1d; /* 13.9 на surface; 15.1 на surface-raised; 12.3 на surface-sunken */
-  --text-muted: #645c50; /* 5.5 на surface; 6.0 на surface-raised; 4.9 на surface-sunken */
+  --text: #eef1fb; /* 16.7 на surface; 15.2 на surface-raised; 16.0 на surface-sunken; 13.6 на surface-overlay */
+  --text-muted: #a3acca; /* 8.3 на surface; 7.6 на surface-raised; 8.0 на surface-sunken; 6.8 на surface-overlay */
 
   /* Рамки. */
-  --border: #dcd3c4;
-  --border-strong: #82796a; /* 3.6 на surface; 3.9 на surface-raised; 3.2 на surface-sunken */
-  --focus: #b2622d; /* 3.7 на surface; 4.1 на surface-raised; 3.3 на surface-sunken */
+  --border: #212b54;
+  --border-strong: #6672a3; /* 4.0 на surface; 3.6 на surface-raised; 3.8 на surface-sunken; 3.2 на surface-overlay */
+  --focus: #9d92ff; /* 7.2 на surface; 6.5 на surface-raised; 6.8 на surface-sunken; 5.8 на surface-overlay */
 
   /* Акцент: главная кнопка и ссылки. */
-  --accent: #a85b27; /* 4.2 на surface; 4.5 на surface-raised; 3.7 на surface-sunken */
-  --on-accent: #fffaf3; /* 4.8 на accent */
-  --accent-text: #8c491a; /* 5.7 на surface; 6.2 на surface-raised; 5.0 на surface-sunken */
+  --accent: #6b5cf0; /* 3.9 на surface; 3.6 на surface-raised; 3.8 на surface-sunken; 3.2 на surface-overlay */
+  --on-accent: #ffffff; /* 4.7 на accent */
+  --accent-text: #a69dff; /* 8.0 на surface; 7.2 на surface-raised; 7.6 на surface-sunken; 6.5 на surface-overlay */
 
-  /* Слова о сделанном, о том, что требует внимания, и об ошибке. */
-  --success-text: #56633f; /* 5.4 на surface; 5.9 на surface-raised; 4.8 на surface-sunken */
-  --warning-text: #7a3f15; /* 6.9 на surface; 7.5 на surface-raised; 6.1 на surface-sunken */
-  --danger-text: #a3301f; /* 5.8 на surface; 6.3 на surface-raised; 5.2 на surface-sunken */
+  /* Слова о сделанном, о том, что требует внимания, об ошибке и сведения. */
+  --success-text: #4fd69c; /* 10.3 на surface; 9.3 на surface-raised; 9.8 на surface-sunken; 8.3 на surface-overlay */
+  --warning-text: #f2bd5b; /* 11.0 на surface; 10.0 на surface-raised; 10.5 на surface-sunken; 8.9 на surface-overlay */
+  --danger-text: #ff8593; /* 8.1 на surface; 7.4 на surface-raised; 7.7 на surface-sunken; 6.6 на surface-overlay */
+  --info-text: #6cc8f2; /* 10.0 на surface; 9.1 на surface-raised; 9.6 на surface-sunken; 8.1 на surface-overlay */
 
-  /* Плашки статуса документа: ждёт оплаты, просрочен, готов, черновик. */
-  --fill-waiting: #ffe1d0;
-  --on-fill-waiting: #643312; /* 8.3 на fill-waiting */
-  --fill-late: #8c491a;
-  --on-fill-late: #fff2eb; /* 6.2 на fill-late */
-  --fill-done: #e1eecc;
-  --on-fill-done: #3d472b; /* 8.1 на fill-done */
-  --fill-muted: #eee7db;
-  --on-fill-muted: #474238; /* 8.1 на fill-muted */
+  /* Плашки статуса документа: ждёт оплаты, просрочен, оплачен, черновик,
+     подписан. */
+  --fill-waiting: #3b2c0f;
+  --on-fill-waiting: #f7c76d; /* 8.5 на fill-waiting */
+  --fill-late: #47182a;
+  --on-fill-late: #ffa3ae; /* 7.7 на fill-late */
+  --fill-done: #0e3a2e;
+  --on-fill-done: #6fe3ae; /* 7.9 на fill-done */
+  --fill-muted: #1e2750;
+  --on-fill-muted: #c6cce4; /* 9.0 на fill-muted */
+  --fill-info: #0f2f48;
+  --on-fill-info: #8fd6f7; /* 8.6 на fill-info */
 
   /* Карточка, которая просит действия: напоминание о копии. */
-  --fill-notice: #ffe1d0;
-  --on-fill-notice: #402310; /* 11.5 на fill-notice */
+  --fill-notice: #3b2c0f;
+  --on-fill-notice: #f7c76d; /* 8.5 на fill-notice */
 
-  /* Открытый раздел в меню на компьютере. */
-  --fill-selected: #ffe1d0;
-  --on-fill-selected: #402310; /* 11.5 на fill-selected */
+  /* Открытый раздел в меню. */
+  --fill-selected: #1f2a57;
+  --on-fill-selected: #ffffff; /* 13.7 на fill-selected */
 
   /* Кружки с инициалами клиентов — четыре оттенка — и карточка ИП
      в профиле. */
-  --fill-avatar-1: #ccdbb2;
-  --on-fill-avatar-1: #272e1b; /* 9.6 на fill-avatar-1 */
-  --fill-avatar-2: #ffc6a5;
-  --on-fill-avatar-2: #402310; /* 9.4 на fill-avatar-2 */
-  --fill-avatar-3: #dcd3c4;
-  --on-fill-avatar-3: #2e2b25; /* 9.5 на fill-avatar-3 */
-  --fill-avatar-4: #e1eecc;
-  --on-fill-avatar-4: #272e1b; /* 11.5 на fill-avatar-4 */
-  --fill-identity: #e1eecc;
-  --on-fill-identity: #272e1b; /* 11.5 на fill-identity */
+  --fill-avatar-1: #2b2475;
+  --on-fill-avatar-1: #f1efff; /* 11.4 на fill-avatar-1 */
+  --fill-avatar-2: #0f2f48;
+  --on-fill-avatar-2: #8fd6f7; /* 8.6 на fill-avatar-2 */
+  --fill-avatar-3: #1e2750;
+  --on-fill-avatar-3: #c6cce4; /* 9.0 на fill-avatar-3 */
+  --fill-avatar-4: #2e3577;
+  --on-fill-avatar-4: #ffffff; /* 11.1 на fill-avatar-4 */
+  --fill-identity: #1f2a57;
+  --on-fill-identity: #ffffff; /* 13.7 на fill-identity */
 
-  /* Главная карточка экрана — оливковая, с кругом-украшением. */
-  --fill-hero: #56633f;
-  --on-fill-hero: #f0fae1; /* 5.9 на fill-hero */
-  --decor-hero: #728157;
+  /* Главная карточка экрана — индиго, с кругом-украшением. */
+  --fill-hero: #2b2475;
+  --on-fill-hero: #f1efff; /* 11.4 на fill-hero */
+  --decor-hero: #3a3196;
 
-  /* Круги первого запуска — только украшают и под текст не заходят. */
-  --decor-olive: #ccdbb2;
-  --decor-clay: #ffc6a5;
+  /* Круги первого запуска и лендинга — только украшают и под текст не
+     заходят. */
+  --decor-circle-1: #1f2a57;
+  --decor-circle-2: #0f2f48;
 
-  /* Бумага — превью счёта и акта (задача 12): белый лист и в тёмной теме,
+  /* Графики: доход и расход (стр. 3 дизайна). */
+  --chart-1: #7b6ef6; /* 4.8 на surface; 4.4 на surface-raised; 4.6 на surface-sunken; 3.9 на surface-overlay */
+  --chart-2: #38b6ea; /* 8.1 на surface; 7.4 на surface-raised; 7.7 на surface-sunken; 6.6 на surface-overlay */
+
+  /* Знак Kvartik — четыре квадрата, светится один: квартал из четырёх
+     (стр. 2 дизайна). Цвета — его, светящийся — тон графика дохода. */
+  --logo-dim: #2e3577;
+  --logo-lit: #7b6ef6;
+
+  /* Бумага — превью счёта и акта (задача 12): белый лист в обеих темах,
      как сам PDF. Цвета текста и линий — те, что пишет PDF (`doc::pdf::rgb`
-     в ядре), и тест tests/tokens.rs сверяет, что это одни и те же числа. */
+     в ядре), и тест tests/tokens.rs сверяет, что это одни и те же числа.
+     Новый акцент бумаги — этап 3 задачи 168, вместе с PDF. */
   --fill-paper: #ffffff;
   --on-fill-paper: #201e1d; /* 16.6 на fill-paper */
   --on-fill-paper-muted: #645c50; /* 6.5 на fill-paper */
@@ -114,30 +136,26 @@
 
   /* Заливка кнопки под мышью (задача 86): растекается из точки, где
      наведён курсор, и подпись «перелистывается» на свой цвет. Главная —
-     темнее акцента, второстепенная — тоном напоминаний. */
-  --fill-hover: #8c491a;
-  --on-fill-hover: #fffaf3; /* 6.5 на fill-hover */
-  --fill-hover-soft: #ffe1d0;
-  --on-fill-hover-soft: #402310; /* 11.5 на fill-hover-soft */
+     на шаг глубже акцента, второстепенная — тоном открытого раздела. */
+  --fill-hover: #5847e3;
+  --on-fill-hover: #ffffff; /* 6.1 на fill-hover */
+  --fill-hover-soft: #1f2a57;
+  --on-fill-hover-soft: #ffffff; /* 13.7 на fill-hover-soft */
 
   /* Кружок у курсора мыши и блик на карточке: только украшают — стрелка
      системы остаётся. Кружок рисуется разницей с тем, что под ним
      (`mix-blend-mode: difference`), и белый у него обращает цвет. */
   --decor-cursor: #ffffff;
-  --decor-glare: #ffffff;
+  --decor-glare: #a3acca;
 
-  /* Шрифты (fonts.css): текст — Noto Sans, заголовки — Noto Serif, крупные
-     суммы и «Kvartik» — Caprasimo. Системные — пока файл не пришёл и для
-     знаков, которых в нём нет. Начертаний у текста два, у заголовков одно:
-     другой вес браузер нарисовал бы утолщением, а это выглядит грязно.
-     У крупного шрифта следом идут заголовки: ֏ в Caprasimo нет, а жирный
-     Noto Serif Armenian ближе к нему, чем тонкий Noto Sans. */
+  /* Шрифт (fonts.css) — один: Noto Sans и Noto Sans Armenian, 400 и 600
+     (стр. 3 дизайна): у «Kvartik Night» строгий гротеск, и Noto Serif
+     с Caprasimo ушли (задача 168). Системный — пока файл не пришёл и для
+     знаков, которых в нём нет. Другого веса нет: его браузер нарисовал бы
+     утолщением, а это выглядит грязно. */
   --font-sans: "Kvartik Sans", system-ui, sans-serif;
-  --font-serif: "Kvartik Serif", "Kvartik Sans", serif;
-  --font-display: "Kvartik Display", "Kvartik Serif", "Kvartik Sans", serif;
   --weight-regular: 400;
   --weight-strong: 600;
-  --weight-heading: 800;
 
   /* Размеры текста. В rem: человек, увеличивший шрифт в системе, получает
      крупнее всё окно. */
@@ -184,7 +202,7 @@
      времени, и новое читается сразу, а движение досматривается краем
      глаза. У того, кто выключил анимацию в системе, движения нет вовсе:
      стили движения — внутри `prefers-reduced-motion: no-preference`
-     (base.css, landing.css), а здесь одна @media — тёмная тема. */
+     (base.css, landing.css), а здесь `@media` нет. */
   --motion-duration: 0.5s;
   --motion-follow: calc(var(--motion-duration) * 0.4);
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -211,72 +229,82 @@
   --pull-y: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #1d1b18;
-    --surface-raised: #2a2722;
-    --surface-sunken: #141210;
+:root[data-theme="light"] {
+  color-scheme: light;
 
-    --text: #f5ead8; /* 14.4 на surface; 12.4 на surface-raised; 15.7 на surface-sunken */
-    --text-muted: #c0b6a5; /* 8.5 на surface; 7.4 на surface-raised; 9.3 на surface-sunken */
+  --surface: #f3f4fa;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eceef7;
+  --surface-overlay: #ffffff;
 
-    --border: #3d3830;
-    --border-strong: #8a8172; /* 4.4 на surface; 3.8 на surface-raised; 4.8 на surface-sunken */
-    --focus: #f6a06b; /* 8.3 на surface; 7.1 на surface-raised; 9.0 на surface-sunken */
+  --text: #0f1533; /* 16.2 на surface; 17.8 на surface-raised; 15.4 на surface-sunken; 17.8 на surface-overlay */
+  --text-muted: #515a78; /* 6.2 на surface; 6.8 на surface-raised; 5.8 на surface-sunken; 6.8 на surface-overlay */
 
-    --accent: #e9915a; /* 7.0 на surface; 6.1 на surface-raised; 7.7 на surface-sunken */
-    --on-accent: #1d1b18; /* 7.0 на accent */
-    --accent-text: #f6a06b; /* 8.3 на surface; 7.1 на surface-raised; 9.0 на surface-sunken */
+  --border: #dfe3f0;
+  --border-strong: #7d86a5; /* 3.2 на surface; 3.6 на surface-raised; 3.1 на surface-sunken; 3.6 на surface-overlay */
+  --focus: #5b4be6; /* 5.3 на surface; 5.8 на surface-raised; 5.0 на surface-sunken; 5.8 на surface-overlay */
 
-    --success-text: #aebf92; /* 8.7 на surface; 7.5 на surface-raised; 9.4 на surface-sunken */
-    --warning-text: #ffc6a5; /* 11.3 на surface; 9.8 на surface-raised; 12.3 на surface-sunken */
-    --danger-text: #ff9b87; /* 8.4 на surface; 7.2 на surface-raised; 9.1 на surface-sunken */
+  --accent: #5847e3; /* 5.5 на surface; 6.1 на surface-raised; 5.2 на surface-sunken; 6.1 на surface-overlay */
+  --on-accent: #ffffff; /* 6.1 на accent */
+  --accent-text: #4a39d2; /* 6.8 на surface; 7.4 на surface-raised; 6.4 на surface-sunken; 7.4 на surface-overlay */
 
-    --fill-waiting: #4d2b15;
-    --on-fill-waiting: #ffd9c2; /* 9.5 на fill-waiting */
-    --fill-late: #f6a06b;
-    --on-fill-late: #2b1608; /* 8.3 на fill-late */
-    --fill-done: #34402a;
-    --on-fill-done: #e1eecc; /* 9.0 на fill-done */
-    --fill-muted: #3a3630;
-    --on-fill-muted: #eee7db; /* 9.7 на fill-muted */
+  --success-text: #13744a; /* 5.2 на surface; 5.7 на surface-raised; 5.0 на surface-sunken; 5.7 на surface-overlay */
+  --warning-text: #875400; /* 5.8 на surface; 6.3 на surface-raised; 5.4 на surface-sunken; 6.3 на surface-overlay */
+  --danger-text: #bf2338; /* 5.4 на surface; 5.9 на surface-raised; 5.1 на surface-sunken; 5.9 на surface-overlay */
+  --info-text: #0f6694; /* 5.7 на surface; 6.2 на surface-raised; 5.4 на surface-sunken; 6.2 на surface-overlay */
 
-    --fill-notice: #4d2b15;
-    --on-fill-notice: #ffe1d0; /* 10.1 на fill-notice */
+  --fill-waiting: #fcefd2;
+  --on-fill-waiting: #6b4300; /* 7.5 на fill-waiting */
+  --fill-late: #fde3e7;
+  --on-fill-late: #9a1b2f; /* 6.7 на fill-late */
+  --fill-done: #ddf4e8;
+  --on-fill-done: #0f5c3a; /* 6.9 на fill-done */
+  --fill-muted: #eceef7;
+  --on-fill-muted: #3d4563; /* 8.1 на fill-muted */
+  --fill-info: #e0f1fb;
+  --on-fill-info: #0c5277; /* 7.2 на fill-info */
 
-    --fill-selected: #4d2b15;
-    --on-fill-selected: #ffe1d0; /* 10.1 на fill-selected */
+  --fill-notice: #fcefd2;
+  --on-fill-notice: #6b4300; /* 7.5 на fill-notice */
 
-    --fill-avatar-1: #56633f;
-    --on-fill-avatar-1: #f0fae1; /* 5.9 на fill-avatar-1 */
-    --fill-avatar-2: #8c491a;
-    --on-fill-avatar-2: #fff2eb; /* 6.2 на fill-avatar-2 */
-    --fill-avatar-3: #645c50;
-    --on-fill-avatar-3: #f9f4ed; /* 6.0 на fill-avatar-3 */
-    --fill-avatar-4: #3d472b;
-    --on-fill-avatar-4: #e1eecc; /* 8.1 на fill-avatar-4 */
-    --fill-identity: #34402a;
-    --on-fill-identity: #e1eecc; /* 9.0 на fill-identity */
+  --fill-selected: #ebe8ff;
+  --on-fill-selected: #2a1f8f; /* 10.3 на fill-selected */
 
-    --fill-hero: #3d472b;
-    --on-fill-hero: #f0fae1; /* 9.1 на fill-hero */
-    --decor-hero: #4a5636;
+  --fill-avatar-1: #ebe8ff;
+  --on-fill-avatar-1: #2a1f8f; /* 10.3 на fill-avatar-1 */
+  --fill-avatar-2: #e0f1fb;
+  --on-fill-avatar-2: #0c5277; /* 7.2 на fill-avatar-2 */
+  --fill-avatar-3: #eceef7;
+  --on-fill-avatar-3: #3d4563; /* 8.1 на fill-avatar-3 */
+  --fill-avatar-4: #c9c3ff;
+  --on-fill-avatar-4: #2a1f8f; /* 7.5 на fill-avatar-4 */
+  --fill-identity: #ebe8ff;
+  --on-fill-identity: #2a1f8f; /* 10.3 на fill-identity */
 
-    --decor-olive: #34402a;
-    --decor-clay: #4d2b15;
+  --fill-hero: #3f2fd1;
+  --on-fill-hero: #ffffff; /* 8.2 на fill-hero */
+  --decor-hero: #5847e3;
 
-    --fill-paper: #ffffff;
-    --on-fill-paper: #201e1d; /* 16.6 на fill-paper */
-    --on-fill-paper-muted: #645c50; /* 6.5 на fill-paper */
-    --on-fill-paper-accent: #8c491a; /* 6.8 на fill-paper */
-    --decor-paper-rule: #dcd3c4;
+  --decor-circle-1: #ebe8ff;
+  --decor-circle-2: #e0f1fb;
 
-    --fill-hover: #f6a06b;
-    --on-fill-hover: #1d1b18; /* 8.3 на fill-hover */
-    --fill-hover-soft: #4d2b15;
-    --on-fill-hover-soft: #ffe1d0; /* 10.1 на fill-hover-soft */
+  --chart-1: #5847e3; /* 5.5 на surface; 6.1 на surface-raised; 5.2 на surface-sunken; 6.1 на surface-overlay */
+  --chart-2: #1683b8; /* 3.8 на surface; 4.2 на surface-raised; 3.6 на surface-sunken; 4.2 на surface-overlay */
 
-    --decor-cursor: #ffffff;
-    --decor-glare: #c0b6a5;
-  }
+  --logo-dim: #c9c3ff;
+  --logo-lit: #5847e3;
+
+  --fill-paper: #ffffff;
+  --on-fill-paper: #201e1d; /* 16.6 на fill-paper */
+  --on-fill-paper-muted: #645c50; /* 6.5 на fill-paper */
+  --on-fill-paper-accent: #8c491a; /* 6.8 на fill-paper */
+  --decor-paper-rule: #dcd3c4;
+
+  --fill-hover: #4a39d2;
+  --on-fill-hover: #ffffff; /* 7.4 на fill-hover */
+  --fill-hover-soft: #ebe8ff;
+  --on-fill-hover-soft: #2a1f8f; /* 10.3 на fill-hover-soft */
+
+  --decor-cursor: #ffffff;
+  --decor-glare: #ffffff;
 }

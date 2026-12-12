@@ -3,7 +3,9 @@
 //! присылает окно (`frame::Colors`, проверены ядром), а ставятся они, как
 //! в окне, через CSSOM (`style.setProperty`): атрибут `style` CSP не пускает
 //! (CLAUDE.md, Правило 6). Без своих цветов рамка — в палитре программы
-//! и теме устройства, как окно.
+//! и теме окна (задача 168): светлую окно присылает темой без переменных,
+//! и рамка ставит ту же метку `data-theme="light"` на свой `<html>`, что
+//! окно на своё; тёмная — основная у обоих.
 
 use std::cell::RefCell;
 
@@ -29,6 +31,10 @@ fn root() -> Option<HtmlElement> {
 pub fn put(colors: Option<&Colors>) {
     let Some(root) = root() else {
         return;
+    };
+    let _ = match colors {
+        Some(colors) if colors.scheme == "light" => root.set_attribute("data-theme", "light"),
+        _ => root.remove_attribute("data-theme"),
     };
     let style = root.style();
     SET.with_borrow_mut(|set| {
