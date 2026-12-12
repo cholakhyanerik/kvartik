@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.274",
+      "date": "2026-12-12",
+      "hy": [
+        "Ընտրացանկում «Հաշիվներ և ակտեր»-ի կողքին վճարման սպասող հաշիվների թիվը հիմա երևում է առաջին իսկ հաշվից հետո՝ նաև ծրագիրն առաջին անգամ բացելիս, և ոչ միայն էջը վերաբեռնելուց հետո։"
+      ],
+      "ru": [
+        "Число счетов, которые ждут оплаты, у «Счетов и актов» в меню появляется сразу после первого счёта\u00a0— и когда программу открыли впервые, а не только после перезагрузки страницы."
+      ],
+      "en": [
+        "The number of invoices awaiting payment beside “Invoices and acts” in the menu now appears right after the very first invoice\u00a0— also when the program is opened for the first time, not only after reloading the page."
+      ]
+    },
+    {
       "version": "0.0.273",
       "date": "2026-12-12",
       "hy": [
@@ -278,19 +291,6 @@
       ],
       "en": [
         "The kvartik.com page descriptions for search engines are now shorter, so search results show them in full. Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.254",
-      "date": "2026-12-07",
-      "hy": [
-        "«Ինչպես ինքնուրույն ներկայացնել հաշվարկը» ուղեցույցի 5-րդ քայլում այժմ նշված է, որ գործունեության կոդի «հատված»-ը ձևում երկու վանդակ է։ Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В руководстве «Как подать расчёт самому», в шаге 5, у частей кода деятельности теперь перевод: раздел, подраздел (две ячейки), группа, класс, подкласс. В программе ничего не изменилось."
-      ],
-      "en": [
-        "In the “How to file the return yourself” guide, step 5 now translates the parts of the activity code: section, division (two cells), group, class, subclass. Nothing changed in the app."
       ]
     }
   ]

@@ -1376,6 +1376,21 @@ async fn an_ended_term_opens_the_license_screen_at_launch() {
     if let Err(seen) = wait_chip(&host, "#home", ended).await {
         wrong.push(format!("перезагрузка: метка «{seen}», а не «{ended}»"));
     }
+    // В меню (задача 168) — счётчик у «Лицензии» словом «кончился», цвета
+    // напоминания: не число дней.
+    let counted = || {
+        host.query_selector(r##".app > .nav a[href="#/license"] .count.due"##)
+            .ok()
+            .flatten()
+            .and_then(|count| count.text_content())
+    };
+    if !wait_until(|| counted().as_deref() == Some(t(lang, Key::NavEnded))).await {
+        wrong.push(format!(
+            "меню: счётчик кончившегося срока {:?}, а не «{}»",
+            counted(),
+            t(lang, Key::NavEnded)
+        ));
+    }
     sleep(300).await;
     if shown_screens(&host) != ["clients"] {
         wrong.push(format!(

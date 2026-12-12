@@ -3655,3 +3655,114 @@ async fn an_overdue_invoice_says_by_how_many_days() {
     forget_device();
     assert!(wrong.is_empty(), "просроченный счёт: {wrong:#?}");
 }
+
+/// Счётчик «ждут оплаты» у «Счетов и актов» в меню (задача 168) — за первым
+/// счётом новой базы, без перезагрузки: в пустой базе документы не читаются
+/// (`Documents::none`), и в 0.0.273 счётчик заводило только чтение — он
+/// появлялся после перезагрузки (ручная проверка 2026-12-12). Отмеченный
+/// оплаченным счёт счётчик снимает сразу.
+#[wasm_bindgen_test]
+async fn the_menu_counts_the_first_invoice_of_a_new_base() {
+    crate::store::delete_database(DB_NAME).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/documents");
+    let mut wrong = Vec::new();
+    let hash = crate::platform::hash;
+    let counted = || {
+        host.query_selector(r##".app > .nav a[href="#/documents"] .count"##)
+            .ok()
+            .flatten()
+            .and_then(|count| count.text_content())
+    };
+
+    // Окно прочло базу пустой; профиль ложится мимо окна — выпуск берёт его
+    // из базы своей транзакцией (`save`), а клиента — формой, как человек.
+    if !wait_for(&host, t(lang, Key::DocsNeedClient)).await {
+        wrong.push("пустая база — без слов, что нужен клиент".to_owned());
+    }
+    let owner = Profile::save(None, profile(), clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&owner);
+    commit(writes).await;
+    press_in(&host, "#documents", t(lang, Key::ClientAdd), &mut wrong);
+    fill_new_client(&host, lang, "ООО Ромашка", &mut wrong).await;
+    if !wait_until(|| {
+        hash() == "#/documents" && clients_entry(&host).is_some_and(|n| n.starts_with('1'))
+    })
+    .await
+    {
+        wrong.push(format!(
+            "клиент не записан: {}, {:?}",
+            hash(),
+            clients_entry(&host)
+        ));
+    }
+
+    match host.query_selector("#documents button.fab").ok().flatten() {
+        Some(fab) => fab.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("нет кнопки «Новый счёт»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::DocWhoInvoice)).await {
+        wrong.push("форма счёта не открылась".to_owned());
+    }
+    if !pick_client(&host, "ООО Ромашка") {
+        wrong.push("клиента нет в выборе".to_owned());
+    }
+    if !wait_until(|| shown_step(&host, "form.document") == Some(2)).await {
+        wrong.push(format!(
+            "выбор клиента не повёл дальше: шаг {:?}",
+            shown_step(&host, "form.document")
+        ));
+    }
+    for (label, value) in [
+        (Key::ItemText, "Разработка программ"),
+        (Key::ItemPrice, "100 000"),
+    ] {
+        match field(&host, t(lang, label), 0) {
+            Some(input) => type_into(&input, value),
+            None => wrong.push(format!("нет поля {label:?}")),
+        }
+    }
+    press_in(
+        &host,
+        "form.document",
+        t(lang, Key::DocNextReview),
+        &mut wrong,
+    );
+    if !wait_until(|| shown_step(&host, "form.document") == Some(3)).await {
+        wrong.push(format!(
+            "строка не пустила к проверке: шаг {:?}",
+            shown_step(&host, "form.document")
+        ));
+    }
+    if counted().is_some() {
+        wrong.push(format!("до выпуска в меню счётчик {:?}", counted()));
+    }
+    press_in(&host, "form.document", t(lang, Key::DocIssue), &mut wrong);
+    if !wait_until(|| field(&host, t(lang, Key::PaymentAmount), 0).is_some()).await {
+        wrong.push("карточка выпущенного счёта не открылась".to_owned());
+    }
+    if !wait_until(|| counted().as_deref() == Some("1")).await {
+        wrong.push(format!("первый счёт — а в меню счётчик {:?}", counted()));
+    }
+
+    press_in(&host, ".docs-detail", t(lang, Key::DocMarkPaid), &mut wrong);
+    if !wait_for(&host, t(lang, Key::PaymentSaved)).await {
+        wrong.push("оплата не подтвердилась".to_owned());
+    }
+    if !wait_until(|| counted().is_none()).await {
+        wrong.push(format!(
+            "оплаченный счёт — а в меню счётчик {:?}",
+            counted()
+        ));
+    }
+
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "счётчик первого счёта: {wrong:#?}");
+}

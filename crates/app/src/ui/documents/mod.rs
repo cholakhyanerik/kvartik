@@ -118,12 +118,11 @@ pub struct Documents {
     /// список уже таким (`show_unsettled`).
     unsettled: RwSignal<bool>,
     /// Сколько счетов ждут оплаты — счётчик у «Счетов и актов» в меню
-    /// (задача 168). Считает часть книги, которая читает документы
-    /// ([`read`]): `Document::awaiting` со статусами и суммами в главном wasm
-    /// стоил бы каждому первому заходу (Правило 1), а меню нужно только число.
+    /// (задача 168). Пересчитывают его части, которые меняют список
+    /// ([`Documents::recount`]): `Document::awaiting` со статусами и суммами
+    /// в главном wasm стоил бы каждому первому заходу (Правило 1), а меню
+    /// нужно только число.
     unpaid: RwSignal<u32>,
-    /// Счёт уже заведён — один на окно, а не на каждое чтение.
-    counting: StoredValue<bool>,
 }
 
 /// Где документы.
@@ -151,7 +150,6 @@ impl Documents {
             notice: RwSignal::new(None),
             unsettled: RwSignal::new(false),
             unpaid: RwSignal::new(0),
-            counting: StoredValue::new(false),
         }
     }
 
@@ -235,7 +233,8 @@ impl Documents {
         });
     }
 
-    /// Записанный документ — на место прежнего или в конец списка.
+    /// Записанный документ — на место прежнего или в конец списка; счётчик
+    /// меню — за ним.
     fn put(&self, document: Document) {
         self.state.update(|state| {
             if let State::Ready { documents, .. } = state {
@@ -246,6 +245,28 @@ impl Documents {
                 }
             }
         });
+        self.recount();
+    }
+
+    /// Пересчитать, сколько счетов ждут оплаты ([`Documents::unpaid`]), —
+    /// за каждой правкой списка: чтением ([`read`]) и записью
+    /// ([`Documents::put`]). До 0.0.274 счёт вёл эффект, который заводило
+    /// только чтение, а в пустой базе документы не читаются
+    /// ([`Documents::none`]): первый счёт новой базы счётчика не давал до
+    /// перезагрузки (ручная проверка 2026-12-12). Зовут его только части
+    /// wasm, которые меняют список. Сегодня — у часов в момент правки;
+    /// часы без даты — ноль.
+    fn recount(&self) {
+        let count = clock::today().map_or(0, |today| {
+            self.state.with_untracked(|state| match state {
+                State::Ready { documents, .. } => Document::awaiting(documents, today).len(),
+                State::Loading | State::Failed(_) => 0,
+            })
+        });
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        if self.unpaid.get_untracked() != count {
+            self.unpaid.set(count);
+        }
     }
 
     /// Записанный повтор — на место прежнего или в конец списка.
@@ -323,6 +344,7 @@ pub(super) async fn read(documents: Documents, store: &Store, today: Option<Date
         Ok(read) => read,
         Err(error) => {
             documents.state.set(State::Failed(error));
+            documents.recount();
             return;
         }
     };
@@ -340,7 +362,7 @@ pub(super) async fn read(documents: Documents, store: &Store, today: Option<Date
         recurrings: Arc::new(recurrings.records),
         unreadable: listed.unreadable + recurrings.unreadable,
     });
-    count_unpaid(documents);
+    documents.recount();
     if let Some(today) = due {
         // Не вышло — черновики появятся при следующем открытии, а об
         // ошибке хранилище скажет на первом же действии.
@@ -354,26 +376,6 @@ pub(super) async fn read(documents: Documents, store: &Store, today: Option<Date
             }
         }
     }
-}
-
-/// Счёт ждущих оплаты для меню ([`Documents::unpaid`]) — здесь, в части книги,
-/// один раз на окно: дальше он следует за документами сам. Сегодня — один
-/// раз (Архитектура, «Время — параметр»); часы без даты — ноль.
-fn count_unpaid(documents: Documents) {
-    if documents.counting.get_value() {
-        return;
-    }
-    documents.counting.set_value(true);
-    let today = clock::today();
-    Effect::new(move |_| {
-        let count = today.map_or(0, |today| {
-            documents.with(|list, _, _| Document::awaiting(list, today).len())
-        });
-        let count = u32::try_from(count).unwrap_or(u32::MAX);
-        if documents.unpaid.get_untracked() != count {
-            documents.unpaid.set(count);
-        }
-    });
 }
 
 /// Черновики повторов, которым к дню `today` пора, — одной транзакцией

@@ -304,8 +304,9 @@ pub fn Nav(
         documents.new_invoice(clients);
         router.go(Screen::Documents);
     };
-    // Сколько счетов ждут оплаты — счётчик у «Счетов и актов»: считает часть
-    // книги (`Documents::unpaid`), а здесь только число (Правило 1).
+    // Сколько счетов ждут оплаты — счётчик у «Счетов и актов»: пересчитывают
+    // части, которые меняют список (`Documents::recount`), а здесь только
+    // число (Правило 1).
     let counter = move |screen: Screen| -> AnyView {
         match screen {
             Screen::Documents => (move || {
