@@ -78,6 +78,10 @@ const THEME: &str = "theme";
 /// Имя записи раскрытых групп бокового меню (задача 168).
 const NAV_OPEN: &str = "nav_open";
 
+/// Имя записи вида списка счетов и актов (задача 168, этап 3): период,
+/// порядок и по месяцам ли — словами `listing::Look`.
+const DOCS_LOOK: &str = "docs_look";
+
 /// Имя записи языка, выбранного переключателем страниц сайта: её пишет
 /// лендинг (`site/landing.js`) под полным именем, и тест ниже держит их
 /// вместе.
@@ -691,6 +695,19 @@ impl Device {
     /// такое сейчас, а при следующем открытии — прежнее.
     pub fn set_nav_open(&self, codes: &str) -> bool {
         self.set(NAV_OPEN, codes)
+    }
+
+    /// Как устройство видит список счетов и актов (задача 168, этап 3) —
+    /// словами `kvartik_core::model::document::listing::Look`; `None` — не
+    /// выбирали: как список до этапа 3.
+    pub fn docs_look(&self) -> Option<String> {
+        self.get(DOCS_LOOK)
+    }
+
+    /// Запомнить вид списка. `false` — `localStorage` отказал: список такой
+    /// сейчас, а при следующем открытии — прежний.
+    pub fn set_docs_look(&self, record: &str) -> bool {
+        self.set(DOCS_LOOK, record)
     }
 
     /// Свои цвета окна (задача 88) — текстом записи

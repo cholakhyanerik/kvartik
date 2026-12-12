@@ -1,22 +1,85 @@
-//! Список счетов и актов (задача 119 — файлом из `documents.rs`): поиск,
-//! выбор вида, месяцы и страницы, строка документа и слова под списком,
-//! а на главном экране — счета, которые ждут оплаты, и напоминание об
-//! отметке ՊԵԿ. Состояние, команды и общие помощники — в `mod.rs`.
+//! Список счетов и актов (задача 119 — файлом из `documents.rs`; «Kvartik
+//! Night», задача 168, этап 3, стр. 13 дизайна): над списком — сколько
+//! показано и сколько ждут оплаты, «Новый акт» и «Новый счёт»; поиск, вид со
+//! счётчиками (все, счета, акты, черновики), меню статуса, периода
+//! и сортировки; строки — по месяцам или подряд и страницами, на широком —
+//! таблицей. Что подходит и в каком порядке, решает ядро
+//! (`model::document::listing`), здесь — разметка. Период, порядок и «по
+//! месяцам» помнит устройство (`Device::docs_look`). На главном экране —
+//! счета, которые ждут оплаты, и напоминание об отметке ՊԵԿ. Состояние,
+//! команды и общие помощники — в `mod.rs`.
+
+use kvartik_core::model::document::listing::{self, Filter, Look, Period, Sort, View, Wanted};
 
 use super::*;
+use crate::store::device::Device;
+use crate::ui::icon::{Glyph, glyph};
+use crate::ui::menu::{Menu, Pick};
 
-/// Какие документы показать: все, только счета или только акты.
-pub(super) const FILTERS: [(Option<DocKind>, Key); 3] = [
-    (None, Key::FilterAll),
-    (Some(DocKind::Invoice), Key::NavDocuments),
-    (Some(DocKind::Act), Key::FilterActs),
+/// Слова вида списка.
+const fn view_key(view: View) -> Key {
+    match view {
+        View::All => Key::FilterAll,
+        View::Invoices => Key::NavDocuments,
+        View::Acts => Key::FilterActs,
+        View::Drafts => Key::FilterDrafts,
+    }
+}
+
+/// Слова статуса в меню.
+const fn wanted_key(wanted: Wanted) -> Key {
+    match wanted {
+        Wanted::Any => Key::WantedAny,
+        Wanted::Awaiting => Key::HomeAwaiting,
+        Wanted::Overdue => Key::WantedOverdue,
+        Wanted::Paid => Key::WantedPaid,
+        Wanted::Annulled => Key::WantedAnnulled,
+    }
+}
+
+/// Слова порядка в меню.
+const fn sort_key(sort: Sort) -> Key {
+    match sort {
+        Sort::Newest => Key::SortNewest,
+        Sort::Oldest => Key::SortOldest,
+        Sort::AmountDown => Key::SortAmountDown,
+        Sort::AmountUp => Key::SortAmountUp,
+        Sort::Client => Key::SortClient,
+        Sort::Due => Key::SortDue,
+    }
+}
+
+/// Периоды меню без своего — по порядку.
+const PERIODS: [(Period, Key); 4] = [
+    (Period::All, Key::PeriodAll),
+    (Period::ThisQuarter, Key::PeriodThisQuarter),
+    (Period::LastQuarter, Key::PeriodLastQuarter),
+    (Period::ThisYear, Key::PeriodThisYear),
 ];
 
-/// Список (дизайн «Kvartik Design»): строка «Клиенты» (задача 137), поиск
-/// по клиенту и номеру, «все, счета, акты», документы по месяцам — свежие
-/// сверху — и по страницам, удалённые черновики — по кнопке. Новый счёт на
-/// телефоне — круглой кнопкой «+» внизу, на компьютере — в меню; новый
-/// акт — под списком.
+/// Период словами кнопки меню: свой — днями.
+fn period_words(lang: Lang, period: Period) -> String {
+    match period {
+        Period::Between(from, until) => fill(
+            t(lang, Key::PeriodBetween),
+            &[
+                &i18n::date(lang, from.min(until)),
+                &i18n::date(lang, from.max(until)),
+            ],
+        ),
+        other => PERIODS
+            .iter()
+            .find(|(known, _)| *known == other)
+            .map_or_else(String::new, |(_, key)| t(lang, *key).to_owned()),
+    }
+}
+
+/// Список («Kvartik Night», стр. 13): над ним — сколько показано, сколько
+/// ждут оплаты и «Новый акт» с «Новым счётом»; строка «Клиенты» (задача
+/// 137); поиск по клиенту и номеру, вид со счётчиками, меню статуса,
+/// периода и сортировки; документы по месяцам или подряд — и по страницам;
+/// удалённые черновики — по кнопке. Новый счёт на телефоне — ещё и круглой
+/// кнопкой «+» внизу, как до этапа 3 (её держит проверка движения).
 #[component]
 pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
     let Ctx {
@@ -28,14 +91,23 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
         ..
     } = ctx;
     let query = RwSignal::new(String::new());
-    let kind = RwSignal::new(None::<DocKind>);
+    let view_of = RwSignal::new(View::All);
+    let wanted = RwSignal::new(Wanted::Any);
+    // Период, порядок и «по месяцам» — запись устройства: как человек любит
+    // видеть список. Вид и статус — нет: это вопрос на минуту.
+    let look = RwSignal::new(Look::read(&Device::new().docs_look().unwrap_or_default()));
     let unsettled = documents.unsettled;
     let limit = RwSignal::new(PAGE);
     let show_deleted = RwSignal::new(false);
     let failure = RwSignal::new(None::<Problem>);
     let busy = RwSignal::new(false);
-    // Производные от списка, поиска и фильтра — пересчитываются, только
-    // когда меняется одно из них (Правило 1).
+    let set_look = move |next: Look| {
+        look.set(next);
+        Device::new().set_docs_look(&next.write());
+        limit.set(PAGE);
+    };
+    // Производные от списка, поиска и выбора — пересчитываются, только когда
+    // меняется одно из них (Правило 1).
     let any = Memo::new(move |_| documents.with(|list, _, _| list.iter().any(|d| !d.is_deleted())));
     // Документы без отметки о расчётном документе и их последние дни
     // (задача 23).
@@ -47,37 +119,65 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
                 .collect::<BTreeMap<_, _>>()
         })
     });
+    let filter = Memo::new(move |_| Filter {
+        view: view_of.get(),
+        wanted: wanted.get(),
+        period: look.with(|look| look.period),
+        today: ctx.today,
+    });
+    // Поиск и «только без отметки» — условия окна поверх фильтра ядра:
+    // название клиента у черновика знает только окно.
+    let found = move |document: &Document, query: &str, only: bool, lang: Lang| {
+        (!only || pending.with(|pending| pending.contains_key(&document.id())))
+            && document.matches(query, &client_label(lang, document, clients))
+    };
     let shown = Memo::new(move |_| {
-        let (query, kind, only) = (query.get(), kind.get(), unsettled.get());
+        let (query, only, filter) = (query.get(), unsettled.get(), filter.get());
+        let sort = look.with(|look| look.sort);
+        let lang = lang.get_untracked();
         documents.with(|list, _, _| {
-            Document::by_date(list)
+            listing::sorted(list, sort, |document| client_label(lang, document, clients))
                 .into_iter()
-                .filter(|document| kind.is_none_or(|kind| document.data().kind == kind))
-                .filter(|document| {
-                    !only || pending.with(|pending| pending.contains_key(&document.id()))
-                })
-                .filter(|document| {
-                    let lang = lang.get_untracked();
-                    document.matches(&query, &client_label(lang, document, clients))
-                })
+                .filter(|document| filter.holds(document) && found(document, &query, only, lang))
                 .cloned()
                 .collect::<Vec<_>>()
         })
     });
-    // Месяцы страницы — по порядку, у каждого его документы.
+    let counts = Memo::new(move |_| {
+        let (query, only, filter) = (query.get(), unsettled.get(), filter.get());
+        let lang = lang.get_untracked();
+        documents
+            .with(|list, _, _| filter.counts(list, |document| found(document, &query, only, lang)))
+    });
+    // Страница — по месяцам или подряд; у каждого месяца — его документы.
     let months = Memo::new(move |_| {
         let limit = limit.get();
+        let (sort, by_month) = look.with(|look| (look.sort, look.by_month));
         shown.with(|shown| {
-            let mut months: Vec<((u16, u8), Vec<Document>)> = Vec::new();
-            for document in shown.iter().take(limit) {
-                let date = document.data().date;
-                let month = (date.year(), date.month());
-                match months.last_mut() {
-                    Some((last, list)) if *last == month => list.push(document.clone()),
-                    _ => months.push((month, vec![document.clone()])),
-                }
+            let page: Vec<&Document> = shown.iter().take(limit).collect();
+            if page.is_empty() {
+                Vec::new()
+            } else if by_month {
+                listing::by_month(&page, sort)
+                    .into_iter()
+                    .map(|(month, list)| {
+                        (Some(month), list.into_iter().cloned().collect::<Vec<_>>())
+                    })
+                    .collect()
+            } else {
+                vec![(None, page.into_iter().cloned().collect())]
             }
-            months
+        })
+    });
+    // Сколько из показанных ждут оплаты — под заголовком (стр. 13).
+    let waiting = Memo::new(move |_| {
+        shown.with(|shown| {
+            shown
+                .iter()
+                .filter(|document| {
+                    Wanted::Awaiting.holds(document, ctx.today_or(document.data().date))
+                })
+                .count()
         })
     });
     let deleted = Memo::new(move |_| {
@@ -105,8 +205,10 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
         ctx.today.map(Date::year).unwrap_or_else(|| {
             shown.with(|shown| {
                 shown
-                    .first()
-                    .map_or(Date::MIN_YEAR, |d| d.data().date.year())
+                    .iter()
+                    .map(|d| d.data().date.year())
+                    .max()
+                    .unwrap_or(Date::MIN_YEAR)
             })
         })
     };
@@ -120,6 +222,148 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
         notice.set(None);
         documents.created.set(0);
         mode.set(Mode::New(doc_kind));
+    };
+    // Свой период — двумя днями; выбран — сразу днями этого квартала (или
+    // прежнего периода), и поля их правят.
+    let custom_days = move || match look.with(|look| look.period) {
+        Period::Between(from, until) => Some((from, until)),
+        other => other
+            .span(ctx.today)
+            .or_else(|| Period::ThisQuarter.span(ctx.today)),
+    };
+    let pick_custom = move || {
+        if let Some((from, until)) = custom_days() {
+            set_look(Look {
+                period: Period::Between(from, until),
+                ..look.get_untracked()
+            });
+        }
+    };
+    let set_day = move |first: bool, text: String| {
+        let (Some(day), Some((from, until))) = (Date::from_iso(&text), custom_days()) else {
+            return;
+        };
+        let (from, until) = if first { (day, until) } else { (from, day) };
+        set_look(Look {
+            period: Period::Between(from, until),
+            ..look.get_untracked()
+        });
+    };
+    let is_custom = move || matches!(look.with(|look| look.period), Period::Between(..));
+
+    let menus = move || {
+        view! {
+            <div class="docs-menus">
+                <Menu
+                    lang
+                    mark=glyph(Glyph::Filter).into_any()
+                    label=Signal::derive(move || t(lang.get(), wanted_key(wanted.get())).to_owned())
+                    name=Key::DocsStatus
+                >
+                    <p class="menu-head">{tr(lang, Key::DocsStatus)}</p>
+                    {Wanted::ALL
+                        .into_iter()
+                        .map(|value| view! {
+                            <Pick
+                                lang
+                                label=wanted_key(value)
+                                chosen=Signal::derive(move || wanted.get() == value)
+                                on_pick=move |()| {
+                                    wanted.set(value);
+                                    limit.set(PAGE);
+                                }
+                            />
+                        })
+                        .collect_view()}
+                </Menu>
+                <Menu
+                    lang
+                    mark=icon(Icon::Calendar).into_any()
+                    label=Signal::derive(move || period_words(lang.get(), look.with(|look| look.period)))
+                    name=Key::DocsPeriod
+                >
+                    <p class="menu-head">{tr(lang, Key::DocsPeriod)}</p>
+                    {PERIODS
+                        .into_iter()
+                        .map(|(value, key)| view! {
+                            <Pick
+                                lang
+                                label=key
+                                chosen=Signal::derive(move || look.with(|look| look.period) == value)
+                                on_pick=move |()| set_look(Look { period: value, ..look.get_untracked() })
+                            />
+                        })
+                        .collect_view()}
+                    <hr />
+                    // «Свой период» меню не закрывает: под ним — два дня.
+                    <button
+                        type="button"
+                        class="pick"
+                        aria-pressed=move || if is_custom() { "true" } else { "false" }
+                        on:click=move |_| pick_custom()
+                    >
+                        <span class="label">{tr(lang, Key::PeriodCustom)}</span>
+                        {icon(Icon::Check)}
+                    </button>
+                    {move || is_custom().then(custom_days).flatten().map(|(from, until)| {
+                        view! {
+                            <div class="period-days">
+                                <label>
+                                    {tr(lang, Key::PeriodFirst)}
+                                    <input
+                                        type="date"
+                                        prop:value=from.iso()
+                                        on:change=move |event| set_day(true, event_target_value(&event))
+                                    />
+                                </label>
+                                <label>
+                                    {tr(lang, Key::PeriodLast)}
+                                    <input
+                                        type="date"
+                                        prop:value=until.iso()
+                                        on:change=move |event| set_day(false, event_target_value(&event))
+                                    />
+                                </label>
+                            </div>
+                        }
+                    })}
+                </Menu>
+                <Menu
+                    lang
+                    mark=glyph(Glyph::Sort).into_any()
+                    label=Signal::derive(move || t(lang.get(), sort_key(look.with(|look| look.sort))).to_owned())
+                    name=Key::DocsSort
+                    end=true
+                >
+                    <p class="menu-head">{tr(lang, Key::DocsSort)}</p>
+                    {Sort::ALL
+                        .into_iter()
+                        .map(|value| view! {
+                            <Pick
+                                lang
+                                label=sort_key(value)
+                                chosen=Signal::derive(move || look.with(|look| look.sort) == value)
+                                on_pick=move |()| set_look(Look { sort: value, ..look.get_untracked() })
+                            />
+                        })
+                        .collect_view()}
+                    <hr />
+                    <p class="menu-head">{tr(lang, Key::DocsLook)}</p>
+                    <label class="choice">
+                        <input
+                            type="checkbox"
+                            prop:checked=move || look.with(|look| look.by_month)
+                            on:change=move |event| set_look(Look {
+                                by_month: event_target_checked(&event),
+                                ..look.get_untracked()
+                            })
+                        />
+                        {tr(lang, Key::DocsByMonth)}
+                    </label>
+                </Menu>
+            </div>
+        }
+        .into_any()
     };
 
     view! {
@@ -163,6 +407,42 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
                 }}
             </p>
         })}
+        // Сколько показано и ждут оплаты, «Новый акт» и «Новый счёт» — под
+        // заголовком справа (стр. 13). На телефоне «Новый счёт» — «+»
+        // верхней строки и круглая кнопка внизу, здесь — только акт.
+        <div class="docs-head">
+            <p class="docs-summary dotted">
+                {move || any.get().then(|| view! {
+                    <span>{move || documents_count(lang.get(), shown.with(Vec::len))}</span>
+                    {move || (waiting.get() > 0).then(|| view! {
+                        <span>{move || {
+                            let lang = lang.get();
+                            fill(t(lang, Key::DocsAwaitingCount), &[&i18n::integer(lang, waiting.get() as i64)])
+                        }}</span>
+                    })}
+                })}
+            </p>
+            <div class="actions docs-new">
+                <button
+                    type="button"
+                    class="secondary"
+                    disabled=move || !has_clients.get()
+                    on:click=move |_| start(DocKind::Act)
+                >
+                    {icon(Icon::Plus)}
+                    <span class="label">{tr(lang, Key::DocNewAct)}</span>
+                </button>
+                <button
+                    type="button"
+                    class="docs-new-invoice"
+                    disabled=move || !has_clients.get()
+                    on:click=move |_| start(DocKind::Invoice)
+                >
+                    {icon(Icon::Plus)}
+                    <span class="label">{tr(lang, Key::DocNewInvoice)}</span>
+                </button>
+            </div>
+        </div>
         {move || (!any.get()).then(|| view! { <p class="docs-about">{tr(lang, Key::DocsAbout)}</p> })}
         // Без клиента документ не выписать: слова и «Добавить клиента»
         // плашкой, как другие слова, что просят действия; форма клиента,
@@ -217,23 +497,30 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
                         on:input=move |_| limit.set(PAGE)
                     />
                 </label>
-                <div class="seg" role="group" aria-label=move || t(lang.get(), Key::DocsFilter)>
-                    {FILTERS
+                // Вид — со счётчиками при нынешних статусе, периоде и поиске
+                // (стр. 13): «Все 12 · Счета 7 · Акты 4 · Черновики 1».
+                <div class="seg docs-views" role="group" aria-label=move || t(lang.get(), Key::DocsFilter)>
+                    {View::ALL
                         .into_iter()
-                        .map(|(value, key)| view! {
+                        .enumerate()
+                        .map(|(at, value)| view! {
                             <button
                                 type="button"
-                                aria-pressed=move || (kind.get() == value).to_string()
+                                aria-pressed=move || (view_of.get() == value).to_string()
                                 on:click=move |_| {
-                                    kind.set(value);
+                                    view_of.set(value);
                                     limit.set(PAGE);
                                 }
                             >
-                                <span class="label">{tr(lang, key)}</span>
+                                <span class="label">{tr(lang, view_key(value))}</span>
+                                <span class="seg-count">{move || {
+                                    i18n::integer(lang.get(), counts.with(|counts| counts[at]) as i64)
+                                }}</span>
                             </button>
                         })
                         .collect_view()}
                 </div>
+                {menus}
             </div>
             // Расчётный документ в системе ՊԵԿ (задача 23): сколько документов
             // без отметки — и список только их.
@@ -268,9 +555,24 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
             {move || shown.with(Vec::is_empty).then(|| view! {
                 <p class="hint">{tr(lang, Key::DocsNotFound)}</p>
             })}
+            // Шапка таблицы — на широком (`base.css`); строки сами говорят
+            // всё словами, поэтому диктору она не нужна.
+            {move || (!shown.with(Vec::is_empty)).then(|| view! {
+                <div class="docs-columns" aria-hidden="true">
+                    <span>{tr(lang, Key::DocsColDocument)}</span>
+                    <span>{tr(lang, Key::DocClient)}</span>
+                    <span>{tr(lang, Key::DocsColDate)}</span>
+                    <span>{tr(lang, Key::DocDue)}</span>
+                    <span class="end">{tr(lang, Key::DocsColAmount)}</span>
+                    <span>{tr(lang, Key::DocsStatus)}</span>
+                    <span>{tr(lang, Key::DocsColSettle)}</span>
+                </div>
+            })}
         </Show>
         <For each=move || months.with(|months| months.iter().map(|(month, _)| *month).collect::<Vec<_>>()) key=|month| *month let(month)>
-            <h2 class="month">{move || i18n::month_heading(lang.get(), month.0, month.1, this_year())}</h2>
+            {month.map(|(year, number)| view! {
+                <h2 class="month">{move || i18n::month_heading(lang.get(), year, number, this_year())}</h2>
+            })}
             <ul class="list documents">
                 <For
                     each=move || months.with(|months| {
@@ -288,19 +590,8 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
                 <span class="label">{tr(lang, Key::DocsMore)}</span>
             </button>
         })}
-        <div class="actions docs-more">
-            <button
-                type="button"
-                class="secondary"
-                disabled=move || !has_clients.get()
-                on:click=move |_| start(DocKind::Act)
-            >
-                {icon(Icon::Plus)}
-                <span class="label">{tr(lang, Key::DocNewAct)}</span>
-            </button>
-        </div>
         // Новый счёт — главное действие экрана: на телефоне круглой кнопкой
-        // над вкладками, на компьютере он в меню (`ui/nav.rs`).
+        // внизу, на широком он над списком и в меню (`ui/nav.rs`).
         <button
             type="button"
             class="fab"
@@ -356,11 +647,54 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// Документ в списке (дизайн «Kvartik Design»): клиент, вид с номером
-/// и дата слева, итог и статус словом справа. Вся строка — ссылка:
-/// выпущенный открывается карточкой по своему адресу, черновик — формой.
-/// Открытый на компьютере — отмечен (`aria-current`) и подсвечен. В списке
-/// без расчётного документа (задача 23) вместо статуса — его срок.
+/// Значок статуса — рядом со словом (стр. 4): слово говорит, значок
+/// и цвет помогают (Правило 4).
+fn status_mark(status: Status) -> AnyView {
+    match status {
+        Status::Paid | Status::Issued | Status::Signed => icon(Icon::Check).into_any(),
+        Status::Unpaid | Status::PartlyPaid => icon(Icon::Clock).into_any(),
+        Status::Overdue => glyph(Glyph::Alert).into_any(),
+        Status::Draft => glyph(Glyph::Pencil).into_any(),
+        Status::Annulled => icon(Icon::Close).into_any(),
+    }
+}
+
+/// Отметка расчётного документа ՊԵԿ в строке списка.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mark {
+    Settled,
+    Receipt,
+    /// Без отметки, а пора или будет пора (`settlement::pending`).
+    Pending,
+}
+
+/// Где клиент документа и валюта — «Германия · EUR»: у выпущенного — из
+/// копии реквизитов, у черновика — из записи клиента.
+fn client_place(lang: Lang, document: &Document, clients: Clients) -> Vec<String> {
+    let country = match document.issued() {
+        Some(issued) => issued.buyer().country,
+        None => clients.with(|list, _| {
+            list.iter()
+                .find(|client| client.id() == document.data().client)
+                .and_then(|client| client.data().country)
+        }),
+    };
+    country
+        .map(|country| country.name(lang).to_owned())
+        .into_iter()
+        .chain([currency_code(document.data().currency).to_owned()])
+        .collect()
+}
+
+/// Документ в списке (стр. 13): вид с номером, клиент кружком с инициалами,
+/// где он и валюта, дата, срок оплаты, итог и под ним — в драмах (у
+/// документа в валюте; на стр. 13 — своим столбцом, но восемь столбцов
+/// в список у меню 1280 точек не встают), статус словом и значком
+/// и отметка ՊԵԿ. На телефоне — строкой карточки, на широком —
+/// строкой таблицы (`base.css`). Вся строка — ссылка: выпущенный
+/// открывается карточкой по своему адресу, черновик — формой. Открытый на
+/// широком — отмечен (`aria-current`) и подсвечен. В списке без расчётного
+/// документа (задача 23) вместо статуса — его срок.
 #[component]
 pub(super) fn DocEntry(
     ctx: Ctx,
@@ -373,18 +707,35 @@ pub(super) fn DocEntry(
         router,
         ..
     } = ctx;
-    let status = document.status(ctx.today_or(document.data().date));
+    let data = document.data();
+    let status = document.status(ctx.today_or(data.date));
     let (status_key, status_class) = status_look(status);
     let total = document.total().ok();
-    let date = document.data().date;
+    // В драмах — у документа в валюте: по его курсу, а без курса — «—».
+    let foreign = data.currency != Currency::Amd;
+    let amd = data.total_lumas().ok();
+    let date = data.date;
+    let due = data
+        .due
+        .filter(|_| data.kind == DocKind::Invoice && document.annulled().is_none());
     let id = document.id();
+    let client = data.client;
     let issued = document.issued().is_some();
+    let mark = match document.settlement() {
+        _ if !issued || document.annulled().is_some() => None,
+        Some(settled) if settled.kind == SettlementKind::Receipt => Some(Mark::Receipt),
+        Some(_) => Some(Mark::Settled),
+        None if pending.with_untracked(|map| map.contains_key(&id)) => Some(Mark::Pending),
+        None => None,
+    };
     let href = if issued {
         Screen::Document(id).href()
     } else {
         Screen::Documents.href()
     };
     let label = document.clone();
+    let place = document.clone();
+    let named = client_label(lang.get_untracked(), &document, clients);
     let settle = move || {
         let today = ctx.today?;
         let due = ctx
@@ -394,10 +745,13 @@ pub(super) fn DocEntry(
             .then(|| pending.with(|map| map.get(&id).copied()))??;
         Some(settle_look(lang.get(), due, today))
     };
+    // Нет значения — чертой из CSS (`.doc-row .none`): «—» литералом в окне
+    // было бы текстом мимо таблицы строк.
+    let dash = || view! { <span class="none"></span> };
     view! {
         <li>
             <a
-                class="entry"
+                class="entry doc-row"
                 href=href
                 aria-current=move || (router.screen() == Screen::Document(id)).then_some("page")
                 on:click=move |_| {
@@ -407,23 +761,64 @@ pub(super) fn DocEntry(
                     }
                 }
             >
-                <span class="entry-main">
-                    <span class="entry-title">{move || client_label(lang.get(), &label, clients)}</span>
-                    <span class="entry-meta">
-                        <span>{move || row_title(lang.get(), &document)}</span>
-                        <span>{move || i18n::date(lang.get(), date)}</span>
+                <span class="doc-name">{move || row_title(lang.get(), &document)}</span>
+                <span class="doc-client">
+                    <Avatar name=named tone=tone(client) />
+                    <span class="entry-main">
+                        <span class="entry-title">{move || client_label(lang.get(), &label, clients)}</span>
+                        <span class="entry-meta">{move || {
+                            client_place(lang.get(), &place, clients)
+                                .into_iter()
+                                .map(|words| view! { <span>{words}</span> })
+                                .collect_view()
+                        }}</span>
                     </span>
                 </span>
-                <span class="entry-side">
+                <span class="doc-date">{move || i18n::date(lang.get(), date)}</span>
+                <span class="doc-due">{match due {
+                    Some(due) => view! { <span>{move || i18n::date(lang.get(), due)}</span> }.into_any(),
+                    None => dash().into_any(),
+                }}</span>
+                // Итог и под ним — в драмах по курсу документа: у документа
+                // в валюте, на широком (на телефоне — только итог).
+                <span class="doc-sum">
                     <span class="entry-amount">{move || money_text(lang.get(), total)}</span>
-                    {move || match settle() {
-                        Some((text, class)) => view! { <span class=class>{text}</span> }.into_any(),
-                        None => view! { <span class=status_class>{tr(lang, status_key)}</span> }.into_any(),
-                    }}
+                    {foreign.then(|| view! {
+                        <span class="doc-amd">{match amd {
+                            Some(amd) => view! { <span>{move || i18n::lumas(lang.get(), amd)}</span> }.into_any(),
+                            None => dash().into_any(),
+                        }}</span>
+                    })}
                 </span>
+                {move || match settle() {
+                    Some((text, class)) => view! { <span class=format!("{class} doc-status")>{text}</span> }.into_any(),
+                    None => view! {
+                        <span class=format!("{status_class} doc-status")>
+                            {status_mark(status)}
+                            {tr(lang, status_key)}
+                        </span>
+                    }
+                    .into_any(),
+                }}
+                <span class="doc-settle">{match mark {
+                    Some(Mark::Settled) => view! {
+                        <span class="settle-mark done">{icon(Icon::Check)}{tr(lang, Key::RowSettled)}</span>
+                    }
+                    .into_any(),
+                    Some(Mark::Receipt) => view! {
+                        <span class="settle-mark done">{icon(Icon::Check)}{tr(lang, Key::RowReceipt)}</span>
+                    }
+                    .into_any(),
+                    Some(Mark::Pending) => view! {
+                        <span class="settle-mark due">{glyph(Glyph::Alert)}{tr(lang, Key::SettleNone)}</span>
+                    }
+                    .into_any(),
+                    None => ().into_any(),
+                }}</span>
             </a>
         </li>
     }
+    .into_any()
 }
 
 /// Срок расчётного документа словом и класс оформления: слово говорит, цвет

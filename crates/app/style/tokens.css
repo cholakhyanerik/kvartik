@@ -206,6 +206,7 @@
   --drawer-width: 18.75rem;
   --nav-item: 2.375rem;
   --button-height: 2.5rem;
+  --button-large: 3rem;
   --chart-height: 11rem;
 
   /* Наименьшая цель для пальца — 44 px (Apple, Human Interface Guidelines).

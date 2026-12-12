@@ -138,6 +138,8 @@ pub(super) fn forget_device() {
         let _ = storage.remove_item("kvartik.numbers_handed");
         // Раскрытые группы бокового меню (задача 168).
         let _ = storage.remove_item("kvartik.nav_open");
+        // Вид списка документов (задача 168, этап 3).
+        let _ = storage.remove_item("kvartik.docs_look");
     }
 }
 
@@ -1074,6 +1076,24 @@ async fn numbers_follow_the_window_language() {
     assert!(wrong.is_empty(), "числа и язык окна: {wrong:#?}");
 }
 
+/// Кнопка вида списка документов с подписью `label` (без счётчика рядом).
+fn view_button(host: &HtmlElement, label: &str) -> Option<HtmlElement> {
+    let buttons = host
+        .query_selector_all("#documents .docs-views button")
+        .ok()?;
+    (0..buttons.length())
+        .filter_map(|at| buttons.item(at))
+        .map(JsCast::unchecked_into::<HtmlElement>)
+        .find(|button| {
+            button
+                .query_selector(".label")
+                .ok()
+                .flatten()
+                .and_then(|words| words.text_content())
+                .is_some_and(|words| words.trim() == label)
+        })
+}
+
 /// Видимые строки списка документов — их текст.
 fn listed_rows(host: &HtmlElement) -> Vec<String> {
     let Ok(rows) = host.query_selector_all("ul.documents:not(.deleted) a.entry") else {
@@ -1184,13 +1204,25 @@ async fn documents_are_found_opened_and_marked_paid() {
             wrong.push(format!("поиск «{query}»: «ничего не нашлось» — {none}"));
         }
     }
+    // Вид — со счётчиком в кнопке (задача 168, этап 3): «Акты 1».
     for (filter, expected) in [
         (Key::FilterActs, 1),
         (Key::NavDocuments, 2),
+        (Key::FilterDrafts, 0),
         (Key::FilterAll, 3),
     ] {
-        match button(&host, &[t(lang, filter)]) {
-            Some(choice) => choice.click(),
+        match view_button(&host, t(lang, filter)) {
+            Some(choice) => {
+                let count = choice
+                    .query_selector(".seg-count")
+                    .ok()
+                    .flatten()
+                    .and_then(|count| count.text_content());
+                if count.as_deref() != Some(expected.to_string().as_str()) {
+                    wrong.push(format!("счётчик {filter:?}: {count:?}, а не {expected}"));
+                }
+                choice.click();
+            }
             None => wrong.push(format!("нет выбора {filter:?}")),
         }
         sleep(50).await;
@@ -3765,4 +3797,207 @@ async fn the_menu_counts_the_first_invoice_of_a_new_base() {
     crate::platform::set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "счётчик первого счёта: {wrong:#?}");
+}
+
+/// Меню списка документов (задача 168, этап 3): `at` — 0 статус, 1 период,
+/// 2 сортировка. Открыть его кнопкой и нажать вариант `label`; меню
+/// закрывается само.
+async fn choose_in_menu(host: &HtmlElement, at: u32, label: &str, wrong: &mut Vec<String>) {
+    let menu = host
+        .query_selector_all("#documents .docs-menus .menu")
+        .ok()
+        .and_then(|menus| menus.item(at))
+        .map(JsCast::unchecked_into::<HtmlElement>);
+    let Some(menu) = menu else {
+        wrong.push(format!("нет меню {at}"));
+        return;
+    };
+    let opener = menu
+        .query_selector("button.menu-button")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into::<HtmlElement>);
+    let Some(opener) = opener else {
+        wrong.push(format!("у меню {at} нет кнопки"));
+        return;
+    };
+    opener.click();
+    let open = || opener.get_attribute("aria-expanded").as_deref() == Some("true");
+    if !wait_until(open).await {
+        wrong.push(format!("меню {at} не открылось"));
+        return;
+    }
+    match button(&menu, &[label]) {
+        Some(pick) => pick.click(),
+        None => wrong.push(format!("в меню {at} нет «{label}»")),
+    }
+    if !wait_until(|| !open()).await {
+        wrong.push(format!("меню {at} не закрылось после «{label}»"));
+    }
+}
+
+/// Строки списка по порядку — их итоги: по ним видно, в каком порядке они
+/// стоят.
+fn listed_amounts(host: &HtmlElement) -> Vec<String> {
+    let Ok(rows) = host.query_selector_all("ul.documents:not(.deleted) a.entry .entry-amount")
+    else {
+        return Vec::new();
+    };
+    (0..rows.length())
+        .filter_map(|at| rows.item(at))
+        .filter_map(|row| row.text_content())
+        .collect()
+}
+
+/// Список счетов и актов («Kvartik Night», задача 168, этап 3, стр. 13):
+/// счётчики у видов, статус, сортировка, «по месяцам» и период меню; период,
+/// порядок и «по месяцам» помнит устройство, и окно, открытое заново, — такое
+/// же, а статус — нет.
+#[wasm_bindgen_test]
+async fn the_list_is_filtered_sorted_and_remembered() {
+    let client = fresh_base_with_client().await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let today = clock::today().expect("часы с датой");
+    let now = clock::now();
+    let data = |kind: DocKind, price: i64| DocumentData {
+        currency: Currency::Amd,
+        items: vec![Item {
+            text: line("Консультация"),
+            quantity_e3: 1_000,
+            price,
+        }],
+        // Срок оплаты — только у счёта: у акта его нет (`DocError::WrongKind`).
+        due: (kind == DocKind::Invoice).then(|| today.add_days(15).expect("день в календаре")),
+        ..DocumentData {
+            kind,
+            date: today,
+            service_date: today,
+            ..invoice_data(&client)
+        }
+    };
+    let issue = |kind: DocKind, price: i64, before: &[Document]| {
+        Document::create(data(kind, price), now)
+            .expect("черновик")
+            .issue(before, 0, Some(&profile()), Some(None), &client, now)
+            .expect("выпущен")
+    };
+    let small = issue(DocKind::Invoice, 100_000, &[]);
+    let paid = issue(DocKind::Invoice, 300_000, std::slice::from_ref(&small))
+        .add_payment(
+            Payment {
+                date: today,
+                amount: 300_000,
+            },
+            now,
+        )
+        .expect("оплата");
+    let act = issue(DocKind::Act, 200_000, &[]);
+    let draft = Document::create(data(DocKind::Invoice, 50_000), now).expect("черновик");
+    let mut writes = Writes::default();
+    for document in [&small, &paid, &act, &draft] {
+        writes.insert(document);
+    }
+    commit(writes).await;
+
+    let (host, mounted) = mount_at("#/documents");
+    let mut wrong = Vec::new();
+    let drams = |amount: i64| i18n::money(lang, Money::new(amount, Currency::Amd));
+    if !wait_until(|| listed_rows(&host).len() == 4).await {
+        wrong.push(format!(
+            "в списке не четыре документа: {:?}",
+            listed_rows(&host)
+        ));
+    }
+    for (key, expected) in [
+        (Key::FilterAll, "4"),
+        (Key::NavDocuments, "2"),
+        (Key::FilterActs, "1"),
+        (Key::FilterDrafts, "1"),
+    ] {
+        let count = view_button(&host, t(lang, key))
+            .and_then(|button| button.query_selector(".seg-count").ok().flatten())
+            .and_then(|count| count.text_content());
+        if count.as_deref() != Some(expected) {
+            wrong.push(format!("счётчик {key:?}: {count:?}, а не {expected}"));
+        }
+    }
+
+    // Статус «Оплаченные» — один счёт, и счётчик «Все» — 1.
+    choose_in_menu(&host, 0, t(lang, Key::WantedPaid), &mut wrong).await;
+    if !wait_until(|| listed_amounts(&host) == [drams(300_000)]).await {
+        wrong.push(format!("оплаченные: {:?}", listed_amounts(&host)));
+    }
+    choose_in_menu(&host, 0, t(lang, Key::WantedAny), &mut wrong).await;
+
+    // Сумма по убыванию; без месяцев — ни одного заголовка месяца.
+    choose_in_menu(&host, 2, t(lang, Key::SortAmountDown), &mut wrong).await;
+    let down = [
+        drams(300_000),
+        drams(200_000),
+        drams(100_000),
+        drams(50_000),
+    ];
+    if !wait_until(|| listed_amounts(&host) == down).await {
+        wrong.push(format!("сумма по убыванию: {:?}", listed_amounts(&host)));
+    }
+    let months = || {
+        host.query_selector_all("#documents h2.month")
+            .map_or(0, |list| list.length())
+    };
+    if months() != 1 {
+        wrong.push(format!("по месяцам — заголовков {}", months()));
+    }
+    let toggle = host
+        .query_selector_all("#documents .docs-menus .menu")
+        .ok()
+        .and_then(|menus| menus.item(2))
+        .and_then(|menu| {
+            menu.unchecked_into::<HtmlElement>()
+                .query_selector("label.choice input")
+                .ok()
+                .flatten()
+        })
+        .map(JsCast::unchecked_into::<HtmlElement>);
+    match toggle {
+        Some(toggle) => toggle.click(),
+        None => wrong.push("нет флажка «Группировать по месяцам»".to_owned()),
+    }
+    if !wait_until(|| months() == 0).await {
+        wrong.push(format!("без месяцев — заголовков {}", months()));
+    }
+    let record = Device::new().docs_look().unwrap_or_default();
+    if !record.contains("sum-down") || !record.contains("flat") {
+        wrong.push(format!("запись устройства: «{record}»"));
+    }
+    // Прошлый квартал — документы сегодняшнего дня в него не входят.
+    choose_in_menu(&host, 1, t(lang, Key::PeriodLastQuarter), &mut wrong).await;
+    if !wait_for(&host, t(lang, Key::DocsNotFound)).await || !listed_rows(&host).is_empty() {
+        wrong.push(format!("прошлый квартал: {:?}", listed_rows(&host)));
+    }
+    choose_in_menu(&host, 1, t(lang, Key::PeriodAll), &mut wrong).await;
+    choose_in_menu(&host, 0, t(lang, Key::WantedPaid), &mut wrong).await;
+    drop(mounted);
+    host.remove();
+
+    // Окно заново: порядок и «без месяцев» — те же, статус — снова любой.
+    let (host, mounted) = mount_at("#/documents");
+    if !wait_until(|| listed_amounts(&host) == down).await {
+        wrong.push(format!(
+            "заново — не по убыванию суммы: {:?}",
+            listed_amounts(&host)
+        ));
+    }
+    if host
+        .query_selector_all("#documents h2.month")
+        .map_or(0, |list| list.length())
+        != 0
+    {
+        wrong.push("заново — снова по месяцам".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "список документов: {wrong:#?}");
 }

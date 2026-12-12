@@ -352,7 +352,7 @@ h1[tabindex="-1"]:focus {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--fill-muted);
   color: var(--on-fill-muted);
   font-size: var(--font-size-sm);
@@ -425,7 +425,7 @@ h1[tabindex="-1"]:focus {
     max-height: calc(100vh - 2 * var(--space-5));
     overflow: auto;
     padding: var(--space-5);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-card);
     background: var(--surface-raised);
   }
 
@@ -1097,9 +1097,10 @@ button.chart-month:focus-visible .tip {
   gap: 0 var(--space-3);
 }
 
-/* Главное действие экрана — во всю ширину. */
+/* Главное действие экрана — во всю ширину, большой кнопкой (48 px, стр. 3). */
 button.wide {
   width: 100%;
+  min-height: var(--button-large);
   margin-top: var(--space-6);
 }
 
@@ -1122,7 +1123,7 @@ ul.list {
   display: grid;
   margin: var(--space-3) 0 0;
   padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   list-style: none;
 }
@@ -1216,7 +1217,7 @@ p {
   flex-wrap: wrap;
   gap: var(--space-1);
   padding: var(--space-1);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--surface-sunken);
 }
 
@@ -1236,12 +1237,15 @@ p {
   font-weight: var(--weight-strong);
 }
 
-/* Главная кнопка: заливка --accent, текст --on-accent, пилюля высотой
-   56 px — «крупные кнопки» дизайна. Подпись в две строки (армянская, на
-   телефоне) не прижимается к краям: в одну строку высоту и так держит
-   min-height. Шрифт браузер кнопке сам не передаёт. Ссылка и подпись,
-   которые работают как кнопка (`.button`): файл копии сохраняется настоящей
-   ссылкой, а выбор файла открывает подпись поля. */
+/* Главная кнопка: заливка --accent, текст --on-accent («Kvartik Night»,
+   задача 168, этап 3, стр. 3 и 4): скругление кнопки, высота — цель пальца
+   44 px (`--touch`), а с мышью — 40 px (`--button-height`, ниже); главная
+   во всю ширину — большая, 48 px. До этапа 3 — пилюля в 56 px «Kvartik
+   Design». Подпись в две строки (армянская, на телефоне) не прижимается
+   к краям: в одну строку высоту и так держит min-height. Шрифт браузер
+   кнопке сам не передаёт. Ссылка и подпись, которые работают как кнопка
+   (`.button`): файл копии сохраняется настоящей ссылкой, а выбор файла
+   открывает подпись поля. */
 button,
 .button {
   display: inline-flex;
@@ -1249,15 +1253,15 @@ button,
   justify-content: center;
   gap: var(--space-2);
   box-sizing: border-box;
-  min-height: var(--control);
+  min-height: var(--touch);
   margin-top: var(--space-3);
-  padding: var(--space-2) var(--space-6);
+  padding: var(--space-2) var(--space-5);
   border: 0;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-button);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-md);
   font-weight: var(--weight-strong);
   line-height: var(--leading-tight);
   text-align: center;
@@ -1265,12 +1269,20 @@ button,
   cursor: pointer;
 }
 
+/* С мышью цель меньше пальца не нужна: кнопка — 40 px (стр. 3). */
+@media (pointer: fine) {
+  button,
+  .button {
+    min-height: var(--button-height);
+  }
+}
+
 /* Второстепенная кнопка: рамка без заливки, текст — цвета текста, чтобы
    рядом с главной было видно, какая главная. Рамка --border-strong — 3:1 на
-   каждом фоне (WCAG 1.4.11). */
+   каждом фоне (WCAG 1.4.11), в 1 px, как на стр. 4. */
 button.secondary,
 .button.secondary {
-  border: 2px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   background: none;
   color: var(--text);
 }
@@ -1342,7 +1354,7 @@ section > .button + p {
   gap: var(--space-3);
   margin-bottom: var(--space-4);
   padding: var(--space-5);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   color: var(--text);
 }
@@ -1530,7 +1542,7 @@ section > .button + p {
   gap: var(--space-1) var(--space-3);
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--fill-muted);
   color: var(--on-fill-muted);
   font-size: var(--font-size-sm);
@@ -1670,7 +1682,7 @@ section > .button + p {
   max-height: calc(100vh - 2 * var(--space-4));
   max-height: calc(100dvh - 2 * var(--space-4));
   padding: var(--space-6) var(--space-5) var(--space-5);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   color: var(--text);
 }
@@ -1763,8 +1775,9 @@ label {
   font-weight: var(--weight-strong);
 }
 
-/* Поле ввода: пилюля высотой 56 px, рамка --border-strong (3:1 на каждом
-   фоне), шрифт — как у текста страницы, а не у подписи над ним. */
+/* Поле ввода: 44 px и скругление кнопки (стр. 3; до этапа 3 задачи 168 —
+   пилюля в 56 px), рамка --border-strong (3:1 на каждом фоне), шрифт — как
+   у текста страницы, а не у подписи над ним. */
 input[type="password"],
 input[type="search"],
 input[type="text"],
@@ -1775,15 +1788,15 @@ select,
 textarea {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control);
+  min-height: var(--touch);
   margin: 0;
-  padding: 0 var(--space-5);
-  border: 2px solid var(--border-strong);
-  border-radius: var(--radius-round);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-button);
   background-color: var(--surface-raised);
   color: var(--text);
   font: inherit;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-md);
   font-weight: var(--weight-regular);
 }
 
@@ -1794,7 +1807,7 @@ textarea:focus-visible {
 }
 
 /* Список выбора — своей стрелкой: у системной свой вид в каждом браузере,
-   а на пилюле она прилипает к краю. Стрелка — два треугольника цвета
+   а у края поля она прилипает к рамке. Стрелка — два треугольника цвета
    текста (`currentColor`), без картинки. */
 select {
   padding-right: var(--space-8);
@@ -1803,17 +1816,17 @@ select {
     linear-gradient(45deg, transparent 50%, currentColor 50%),
     linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position:
-    right var(--space-6) center,
-    right calc(var(--space-6) - 0.375rem) center;
+    right var(--space-5) center,
+    right calc(var(--space-5) - 0.375rem) center;
   background-size: 0.375rem 0.375rem;
   background-repeat: no-repeat;
 }
 
-/* Многострочное поле — адрес: скругление карточки вместо пилюли, строки
-   с воздухом, высота — по желанию человека. */
+/* Многострочное поле — адрес: строки с воздухом, высота — по желанию
+   человека. */
 textarea {
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-button);
   resize: vertical;
 }
 
@@ -1935,7 +1948,7 @@ ul.items {
   display: grid;
   margin: var(--space-4) 0 0;
   padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   list-style: none;
 }
@@ -1997,13 +2010,15 @@ ul.documents.deleted .doc-title {
   color: var(--text-muted);
 }
 
-/* Статус документа — словом на плашке-пилюле: слово говорит, заливка
-   только помогает (Правило 4). Пары заливки и текста проверяет tokens.css. */
+/* Статус документа — словом и значком на плашке (стр. 4): слово говорит,
+   значок и заливка только помогают (Правило 4). Пары заливки и текста
+   проверяет tokens.css. */
 .status {
   display: inline-flex;
   align-items: center;
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-round);
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-tag);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-strong);
   line-height: var(--leading-tight);
@@ -2168,6 +2183,35 @@ ul.items li.payment button {
   .docs.opened .docs-main {
     display: none;
   }
+
+  /* Карточка документа на телефоне — во весь экран, а главное действие
+     и «Создать акт» с «PDF» — панелью у нижнего края, под пальцем
+     («Kvartik Night», задача 168, этап 3, стр. 17): последней в карточке
+     (`order`) и прилипшей к низу окна, пока карточка длиннее окна
+     (`sticky`). Не `fixed`: въезжающий экран со сдвигом стал бы ей
+     контейнером, и панель стояла бы не у окна, а у экрана (`pitfalls/css.md`). */
+  .docs.opened .docs-detail {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .docs.opened .doc-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    order: 1;
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-4) calc(-1 * var(--space-4)) 0;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .docs.opened .doc-bar button,
+  .docs.opened .doc-bar .doc-next {
+    margin-top: 0;
+  }
 }
 
 /* Строка «Клиенты» над поиском (задача 137) — карточкой-списком, как
@@ -2177,16 +2221,6 @@ ul.items li.payment button {
 ul.docs-clients,
 .docs-about {
   margin-bottom: var(--space-4);
-}
-
-.docs-tools {
-  display: grid;
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
-}
-
-.docs-tools .seg {
-  justify-self: start;
 }
 
 /* Поле поиска — пилюля с лупой внутри; подпись видна диктору, а глазу —
@@ -2199,14 +2233,14 @@ ul.docs-clients,
 .search-field .icon {
   position: absolute;
   top: 50%;
-  left: var(--space-5);
+  left: var(--space-4);
   color: var(--text-muted);
   transform: translateY(-50%);
   pointer-events: none;
 }
 
 .search-field input {
-  padding-left: calc(var(--space-5) + 1.5rem + var(--space-3));
+  padding-left: calc(var(--space-4) + 1.5rem + var(--space-2));
 }
 
 /* Месяц над его документами — мелко и тише, как в дизайне. С заглавной
@@ -2229,7 +2263,7 @@ h2.month::first-letter {
 .entry[aria-current="true"] {
   margin-inline: calc(-1 * var(--space-3));
   padding-inline: var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--fill-selected);
   color: var(--on-fill-selected);
 }
@@ -2239,8 +2273,339 @@ h2.month::first-letter {
   color: inherit;
 }
 
-.docs-more {
-  margin-top: var(--space-4);
+/* Меню выбора («Kvartik Night», задача 168, этап 3; стр. 4 и 13; `ui/menu.rs`):
+   кнопка со значком, словами выбранного и стрелкой, под ней — карточка
+   вариантов поверх соседей. Карточка — `--surface-overlay`, рамка и тень
+   ночи; выбранный вариант — галочкой и `aria-pressed`, а не одним цветом
+   (Правило 4). */
+.menu {
+  position: relative;
+  display: inline-block;
+}
+
+.menu-button {
+  margin-top: 0;
+}
+
+.menu-button[aria-expanded="true"] > .icon:last-child {
+  rotate: 180deg;
+}
+
+.menu-panel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 3;
+  display: grid;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(22rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-overlay);
+}
+
+.menu.end .menu-panel {
+  right: 0;
+  left: auto;
+}
+
+.menu-panel[hidden] {
+  display: none;
+}
+
+/* Подзаголовок части меню — «Сортировка», «Вид»: мелко, прописными. */
+.menu-head {
+  margin: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.menu-panel hr {
+  width: 100%;
+  margin: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Вариант — строкой во всю ширину карточки: слева слова, справа галочка
+   у выбранного. */
+.menu-panel .pick,
+.menu-panel a.pick {
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--nav-item);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--text);
+  font-size: var(--font-size-menu);
+  font-weight: var(--weight-regular);
+  text-align: start;
+}
+
+.menu-panel .pick > .icon {
+  visibility: hidden;
+  color: var(--accent-text);
+}
+
+.menu-panel .pick[aria-pressed="true"] {
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+  font-weight: var(--weight-strong);
+}
+
+.menu-panel .pick[aria-pressed="true"] > .icon {
+  visibility: visible;
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .menu-panel .pick:hover:not([aria-pressed="true"]) {
+    background: var(--fill-hover-soft);
+    color: var(--on-fill-hover-soft);
+  }
+}
+
+/* Флажок в меню — «Группировать по месяцам»: строкой, как вариант. */
+.menu-panel label.choice {
+  min-height: var(--nav-item);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-menu);
+  font-weight: var(--weight-regular);
+}
+
+/* Свой период — два поля дня под вариантами. */
+.menu-panel .period-days {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+/* Список счетов и актов («Kvartik Night», задача 168, этап 3, стр. 13):
+   под заголовком — сколько показано и сколько ждут оплаты, справа —
+   «Новый акт» и «Новый счёт»; на телефоне «Новый счёт» — «+» верхней
+   строки и круглая кнопка внизу, а здесь — только акт. */
+.docs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.docs-summary {
+  color: var(--text-muted);
+}
+
+.docs-new {
+  margin-top: 0;
+}
+
+.docs-new button {
+  margin-top: 0;
+}
+
+@media not all and (min-width: 56.25rem) {
+  .docs-new-invoice {
+    display: none;
+  }
+}
+
+/* Инструменты списка — поиск, вид со счётчиками и три меню: на телефоне
+   друг под другом, на широком — в ряд с переносом. */
+.docs-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.docs-tools .search-field {
+  flex: 1 1 14rem;
+}
+
+.docs-menus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Счётчик у вида — тише подписи, табличными цифрами. */
+.seg-count {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.seg button[aria-pressed="true"] .seg-count {
+  color: var(--text);
+}
+
+/* Строка документа (стр. 13): на телефоне — вид с номером и клиент слева,
+   сумма и статус справа; на широком списке — строка таблицы с шапкой
+   (`.docs-columns`). Ширину решает сам список, а не окно: рядом с открытым
+   документом он узкий, и таблица там не встанет (`container`). */
+.docs-main {
+  container-type: inline-size;
+}
+
+.doc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "client amount"
+    "name status"
+    "date settle";
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.doc-row .doc-name {
+  grid-area: name;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.doc-row .doc-client {
+  display: flex;
+  grid-area: client;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.doc-row .doc-client .entry-meta {
+  display: none;
+}
+
+.doc-row .doc-date {
+  grid-area: date;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.doc-row .doc-due,
+.doc-row .doc-amd {
+  display: none;
+}
+
+.doc-row .doc-sum {
+  display: grid;
+  grid-area: amount;
+  justify-items: end;
+  justify-self: end;
+}
+
+.doc-row .doc-amd {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.doc-row .doc-status {
+  grid-area: status;
+  justify-self: end;
+}
+
+.doc-row .doc-settle {
+  grid-area: settle;
+  justify-self: end;
+}
+
+.status > .icon,
+.settle-mark > .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Отметка расчётного документа ՊԵԿ — словом и значком цвета слова. */
+.settle-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-strong);
+}
+
+.settle-mark.done {
+  color: var(--success-text);
+}
+
+.settle-mark.due {
+  color: var(--warning-text);
+}
+
+/* Нет значения — чертой: без даты срока, без курса. */
+.doc-row .none::before {
+  color: var(--text-muted);
+  content: "—";
+}
+
+.docs-columns {
+  display: none;
+}
+
+@container (min-width: 51rem) {
+  /* Семь столбцов — ширина у каждого своя, а не по содержимому: шапка
+     и строки — разные сетки, и столбцы должны совпасть. */
+  .docs-columns,
+  .doc-row {
+    grid-template-columns:
+      minmax(6rem, 1fr) minmax(8rem, 1.4fr) 5.5rem 5.5rem 7rem 8rem 6.5rem;
+    grid-template-areas: "name client date due amount status settle";
+    column-gap: var(--space-3);
+  }
+
+  .docs-columns {
+    display: grid;
+    margin: var(--space-4) 0 0;
+    padding: 0 var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--font-size-caption);
+    font-weight: var(--weight-strong);
+  }
+
+  .docs-columns .end {
+    justify-self: end;
+    text-align: end;
+  }
+
+  .doc-row .doc-name {
+    color: var(--text);
+    font-size: var(--font-size-sm);
+  }
+
+  .doc-row .doc-client .entry-meta,
+  .doc-row .doc-due,
+  .doc-row .doc-amd {
+    display: block;
+  }
+
+  .doc-row .doc-date,
+  .doc-row .doc-due {
+    color: var(--text);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .doc-row .entry-amount {
+    font-size: var(--font-size-sm);
+  }
+
+  .doc-row .doc-status,
+  .doc-row .doc-settle {
+    justify-self: start;
+  }
 }
 
 /* Новый счёт на телефоне у счетов — круглая кнопка в правом нижнем углу
@@ -2274,7 +2639,7 @@ h2.month::first-letter {
   justify-items: start;
   gap: var(--space-2);
   padding: var(--space-5);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
 }
 
@@ -2498,7 +2863,7 @@ button.entry {
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--fill-identity);
   color: var(--on-fill-identity);
 }
@@ -2827,7 +3192,7 @@ legend.question {
   gap: var(--space-1);
   padding: var(--space-4);
   border: 2px solid var(--surface-raised);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--surface-raised);
   color: var(--text);
   font-size: var(--font-size-md);
@@ -2879,7 +3244,7 @@ legend.question {
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--fill-identity);
   color: var(--on-fill-identity);
 }
@@ -3047,7 +3412,7 @@ legend.question {
   min-height: var(--control);
   padding: 0 var(--space-5);
   border: 2px solid var(--surface-raised);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-button);
   background: var(--surface-raised);
   font-size: var(--font-size-lg);
   font-weight: var(--weight-regular);
@@ -3169,7 +3534,7 @@ li.payroll-row > p {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-5);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
 }
 
@@ -3318,7 +3683,7 @@ button.rate-line {
   margin-bottom: var(--space-4);
   padding: var(--space-5);
   overflow: hidden;
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--fill-hero);
   color: var(--on-fill-hero);
   text-decoration: none;
@@ -3517,7 +3882,7 @@ ul.gives > li + li {
 .tax-line {
   margin-top: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
 }
 
@@ -3553,7 +3918,7 @@ ul.gives > li + li {
   gap: var(--space-1);
   margin-bottom: var(--space-4);
   padding: var(--space-5);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   color: var(--text);
   text-decoration: none;
@@ -3678,7 +4043,7 @@ ul.gives > li + li {
 
 .ai-q {
   padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--surface-sunken);
 }
 
@@ -3787,7 +4152,7 @@ ul.report-fields {
   column-gap: var(--space-3);
   row-gap: 0.125rem;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--surface-raised);
 }
 
@@ -4252,7 +4617,7 @@ ul.report-fields {
   max-width: 26rem;
   aspect-ratio: 4 / 3;
   margin-top: var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--surface-sunken);
   object-fit: cover;
 }

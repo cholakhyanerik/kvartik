@@ -21,6 +21,7 @@ mod lang;
 mod ledger;
 mod legal_form;
 mod license;
+mod menu;
 mod motion;
 mod nav;
 mod office;

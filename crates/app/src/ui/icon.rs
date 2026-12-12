@@ -191,3 +191,52 @@ pub fn icon(icon: Icon) -> impl IntoView {
         </svg>
     }
 }
+
+/// Значки, которые рисуют только части wasm (задача 168, этап 3): статусы
+/// списков, меню выбора. Своей функцией, а не вариантами [`Icon`]: `icon`
+/// зовёт и главный wasm, и каждая ветка его `match` легла бы в него
+/// (Правило 1), а эта функция — в части, которые её зовут.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Glyph {
+    /// Треугольник с восклицательным знаком — просрочено, не отмечено.
+    Alert,
+    /// Карандаш — черновик.
+    Pencil,
+    /// Воронка — меню статуса.
+    Filter,
+    /// Стрелки вверх и вниз — меню порядка.
+    Sort,
+}
+
+/// Значок части — тем же рисунком, что [`icon`]: украшает, диктору не
+/// читается.
+pub fn glyph(glyph: Glyph) -> impl IntoView {
+    let shape = match glyph {
+        Glyph::Alert => view! {
+            <path d="M12 4 2.5 20h19z" />
+            <path d="M12 10v4M12 17.5v.01" />
+        }
+        .into_any(),
+        Glyph::Pencil => view! {
+            <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
+            <path d="m13.5 6.5 4 4" />
+        }
+        .into_any(),
+        Glyph::Filter => view! { <path d="M4 5h16l-6 8v6l-4-2v-4z" /> }.into_any(),
+        Glyph::Sort => view! { <path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4" /> }.into_any(),
+    };
+    view! {
+        <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            {shape}
+        </svg>
+    }
+}

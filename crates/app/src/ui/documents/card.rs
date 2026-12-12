@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// Выпущенный документ карточкой (дизайн «Kvartik Design»): статус, итог,
+/// Выпущенный документ карточкой («Kvartik Night», задача 168, этап 3): статус, итог,
 /// клиент и даты, главное действие, строки, оплаты, история и редкие
 /// действия внизу. Документ читается из списка со слежением: оплата
 /// и аннулирование показываются сразу.
@@ -188,6 +188,10 @@ pub(super) fn DocCard(
         {move || staged.get().is_some_and(|staged| staged.acted.is_none()).then(|| view! {
             <p role="alert">{tr(lang, Key::DocActsMixed)}</p>
         })}
+        // Главное действие и «Создать акт» с «PDF» — одной панелью: на
+        // телефоне карточка во весь экран, а панель — внизу, под пальцем
+        // (стр. 17 «Kvartik Night», задача 168); на широком — под карточкой.
+        <div class="doc-bar">
         {(awaiting && left.is_some() && ctx.today.is_some()).then(|| view! {
             <button type="button" class="wide" disabled=move || busy.get() on:click=mark_paid>
                 {icon(Icon::Check)}
@@ -221,6 +225,7 @@ pub(super) fn DocCard(
                 {icon(Icon::Download)}
                 <span class="label">{tr(lang, Key::DocPdf)}</span>
             </button>
+        </div>
         </div>
         {move || paper.get().then(|| view! {
             <PaperPanel lang base=ctx.base request=request.clone() close=move || paper.set(false) />

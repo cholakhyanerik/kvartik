@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.275",
+      "date": "2026-12-12",
+      "hy": [
+        "Բոլոր էկրանների կոճակները, դաշտերը և քարտերը նոր դիզայնով են՝ փափուկ կլորացված անկյուններով։",
+        "«Հաշիվներ և ակտեր» ցանկում «Բոլորը», «Հաշիվներ», «Ակտեր» և «Սևագրեր» տեսքերն իրենց թվով են, իսկ «Կարգավիճակ», «Ժամանակահատված» և «Դասավորում» ընտրացանկերից ժամանակահատվածն ու դասավորումը ծրագիրը կհիշի։ «Հաշիվներ» և «Ակտեր» տեսքերում հիմա միայն թողարկվածներն են։",
+        "Համակարգչում ցանկն աղյուսակ է՝ դրամով գումարով և ՊԵԿ համակարգում հաշվարկային փաստաթղթի նշումով, իսկ հեռախոսում փաստաթղթի քարտի «Նշել, որ վճարվել է» և «PDF» կոճակները ներքևում են՝ մատի տակ։"
+      ],
+      "ru": [
+        "Кнопки, поля и карточки всех экранов\u00a0— в новом дизайне: мягко скруглённые углы вместо пилюль.",
+        "В списке счетов и актов виды «Все», «Счета», «Акты» и «Черновики»\u00a0— с числом у каждого, а в меню «Статус», «Период» и «Сортировка» период и порядок программа запомнит. «Счета» и «Акты»\u00a0— теперь только выпущенные.",
+        "На компьютере список\u00a0— таблицей с суммой в драмах и отметкой расчётного документа ՊԵԿ, а на телефоне в карточке документа «Отметить, что оплачен» и «PDF»\u00a0— внизу, под пальцем."
+      ],
+      "en": [
+        "Buttons, fields and cards on every screen now follow the new design: softly rounded corners instead of pills.",
+        "In the invoices and acts list, the “All”, “Invoices”, “Acts” and “Drafts” views show their counts, and from the “Status”, “Period” and “Sort” menus the program remembers the period and the order. “Invoices” and “Acts” now list only issued documents.",
+        "On a computer the list is a table with the amount in drams and the SRC (ՊԵԿ) settlement document mark, and on a phone “Mark as paid” and “PDF” sit at the bottom of the document card, under your thumb."
+      ]
+    },
+    {
       "version": "0.0.274",
       "date": "2026-12-12",
       "hy": [
@@ -278,19 +297,6 @@
       ],
       "en": [
         "The kvartik.com home page now has “A month of Kvartik free” right below the first screen, with an email to the seller for a trial key, and bookkeepers get their own page: a month of “Pro” free. Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.255",
-      "date": "2026-12-07",
-      "hy": [
-        "kvartik.com կայքի էջերի նկարագրությունները որոնողական համակարգերի համար կարճացել են, որպեսզի որոնման արդյունքներում ամբողջությամբ երևան։ Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "Описания страниц сайта kvartik.com для поисковиков стали короче, чтобы в выдаче они были видны целиком. В программе ничего не изменилось."
-      ],
-      "en": [
-        "The kvartik.com page descriptions for search engines are now shorter, so search results show them in full. Nothing changed in the app."
       ]
     }
   ]
