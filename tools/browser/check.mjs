@@ -1156,6 +1156,12 @@ async function landing(browser) {
       // виден, «Открыть Kvartik» внизу меню видна всегда; над страницей —
       // путь и «Купить».
       // Пролистали к ценам — их пункт подсвечен сам, и путь называет его.
+      // Страница — заново, как у человека за компьютером: шаги на 360
+      // подсветили «Вопросы», и дерево панели листалось к ним (`reveal`
+      // в landing.js), а без мыши (CI) пункты в 44 точки, и «Обзор» уходил
+      // за край дерева (сбой CI 0.0.277).
+      await page.go(`${ORIGIN}${at}`);
+      await page.waitFor(`return ${SCRIPTED} ? true : null;`);
       checks.check(`лендинг ${at}: на 1280 меню — колонкой слева, «Главная» раскрыта, «Открыть Kvartik» внизу`, await page.waitFor(`
         const menu = document.getElementById("menu"), box = menu.getBoundingClientRect();
         const groups = menu.querySelectorAll(".tree details[open]");
