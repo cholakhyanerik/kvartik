@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.280",
+      "date": "2026-12-13",
+      "hy": [
+        "kvartik.com կայքում ուղղված է էջերի միջև անցման հազվադեպ սխալ։ Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "На сайте kvartik.com исправлена редкая ошибка перехода между страницами. В самой программе ничего не изменилось."
+      ],
+      "en": [
+        "A rare error when switching between kvartik.com pages is fixed. Nothing changed in the program itself."
+      ]
+    },
+    {
       "version": "0.0.279",
       "date": "2026-12-13",
       "hy": [
@@ -293,19 +306,6 @@
       "en": [
         "Nothing has changed in the app for individual entrepreneurs.",
         "The tax rules are a new version, 2026.14: it adds a deadline that doesn't apply to individual entrepreneurs, while their rates, threshold and deadlines stay the same. So closed quarters now say “The quarter is closed under earlier rules (2026.13)” — their numbers haven't changed."
-      ]
-    },
-    {
-      "version": "0.0.260",
-      "date": "2026-12-08",
-      "hy": [
-        "Առաջին բացման ժամանակ ծրագիրն ավելի արագ է պատրաստ աշխատանքի. դրա հիմնական մասը, որը ներբեռնում է յուրաքանչյուր նոր օգտատեր, գրեթե մեկ քառորդով փոքր է։ Նոր տարբերակի պատուհանը, «Տեղադրում» բաժինը և «Սպասում են վճարման» ցանկը բեռնվում են առանձին և աշխատում են նախկինի պես։"
-      ],
-      "ru": [
-        "На первом заходе программа готова к работе быстрее: её главная часть, которую скачивает каждый новый человек, стала почти на четверть меньше. Окно о новой версии, раздел «Установка» и список «Ждут оплаты» загружаются отдельно и работают, как раньше."
-      ],
-      "en": [
-        "On a first visit, the app is ready to work sooner: its main part, which every new user downloads, is almost a quarter smaller. The new-version window, the “Installing the app” section and the “Awaiting payment” list load separately and work as before."
       ]
     }
   ]

@@ -972,6 +972,52 @@ async function calendarScheme(browser) {
 // (CI, Chrome 157 без видеокарты, 2026-11-16).
 const SCRIPTED = `document.readyState === "complete"`;
 
+/// Телефон повернули посреди перехода между страницами языков (0.0.280).
+/// Размер окна сменился — движок пропускает переход и отвергает его `ready`
+/// («Viewport size changed»); страница показана и так, но без обработчика
+/// это ошибка в консоли у каждого, чей переход пропущен. Уходящая страница
+/// ловит её в `pageswap` с 0.0.155, а новая — только с 0.0.280
+/// (`site/landing.js`): в CI 0.0.277–0.0.279 переход ru → en пропускался
+/// и без поворота (причины движок не говорит), и шаг «лендинг: без ошибок
+/// в консоли» краснел. Здесь — окно поворачивается, как только уходящая
+/// страница отдала переход (`pageswap`): снимок — прежнего размера, а новая
+/// страница встаёт уже повёрнутой. Движок пропускает переход не всегда —
+/// до 0.0.280 ошибка была в 2 заходах из 6 (2026-12-13), — поэтому заходов
+/// шесть. Пропуск, случившийся ещё при загрузке страницы (первый кадр до
+/// конца разбора — так при процессоре медленнее в 12 раз), скрипту сайта не
+/// поймать: он с `defer` и выполняется позже (`pitfalls/css.md`).
+async function turnedMidway(browser) {
+  const results = [];
+  for (let i = 0; i < 6; i++) {
+    const page = await browser.page({ context: true });
+    try {
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `addEventListener("pageswap", (e) => console.debug("поворот: уход " + location.pathname + (e.viewTransition ? " с переходом" : " без перехода")));`,
+      });
+      await page.emulate(360);
+      await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+      await page.go(`${ORIGIN}/ru/`);
+      await page.waitFor(`return ${SCRIPTED} ? true : null;`);
+      let turned = null;
+      page.on((msg) => {
+        if (turned || msg.method !== "Runtime.consoleAPICalled") return;
+        if (msg.params.args?.[0]?.value === "поворот: уход /ru/ с переходом") {
+          turned = page.send("Emulation.setDeviceMetricsOverride", { width: 780, height: 360, deviceScaleFactor: 2, mobile: true });
+        }
+      });
+      await page.eval(`document.querySelector('.langs a[hreflang="en"]').click(); return true;`);
+      await page.waitFor(`return location.pathname === "/en/" && ${SCRIPTED} ? true : null;`);
+      await turned;
+      await sleep(800);
+      results.push({ turned: turned !== null, errors: page.errors.slice(0, 1) });
+    } finally {
+      await page.close();
+    }
+  }
+  checks.check("лендинг: телефон повернули посреди перехода ru → en — в консоли без ошибок, 6 заходов из 6",
+    results.every((r) => r.turned && r.errors.length === 0) ? true : results);
+}
+
 /// Меню телефона без `popover` (0.0.278). Его нет в Safari до 17 — на iPhone
 /// это iOS 16 и старше (MDN browser-compat-data, `api.HTMLElement.popover`:
 /// Safari 17; сверено 2026-12-13): там ☰ панель не открывал, а закрытую
@@ -2713,11 +2759,8 @@ async function main() {
     await blocked(browser);
     await trialKeyLinks(browser);
     await landing(browser);
-    // После лендинга, а не посреди него: шаг выводит свою вкладку вперёд
-    // (`Page.bringToFront`), и вкладка лендинга, оставшись позади, в CI без
-    // видеокарты меняла размер окна посреди перехода ru → en — «Viewport size
-    // changed» в консоли /en/ в двух прогонах CI 0.0.278 подряд (2026-12-13).
     await withoutPopover(browser);
+    await turnedMidway(browser);
     await indexNow();
     await calendarScheme(browser);
     await office(browser);
