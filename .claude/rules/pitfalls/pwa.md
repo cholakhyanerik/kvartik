@@ -123,3 +123,47 @@ paths:
   кнопки iOS по-английски. Имена манифеста на других языках
   (`name_localized`) понимают только Chrome и Edge 148 на компьютере,
   остальные берут армянское `name`.
+- **Встроенный браузер приложения — не Safari и не Chrome: service worker
+  там может не встать, а данные живут только в нём** (разведка задачи 170,
+  2026-12-14: по исходникам WebKit main — `WebPage.cpp`, `SWServer.cpp`,
+  `UnifiedWebPreferences.yaml`, — Telegram-iOS, `BrowserWebContent.swift`,
+  и Telegram для Android, `Browser.java`, `BotWebViewContainer.java`,
+  master 2026-12-08; inapp-spy 5.0.10 и ua-parser-js 2.0.11 — образцы строк;
+  MDN browser-compat-data, `api/Navigator.json`, 2026-11-26;
+  developer.chrome.com, «Custom Tabs»; справка Meta 289776536190480 и TikTok
+  «Clear cookies and cache in TikTok's in-app browser», март 2026). Instagram,
+  Facebook, Messenger, TikTok и Telegram на iPhone открывают ссылки в своём
+  WKWebView, а WebKit там выключает service worker, если у программы нет
+  особого права или app-bound domains: `navigator.serviceWorker` нет вовсе
+  (на устройстве не проверялось). На Android — свой WebView (у Facebook —
+  свой Chromium): движок его умеет, а пускает ли программа — неизвестно.
+  Во встроенном браузере Claude регистрацию браузер отверг «An unknown error
+  occurred when fetching the script» при `sw.js` с кодом 200 (проверено
+  вживую человеком 2026-12-12, 0.0.273). Отказ приходит обещанием, а не
+  исключением, и до 0.0.282 курсы ЦБ ждали service worker молча: подсказка
+  у поля писала, что курса нет, хотя файл на сайте свежий. Поэтому окно
+  ловит и отсутствие, и отказ, и неудачную первую установку (`Event::Alone`,
+  `platform::pwa`) и запускает курсы само (`ui/mod.rs`). Хранилище у такого
+  браузера своё, у каждой программы своё: в Safari и Chrome данных нет,
+  а программа может их стереть («Clear cookies and cache» у TikTok, «Clear
+  Cookies» и «Clear Cache» у Telegram); Chrome Custom Tabs — Telegram на
+  Android с выключенным встроенным браузером — хранилище делит с Chrome.
+  Поэтому там окно показывает карточку (`ui::pwa`, `InAppBody`). Узнать
+  встроенный браузер можно только знаками, которые дописывают сами
+  приложения (`platform::pwa::IN_APP`: `Instagram` с номером версии, `FBAN/`,
+  `FBAV/`, `FB_IAB/`, `MetaIAB`, `musical_ly_`, `trill_`, `BytedanceWebview/`),
+  а Telegram строку User-Agent делает неотличимой от Safari и Chrome, но
+  кладёт в страницу до её скриптов свой объект (`TELEGRAM`:
+  `TelegramWebviewProxy`, у Android 11.0–11.4.2 — `TelegramWebview`).
+  Ложные приметы — `; wv)` (любая программа на WebView, и браузеры на нём),
+  нет `Safari/` (у Instagram, Facebook и TikTok он есть), нет service worker
+  (так и у Safari в режиме блокировки — Lockdown Mode, — у приватного окна
+  Firefox до 139 и у Firefox с запретом хранилища, где `register()`
+  отвечает SecurityError), `navigator.standalone` и `display-mode` (во
+  вкладке Safari те же). Ложная карточка хуже пропущенной, поэтому список —
+  только знаков с источником. Знаки меняются: Facebook на iPhone с 2025 года
+  пишет `MetaIAB`, TikTok — `musical_ly_` после `Safari/604.1`, Telegram на
+  Android переименовал объект, — новый знак ложится в список с источником
+  и строкой теста `in_app_browsers_are_told_apart`. Нынешняя строка
+  Messenger и iPad в режиме компьютера — неизвестны. Сохраняет ли такой
+  браузер файл копии (ссылка `download` на `blob:`) — вживую не проверялось.

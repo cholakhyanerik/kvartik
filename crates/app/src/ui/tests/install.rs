@@ -110,6 +110,74 @@ async fn wait_install(host: &HtmlElement, lang: Lang) -> Option<HtmlElement> {
     None
 }
 
+/// Карточка встроенного браузера на главном экране (задача 170): данные
+/// здесь уже есть — сначала копия, кнопкой на экран копии; нет — слов о них
+/// нет. В обычном браузере на том же месте — раздел «Установка», а не она.
+#[wasm_bindgen_test]
+async fn the_in_app_card_asks_for_a_backup_when_there_is_data() {
+    use leptos::prelude::*;
+
+    use crate::ui::pwa::{InstallSection, Program};
+    use crate::ui::route::Screen;
+
+    let lang = Lang::Ru;
+    let mut wrong = Vec::new();
+    for (browser, data) in [
+        (Browser::InApp { apple: true }, true),
+        (Browser::InApp { apple: false }, false),
+        (Browser::ChromeAndroid, true),
+    ] {
+        let page = web_sys::window()
+            .and_then(|window| window.document())
+            .expect("есть документ");
+        let host: HtmlElement = page
+            .create_element("div")
+            .expect("создаётся")
+            .unchecked_into();
+        page.body()
+            .expect("есть <body>")
+            .append_child(&host)
+            .expect("вставляется");
+        let mounted = leptos::mount::mount_to(host.clone(), move || {
+            let (lang, _) = signal(lang);
+            let program = Program::new().in_browser(browser);
+            view! { <InstallSection lang program data /> }
+        });
+        let case = format!("{browser:?}, данные: {data}");
+        let in_app = browser.in_app();
+        let title = if in_app {
+            Key::InAppTitle
+        } else {
+            Key::InstallTitle
+        };
+        if !super::wait_for(&host, t(lang, title)).await {
+            wrong.push(format!("{case}: нет «{}»", t(lang, title)));
+        }
+        let text = host.text_content().unwrap_or_default();
+        if !in_app && text.contains(t(lang, Key::InAppTitle)) {
+            wrong.push(format!("{case}: карточка в обычном браузере"));
+        }
+        if (in_app && data) != text.contains(t(lang, Key::InAppHasData)) {
+            wrong.push(format!("{case}: слова о данных — не там"));
+        }
+        let backup = host
+            .query_selector("a.button")
+            .ok()
+            .flatten()
+            .and_then(|link| link.get_attribute("href"));
+        let wanted = (in_app && data).then(|| Screen::Backup.href());
+        if backup != wanted {
+            wrong.push(format!("{case}: ссылка на копию {backup:?}"));
+        }
+        drop(mounted);
+        host.remove();
+    }
+    assert!(
+        wrong.is_empty(),
+        "карточка встроенного браузера: {wrong:#?}"
+    );
+}
+
 /// Кнопка есть с первого кадра, без вопроса браузера, и раскрывает слова
 /// этого браузера с подсказкой о данных, а второе нажатие их прячет.
 /// Раскрытые слова переводятся со всем окном. Пришёл вопрос браузера —

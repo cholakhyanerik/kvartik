@@ -75,7 +75,7 @@ impl NewVersion {
                     *self = Self::Elsewhere;
                 }
             }
-            Event::CanInstall | Event::Installed | Event::Serving => {}
+            Event::CanInstall | Event::Installed | Event::Serving | Event::Alone => {}
         }
     }
 
@@ -148,7 +148,7 @@ impl Install {
                 }
             }
             Event::Installed => *self = Self::Installed,
-            Event::UpdateReady | Event::UpdatedElsewhere | Event::Serving => {}
+            Event::UpdateReady | Event::UpdatedElsewhere | Event::Serving | Event::Alone => {}
         }
     }
 
@@ -186,7 +186,9 @@ impl Words {
             Browser::FirefoxAndroid => (Key::InstallAbout, Key::InstallStepsFirefoxAndroid),
             Browser::FirefoxWindows => (Key::InstallAbout, Key::InstallStepsFirefoxWindows),
             Browser::Firefox => (Key::InstallAbout, Key::InstallElsewhere),
-            Browser::Other => (Key::InstallAbout, Key::InstallStepsOther),
+            // Его раздел — карточка встроенного браузера ([`InAppBody`]),
+            // и эти слова не показываются.
+            Browser::Other | Browser::InApp { .. } => (Key::InstallAbout, Key::InstallStepsOther),
         };
         // Что установленная программа видит данные вкладки, известно по
         // исходникам Chromium и Firefox (разведка задачи 55, 2026-10-20).
@@ -206,7 +208,8 @@ impl Words {
             | Browser::EdgeAndroid
             | Browser::Samsung
             | Browser::Firefox
-            | Browser::Other => Key::InstallMoveData,
+            | Browser::Other
+            | Browser::InApp { .. } => Key::InstallMoveData,
         };
         Self { about, steps, hint }
     }
@@ -236,6 +239,9 @@ pub struct Program {
     /// Страницей правит service worker, и весь сайт — в его кэше
     /// ([`Event::Serving`]).
     serving: RwSignal<bool>,
+    /// Страницей service worker в этот раз править не станет
+    /// ([`Event::Alone`], задача 170).
+    alone: RwSignal<bool>,
     pwa: StoredValue<Pwa, LocalStorage>,
 }
 
@@ -247,6 +253,7 @@ impl Program {
         let updated = RwSignal::new(None);
         let install = RwSignal::new(Install::initial(browser::installed()));
         let serving = RwSignal::new(false);
+        let alone = RwSignal::new(false);
         read_updated(updated);
         let pwa = Pwa::start(move |event| {
             // Подписчикам — только перемена: событие установки или правки
@@ -267,6 +274,9 @@ impl Program {
             if event == Event::Serving {
                 serving.set(true);
             }
+            if event == Event::Alone {
+                alone.set(true);
+            }
         });
         Self {
             version,
@@ -276,14 +286,23 @@ impl Program {
             browser: Browser::detect(),
             steps: RwSignal::new(false),
             serving,
+            alone,
             pwa: StoredValue::new_local(pwa),
         }
     }
 
     /// Ставить ли программу до данных: на iPhone, iPad и Mac установленная
     /// не видит данных браузера (Правило 6), а здесь она ещё не установлена.
+    /// Во встроенном браузере приложения (задача 170) раздел установки — его
+    /// карточка, и тоже до данных: данные здесь останутся только в нём.
     pub fn install_first(&self) -> bool {
-        self.browser.install_first() && self.install.get_untracked() != Install::Installed
+        (self.browser.install_first() || self.browser.in_app())
+            && self.install.get_untracked() != Install::Installed
+    }
+
+    /// Открыта ли программа во встроенном браузере приложения (задача 170).
+    pub const fn in_app(&self) -> bool {
+        self.browser.in_app()
     }
 
     /// Та же программа в другом браузере — браузерным тестам окна: настоящий
@@ -297,6 +316,12 @@ impl Program {
     /// окно загружает заранее, только когда они придут из его кэша.
     pub fn serving(&self) -> bool {
         self.serving.get()
+    }
+
+    /// Не станет ли страницей править service worker — отслеживаемое
+    /// ([`Event::Alone`]): курсы ЦБ тогда не ждут его (задача 170).
+    pub fn alone(&self) -> bool {
+        self.alone.get()
     }
 
     /// Стоит ли на экране окно «Что нового» — отслеживаемое: программа под
@@ -456,7 +481,9 @@ fn read_updated(updated: RwSignal<Option<Updated>>) {
 #[derive(Clone, Copy)]
 enum Job {
     /// Раздел «Установка».
-    Install(ReadSignal<Lang>, Program),
+    /// Раздел «Установка»; есть ли данные — для карточки встроенного
+    /// браузера.
+    Install(ReadSignal<Lang>, Program, Signal<bool>),
     /// Окно «Что нового».
     Dialog(ReadSignal<Lang>, Program),
     /// Слова над экраном о новой версии.
@@ -475,7 +502,11 @@ split! {
     /// обновления, у новой версии и в браузере, а не у рабочего экрана.
     fn pwa_part(job: Job) -> Done, preload preload_pwa {
         match job {
-            Job::Install(lang, program) => Done::View(view! { <InstallBody lang program /> }.into_any()),
+            Job::Install(lang, program, data) => Done::View(if program.in_app() {
+                view! { <InAppBody lang program data /> }.into_any()
+            } else {
+                view! { <InstallBody lang program /> }.into_any()
+            }),
             Job::Dialog(lang, program) => Done::View(view! { <UpdateCard lang program /> }.into_any()),
             Job::Notice(lang, key) => Done::View(
                 view! {
@@ -630,13 +661,53 @@ pub fn UpdateNotice(lang: ReadSignal<Lang>, program: Program, forms: Forms) -> i
 /// Рисуется заново, только когда программу установили (`Memo`): вопрос
 /// браузера приходит, когда раздел уже на экране, и фокус с кнопки не
 /// должен пропадать.
+///
+/// Во встроенном браузере приложения вместо него — его карточка
+/// ([`InAppBody`], задача 170); `data` — есть ли здесь уже данные.
 #[component]
-pub fn InstallSection(lang: ReadSignal<Lang>, program: Program) -> impl IntoView {
+pub fn InstallSection(
+    lang: ReadSignal<Lang>,
+    program: Program,
+    #[prop(into)] data: Signal<bool>,
+) -> impl IntoView {
     let offered = Memo::new(move |_| program.install.get() != Install::Installed);
     move || {
         offered
             .get()
-            .then(|| from_part(Job::Install(lang, program)))
+            .then(|| from_part(Job::Install(lang, program, data)))
+    }
+}
+
+/// Карточка встроенного браузера приложения (задача 170; слово человека
+/// 2026-12-14) — вместо раздела «Установка»: программу из Instagram,
+/// Facebook, TikTok или Telegram не поставить, а данные, введённые здесь,
+/// останутся только в этом приложении — в Safari и Chrome их не будет
+/// (`.claude/rules/pitfalls/pwa.md`). Как открыть её в обычном браузере —
+/// словами его системы; данные уже есть — сначала копия, потом
+/// восстановление там: другого пути у них туда нет. Стоит до данных — на
+/// шаге установки первого запуска и выше всего на главном экране, — как
+/// установка на iPhone (`Program::install_first`).
+#[component]
+fn InAppBody(lang: ReadSignal<Lang>, program: Program, data: Signal<bool>) -> impl IntoView {
+    let how = match program.browser {
+        Browser::InApp { apple: true } => Key::InAppHowApple,
+        _ => Key::InAppHowAndroid,
+    };
+    // Плашкой (`.notice`), как «Заполните профиль», а не блоком без фона,
+    // как раздел «Установка»: это предупреждение о данных, и стоит оно выше
+    // всего на главном экране.
+    view! {
+        <section class="install notice">
+            <h2>{tr(lang, Key::InAppTitle)}</h2>
+            <p>{tr(lang, Key::InAppAbout)}</p>
+            <p class="hint">{tr(lang, how)}</p>
+            {move || data.get().then(|| view! {
+                <p>{tr(lang, Key::InAppHasData)}</p>
+                <a class="button" href=Screen::Backup.href()>
+                    <span class="label">{tr(lang, Key::BackupMake)}</span>
+                </a>
+            })}
+        </section>
     }
 }
 

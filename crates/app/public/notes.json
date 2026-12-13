@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.282",
+      "date": "2026-12-14",
+      "hy": [
+        "Եթե Kvartik-ը բացեք Instagram-ի, Facebook-ի, TikTok-ի կամ Telegram-ի հղումով, ծրագիրը կասի, որ տվյալները կմնան միայն այդ հավելվածում, և կհուշի, ինչպես այն բացել սովորական դիտարկիչում։",
+        "ԿԲ փոխարժեքի հուշումը փոխարժեքի դաշտի մոտ այժմ աշխատում է նաև հավելվածների ներկառուցված դիտարկիչներում. նախկինում այնտեղ այն գրում էր, թե փոխարժեք չկա։"
+      ],
+      "ru": [
+        "Если открыть Kvartik по ссылке в Instagram, Facebook, TikTok или Telegram, программа скажет, что данные останутся только в этом приложении, и подскажет, как открыть её в обычном браузере.",
+        "Подсказка курса ЦБ у поля курса теперь работает и во встроенных браузерах приложений: раньше там она писала, что курса нет."
+      ],
+      "en": [
+        "If you open Kvartik from a link in Instagram, Facebook, TikTok or Telegram, the app will tell you that your data will stay only in that app and show how to open it in a regular browser.",
+        "The CBA rate hint next to the rate field now works in apps' built-in browsers too: before, it said there was no rate there."
+      ]
+    },
+    {
       "version": "0.0.281",
       "date": "2026-12-13",
       "hy": [
@@ -287,22 +303,6 @@
       "en": [
         "Almost nothing has changed in the app for individual entrepreneurs: without a profile, the home screen now says “Fill in your profile”.",
         "Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
-      ]
-    },
-    {
-      "version": "0.0.262",
-      "date": "2026-12-08",
-      "hy": [
-        "Ծրագրում ԱՁ-ի համար ոչինչ չի փոխվել։",
-        "Հարկային կանոնները՝ նոր տարբերակ 2026.15. դրանում նոր գրառումներ կան, որոնք ԱՁ-ին դեռ չեն վերաբերում, իսկ ԱՁ-ի դրույքաչափերը, շեմն ու ժամկետները նույնն են։ Ավելի վաղ փակված եռամսյակների վերևում ծրագիրը գրում է «նախկին կանոններով» — դրանց թվերը չեն փոխվել։"
-      ],
-      "ru": [
-        "Для ИП в программе ничего не изменилось.",
-        "Налоговые правила — новая версия 2026.15: в ней новые записи, которые ИП пока не касаются, а ставки, порог и сроки ИП те же. Над кварталами, закрытыми раньше, программа пишет «по прежним правилам» — их числа не изменились."
-      ],
-      "en": [
-        "Nothing has changed in the app for individual entrepreneurs.",
-        "The tax rules are a new version, 2026.15: it adds records that don't apply to individual entrepreneurs yet, while their rates, threshold and deadlines stay the same. Quarters closed earlier say “closed under earlier rules” — their numbers haven't changed."
       ]
     }
   ]

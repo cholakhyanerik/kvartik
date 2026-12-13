@@ -161,10 +161,13 @@ pub fn Welcome(
                     </button>
                     <p class="hint">{trial}</p>
                 </div>
+                // Во встроенном браузере приложения шаг — его карточка
+                // (задача 170): данных на новом устройстве ещё нет, а кнопка —
+                // остаться здесь, а не «без установки».
                 {move || installing.get().map(|screen| view! {
-                    <InstallSection lang program />
+                    <InstallSection lang program data=false />
                     <button type="button" class="secondary wide" on:click=move |_| close(screen)>
-                        <span class="label">{tr(lang, Key::WelcomeInstallLater)}</span>
+                        <span class="label">{tr(lang, if program.in_app() { Key::InAppStay } else { Key::WelcomeInstallLater })}</span>
                     </button>
                 }
                 .into_any())}

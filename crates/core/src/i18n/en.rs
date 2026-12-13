@@ -184,6 +184,12 @@ macro_rules! en {
     (InstallStepsOther) => { "How: look in the browser menu for an item that installs the site as an app or adds it to the home screen. If there isn't one, open kvartik.com/app/ in Chrome, Edge or Safari and install the app there." };
     (InstallMoveData) => { "If you already have data here, make a backup and restore it in the installed app." };
     (InstallAlready) => { "If the app is already installed, open it from its icon: it has the same data as here." };
+    (InAppTitle) => { "Kvartik is open inside another app" };
+    (InAppAbout) => { "This is an app's built-in browser\u{A0}— Instagram, Facebook, TikTok or Telegram. Data you enter here will stay only in it: Safari and Chrome won't have it. Open Kvartik in a regular browser." };
+    (InAppHowApple) => { "How: open this window's menu (the button with three dots) and choose the item that opens the page in Safari or in an external browser. If there isn't one, copy the address kvartik.com/app/ and open it in Safari." };
+    (InAppHowAndroid) => { "How: open this window's menu (the button with three dots) and choose the item that opens the page in Chrome or in an external browser. If there isn't one, copy the address kvartik.com/app/ and open it in Chrome." };
+    (InAppHasData) => { "You already have data here: first make a backup, then restore it in the regular browser." };
+    (InAppStay) => { "Stay here" };
 
     (BackupTitle) => { "Backup" };
     (BackupAbout) => { "A backup is a file with all of the app's data, encrypted with your password. Keep it off this device: in the cloud, on a USB stick or in an email to yourself." };

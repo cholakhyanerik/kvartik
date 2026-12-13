@@ -85,6 +85,13 @@ pub enum Event {
     /// при открытии или после первой установки (`clients.claim()`). Части
     /// wasm теперь приходят из кэша, а не из сети (`ui/split.rs`).
     Serving,
+    /// Страницей service worker не правит и в этот раз править не станет
+    /// (задача 170): его нет в браузере, регистрацию браузер отверг —
+    /// во встроенном браузере Claude «An unknown error occurred when fetching
+    /// the script» при `sw.js` с кодом 200 (2026-12-12), — первая установка
+    /// не удалась, или сборка отладочная. Курсы ЦБ тогда не ждут его
+    /// (`ui/mod.rs`).
+    Alone,
 }
 
 /// Программа как приложение. Одна на окно.
@@ -139,6 +146,7 @@ impl Pwa {
         listen_install(&shared);
         if cfg!(debug_assertions) {
             js_sys::futures::spawn_local(unregister());
+            shared.emit(Event::Alone);
         } else {
             js_sys::futures::spawn_local(register(Rc::clone(&shared)));
         }
@@ -253,9 +261,13 @@ impl Shared {
     }
 }
 
-/// Зарегистрировать service worker и слушать, что он сообщает.
+/// Зарегистрировать service worker и слушать, что он сообщает. Его нет
+/// или регистрация отвергнута — [`Event::Alone`]: отказ приходит обещанием,
+/// а не исключением, и без этого события окно ждало бы его молча
+/// (CLAUDE.md, Правило 6).
 async fn register(shared: Rc<Shared>) {
     let Some(container) = container() else {
+        shared.emit(Event::Alone);
         return;
     };
     shared.controlled.set(container.controller().is_some());
@@ -272,6 +284,9 @@ async fn register(shared: Rc<Shared>) {
         Ok(registration) => registration.unchecked_into(),
         Err(error) => {
             log("register", &error);
+            if !shared.controlled.get() {
+                shared.emit(Event::Alone);
+            }
             return;
         }
     };
@@ -313,7 +328,8 @@ async fn register(shared: Rc<Shared>) {
 /// — значит, ждёт включения. Без старой это первая установка, а не новая
 /// версия. Не установилась — `sw.js` отверг ответы сервера (шапка `sw.js`):
 /// человеку об этом знать нечего, браузер попробует снова, а разработчику
-/// причина — в консоли service worker.
+/// причина — в консоли service worker. Не установилась первая — страницей
+/// в этот раз никто править не станет ([`Event::Alone`]).
 fn watch(shared: &Rc<Shared>, registration: &ServiceWorkerRegistration, worker: ServiceWorker) {
     let shared = Rc::clone(shared);
     let registration = registration.clone();
@@ -326,6 +342,9 @@ fn watch(shared: &Rc<Shared>, registration: &ServiceWorkerRegistration, worker: 
             }
             ServiceWorkerState::Redundant => {
                 log("install", &"новая версия не установилась".into());
+                if registration.active().is_none() && !shared.controlled.get() {
+                    shared.emit(Event::Alone);
+                }
             }
             _ => {}
         },
@@ -494,6 +513,12 @@ pub enum Browser {
     /// Остальные: Opera, Яндекс, браузеры внутри других программ
     /// и незнакомые.
     Other,
+    /// Встроенный браузер Instagram, Facebook, TikTok или Telegram (задача
+    /// 170) — на iPhone и iPad (`apple`) или на Android: данные программы
+    /// в нём живут отдельно от Safari и Chrome, и установить её оттуда
+    /// нельзя. Узнаётся только наверняка ([`in_app_agent`]): карточка в
+    /// обычном браузере хуже пропущенной.
+    InApp { apple: bool },
 }
 
 impl Browser {
@@ -503,6 +528,11 @@ impl Browser {
         matches!(self, Self::SafariTouch | Self::OtherTouch | Self::SafariMac)
     }
 
+    /// Встроенный браузер приложения: данные — только в нём (задача 170).
+    pub const fn in_app(self) -> bool {
+        matches!(self, Self::InApp { .. })
+    }
+
     /// Браузер этой страницы.
     pub fn detect() -> Self {
         let Some(window) = web_sys::window() else {
@@ -510,17 +540,30 @@ impl Browser {
         };
         let navigator = window.navigator();
         let agent = navigator.user_agent().unwrap_or_default();
+        // Telegram строку `User-Agent` не меняет, а свой объект кладёт
+        // в страницу до её скриптов ([`TELEGRAM`]).
+        let telegram = TELEGRAM
+            .iter()
+            .any(|name| Reflect::has(&window, &JsValue::from_str(name)).unwrap_or(false));
         Self::of(
             &agent,
             navigator_standalone().is_some(),
             navigator.max_touch_points() > 0,
+            telegram,
         )
     }
 
-    /// По строке `User-Agent`, свойству WebKit `navigator.standalone`
-    /// и касанию.
-    fn of(agent: &str, webkit: bool, touch: bool) -> Self {
+    /// По строке `User-Agent`, свойству WebKit `navigator.standalone`,
+    /// касанию и объекту встроенного браузера Telegram.
+    fn of(agent: &str, webkit: bool, touch: bool, telegram: bool) -> Self {
         let has = |token: &str| agent.contains(token);
+        // Встроенный браузер — первым: на iPhone он тот же WebKit, что
+        // Safari, а на Android — WebView с хвостом Chrome.
+        if telegram || in_app_agent(agent) {
+            return Self::InApp {
+                apple: webkit || has("iPhone") || has("iPad"),
+            };
+        }
         if webkit {
             return if touch {
                 if has("CriOS/") || has("EdgiOS/") || has("FxiOS/") {
@@ -557,6 +600,47 @@ impl Browser {
             Self::Chrome
         }
     }
+}
+
+/// Знаки встроенных браузеров приложений в строке `User-Agent` (задача 170):
+/// их дописывают сами приложения, и ни у одного обычного браузера их нет (по
+/// исходникам inapp-spy 5.0.10 и ua-parser-js 2.0.11 — списки и образцы
+/// строк обычных браузеров и встроенных; сверено 2026-12-14). Facebook
+/// и Messenger — `FBAN/`, `FBAV/`, `FB_IAB/`, а с 2025 года на iPhone —
+/// `MetaIAB` (Facebook 538); TikTok — `musical_ly_`, `trill_` и
+/// `BytedanceWebview/`. Голого `Facebook` нет: он бывает и у роботов,
+/// а `; wv)` — у любой программы на WebView, и браузеров на нём тоже.
+const IN_APP: [&str; 7] = [
+    "FBAN/",
+    "FBAV/",
+    "FB_IAB/",
+    "MetaIAB",
+    "musical_ly_",
+    "trill_",
+    "BytedanceWebview/",
+];
+
+/// Объекты, которые встроенный браузер Telegram кладёт в каждую страницу
+/// до её скриптов, и не только у мини-программ (по исходникам Telegram-iOS,
+/// `BrowserWebContent.swift`, и Telegram для Android — `TelegramWebview`
+/// у версий 11.0–11.4.2 и `TelegramWebviewProxy` у нынешних; сверено
+/// 2026-12-14). Строку `User-Agent` он делает неотличимой от Safari и Chrome.
+/// Ссылки, открытые Telegram на Android в Chrome Custom Tabs (встроенный
+/// браузер выключен), объекта не получают — и это верно: данные там общие
+/// с Chrome.
+const TELEGRAM: [&str; 3] = [
+    "TelegramWebviewProxy",
+    "TelegramWebviewProxyProto",
+    "TelegramWebview",
+];
+
+/// Встроенный браузер приложения по строке `User-Agent` ([`IN_APP`];
+/// Instagram — «Instagram» и номер версии через пробел: «Instagram 410.1…»).
+fn in_app_agent(agent: &str) -> bool {
+    IN_APP.iter().any(|token| agent.contains(token))
+        || agent
+            .match_indices("Instagram ")
+            .any(|(at, word)| agent[at + word.len()..].starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// Android — в любом браузере и во встроенном окне другой программы
@@ -786,11 +870,122 @@ mod tests {
         let wrong: Vec<String> = cases
             .iter()
             .filter_map(|&(agent, webkit, touch, expected)| {
-                let got = Browser::of(agent, webkit, touch);
+                let got = Browser::of(agent, webkit, touch, false);
                 (got != expected).then(|| format!("{got:?} вместо {expected:?}: {agent}"))
             })
             .collect();
         assert!(wrong.is_empty(), "браузер не тот: {wrong:#?}");
+    }
+
+    /// Встроенные браузеры Instagram, Facebook, Messenger, TikTok и Telegram
+    /// (задача 170) — узнаются, а обычные браузеры и робот Facebook — нет:
+    /// карточка в обычном браузере хуже пропущенной. Строки — образцы
+    /// inapp-spy 5.0.10 (`tests/mobile.ts`, issues 55, 57 и 60) и ua-parser-js
+    /// 2.0.11 (`tiktok.json`, `facebook.json`); Telegram строку не меняет,
+    /// и его узнаёт объект в странице (исходники Telegram-iOS и Telegram для
+    /// Android; всё сверено 2026-12-14).
+    #[test]
+    fn in_app_browsers_are_told_apart() {
+        const SAFARI_IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1";
+        const CHROME_ANDROID: &str = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+        const APPLE: Browser = Browser::InApp { apple: true };
+        const ANDROID: Browser = Browser::InApp { apple: false };
+        // Строка, есть ли `navigator.standalone`, касание, объект Telegram,
+        // браузер.
+        let cases = [
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/23B85 Instagram 410.1.0.36.70 (iPhone18,3; iOS 26_1; en_US; en; scale=3.00; 1206x2622; IABMV/1; 801224375) NW/3 Safari/604.1",
+                true,
+                true,
+                false,
+                APPLE,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Instagram 355.1.0.44.103 Android (34/14; 480dpi; 1080x2340; samsung; SM-S918B; dm3q; qcom; en_US; 660397815)",
+                false,
+                true,
+                false,
+                ANDROID,
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22G100 Safari/604.1 MetaIAB Facebook",
+                true,
+                true,
+                false,
+                APPLE,
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/488.0.0.43.109;FBBV/650000000;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBID/phone;FBLC/en_US;FBOP/5;IABMV/1]",
+                true,
+                true,
+                false,
+                APPLE,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/128.0.6613.127 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/488.0.0.62.79;IABMV/1;]",
+                false,
+                true,
+                false,
+                ANDROID,
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/MessengerForiOS;FBAV/470.0.0.40.109;FBBV/600000000;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBCR/;FBID/phone;FBLC/en_US;FBOP/5]",
+                true,
+                true,
+                false,
+                APPLE,
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari/604.1 musical_ly_41.9.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/en Region/US",
+                true,
+                true,
+                false,
+                APPLE,
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari/604.1 trill_43.0.0 BytedanceWebview/d8a21c6",
+                true,
+                true,
+                false,
+                APPLE,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 13; SM-A536B Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Mobile Safari/537.36 musical_ly_2023303040 JsSdk/1.0 NetType/WIFI Channel/googleplay AppName/musical_ly app_version/33.3.4 ByteLocale/en Region/US AppId/1233 BytedanceWebview/d8a21c6",
+                false,
+                true,
+                false,
+                ANDROID,
+            ),
+            (SAFARI_IPHONE, true, true, true, APPLE),
+            (CHROME_ANDROID, false, true, true, ANDROID),
+            // Без объекта Telegram та же строка — обычный браузер.
+            (SAFARI_IPHONE, true, true, false, Browser::SafariTouch),
+            (CHROME_ANDROID, false, true, false, Browser::ChromeAndroid),
+            // Робот Facebook, слово «Instagram» без номера версии и WebView
+            // без знаков приложения — не встроенные браузеры.
+            (
+                "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+                false,
+                false,
+                false,
+                Browser::Other,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.0.0 Mobile Safari/537.36 InstagramLite",
+                false,
+                true,
+                false,
+                Browser::Other,
+            ),
+        ];
+        let wrong: Vec<String> = cases
+            .iter()
+            .filter_map(|&(agent, webkit, touch, telegram, expected)| {
+                let got = Browser::of(agent, webkit, touch, telegram);
+                (got != expected).then(|| format!("{got:?} вместо {expected:?}: {agent}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "встроенный браузер не тот: {wrong:#?}");
     }
 
     /// Windows — только у браузеров на Windows: Mac, iPhone, Android

@@ -521,6 +521,7 @@ async function partStyles(browser) {
     await page.setLang(opt.lang);
     checks.check("без service worker: рабочий экран", await page.waitFor(WORKING));
     await restore(page);
+    await rates(page, "без service worker");
     await forms(page, "без service worker");
     await screens(page, "без service worker");
     await card(page, "без service worker");
@@ -2398,7 +2399,12 @@ async function motion(browser) {
 /// в понедельник 16 ноября 2026 года подсказывает курс, опубликованный
 /// в пятницу 13-го, — 360,54 ֏ из образца выкладки; «Подставить» пишет его
 /// в поле. Браузерные тесты кладут курсы сами и запроса к сайту не видят.
-async function rates(page) {
+/// С service worker и без него (задача 170: курсы не ждут его) — не больше
+/// одного запроса на открытие, а возвращение к окну в тот же час нового не
+/// шлёт. Без него — ровно один на этой странице: на первой, с экраном
+/// первого запуска, курсы ждали его закрытия, а с service worker они могли
+/// прийти ещё до выбора языка, на прежней странице.
+async function rates(page, when) {
   await go(page, "#/ledger");
   await page.waitFor(`return ${BUTTON("#ledger", s("LedgerAddIncome"))} ? true : null;`);
   await press(page, "#ledger", s("LedgerAddIncome"));
@@ -2412,17 +2418,27 @@ async function rates(page) {
     currency.value = "USD"; currency.dispatchEvent(new Event("change", { bubbles: true }));
     day.value = "2026-11-16"; day.dispatchEvent(new Event("input", { bubbles: true }));
     return true;`);
-  checks.check("курс ЦБ: форма дохода в долларах", set === true);
+  checks.check(`${when}: курс ЦБ — форма дохода в долларах`, set === true);
   const [date, rate] = opt.lang === "en" ? ["Nov 13, 2026", "360.54"] : ["13.11.2026", "360,54"];
-  checks.check("курс ЦБ: подсказка — курс, опубликованный 13 ноября, с сайта",
+  checks.check(`${when}: курс ЦБ — подсказка — курс, опубликованный 13 ноября, с сайта`,
     await page.waitFor(`const text = document.querySelector("#ledger")?.innerText ?? "";
       return text.includes(${JSON.stringify(date)}) && text.includes(${JSON.stringify(rate)}) ? true : null;`));
   await press(page, "#ledger", s("CbaRateUse"));
-  checks.check("курс ЦБ: «Подставить» пишет курс в поле",
+  checks.check(`${when}: курс ЦБ — «Подставить» пишет курс в поле`,
     await page.waitFor(`return [...document.querySelectorAll("#ledger label input")]
       .some((input) => input.value === ${JSON.stringify(rate)}) ? true : null;`));
-  checks.check("курс ЦБ: файл курсов запомнен на устройстве",
+  checks.check(`${when}: курс ЦБ — файл курсов запомнен на устройстве`,
     (await page.eval(`return localStorage.getItem("kvartik.rates");`)) === RATES_FILE);
+  const asked = `return performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/app/rates.json")).length;`;
+  const once = await page.eval(asked);
+  checks.check(`${when}: курс ЦБ — не больше одного запроса на открытие`,
+    when === "без service worker" ? once === 1 : once <= 1, once);
+  // Вернулись к окну в тот же час — нового запроса нет. Ждать здесь нечего,
+  // кроме его отсутствия, поэтому — пауза, а не ожидание состояния.
+  await page.eval(`document.dispatchEvent(new Event("visibilitychange")); return true;`);
+  await sleep(1500);
+  checks.check(`${when}: курс ЦБ — возвращение к окну в тот же час не спрашивает снова`,
+    (await page.eval(asked)) === once, await page.eval(asked));
   await press(page, "#ledger", s("Cancel"));
   checks.check("курс ЦБ: форма закрылась", await page.waitFor(HIDDEN("#ledger form.operation")));
 }
@@ -2916,7 +2932,7 @@ async function main() {
     checks.check("с сетью: страницей правит service worker", (await page.waitFor(CONTROLLER)) === `${ORIGIN}/app/sw.js`);
     await shareTarget(page);
     await home(page);
-    await rates(page);
+    await rates(page, "с сетью");
     await go(page, "#/");
     checks.check("первые шаги: у копии с документами карточки нет", await page.waitFor(HIDDEN("#home .first-steps")));
     await forms(page, "с сетью");

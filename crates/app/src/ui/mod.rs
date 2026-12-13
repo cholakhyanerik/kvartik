@@ -270,16 +270,28 @@ pub fn App() -> impl IntoView {
 
     // Части wasm — в память, когда рабочий экран готов и страницей правит
     // service worker: тогда они приходят из его кэша, а не делят канал
-    // с первым заходом (`ui/split.rs`). Один раз.
+    // с первым заходом (`ui/split.rs`); с ними — и курсы ЦБ. Править им
+    // страницей он не станет (задача 170: встроенные браузеры приложений,
+    // отвергнутая регистрация) — частей заранее нет, а курсы ЦБ запускаются
+    // сами, частью книги, когда закрыт экран первого запуска: подсказка курса
+    // нужна только в формах за ним, а часть книги во время него делила бы
+    // канал со шрифтами (CLAUDE.md, Правило 1). Один раз.
     Effect::new(move |done: Option<bool>| {
         if done == Some(true) {
             return true;
         }
-        let ready = matches!(storage.get(), Storage::Ready(_)) && program.serving();
-        if ready {
-            leptos::task::spawn_local(split::preload());
+        if !matches!(storage.get(), Storage::Ready(_)) {
+            return false;
         }
-        ready
+        if program.serving() {
+            leptos::task::spawn_local(split::preload());
+            return true;
+        }
+        let alone = program.alone() && !welcome.get();
+        if alone {
+            leptos::task::spawn_local(ledger::start_rates());
+        }
+        alone
     });
 
     // Профиль открытой базы — копией в список ИП (задача 38): прочитан,

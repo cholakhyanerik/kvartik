@@ -868,6 +868,69 @@ async fn install_comes_before_data_where_the_app_does_not_see_them() {
     assert!(wrong.is_empty(), "установка до данных: {wrong:#?}");
 }
 
+/// Во встроенном браузере приложения (задача 170) после языка — его карточка:
+/// данные будут только здесь, и как открыть программу в Safari (iPhone) или
+/// в Chrome (Android), — без кнопки «Установить», а «Остаться здесь»
+/// закрывает экран. В обычных браузерах карточки нет: в Safari — шаг
+/// установки, как был, в Chrome — шага нет вовсе.
+#[wasm_bindgen_test]
+async fn an_in_app_browser_gets_its_card_before_data() {
+    let lang = Lang::Ru;
+    let mut wrong = Vec::new();
+    for (apple, how) in [(true, Key::InAppHowApple), (false, Key::InAppHowAndroid)] {
+        forget_device();
+        Device::new().set_ui_lang(lang);
+        let (host, mounted) = mount_welcome(Browser::InApp { apple });
+        let case = if apple { "iPhone" } else { "Android" };
+        match button(&host, &[t(lang, Key::WelcomeContinue)]) {
+            Some(found) => found.click(),
+            None => wrong.push(format!("{case}: нет «Продолжить»")),
+        }
+        // Карточка — из части wasm, как раздел установки: ждать её.
+        if !wait_for(&host, t(lang, Key::InAppTitle)).await {
+            wrong.push(format!("{case}: нет карточки встроенного браузера"));
+        }
+        let text = host.text_content().unwrap_or_default();
+        if !text.contains(t(lang, how)) {
+            wrong.push(format!("{case}: нет слов, как открыть в браузере системы"));
+        }
+        if text.contains(t(lang, Key::InstallButton)) || text.contains(t(lang, Key::InAppHasData)) {
+            wrong.push(format!(
+                "{case}: «Установить» или слова о данных на новом устройстве"
+            ));
+        }
+        match button(&host, &[t(lang, Key::InAppStay)]) {
+            Some(stay) => stay.click(),
+            None => wrong.push(format!("{case}: нет «Остаться здесь»")),
+        }
+        sleep(50).await;
+        if host.query_selector(".welcome").ok().flatten().is_some() {
+            wrong.push(format!("{case}: экран не закрылся"));
+        }
+        drop(mounted);
+        host.remove();
+    }
+    forget_device();
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_welcome(Browser::SafariTouch);
+    if let Some(found) = button(&host, &[t(lang, Key::WelcomeContinue)]) {
+        found.click();
+    }
+    if !wait_for(&host, t(lang, Key::InstallTitle)).await {
+        wrong.push("Safari: нет шага установки".to_owned());
+    }
+    if host
+        .text_content()
+        .is_some_and(|text| text.contains(t(lang, Key::InAppTitle)))
+    {
+        wrong.push("Safari: карточка встроенного браузера".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    forget_device();
+    assert!(wrong.is_empty(), "встроенный браузер: {wrong:#?}");
+}
+
 /// Живой клиент без выпущенного документа — шаг счёта, а не шаг клиента:
 /// шаги считаются по данным, а не по пройденному пути.
 #[wasm_bindgen_test]
