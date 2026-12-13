@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.278",
+      "date": "2026-12-13",
+      "hy": [
+        "iOS 16 և ավելի հին տարբերակով iPhone-ում kvartik.com կայքում ընտրացանկի կոճակն այժմ բացում է ընտրացանկը։ Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "На iPhone с iOS 16 и старше кнопка меню на сайте kvartik.com теперь его открывает. В самой программе ничего не изменилось."
+      ],
+      "en": [
+        "On iPhones with iOS 16 and older, the menu button on kvartik.com now opens the menu. Nothing changed in the program itself."
+      ]
+    },
+    {
       "version": "0.0.277",
       "date": "2026-12-13",
       "hy": [
@@ -296,19 +309,6 @@
       "en": [
         "If last year’s turnover is over the turnover tax threshold, the tax card on Home no longer says “Tax to pay 0 ֏”: that tax is for your accountant to calculate.",
         "Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
-      ]
-    },
-    {
-      "version": "0.0.258",
-      "date": "2026-12-08",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։ Այս տարբերակով արված պահուստային պատճենը նախորդ տարբերակները չեն բացի և կասեն ինչու, իսկ նախորդ պատճենները բացվում են, ինչպես առաջ։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось. Резервную копию, сделанную этой версией, прежние версии не откроют и скажут почему, а прежние копии открываются, как раньше."
-      ],
-      "en": [
-        "Nothing changed in the app. Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
       ]
     }
   ]

@@ -972,6 +972,96 @@ async function calendarScheme(browser) {
 // (CI, Chrome 157 без видеокарты, 2026-11-16).
 const SCRIPTED = `document.readyState === "complete"`;
 
+/// Меню телефона без `popover` (0.0.278). Его нет в Safari до 17 — на iPhone
+/// это iOS 16 и старше (MDN browser-compat-data, `api.HTMLElement.popover`:
+/// Safari 17; сверено 2026-12-13): там ☰ панель не открывал, а закрытую
+/// браузер не прятал (0.0.277). Панель там открывает и закрывает скрипт
+/// сайта — ☰, ✕, затемнением, Esc и переходом по пункту, — а прячет закрытую
+/// с первого кадра правило `@supports not selector(:popover-open)`
+/// (`site/landing.js`, `site/landing.css`). Здесь — Chrome без свойств
+/// `popover` у элементов с первого скрипта страницы: скрипт сайта видит то
+/// же, что в Safari 16, и снимает атрибут `popover`, чтобы панель не вёл
+/// и сам браузер. Правило первого кадра Chrome не применит (`:popover-open`
+/// он знает) — его наличие сверяется по CSSOM.
+async function withoutPopover(browser) {
+  const page = await browser.page({ context: true });
+  try {
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `for (const name of ["popover", "showPopover", "hidePopover", "togglePopover"]) delete HTMLElement.prototype[name];`,
+    });
+    await page.emulate(360);
+    await page.go(`${ORIGIN}/ru/`);
+    await page.waitFor(`return ${SCRIPTED} ? true : null;`);
+    const STATE = `const menu = document.getElementById("menu"), box = menu.getBoundingClientRect();
+      const burger = document.querySelector('header.bar button[popovertarget="menu"]');
+      const scrim = document.querySelector(".menu-scrim");
+      const shown = menu.getClientRects().length > 0;
+      const state = { shown, popover: menu.hasAttribute("popover"), box: [box.left, box.width, box.height],
+        expanded: burger?.getAttribute("aria-expanded"), focus: document.activeElement?.className ?? null,
+        scrim: scrim ? !scrim.hidden : null };`;
+    checks.check("лендинг без popover: закрытая панель спрятана, атрибута popover нет", await page.eval(`${STATE}
+      const rules = (list) => [...list].some((r) => (String(r.conditionText).includes("not selector(:popover-open)")
+        && [...r.cssRules].some((s) => s.selectorText === ".menu" && s.style.display === "none")) || (r.cssRules && rules(r.cssRules)));
+      const first = [...document.styleSheets].some((sheet) => rules(sheet.cssRules));
+      return !("showPopover" in menu) && !state.popover && !shown && state.expanded === "false" && state.scrim === false && first
+        ? true : { ...state, first };`));
+    const OPEN = `document.querySelector('header.bar button[popovertarget="menu"]').click(); return true;`;
+    await page.eval(OPEN);
+    // Панель — слева во всю высоту, не шире 300 точек, поверх страницы
+    // (в её середине — она, а не текст под ней), группа «Главная» раскрыта,
+    // фокус — на ✕: панель в разметке раньше страницы, и Tab от ☰ ушёл бы
+    // в страницу, мимо меню.
+    checks.check("лендинг без popover: ☰ открывает панель слева поверх страницы, фокус на ✕", await page.waitFor(`${STATE}
+      const faq = menu.querySelector('.tree a[href="/ru/#faq"]');
+      return shown && box.left === 0 && box.width <= 300.5 && box.height >= innerHeight - 1
+        && document.elementFromPoint(150, 300)?.closest("#menu") === menu && state.scrim
+        && document.activeElement === menu.querySelector(".menu-close") && state.expanded === "true"
+        && faq?.getClientRects().length > 0 && faq.closest("details").open ? true : null;`) ?? await page.eval(`${STATE} return state;`));
+    const CLOSES = {
+      "✕": `document.querySelector("#menu .menu-close").click(); return true;`,
+      "затемнение": null,
+      "Esc": null,
+      "переход по пункту": `document.querySelector('#menu .tree a[href="/ru/#faq"]').click(); return true;`,
+    };
+    for (const [how, script] of Object.entries(CLOSES)) {
+      if (how !== "✕") {
+        await page.eval(OPEN);
+        await page.waitFor(`return document.getElementById("menu").getClientRects().length > 0 ? true : null;`);
+      }
+      await page.send("Page.bringToFront");
+      if (how === "затемнение") {
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await page.send("Input.dispatchMouseEvent", { type, x: 340, y: 400, button: "left", clickCount: 1 });
+        }
+      } else if (how === "Esc") {
+        for (const type of ["keyDown", "keyUp"]) {
+          await page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        }
+      } else {
+        await page.eval(script);
+      }
+      // Закрыли ✕ или Esc — фокус возвращается к ☰ (так делает и браузер
+      // у `popover`); пункт ведёт к своему разделу. Нажатие мимо уводит фокус
+      // со ✕ ещё до закрытия, и возвращать его некуда — у `popover` так же.
+      const after = { "переход по пункту": `location.hash === "#faq"`, "затемнение": "true" }[how] ?? `document.activeElement === burger`;
+      checks.check(`лендинг без popover: панель закрывает ${how}`, await page.waitFor(`${STATE}
+        return !shown && !state.scrim && state.expanded === "false" && ${after} ? true : null;`)
+        ?? await page.eval(`${STATE} return { ...state, hash: location.hash };`));
+    }
+    // Открытая панель на ширине компьютера закрывается, и меню — колонкой.
+    await page.eval(`window.scrollTo(0, 0); return true;`);
+    await page.eval(OPEN);
+    await page.waitFor(`return document.getElementById("menu").getClientRects().length > 0 ? true : null;`);
+    await page.emulate(1280);
+    checks.check("лендинг без popover: на 1280 меню — колонкой, панель закрыта", await page.waitFor(`${STATE}
+      return !menu.classList.contains("open") && !state.scrim && box.left === 0 && box.width > 250
+        && Math.abs(box.height - innerHeight) < 1 ? true : null;`) ?? await page.eval(`${STATE} return { ...state, open: menu.className };`));
+    checks.check("лендинг без popover: без ошибок в консоли", page.errors.length === 0 ? true : { errors: page.errors });
+  } finally {
+    await page.close();
+  }
+}
+
 async function landing(browser) {
   const page = await browser.page({ context: true });
   // Отказы CSP — с первого байта страницы (задача 118): у страниц языков
@@ -1235,6 +1325,7 @@ async function landing(browser) {
       const video = document.querySelector("section.look video[data-demo]");
       return video.controls && video.paused && video.poster.includes("/kvartik-site-") ? true : null;`));
     await page.send("Emulation.setEmulatedMedia", { features: [] });
+    await withoutPopover(browser);
     // Страница «Купить» (задачи 35 и 103): своего языка, с ценами
     // «Стандарта» и «Pro», счётом продавца и письмом со словами согласия, без
     // прокрутки вбок на 360.

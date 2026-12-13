@@ -39,13 +39,61 @@ for (const link of document.querySelectorAll(".langs a[hreflang]")) {
 // (crates/sw/src/landing.rs, `top`). Открывают и закрывают её ☰, ✕, нажатие
 // мимо и Esc — сам браузер, без скрипта; здесь — ещё переход по пункту
 // (раздел той же страницы открытая панель закрыла бы собой), свайп влево
-// и ширина компьютера, на которой меню — колонка, а не панель. Браузер без
-// `popover` открыть панель и не может — тут нечего и закрывать.
+// и ширина компьютера, на которой меню — колонка, а не панель.
+//
+// Safari до 17 — на iPhone iOS 16 и старше — `popover` не знает (MDN
+// browser-compat-data, `api.HTMLElement.popover`; сверено 2026-12-13): ☰ там
+// панель не открывал (0.0.277). Там её ведёт этот скрипт (0.0.278): ☰
+// и ✕ — по своему `popovertarget`, затемнение — свой блок без слов, Esc,
+// а открытая — классом `open` (`site/landing.css`). Закрытую с первого кадра
+// прячет правило стилей, а атрибут `popover` скрипт снимает: в браузере,
+// который знает атрибут, но не свойства (проверка сайта, `check.mjs`), панель
+// иначе вёл бы и он. Фокус — как у браузера с `popover`: открыли — на ✕
+// (панель в разметке раньше страницы, и Tab от ☰ ушёл бы в страницу мимо
+// меню), закрыли — к ☰.
 const menu = document.getElementById("menu");
-if (menu && typeof menu.hidePopover === "function") {
+if (menu) {
+  const native = typeof menu.hidePopover === "function";
+  const burger = document.querySelector('header.bar button[popovertarget="menu"]');
+  const scrim = native ? null : document.createElement("div");
+  // `:popover-open` в Safari 16 — ошибка разбора селектора, а не `false`.
+  const shown = () => (native ? menu.matches(":popover-open") : menu.classList.contains("open"));
   const close = () => {
-    if (menu.matches(":popover-open")) menu.hidePopover();
+    if (!shown()) return;
+    if (native) {
+      menu.hidePopover();
+      return;
+    }
+    const inside = menu.contains(document.activeElement);
+    menu.classList.remove("open");
+    scrim.hidden = true;
+    burger?.setAttribute("aria-expanded", "false");
+    if (inside) burger?.focus();
   };
+  if (!native) {
+    menu.removeAttribute("popover");
+    scrim.className = "menu-scrim";
+    scrim.hidden = true;
+    menu.after(scrim);
+    burger?.setAttribute("aria-expanded", "false");
+    const open = () => {
+      menu.classList.add("open");
+      scrim.hidden = false;
+      burger?.setAttribute("aria-expanded", "true");
+      reveal();
+      menu.querySelector(".menu-close")?.focus();
+    };
+    for (const button of document.querySelectorAll('button[popovertarget="menu"]')) {
+      button.addEventListener("click", () => {
+        if (button.getAttribute("popovertargetaction") === "hide" || shown()) close();
+        else open();
+      });
+    }
+    scrim.addEventListener("click", close);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    });
+  }
   menu.addEventListener("click", (event) => {
     if (event.target.closest("a[href]")) close();
   });

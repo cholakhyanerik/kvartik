@@ -119,6 +119,20 @@ paths:
   `scroll-padding-top` под `prefers-reduced-motion: no-preference` — со
   сдвигом (`site/landing.css`), а шаги «лендинг» `check.mjs` переходят
   к «Вопросам» и «Калькулятору» с верха страницы.
+- **`popover` в браузере, который его не знает, — обычный атрибут**
+  (MDN browser-compat-data, `api.HTMLElement.popover` и
+  `html.global_attributes.popover`: Safari 17, Chrome 114, Firefox 125;
+  сверено 2026-12-13). В Safari до 17 — на iPhone это iOS 16 и старше —
+  панель с `popover` браузер не прячет и не поднимает, `popovertarget`
+  у кнопки ничего не делает, а правило со списком селекторов, где есть
+  `:popover-open`, выбрасывается целиком. Ошибки нет: ☰ сайта в 0.0.277
+  там просто не открывал меню (нашёл человек). Поэтому у панели меню сайта
+  запасной путь скриптом и классом `open`, закрытую с первого кадра прячет
+  `@supports not selector(:popover-open)`, а `:popover-open` — только
+  в своих правилах (`site/landing.css`, `landing.js`, с 0.0.278). Проверка
+  в Chrome — без свойств `popover` у элементов: атрибут Chrome всё равно
+  понимает, поэтому скрипт его снимает, а правило первого кадра (`:popover-open`
+  Chrome знает) сверяется по CSSOM (`check.mjs`, «лендинг без popover»).
 - **Атрибут `style` CSP не пускает, а CSSOM — пускает** (MDN, `style-src`;
   CSSOM, «style» с флагом обновления; проверено вживую с CSP сайта:
   Chrome 157 и Firefox 159, 2026-11-06). `element.style.setProperty(…)`

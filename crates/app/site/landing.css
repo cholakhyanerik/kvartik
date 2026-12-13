@@ -240,6 +240,42 @@ footer {
   opacity: 0.72;
 }
 
+/* Без `popover` (Safari до 17, на iPhone — iOS 16 и старше; 0.0.278)
+   браузер закрытую панель не прячет, а ☰ её не открывает: прячет её с
+   первого кадра правило `@supports` ниже, а открывает и закрывает скрипт
+   сайта классом `open`, со своим затемнением `.menu-scrim` (`landing.js`).
+   `:popover-open` — в своих правилах, не в одном списке с `.open`:
+   незнакомый селектор выбрасывает весь список. Строка телефона — `z-index`
+   2, панель и затемнение — над ней, «К содержимому» с фокусом — над всем.
+   С 64rem меню — колонка, и правила её не трогают. */
+@media not all and (min-width: 64rem) {
+  @supports not selector(:popover-open) {
+    .menu {
+      display: none;
+    }
+  }
+
+  .menu:not([popover]):not(.open) {
+    display: none;
+  }
+
+  .menu.open {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 4;
+    width: min(var(--drawer-width), 88vw);
+  }
+
+  .menu-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    background: var(--surface);
+    opacity: 0.72;
+  }
+}
+
 .menu-head {
   display: flex;
   align-items: center;
