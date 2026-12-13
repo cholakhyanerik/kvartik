@@ -1115,41 +1115,64 @@ const SCRIPTED = `document.readyState === "complete"`;
 /// и без поворота (причины движок не говорит), и шаг «лендинг: без ошибок
 /// в консоли» краснел. Здесь — окно поворачивается, как только уходящая
 /// страница отдала переход (`pageswap`): снимок — прежнего размера, а новая
-/// страница встаёт уже повёрнутой. Движок пропускает переход не всегда —
-/// до 0.0.280 ошибка была в 2 заходах из 6 (2026-12-13), — поэтому заходов
-/// шесть. Пропуск, случившийся ещё при загрузке страницы (первый кадр до
-/// конца разбора — так при процессоре медленнее в 12 раз), скрипту сайта не
-/// поймать: он с `defer` и выполняется позже (`pitfalls/css.md`).
+/// страница встаёт уже повёрнутой.
+///
+/// Проверяет шаг только заходы, где переход дошёл до новой страницы, когда
+/// её скрипт уже стоял (`pagereveal` с переходом, а скрипт сайта свой
+/// `pagereveal` уже слушает, — следит за этим `WATCH` до скриптов страницы):
+/// только такой отказ скрипт сайта поймать может. Поворот отменяет переход
+/// и до показа — в 35–50 % заходов `pagereveal` без перехода (отмена «opt-in
+/// disabled» обещания странице не отдаёт), — а иногда показ приходит раньше
+/// скрипта с `defer` (первый кадр до конца разбора) и отказ — до него:
+/// прогон 0.0.282 — 1 из 160 заходов, и до 0.0.283 шаг из шести заходов
+/// краснел без вины страницы примерно в каждом седьмом прогоне
+/// (`pitfalls/css.md`). Такие заходы идут в подробности, а не в провал,
+/// и заходов — столько, чтобы проверенных набралось шесть (не больше 24):
+/// до 0.0.280 ошибка была в 2 заходах из 6 (2026-12-13).
 async function turnedMidway(browser) {
+  const WATCH = `(() => {
+    const add = EventTarget.prototype.addEventListener;
+    let scripted = false;
+    EventTarget.prototype.addEventListener = function (type, ...rest) {
+      if (this === window && type === "pagereveal") scripted = true;
+      return add.call(this, type, ...rest);
+    };
+    add.call(window, "pageswap", (e) => console.debug("поворот: уход " + location.pathname + (e.viewTransition ? " с переходом" : " без перехода")));
+    add.call(window, "pagereveal", (e) => console.debug("поворот: показ " + location.pathname
+      + (e.viewTransition ? " с переходом" : " без перехода") + (scripted ? ", скрипт стоит" : ", скрипта ещё нет")));
+  })();`;
+  const CHECKED = "поворот: показ /en/ с переходом, скрипт стоит";
   const results = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 24 && results.filter((r) => r.checked).length < 6; i++) {
     const page = await browser.page({ context: true });
     try {
-      await page.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `addEventListener("pageswap", (e) => console.debug("поворот: уход " + location.pathname + (e.viewTransition ? " с переходом" : " без перехода")));`,
+      await page.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
+      let turned = null;
+      let shown = null;
+      page.on((msg) => {
+        if (msg.method !== "Runtime.consoleAPICalled") return;
+        const said = msg.params.args?.[0]?.value;
+        if (typeof said === "string" && said.startsWith("поворот: показ /en/") && shown === null) shown = said;
+        if (!turned && said === "поворот: уход /ru/ с переходом") {
+          turned = page.send("Emulation.setDeviceMetricsOverride", { width: 780, height: 360, deviceScaleFactor: 2, mobile: true });
+        }
       });
       await page.emulate(360);
       await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
       await page.go(`${ORIGIN}/ru/`);
       await page.waitFor(`return ${SCRIPTED} ? true : null;`);
-      let turned = null;
-      page.on((msg) => {
-        if (turned || msg.method !== "Runtime.consoleAPICalled") return;
-        if (msg.params.args?.[0]?.value === "поворот: уход /ru/ с переходом") {
-          turned = page.send("Emulation.setDeviceMetricsOverride", { width: 780, height: 360, deviceScaleFactor: 2, mobile: true });
-        }
-      });
       await page.eval(`document.querySelector('.langs a[hreflang="en"]').click(); return true;`);
       await page.waitFor(`return location.pathname === "/en/" && ${SCRIPTED} ? true : null;`);
       await turned;
       await sleep(800);
-      results.push({ turned: turned !== null, errors: page.errors.slice(0, 1) });
+      results.push({ turned: turned !== null, shown, checked: shown === CHECKED, errors: page.errors.slice(0, 1) });
     } finally {
       await page.close();
     }
   }
-  checks.check("лендинг: телефон повернули посреди перехода ru → en — в консоли без ошибок, 6 заходов из 6",
-    results.every((r) => r.turned && r.errors.length === 0) ? true : results);
+  const checked = results.filter((r) => r.checked);
+  checks.check("лендинг: телефон повернули посреди перехода ru → en — переход дошёл до страницы со скриптом, в консоли без ошибок, 6 заходов из 6",
+    checked.length === 6 && checked.every((r) => r.turned && r.errors.length === 0) ? true : results);
 }
 
 /// Меню телефона без `popover` (0.0.278). Его нет в Safari до 17 — на iPhone

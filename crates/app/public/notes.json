@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.283",
+      "date": "2026-12-14",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "В программе ничего не изменилось."
+      ],
+      "en": [
+        "Nothing changed in the app."
+      ]
+    },
+    {
       "version": "0.0.282",
       "date": "2026-12-14",
       "hy": [
@@ -287,22 +300,6 @@
       ],
       "en": [
         "Nothing has changed in the app for individual entrepreneurs."
-      ]
-    },
-    {
-      "version": "0.0.263",
-      "date": "2026-12-09",
-      "hy": [
-        "Ծրագրում ԱՁ-ի համար գրեթե ոչինչ չի փոխվել. առանց պրոֆիլի գլխավոր էկրանը հիմա գրում է «Լրացրեք պրոֆիլը»։",
-        "Այս տարբերակով արված պահուստային պատճենը նախորդ տարբերակները չեն բացի և կասեն ինչու, իսկ նախորդ պատճենները բացվում են, ինչպես առաջ։"
-      ],
-      "ru": [
-        "Для ИП в программе почти ничего не изменилось: без профиля главный экран теперь пишет «Заполните профиль».",
-        "Резервную копию, сделанную этой версией, прежние версии не откроют и скажут почему, а прежние копии открываются, как раньше."
-      ],
-      "en": [
-        "Almost nothing has changed in the app for individual entrepreneurs: without a profile, the home screen now says “Fill in your profile”.",
-        "Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
       ]
     }
   ]
