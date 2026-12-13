@@ -1325,7 +1325,6 @@ async function landing(browser) {
       const video = document.querySelector("section.look video[data-demo]");
       return video.controls && video.paused && video.poster.includes("/kvartik-site-") ? true : null;`));
     await page.send("Emulation.setEmulatedMedia", { features: [] });
-    await withoutPopover(browser);
     // Страница «Купить» (задачи 35 и 103): своего языка, с ценами
     // «Стандарта» и «Pro», счётом продавца и письмом со словами согласия, без
     // прокрутки вбок на 360.
@@ -2714,6 +2713,11 @@ async function main() {
     await blocked(browser);
     await trialKeyLinks(browser);
     await landing(browser);
+    // После лендинга, а не посреди него: шаг выводит свою вкладку вперёд
+    // (`Page.bringToFront`), и вкладка лендинга, оставшись позади, в CI без
+    // видеокарты меняла размер окна посреди перехода ru → en — «Viewport size
+    // changed» в консоли /en/ в двух прогонах CI 0.0.278 подряд (2026-12-13).
+    await withoutPopover(browser);
     await indexNow();
     await calendarScheme(browser);
     await office(browser);

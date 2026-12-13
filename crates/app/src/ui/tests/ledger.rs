@@ -119,7 +119,7 @@ async fn ledger_counts_documents_and_entries() {
     if !wait_for(&host, t(lang, Key::LedgerAddExpense)).await {
         wrong.push("экран книги не открылся".to_owned());
     }
-    // 2 400,00 $ × 388,00 = 931 200 ֏ — как в дизайне «Kvartik Design».
+    // 2 400,00 $ × 388,00 = 931 200 ֏.
     let income = i18n::money(lang, amd(931_200));
     if !wait_for(&host, &income).await {
         wrong.push(format!("нет дохода счёта {income}"));

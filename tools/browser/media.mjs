@@ -15,18 +15,30 @@
 // закрывает III квартал само окно — кнопкой на экране налога, после снимка
 // налога: на нём — карточка «Как закрыть квартал» (с 0.0.231).
 //
-// Выпуск без ключа открыт пробным периодом, начатым до `LAST_TRIAL_START`
-// (`kvartik.trial` = 2026-11-21, `license::trial_last`): он идёт до
-// 2026-12-04 (`TRIAL_LAST`), а первых трёх документов без ключа ролику не
-// хватит — в demo-данных их больше. Позже нужен ключ на ИНН 12345678 —
-// `--key` (с 0.0.220, задача 134): сценарий вводит его на экране лицензии,
-// как человек. Без пути берёт demo-ключ продавца из основного файла, а нет
-// его — из запасного (`KEY_FILES`); путь после `--key` — свой файл. Ключ —
-// вне репозитория: он рабочий для любого ИП с этим ИНН, и в вывод сценария
-// он не попадает, только путь. Основной — «Стандарт» до 2027-12-31,
-// запасной — пробный до 2026-12-29; после — новый ключ выпускает человек
-// (`kvartik-keygen issue --tin 12345678 --plan standard --trial --again`,
-// CLAUDE.md, Правило 9).
+// День съёмки — свой, а не день запуска (решение человека 2026-12-13,
+// ответ на вопрос 2 отчёта 0.0.277): снимки и ролик показывают живой
+// квартал — без «Срок прошёл» и «просрочено», — и одни и те же кадры, когда
+// бы их ни пересняли. Часы страницы подменены (`demo.mjs`, `clock`):
+// понедельник, 12 октября 2026 года (`SHOT_NOW`) — III квартал кончился, срок
+// его расчёта и налога — 20 октября, ещё впереди; данные — до этого дня,
+// неоплаченные счета — со сроком оплаты после него. Раньше в году данных
+// нет: незакрытый II квартал был бы уже просрочен. Ролик выписывает счёт
+// в тот же день, и курс ЦБ для подсказки — настоящий, опубликованный
+// 9 октября. «Числа для расчёта» руководства подачи — IV квартал, поэтому
+// у них свой день — 12 января 2027 года (`REPORT_NOW`, срок — 20 января).
+// Что в кадре нет слов о прошедшем сроке и просроченном счёте, сценарий
+// проверяет перед каждым снимком и кадром ролика (`alive`) и иначе
+// останавливается.
+//
+// Выпуск без ключа в день съёмки открыт пробным периодом: он начат первым
+// днём данных (`license::trial_start`, `data_since`), раньше
+// `LAST_TRIAL_START`, и идёт 14 дней. С ключом на ИНН 12345678 — `--key`
+// (с 0.0.220, задача 134): сценарий вводит его на экране лицензии, как
+// человек. Без пути берёт demo-ключ продавца из основного файла, а нет его —
+// из запасного (`KEY_FILES`); путь после `--key` — свой файл. Ключ — вне
+// репозитория: он рабочий для любого ИП с этим ИНН, и в вывод сценария он не
+// попадает, только путь. Основной — «Стандарт» до 2027-12-31, запасной —
+// пробный до 2026-12-29: в дни съёмки действуют оба.
 //
 // Снимки — WebP из Chrome (`Page.captureScreenshot`), ролик — кадрами
 // `Page.startScreencast` по их времени, собранными ffmpeg в WebM (VP9)
@@ -42,8 +54,8 @@
 // `--only settle` (задача 162) — только карточка акта с блоком «Расчётный
 // документ в системе ՊԵԿ» для руководства расчётного документа,
 // `settle-<язык>-360.webp`: один выпущенный акт армянской фирме в драмах
-// с днём услуги сегодня и без отметки — на карточке срок выписки, кнопка
-// «Файл для системы ՊԵԿ (XML)» и поля отметки.
+// с днём услуги — днём съёмки — и без отметки: на карточке срок выписки,
+// кнопка «Файл для системы ՊԵԿ (XML)» и поля отметки.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -51,7 +63,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { Browser, sleep } from "./cdp.mjs";
-import { go, hasText, must, tap, typeSlowly } from "./demo.mjs";
+import { alive, clock, go, hasText, must, pageDay, tap, typeSlowly } from "./demo.mjs";
 import { DEPLOYED, REPO, own } from "./serve.mjs";
 import { t } from "./strings.mjs";
 
@@ -68,8 +80,11 @@ const LANGS = opt("langs", "hy,ru,en").split(",");
 // прежними байтами, а не переснятыми без изменений в окне.
 const ONLY = opt("only", null);
 if (ONLY !== null && !["tax", "report", "settle"].includes(ONLY)) throw new Error(`--only: знаю tax, report и settle, а не ${ONLY}`);
-// Последний день пробного периода demo-данных (`kvartik.trial` ниже).
-const TRIAL_LAST = "2026-12-04";
+/// День съёмки (шапка файла): 12 октября 2026 года, 11:40 в Ереване (UTC+4).
+const SHOT_NOW = Date.UTC(2026, 9, 12, 7, 40);
+const SHOT_DAY = "2026-10-12";
+/// День съёмки «Чисел для расчёта» (`--only report`): 12 января 2027 года.
+const REPORT_NOW = Date.UTC(2027, 0, 12, 7, 40);
 // Файлы demo-ключа по порядку: основной — в папке писем продавца в OneDrive,
 // запасной — в C:\tmp.
 const KEY_FILES = [
@@ -78,15 +93,11 @@ const KEY_FILES = [
 ];
 const KEY = demoKey();
 
-/// Ключ для выпуска: `null` — без `--key`. Флаг без пути — первый файл
-/// `KEY_FILES`, который есть; путь — только он.
+/// Ключ для выпуска: `null` — без `--key` (пробный период дня съёмки).
+/// Флаг без пути — первый файл `KEY_FILES`, который есть; путь — только он.
 function demoKey() {
   const at = args.indexOf("--key");
-  if (at < 0) {
-    const today = new Date().toLocaleDateString("sv-SE");
-    if (today > TRIAL_LAST) throw new Error(`пробный период demo-данных кончился ${TRIAL_LAST}: запустите с --key`);
-    return null;
-  }
+  if (at < 0) return null;
   const given = args[at + 1];
   const files = given && !given.startsWith("--") ? [path.resolve(given)] : KEY_FILES;
   const file = files.find((f) => fs.existsSync(f));
@@ -108,7 +119,8 @@ const VERSION = fs.readFileSync(path.join(REPO, "Cargo.toml"), "utf8").match(/^v
 // ——— Данные ———
 
 const id = (n) => `d3a0c0de-0119-4000-8000-${String(n).padStart(12, "0")}`;
-const AT = Date.UTC(2026, 10, 21, 8, 0, 0);
+/// Моменты записей — утро дня съёмки: не позже часов страницы.
+const AT = Date.UTC(2026, 9, 12, 5, 0, 0);
 let tick = 0;
 const meta = (n) => ({ id: id(n), modified: AT + (tick++) * 60_000, deleted: null });
 
@@ -171,9 +183,9 @@ const item = (text, price, quantity = 1000) => ({ text, quantity_e3: quantity, p
 
 /// Расходы книги пишет сам ИП — на языке страницы, как писал бы он.
 const EXPENSES = {
-  hy: { rent: "Աշխատատեղի վարձ", months: ["հոկտեմբեր", "նոյեմբեր"] },
-  ru: { rent: "Аренда рабочего места", months: ["октябрь", "ноябрь"] },
-  en: { rent: "Desk rent", months: ["October", "November"] },
+  hy: { rent: "Աշխատատեղի վարձ", months: ["սեպտեմբեր", "հոկտեմբեր"] },
+  ru: { rent: "Аренда рабочего места", months: ["сентябрь", "октябрь"] },
+  en: { rent: "Desk rent", months: ["September", "October"] },
 };
 
 /// ИП и клиенты demo-данных — общие у всех снимков.
@@ -207,12 +219,12 @@ function reportRecords() {
 }
 
 /// Данные снимка карточки акта (`--only settle`): один акт армянской фирме
-/// в драмах, день услуги — сегодня (срок выписки на карточке — не прошедший),
-/// без отметки о расчётном документе: на карточке — файл и поля отметки.
-const TODAY = new Date().toLocaleDateString("sv-SE");
+/// в драмах, день услуги — день съёмки (срок выписки на карточке — не
+/// прошедший), без отметки о расчётном документе: на карточке — файл и поля
+/// отметки.
 function settleRecords() {
   const out = people();
-  out.push(issued(50, { kind: "act", seq: 1, client: "hy", date: TODAY, service: TODAY, due: null,
+  out.push(issued(50, { kind: "act", seq: 1, client: "hy", date: SHOT_DAY, service: SHOT_DAY, due: null,
     items: [item("Ծրագրային ապահովման մշակում", 450_000)], settled: false }));
   return stored(out);
 }
@@ -227,22 +239,23 @@ function records(lang) {
     items: [item("Ծրագրային ապահովման մշակում", 450_000)], signed: "2026-09-22" }));
   out.push(issued(13, { seq: 3, client: "ru", date: "2026-09-30", service: "2026-09-30", due: "2026-10-14",
     items: [item("Разработка мобильного приложения, сентябрь 2026", 180_000)], paid: [{ date: "2026-10-09", amount: 180_000 }] }));
-  out.push(issued(14, { seq: 4, client: "en", date: "2026-10-31", service: "2026-10-31", due: "2026-11-14",
-    items: [item("Web app development, October 2026", 260_000), item("Code review", 4_000, 6_000)],
-    paid: [{ date: "2026-11-10", amount: 284_000 }] }));
-  out.push(issued(15, { seq: 5, client: "hy", date: "2026-11-16", service: "2026-11-16", due: "2026-11-26",
-    items: [item("Կայքի տեխնիկական սպասարկում, նոյեմբեր", 150_000)] }));
-  out.push(issued(16, { seq: 6, client: "ru", date: "2026-11-20", service: "2026-11-20", due: "2026-12-04",
-    items: [item("Разработка мобильного приложения, ноябрь 2026", 180_000)] }));
+  out.push(issued(14, { seq: 4, client: "en", date: "2026-09-30", service: "2026-09-30", due: "2026-10-14",
+    items: [item("Web app development, September 2026", 260_000), item("Code review", 4_000, 6_000)],
+    paid: [{ date: "2026-10-08", amount: 284_000 }] }));
+  // Ждут оплаты — со сроком после дня съёмки: просроченных в кадре нет.
+  out.push(issued(15, { seq: 5, client: "hy", date: "2026-10-05", service: "2026-09-30", due: "2026-10-15",
+    items: [item("Կայքի տեխնիկական սպասարկում, սեպտեմբեր", 150_000)] }));
+  out.push(issued(16, { seq: 6, client: "ru", date: "2026-10-08", service: "2026-10-08", due: "2026-10-22",
+    items: [item("Дизайн экрана оплаты в мобильном приложении", 180_000)] }));
   const expense = (n, date, minor, text, supplier, proof, cost) => ({ kind: "operation", record: { meta: meta(n), data: {
     flow: "expense", date, paid: null, amount: { minor, currency: "AMD" }, rate: null, text, client: null, supplier, proof,
     nature: "ordinary", cost, activity: null, income_kind: null, attachments: [],
   } } });
-  const { rent, months: [october, november] } = EXPENSES[lang];
-  out.push(expense(30, "2026-10-05", 60_000, `${rent}, ${october}`, "«Օրինակ» ՍՊԸ", "settlement_invoice", "overhead"));
-  out.push(expense(31, "2026-10-17", 7_200, `Figma Professional, ${october}`, "Figma, Inc.", "foreign_document", "overhead"));
-  out.push(expense(32, "2026-11-05", 60_000, `${rent}, ${november}`, "«Օրինակ» ՍՊԸ", "settlement_invoice", "overhead"));
-  out.push(expense(33, "2026-11-17", 7_200, `Figma Professional, ${november}`, "Figma, Inc.", "foreign_document", "overhead"));
+  const { rent, months: [september, october] } = EXPENSES[lang];
+  out.push(expense(30, "2026-09-04", 60_000, `${rent}, ${september}`, "«Օրինակ» ՍՊԸ", "settlement_invoice", "overhead"));
+  out.push(expense(31, "2026-09-17", 7_200, `Figma Professional, ${september}`, "Figma, Inc.", "foreign_document", "overhead"));
+  out.push(expense(32, "2026-10-05", 60_000, `${rent}, ${october}`, "«Օրինակ» ՍՊԸ", "settlement_invoice", "overhead"));
+  out.push(expense(33, "2026-10-07", 7_200, `Figma Professional, ${october}`, "Figma, Inc.", "foreign_document", "overhead"));
   return stored(out);
 }
 
@@ -251,15 +264,17 @@ function records(lang) {
 const STORED = ["hy", "ru", "en"].map((lang) => t("StorageTitle", lang));
 const READY = `return [...document.querySelectorAll("#backup h2")].some((h) => ${JSON.stringify(STORED)}.includes(h.textContent)) ? true : null;`;
 
-/// Программа с demo-данными `rows` на языке `lang` в своём контексте браузера.
-async function open(browser, lang, rows) {
+/// Программа с demo-данными `rows` на языке `lang` в своём контексте браузера,
+/// на часах дня съёмки `now`.
+async function open(browser, lang, rows, now) {
   const page = await browser.page({ context: true });
+  page.lang = lang;
   await page.go(`${ORIGIN}/app/`);
   await page.eval(`localStorage.setItem("kvartik.lang", ${JSON.stringify(lang)});
     localStorage.setItem("kvartik.trial", "2026-11-21");
-    localStorage.setItem("kvartik.last_backup", String(Date.now()));
     localStorage.setItem("kvartik.seen_version", ${JSON.stringify(VERSION)});
     return true;`);
+  await clock(page, now);
   await page.reload();
   await must(page, READY, "рабочий экран", 60000);
   const put = await page.eval(`const rows = ${JSON.stringify(rows)};
@@ -273,6 +288,8 @@ async function open(browser, lang, rows) {
   if (typeof put !== "number") throw new Error(`записи не легли: ${JSON.stringify(put)}`);
   await page.reload();
   await must(page, READY, "рабочий экран с данными", 60000);
+  const day = await pageDay(page);
+  if (day !== new Date(now).toISOString().slice(0, 10)) throw new Error(`часы страницы — ${day}`);
   return page;
 }
 
@@ -315,6 +332,7 @@ async function shot(page, file, selector) {
   const placed = await page.eval(`await document.fonts.ready; ${place} return true;`);
   if (placed !== true) throw new Error(`снимок ${path.basename(file)}: ${placed?.error ?? JSON.stringify(placed)}`);
   await sleep(600);
+  await alive(page, page.lang, `снимок ${path.basename(file)}`);
   const { data } = await page.send("Page.captureScreenshot", { format: "webp", quality: 82 });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, Buffer.from(data, "base64"));
@@ -382,7 +400,7 @@ async function settleShot(page, lang) {
 
 /// Что набирает ролик: клиент своего языка, услуга и цена.
 const DEMO = {
-  hy: { text: "Կայքի տեխնիկական սպասարկում, դեկտեմբեր", price: "150000" },
+  hy: { text: "Կայքի տեխնիկական սպասարկում, հոկտեմբեր", price: "150000" },
   ru: { text: "Доработка мобильного приложения", price: "900" },
   en: { text: "UI design review", price: "650" },
 };
@@ -396,6 +414,7 @@ async function video(page, lang) {
     { name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
   await go(page, "#/documents");
   await sleep(1500);
+  await alive(page, lang, "ролик, начало");
   const dir = path.join(WORK, `frames-${lang}`);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -449,6 +468,7 @@ async function video(page, lang) {
   await page.eval(`const p = document.querySelector("svg.paper-page");
     p.scrollIntoView({ behavior: "smooth", block: "start" }); return true;`);
   await sleep(4000);
+  await alive(page, lang, "ролик, PDF");
   recording = false;
   await page.send("Page.stopScreencast");
   // Постер — карточка выпущенного счёта, чуть погодя после её появления.
@@ -490,7 +510,8 @@ try {
     process.env.CHROME_ARGS = `--lang=${LOCALE[lang]} --force-device-scale-factor=2`;
     const browser = await Browser.launch({ work: WORK, name: `media-${lang}`, port: 9339 });
     const page = await open(browser, lang,
-      ONLY === "report" ? reportRecords() : ONLY === "settle" ? settleRecords() : records(lang));
+      ONLY === "report" ? reportRecords() : ONLY === "settle" ? settleRecords() : records(lang),
+      ONLY === "report" ? REPORT_NOW : SHOT_NOW);
     await page.send("Emulation.setLocaleOverride", { locale: LOCALE[lang] });
     await emulate(page, 1280);
     if (KEY) await enterKey(page, lang, KEY);

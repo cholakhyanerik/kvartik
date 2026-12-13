@@ -110,8 +110,7 @@ impl Form {
     }
 
     /// Новая строка: количество — 1, по записи языка окна. У услуги без
-    /// часов остаётся вписать только цену (дизайн «Kvartik Design»: «что
-    /// сделано» и «сумма»).
+    /// часов остаётся вписать только цену: «что сделано» и «сумма».
     fn fresh_row(&self, window: Lang) -> ItemRow {
         let row = self.row();
         row.quantity
@@ -264,7 +263,7 @@ pub(in crate::ui) fn shown_problem(
     }
 }
 
-/// Форма документа. Новый — по шагам (дизайн «Kvartik Design»): кому, что
+/// Форма документа. Новый — по шагам: кому, что
 /// сделано, проверить и выпустить. Правка черновика и акт по счёту — одной
 /// формой со всеми полями: там всё уже заполнено.
 #[component]
@@ -541,8 +540,7 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
         let lang = lang.get();
         total_money(lang).map(|sum| fill(t(lang, Key::DocTotal), &[&i18n::money(lang, sum)]))
     };
-    // Итог в драмах по курсу из поля — как в дизайне «Kvartik Design»
-    // (экран 04), когда курс уже есть.
+    // Итог в драмах по курсу из поля, когда курс уже есть.
     let in_drams = move || {
         let lang = lang.get();
         let date = form.service_date.with(|text| Date::from_iso(text));

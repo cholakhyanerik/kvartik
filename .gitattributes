@@ -16,8 +16,8 @@ crates/core/tests/backups/**/*.json -text
 # сверяет вывод программы выкладки с файлом, который читает тест ядра.
 crates/core/tests/rates/** -text
 
-# Дизайн человека «Kvartik Design» — файл как он есть, байт в байт: git не
-# трогает в нём концы строк.
+# Дизайн человека — файлы как они есть, байт в байт: git не трогает в них
+# концы строк.
 docs/design/** -text
 
 # Скрипты bash (tools/deploy/check.sh) — с концами строк LF и на Windows:

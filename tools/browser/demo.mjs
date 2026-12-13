@@ -5,6 +5,69 @@
 // нажали и что набрали. Общие, чтобы оба сценария нажимали одинаково.
 
 import { sleep } from "./cdp.mjs";
+import { t } from "./strings.mjs";
+
+/// Подмена часов страницы: `new Date()` и `Date.now()` — со сдвигом к `at`
+/// (мс UTC), а время идёт дальше. Съёмка — на своём дне, а не на дне запуска
+/// (решение человека 2026-12-13): снимки и ролики показывают живой квартал,
+/// а один и тот же день — одни и те же кадры, когда бы их ни пересняли.
+/// Ставится до загрузки документа — действует со следующей загрузки.
+const fakeClock = (at) => `(() => {
+  const D = Date, shift = ${at} - D.now();
+  function F(...a) {
+    if (!new.target) return new D(D.now() + shift).toString();
+    return a.length ? new D(...a) : new D(D.now() + shift);
+  }
+  F.prototype = D.prototype;
+  Object.setPrototypeOf(F, D);
+  F.now = () => D.now() + shift;
+  globalThis.Date = F;
+})();`;
+
+/// Часы страницы `page` — `at` (мс UTC) со следующей загрузки, `null` —
+/// настоящие. Отметка последней копии — по тем же часам: иначе главный
+/// экран просил бы сделать копию или говорил о копии из будущего.
+export async function clock(page, at) {
+  if (page.clock) {
+    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: page.clock });
+    page.clock = null;
+  }
+  if (at !== null) {
+    ({ identifier: page.clock } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: fakeClock(at) }));
+  }
+  await page.eval(`localStorage.setItem("kvartik.last_backup", String(${at === null ? "Date.now()" : at - 3_600_000})); return true;`);
+}
+
+/// День часов страницы — `ГГГГ-ММ-ДД` по UTC (проверка, что подмена встала).
+export const pageDay = (page) => page.eval("return new Date().toISOString().slice(0, 10);");
+
+/// Слова окна о прошедшем сроке и неоплаченном в срок — шаблоны ключей
+/// строк ядра целиком (`{}` — любое): «Срок прошёл», «Просрочен на 3 дня»,
+/// «просрочено: 2». Целиком, а не вхождением: в пояснении сводки конторы
+/// (`OfficeSummaryOrder`) «срок прошёл» — слова о порядке строк, а не статус.
+const LATE = ["HomeOverdue", "StatusOverdue", "StatusOverdueFor", "SettleLate", "RemindOverdue", "TaxDueOverdue"];
+const lateWords = (lang) => LATE.map((key) => t(key, lang).replace(/\s+/gu, " ")
+  .replace(/[.*+?^$()|[\]\\]/g, (c) => `\\${c}`).replaceAll("{}", ".+"));
+
+/// Живой квартал (решение человека 2026-12-13, ответ на вопрос 2 отчёта
+/// 0.0.277): в видимой части окна нет слов о прошедшем сроке
+/// и просроченном счёте — иначе ошибка со словами `what` и найденным.
+/// Видимое — элемент на экране и не спрятанный (`checkVisibility`): меню
+/// «Статус» списка документов со словом «Просроченные» закрыто.
+export async function alive(page, lang, what) {
+  const found = await page.eval(`const late = ${JSON.stringify(lateWords(lang))}.map((w) => new RegExp("^" + w + "$", "u"));
+    const seen = [];
+    for (const el of document.body.querySelectorAll("*")) {
+      const text = el.textContent.replace(/\\s+/g, " ").trim();
+      if (!text || text.length > 80 || !late.some((re) => re.test(text))) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= 0 || r.top >= innerHeight || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      seen.push(text);
+    }
+    return seen;`);
+  if (!Array.isArray(found)) throw new Error(`${what}: проверка живого квартала не прошла — ${JSON.stringify(found)}`);
+  if (found.length > 0) throw new Error(`${what}: в кадре прошедший срок — ${[...new Set(found)].join(" | ")}`);
+}
 
 /// Дождаться, что `code` вернёт не `null`, — или ошибка со словами `what`.
 export async function must(page, code, what, ms = 20000) {

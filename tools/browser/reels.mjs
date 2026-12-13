@@ -19,20 +19,25 @@
 // лицензии, как человек, а записи остальных ИП ложатся в её базу по образцу
 // той, что написало окно, и каждую новую базу открывает само окно.
 //
-// Часы. Ролик ИП — «расчёт до 20 января»: карточка «Как закрыть квартал»
-// есть только у кончившегося квартала (`tax::steps`), поэтому сцены с ней,
-// с числами, главным экраном и сводкой конторы идут на часах страницы
-// 2 января 2027 года (`FAKE_NOW`: подмена `Date` до загрузки страницы, время
-// идёт дальше). Не позже: пробный ключ «Pro» конторы — до 09.01.2027, а за
-// `license::SOON_DAYS` (7) дней до конца окно говорит о нём окном поверх
-// программы, а уведомлению в кадре не место. Сцены с курсом ЦБ — на
-// настоящих часах: подсказка берёт курс для дня услуги из файла курсов сайта
-// (`tax::cba`), курса будущего дня там нет, а выдумывать курс ЦБ нельзя.
+// Часы — всегда подменённые (`demo.mjs`, `clock`): ролик снимается на своих
+// днях, а не на дне запуска, и показывает живой квартал — без «Срок прошёл»
+// и «просрочено» (решение человека 2026-12-13); это сценарий проверяет перед
+// каждым клипом и после него (`alive`). Ролик ИП — «расчёт до 20 января»:
+// карточка «Как закрыть квартал» есть только у кончившегося квартала
+// (`tax::steps`), поэтому сцены с ней, с числами, главным экраном и сводкой
+// конторы идут 2 января 2027 года (`FAKE_NOW`). Не позже: пробный ключ «Pro»
+// конторы — до 09.01.2027, а за `license::SOON_DAYS` (7) дней до конца окно
+// говорит о нём окном поверх программы, а уведомлению в кадре не место.
+// Сцены с курсом ЦБ — 11 декабря 2026 года (`RATE_NOW`): подсказка берёт курс
+// для дня услуги из файла курсов сайта (`tax::cba`), курса будущего дня там
+// нет, а выдумывать курс ЦБ нельзя; курс 10 декабря — уже настоящий, и кадр
+// тот же, когда бы его ни пересняли. Ключи вводятся тоже на подменённых
+// часах: на настоящих срок пробного «Pro» однажды кончится.
 //
 // Ключи — только из файлов вне репозитория; в вывод и в кадр они не попадают:
 // их вводят до начала записи. «Стандарт» на 12345678 — тот же файл, что
 // у `media.mjs --key`; «Pro» без ИНН на 10 мест — `kvartik-demo-pro-key.txt`
-// (выпустил человек 2026-12-11, последний день 2027-01-09: записывать до
+// (выпустил человек 2026-12-11, последний день 2027-01-09: дни съёмки — до
 // него).
 
 import { execFileSync } from "node:child_process";
@@ -41,7 +46,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { Browser, sleep } from "./cdp.mjs";
-import { go, hasText, must, tap, tapFound, typeSlowly } from "./demo.mjs";
+import { alive, clock, go, hasText, must, pageDay, tap, tapFound, typeSlowly } from "./demo.mjs";
 import { DEPLOYED, REPO, own } from "./serve.mjs";
 import { t } from "./strings.mjs";
 
@@ -70,10 +75,12 @@ const VERSION = fs.readFileSync(path.join(REPO, "Cargo.toml"), "utf8").match(/^v
 /// Часы страницы для сцен «до 20 января»: суббота, 2 января 2027 года,
 /// 11:40 в Ереване (UTC+4). Почему этот день — шапка файла.
 const FAKE_NOW = Date.UTC(2027, 0, 2, 7, 40);
-/// Последний день пробного ключа «Pro» конторы.
+/// Часы сцен с курсом ЦБ: пятница, 11 декабря 2026 года, 11:40 в Ереване.
+const RATE_NOW = Date.UTC(2026, 11, 11, 7, 40);
+/// Последний день пробного ключа «Pro» конторы: дни съёмки — не позже.
 const PRO_LAST = "2027-01-09";
-if (new Date().toLocaleDateString("sv-SE") > PRO_LAST) {
-  throw new Error(`пробный ключ «Pro» demo-данных кончился ${PRO_LAST}: нужен новый — его выпускает человек`);
+for (const at of [FAKE_NOW, RATE_NOW]) {
+  if (new Date(at).toISOString().slice(0, 10) > PRO_LAST) throw new Error(`день съёмки позже срока ключа «Pro» ${PRO_LAST}`);
 }
 
 /// Ключ из файла `name` в папке писем; в вывод — только путь.
@@ -212,55 +219,35 @@ function book(ie) {
 const STORED = ["hy", "ru", "en"].map((lang) => t("StorageTitle", lang));
 const READY = `return [...document.querySelectorAll("#backup h2")].some((h) => ${JSON.stringify(STORED)}.includes(h.textContent)) ? true : null;`;
 
-/// Подмена часов страницы (`FAKE_NOW`, шапка файла): `new Date()` и
-/// `Date.now()` — с тем же сдвигом, а время идёт дальше. Ставится до
-/// загрузки документа, поэтому действует со следующей загрузки.
-const FAKE_CLOCK = `(() => {
-  const D = Date, shift = ${FAKE_NOW} - D.now();
-  function F(...a) {
-    if (!new.target) return new D(D.now() + shift).toString();
-    return a.length ? new D(...a) : new D(D.now() + shift);
-  }
-  F.prototype = D.prototype;
-  Object.setPrototypeOf(F, D);
-  F.now = () => D.now() + shift;
-  globalThis.Date = F;
-})();`;
-
-/// Часы страницы: `true` — 2 января 2027 года со следующей загрузки,
-/// `false` — настоящие. Отметка последней копии — по тем же часам: иначе
-/// в январе главный экран просил бы сделать копию.
-async function clock(page, fake) {
-  if (fake && !page.clock) {
-    ({ identifier: page.clock } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_CLOCK }));
-  } else if (!fake && page.clock) {
-    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: page.clock });
-    page.clock = null;
-  }
-  await page.eval(`localStorage.setItem("kvartik.last_backup", String(${fake ? FAKE_NOW - 3_600_000 : "Date.now()"})); return true;`);
+/// Часы страницы — `at` (мс UTC) с перезагрузки: рабочий экран и день
+/// подмены, иначе ошибка.
+async function at(page, ms) {
+  await clock(page, ms);
   await page.reload();
   await must(page, READY, "рабочий экран", 60000);
-  const day = await page.eval("return new Date().toISOString().slice(0, 10);");
-  if (fake !== (day === new Date(FAKE_NOW).toISOString().slice(0, 10))) throw new Error(`часы страницы — ${day}`);
+  const day = await pageDay(page);
+  if (day !== new Date(ms).toISOString().slice(0, 10)) throw new Error(`часы страницы — ${day}`);
 }
 
 /// Окно телефона для ролика: 360×640 точек при масштабе 3 — кадр 1080×1920,
-/// касания, светлая тема, движение окна включено (ролик показывает, как
+/// касания, тема — основная, тёмная (запись темы устройства не задана, а
+/// тема системы окну не указ), движение окна включено (ролик показывает, как
 /// оно выглядит).
 async function phone(page) {
   await page.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 3, mobile: true });
   await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await page.send("Emulation.setEmulatedMedia", { features: [
-    { name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   // «Скопировать» пишет в буфер только из вкладки в фокусе и с разрешением.
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.browser.send("Browser.grantPermissions", { origin: ORIGIN, browserContextId: page.contextId,
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
 }
 
-/// Программа на языке `lang` в своём контексте браузера, ещё без данных.
-async function open(browser, lang) {
+/// Программа на языке `lang` в своём контексте браузера, ещё без данных,
+/// на часах `ms`.
+async function open(browser, lang, ms) {
   const page = await browser.page({ context: true });
+  page.lang = lang;
   await page.go(`${ORIGIN}/app/`);
   await page.eval(`localStorage.setItem("kvartik.lang", ${JSON.stringify(lang)});
     localStorage.setItem("kvartik.last_backup", String(Date.now()));
@@ -268,8 +255,7 @@ async function open(browser, lang) {
     return true;`);
   await page.send("Emulation.setLocaleOverride", { locale: LOCALE[lang] });
   await phone(page);
-  await page.reload();
-  await must(page, READY, "рабочий экран", 60000);
+  await at(page, ms);
   frames(page);
   return page;
 }
@@ -327,9 +313,9 @@ async function office(page, lang, pro) {
   const rows = IES.slice(1).map((ie, i) => {
     const ipId = id(ie.k, 900);
     const record = { ...template.record,
-      meta: { id: ipId, modified: Date.now() + i * 1000, deleted: null },
+      meta: { id: ipId, modified: FAKE_NOW - 3_600_000 + i * 1000, deleted: null },
       base: `kvartik-ip-${ipId}`, profile: id(ie.k, 1), name: ie.name, tin: ie.tin,
-      added: template.record.added, added_at: Date.now() + (i + 1) * 60_000 };
+      added: template.record.added, added_at: FAKE_NOW - 3_600_000 + (i + 1) * 60_000 };
     return { key: ["ip", ipId], value: JSON.stringify({ format_version: template.format_version, record }) };
   });
   await put(page, "kvartik-office", rows);
@@ -370,11 +356,13 @@ async function clip(page, name, act, { lead = 1500, tail = 3500 } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   await page.send("Page.bringToFront");
+  await alive(page, page.lang, `клип ${name}`);
   page.sink = { dir, list: [] };
   await page.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: 1080, maxHeight: 1920, everyNthFrame: 1 });
   await sleep(lead);
   await act();
   await sleep(tail);
+  await alive(page, page.lang, `клип ${name}, конец`);
   const end = Date.now() / 1000;
   const list = page.sink.list;
   page.sink = null;
@@ -452,16 +440,15 @@ const LINES = {
   hy: { text: "UI design review, December", price: "650" },
 };
 
-/// Ролик ИП (posts.md, раздел 13): сцены на часах 2 января — шаги закрытия,
-/// числа, прокрутка к «Скопировать всё», главный, — потом на настоящих —
-/// счёт с курсом ЦБ. Номер в имени клипа — номер сцены в таблице раздела.
+/// Ролик ИП (posts.md, раздел 13): сцены 2 января — шаги закрытия, числа,
+/// прокрутка к «Скопировать всё», главный, — потом 11 декабря — счёт
+/// с курсом ЦБ. Номер в имени клипа — номер сцены в таблице раздела.
 async function ipReel(browser, lang, standard) {
-  const page = await open(browser, lang);
+  const page = await open(browser, lang, FAKE_NOW);
   await put(page, "kvartik", book(IES[0]));
   await page.reload();
   await must(page, READY, "рабочий экран с данными", 60000);
   await enterKey(page, lang, standard);
-  await clock(page, true);
   const reel = (n, what) => `ip-${lang}-${n}-${what}`;
 
   await go(page, "#/tax", hasText(t("TaxStepsTitle", lang)));
@@ -489,18 +476,17 @@ async function ipReel(browser, lang, standard) {
   await page.eval(`window.scrollTo({ top: 0, behavior: "instant" }); return true;`);
   await clip(page, reel(5, "home"), () => sleep(0), { lead: 2500, tail: 3000 });
 
-  await clock(page, false);
+  await at(page, RATE_NOW);
   await rateScene(page, lang, reel(3, "rate"), LINES[lang]);
   return page;
 }
 
 /// Ролик бухгалтерам (posts.md, раздел 14): сводка конторы, «Открыть» ИП
-/// и его главный, его числа со «Скопировать всё», копия — на часах 2 января,
-/// потом на настоящих — счёт с курсом ЦБ у того же ИП.
+/// и его главный, его числа со «Скопировать всё», копия — 2 января, потом
+/// 11 декабря — счёт с курсом ЦБ у того же ИП.
 async function officeReel(browser, lang, pro) {
-  const page = await open(browser, lang);
+  const page = await open(browser, lang, FAKE_NOW);
   await office(page, lang, pro);
-  await clock(page, true);
   const reel = (n, what) => `office-${lang}-${n}-${what}`;
 
   await go(page, "#/office", `return document.querySelectorAll("ul.office-summary > li").length === ${IES.length}
@@ -523,9 +509,16 @@ async function officeReel(browser, lang, pro) {
   await must(page, READY, "рабочий экран второго ИП", 60000);
   await must(page, `return document.querySelector("p.office-bar")?.textContent.includes(${JSON.stringify(second)}) ? true : null;`, "открыт второй ИП", 30000);
   // Перезагрузка оставляет экран конторы — главный открытого ИП своим адресом.
+  // Метка срока пробного «Pro» («Лицензия: ещё 8 дней») — на высоте карточки
+  // текста поверх (y 90… точек, `reel-cut.mjs`), которая её закрывает
+  // (решение человека 2026-12-12): в «Kvartik Night» над датой — строка
+  // открытого ИП, и с верха страницы метка ниже карточки.
   await go(page, "#/", READY);
   await sleep(1500);
-  await page.eval(`window.scrollTo({ top: 0, behavior: "instant" }); return true;`);
+  const placed = await page.eval(`const chip = [...document.querySelectorAll("a.chip")].find((c) => c.getClientRects().length > 0);
+    if (!chip) return { error: "нет метки срока ключа" };
+    window.scrollTo({ top: chip.getBoundingClientRect().top + window.scrollY - 100, behavior: "instant" }); return true;`);
+  if (placed !== true) throw new Error(placed?.error ?? JSON.stringify(placed));
   await clip(page, reel("2b", "home"), () => sleep(0), { lead: 2500, tail: 2500 });
 
   await go(page, "#/report", hasText(t("ReportRows", lang)));
@@ -539,7 +532,7 @@ async function officeReel(browser, lang, pro) {
   await page.eval(`window.scrollTo({ top: 0, behavior: "instant" }); return true;`);
   await clip(page, reel("3b", "backup"), () => scrollBy(page, 200), { lead: 2000, tail: 3000 });
 
-  await clock(page, false);
+  await at(page, RATE_NOW);
   await rateScene(page, lang, reel(4, "rate"), LINES[lang]);
   return page;
 }

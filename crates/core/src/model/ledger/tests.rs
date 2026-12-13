@@ -900,7 +900,7 @@ fn document_income_uses_the_document_rate() {
     );
     let documents = [rated, unrated];
     let rows = rows(&documents, &[], quarter(2026, 3));
-    // 2 400,00 $ × 388,00 = 931 200,00 ֏ — как в дизайне «Kvartik Design».
+    // 2 400,00 $ × 388,00 = 931 200,00 ֏.
     assert_eq!(
         totals(&rows),
         Ok(Totals {

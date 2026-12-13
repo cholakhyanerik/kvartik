@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.279",
+      "date": "2026-12-13",
+      "hy": [
+        "Կայքում ծրագրի նկարներն ու տեսանյութը թարմացված են. օրինակի եռամսյակում ժամկետները դեռ չեն անցել։ Ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "На сайте обновлены снимки и ролик программы: квартал примера на них живой, без прошедших сроков. В самой программе ничего не изменилось."
+      ],
+      "en": [
+        "The program screenshots and video on the site are refreshed: the sample quarter on them is current, with no missed deadlines. Nothing changed in the program itself."
+      ]
+    },
+    {
       "version": "0.0.278",
       "date": "2026-12-13",
       "hy": [
@@ -293,22 +306,6 @@
       ],
       "en": [
         "On a first visit, the app is ready to work sooner: its main part, which every new user downloads, is almost a quarter smaller. The new-version window, the “Installing the app” section and the “Awaiting payment” list load separately and work as before."
-      ]
-    },
-    {
-      "version": "0.0.259",
-      "date": "2026-12-08",
-      "hy": [
-        "Եթե նախորդ տարվա շրջանառությունը գերազանցում է շրջանառության հարկի շեմը, «Գլխավոր» էկրանի հարկի քարտում այլևս չի գրվում «Վճարելու հարկ 0 ֏». այդ հարկը հաշվարկում է հաշվապահը։",
-        "Այս տարբերակով արված պահուստային պատճենը նախորդ տարբերակները չեն բացի և կասեն ինչու, իսկ նախորդ պատճենները բացվում են, ինչպես առաջ։"
-      ],
-      "ru": [
-        "Если оборот прошлого года больше порога налога с оборота, карточка налога на «Главной» больше не пишет «Налог к уплате 0 ֏»: этот налог считает бухгалтер.",
-        "Резервную копию, сделанную этой версией, прежние версии не откроют и скажут почему, а прежние копии открываются, как раньше."
-      ],
-      "en": [
-        "If last year’s turnover is over the turnover tax threshold, the tax card on Home no longer says “Tax to pay 0 ֏”: that tax is for your accountant to calculate.",
-        "Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
       ]
     }
   ]
