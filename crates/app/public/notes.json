@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.277",
+      "date": "2026-12-13",
+      "hy": [
+        "kvartik.com կայքը նոր դիզայնով է. բոլոր էջերն ու բաժինները ձախ կողմի ընտրացանկում են, իսկ հեռախոսում ընտրացանկը բացվում է վերևի տողի կոճակով։",
+        "Էջերի հասցեներն ու տեքստերը նույնն են, իսկ ծրագրում ոչինչ չի փոխվել։"
+      ],
+      "ru": [
+        "Сайт kvartik.com\u00a0— в новом дизайне: все страницы и разделы\u00a0— в меню слева, а на телефоне меню открывает кнопка в строке сверху.",
+        "Адреса и тексты страниц прежние, а в самой программе ничего не изменилось."
+      ],
+      "en": [
+        "The kvartik.com site has the new design: every page and section is in the menu on the left, and on a phone the button in the top bar opens it.",
+        "Page addresses and texts stay the same, and nothing changed in the program itself."
+      ]
+    },
+    {
       "version": "0.0.276",
       "date": "2026-12-12",
       "hy": [
@@ -293,19 +309,6 @@
       ],
       "en": [
         "Nothing changed in the app. Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before."
-      ]
-    },
-    {
-      "version": "0.0.257",
-      "date": "2026-12-07",
-      "hy": [
-        "kvartik.com կայքի շրջանառության հարկի էջում և ուղեցույցներում այժմ երևում է, թե ով է դրանք պատրաստել՝ հղումով հեղինակի մասին բլոկին, իսկ հաշվապահների էջի ներքևում այլևս խորհուրդ չի տրվում թվերը ստուգել հաշվապահի հետ։ Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "На странице о налоге с оборота и в руководствах kvartik.com теперь видно, кто их подготовил, со ссылкой на блок об авторе, а внизу страницы для бухгалтеров больше нет совета сверить числа с бухгалтером. В программе ничего не изменилось."
-      ],
-      "en": [
-        "The kvartik.com turnover tax page and guides now show who prepared them, with a link to the section about the author, and the bottom of the bookkeepers’ page no longer tells you to check the numbers with an accountant. Nothing changed in the app."
       ]
     }
   ]

@@ -2,12 +2,16 @@
    файлом tokens.css и fonts.css окна — одним файлом с хэшем в имени
    (crates/sw/src/landing.rs), — поэтому здесь только переменные tokens.css
    (Правило 4): ни одного цвета литералом, это держит тест
-   crates/app/tests/tokens.rs. Цвета и шрифт — как у окна, «Kvartik Night»
-   (задача 168): тёмный всегда — светлой темы у сайта нет (решение человека
-   2026-12-12); раскладка — прежняя до этапа 4 задачи 168: круги первого
-   запуска, кнопки пилюлей высотой 56 px. Каждая пара «текст на фоне»
-   здесь — из тех, что тест уже считает: текст и ссылки — на --surface
-   и --surface-raised, языки — на --surface-sunken. */
+   crates/app/tests/tokens.rs. Вид — «Kvartik Night» (задача 168, этап 4,
+   стр. 5–10 дизайна): тёмный всегда — светлой темы у сайта нет (решение
+   человека 2026-12-12); все адреса — в боковом меню слева, на телефоне — по
+   ☰; кнопки, поля и карточки — размерами окна (стр. 3: кнопка 44 px, с мышью
+   40, большая 48, скругление 10; поле 44; карточка 14). Каждая пара «текст
+   на фоне» здесь — из тех, что тест уже считает: текст и ссылки — на
+   --surface, --surface-raised и --surface-sunken, выбранный пункт меню —
+   --on-fill-selected на --fill-selected, «Месяц бесплатно» — --on-fill-hero
+   на --fill-hero. Эти стили — только сайта: первый кадр программы берёт
+   tokens.css и fonts.css, а этот файл ей не нужен (Правило 1). */
 
 html {
   font-family: var(--font-sans);
@@ -23,7 +27,6 @@ html {
 }
 
 body {
-  position: relative;
   margin: 0;
 }
 
@@ -35,88 +38,372 @@ body {
   display: none !important;
 }
 
-/* Круги в углу, как на первом экране окна: только украшают (у их цветов
-   нет порога контраста — tokens.css) и под текст не заходят — заголовок
-   начинается ниже них (`.hero`), а языки лежат на своей дорожке. Свой слой
-   с обрезкой: за правым краем страницы круги не дают прокрутки вбок. */
-.decor {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 12.5rem;
-  height: 11rem;
-  overflow: hidden;
-  pointer-events: none;
+/* Значок — размером со строку текста, цвета текста рядом (как у окна). */
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
-.decor span {
-  position: absolute;
-  border-radius: var(--radius-round);
-}
-
-.decor span:first-child {
-  top: -10.25rem;
-  right: -9rem;
-  width: 21.25rem;
-  height: 21.25rem;
-  background: var(--decor-circle-1);
-}
-
-.decor span:last-child {
-  top: 3rem;
-  right: 4.375rem;
-  width: 7.5rem;
-  height: 7.5rem;
-  background: var(--decor-circle-2);
-}
-
-/* Колонка страницы: на телефоне — во всю ширину с полями, на компьютере —
-   не шире 64rem. Поверх кругов украшения: они раньше в разметке. */
-.top,
-main,
-footer {
-  position: relative;
-  box-sizing: border-box;
-  max-width: 64rem;
-  margin-inline: auto;
-  padding-inline: var(--space-5);
-}
-
-.top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-block: var(--space-4);
-}
-
+/* Знак Kvartik — четыре квадрата, светится один (стр. 2), как у окна
+   (base.css, `.logo`). */
 .brand {
-  font-weight: var(--weight-strong);
-  font-size: var(--font-size-2xl);
-  line-height: var(--leading-tight);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
   color: var(--text);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
   text-decoration: none;
 }
 
-/* Языки — пилюлями на дорожке, как переключатель окна. Текущий —
+.logo {
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(2, 0.42em);
+  gap: 0.12em;
+  font-size: 1.25em;
+}
+
+.logo span {
+  height: 0.42em;
+  border-radius: 0.12em;
+  background: var(--logo-dim);
+}
+
+.logo span:nth-child(2) {
+  background: var(--logo-lit);
+}
+
+/* «К содержимому» — первая остановка Tab мимо меню, видна только в фокусе
+   (как у окна, base.css `.skip-link`). */
+.skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip:focus {
+  position: fixed;
+  top: var(--space-3);
+  inset-inline-start: var(--space-3);
+  z-index: 10;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-button);
+  background: var(--surface-raised);
+}
+
+/* Колонка страницы: на телефоне — во всю ширину с полями, с 64rem — справа
+   от меню (ниже, `@media`). Строки текста — не длиннее ~70 знаков у своих
+   блоков, а карточки и калькулятор — во всю колонку, не шире 72rem. */
+.page {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.crumbs,
+main,
+footer {
+  box-sizing: border-box;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+}
+
+/* Строка телефона (стр. 10): ☰, знак и одна главная кнопка — «Открыть
+   Kvartik»; видна всегда (`position: sticky`, без скрипта). Фон — фон
+   страницы, чтобы прокрученное под строкой не просвечивало, и линия снизу.
+   `z-index` — потому что разделы ниже со своим `position` (наклон карточек)
+   рисовались бы поверх неё. «Купить» — только на компьютере: на телефоне оно
+   в меню и у цен. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.bar .brand {
+  flex: auto;
+  min-width: 0;
+  min-height: var(--touch);
+  font-size: var(--font-size-lg);
+}
+
+.bar .buy {
+  display: none;
+}
+
+.bar .button {
+  flex: none;
+  margin: 0;
+  padding-inline: var(--space-4);
+  font-size: var(--font-size-menu);
+}
+
+/* Квадратные кнопки ☰ и ✕ — 44 px, скругление кнопки, рамкой 3:1 к фону
+   (как у окна, стр. 4). */
+.round {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch);
+  height: var(--touch);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* Путь над страницей: «kvartik.com › Главная › Цены». Разделитель — уголок
+   из двух рамок (без знака шрифта: диктор его не читает), последнее звено —
+   текстом, тише ссылок оно не становится. Узкий экран переносит путь между
+   звеньями. */
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  list-style: none;
+  color: var(--text);
+  font-size: var(--font-size-sm);
+}
+
+.crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.crumbs li + li::before {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-top: 1.5px solid var(--text-muted);
+  border-right: 1.5px solid var(--text-muted);
+  rotate: 45deg;
+  content: "";
+}
+
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+/* Боковое меню (стр. 5, 6–10; как у окна, base.css `.nav`). На телефоне —
+   выдвижная панель слева поверх страницы: её открывает и закрывает браузер
+   (`popover`), а закрытую не видно, и фокусом она не встаёт. Под открытой —
+   затемнение фоном страницы с прозрачностью (`::backdrop`): своего цвета
+   у него нет (Правило 4), а нажатие на него закрывает панель. */
+.menu {
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  overflow: hidden;
+  border: 0;
+  border-inline-end: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.menu:popover-open {
+  display: flex;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(var(--drawer-width), 88vw);
+  height: auto;
+  max-height: none;
+}
+
+.menu::backdrop {
+  background: var(--surface);
+  opacity: 0.72;
+}
+
+.menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-2);
+}
+
+.menu-head .brand {
+  min-height: var(--touch);
+  font-size: var(--font-size-xl);
+}
+
+/* Дерево: группа — `details` со значком, подписью и стрелкой, раскрывается
+   без скрипта; пункт — ссылкой. Открытая страница — заливкой и полосой
+   слева, жирнее (стр. 4): не одним цветом (Правило 4); группа открытой
+   страницы — цветом ссылки. Цель пальца — 44 px, под мышью — 38 px (стр. 3).
+   Знак сверху и языки с «Открыть Kvartik» внизу стоят на месте, а дерево
+   между ними листается само: все адреса сайта в 800 точек высоты не встают
+   (стр. 5), а «Открыть Kvartik» должна быть видна всегда. Кольцо фокуса —
+   внутри пункта: снаружи его обрезала бы прокрутка дерева. */
+.tree {
+  display: grid;
+  flex: 1 1 auto;
+  /* Колонка — по ширине меню: длинное армянское слово подписи переносится,
+     а не растягивает дерево вбок. */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.125rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.tree ul {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0.125rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree > li:last-child {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.tree summary,
+.tree a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-radius: var(--radius-button);
+  color: var(--text);
+  font-size: var(--font-size-menu);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tree summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.tree summary::-webkit-details-marker {
+  display: none;
+}
+
+.tree summary:focus-visible,
+.tree a:focus-visible {
+  outline-offset: -3px;
+}
+
+.tree .label {
+  flex: auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.tree summary.here {
+  color: var(--accent-text);
+}
+
+/* Пункты группы — под подписью группы, без значка. */
+.tree ul a {
+  padding-inline-start: calc(var(--space-3) + 1.25rem + var(--space-2));
+  color: var(--text-muted);
+}
+
+.tree a[aria-current] {
+  background: var(--fill-selected);
+  box-shadow: inset 3px 0 0 var(--focus);
+  color: var(--on-fill-selected);
+  font-weight: var(--weight-strong);
+}
+
+/* Стрелка группы: свёрнута — вниз, раскрыта — вверх. Выход наружу
+   (подписка на календарь) — значком после подписи. */
+.tree .chevron,
+.tree .out {
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-muted);
+}
+
+.tree details[open] > summary .chevron {
+  rotate: 180deg;
+}
+
+/* Метка «Pro» у группы — плашкой, как счётчик меню окна (base.css). */
+.count {
+  flex: none;
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-tag);
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
+/* Внизу меню — языки и «Открыть Kvartik» во всю ширину. */
+.menu-foot {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+.menu-foot .button {
+  width: 100%;
+  margin: 0;
+}
+
+/* Языки — дорожкой с тремя частями, как переключатель окна. Текущий —
    приподнятым и жирным, а не одним цветом (Правило 4). */
 .langs {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-1);
   padding: var(--space-1);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-button);
   background: var(--surface-sunken);
 }
 
 .langs a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 0;
   min-height: var(--touch);
-  padding-inline: var(--space-4);
-  border-radius: var(--radius-round);
+  border-radius: calc(var(--radius-button) - var(--space-1));
   color: var(--text);
+  font-size: var(--font-size-sm);
   text-decoration: none;
 }
 
@@ -125,113 +412,100 @@ footer {
   font-weight: var(--weight-strong);
 }
 
-/* Меню разделов и «Открыть Kvartik» (задача 134) — строкой под шапкой,
-   видной всегда: `position: sticky`, без скрипта. Фон — во всю ширину окна,
-   чтобы прокрученное под строкой не просвечивало, а ссылки — в колонке
-   страницы (64rem, как у `.top` и `main`). `z-index` — потому что у `main`
-   своё `position: relative`, и без него раздел ниже рисовался бы поверх
-   строки; кружок у курсора (landing.js) добавлен в страницу позже и
-   с тем же `z-index` рисуется над ней. Линия снизу отделяет строку от
-   того, что под ней прокручивается. */
-.sections {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  box-sizing: border-box;
-  padding: var(--space-2) max(var(--space-5), calc((100% - 64rem) / 2 + var(--space-5)));
-}
-
-/* Фон строки — своим слоем под ней: у страницы, прокрученной к самому
-   верху, он может стать прозрачным, и круги украшения видны целиком (ниже,
-   «Движение»), а без шкалы прокрутки он есть всегда. */
-.sections::before {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  content: "";
-}
-
-/* Ссылки разделов — строкой; не помещаются (телефон) — листаются вбок
-   пальцем, а «Открыть Kvartik» стоит на месте. Цель касания — не ниже
-   пальца (--touch). Полосы прокрутки нет: узкой строке её заменяют
-   выглядывающая следующая подпись и тающий край (`mask-image` по
-   прозрачности --text: цвет маске не нужен, а запас справа даёт последней
-   подписи выйти из него целиком). */
-.sections ul {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0 var(--space-7) 0 0;
-  overflow-x: auto;
-  list-style: none;
-  scrollbar-width: none;
-  mask-image: linear-gradient(to left, transparent, var(--text) var(--space-7));
-}
-
-.sections li {
-  flex: none;
-}
-
-.sections ul a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch);
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-round);
-  color: var(--text);
-  font-size: var(--font-size-sm);
-  font-weight: var(--weight-strong);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-/* Кольцо фокуса — внутри пилюли: снаружи его обрезала бы прокрутка
-   строки ссылок. */
-.sections ul a:focus-visible {
-  outline-offset: -3px;
-}
-
-/* «Открыть Kvartik» в строке — пилюлей ниже главной (--touch, а не
-   --control): строка, которая видна всегда, должна быть тонкой. */
-.sections .button {
-  flex: none;
-  min-height: var(--touch);
-  padding: var(--space-1) var(--space-4);
-  font-size: var(--font-size-sm);
-  white-space: nowrap;
-}
-
-/* С 48rem меню помещается целиком на трёх языках (глазной прогон задачи
-   134): подписи — обычным размером, без тающего края. */
-@media (min-width: 48rem) {
-  .sections ul {
-    padding: 0;
-    mask-image: none;
+@media (pointer: fine) {
+  .tree summary,
+  .tree a {
+    min-height: var(--nav-item);
   }
 
-  .sections ul a {
-    padding-inline: var(--space-3);
-    font-size: var(--font-size-md);
-  }
-
-  .sections .button {
-    padding-inline: var(--space-5);
-    font-size: var(--font-size-md);
+  .langs a {
+    min-height: var(--nav-item);
   }
 }
 
-/* Раздел, к которому ведёт якорь, встаёт под строкой меню, а не за ней —
-   и у раздела меню, и у пунктов юридических текстов (`#p6`), и у фокуса
+/* Раздел, к которому ведёт якорь, встаёт под строкой телефона, а не за ней
+   — и у раздела меню, и у пунктов юридических текстов (`#p6`), и у фокуса
    с клавиатуры. Запас — высота строки и немного воздуха. */
 html {
   scroll-padding-top: 5rem;
+}
+
+/* Компьютер — с 64rem (1024 px, стр. 3): меню колонкой в 17rem слева во
+   всю высоту окна (`sticky`), строки телефона и ☰ нет; над страницей — путь,
+   а справа от него «Купить» и «Открыть Kvartik» (стр. 6–9). Колонка — по
+   своим краям, а не шире 72rem. Меню — то же `popover`: правила ниже
+   показывают его без открытия. */
+@media (min-width: 64rem) {
+  body {
+    display: grid;
+    grid-template-columns: var(--nav-width) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* `inset: auto` — мимо `inset: 0` браузера у `popover`: у `sticky` это
+     были бы отступы со всех сторон. */
+  .menu {
+    display: flex;
+    position: sticky;
+    inset: auto;
+    top: 0;
+    grid-row: 1;
+    grid-column: 1;
+    width: auto;
+    height: 100vh;
+    padding: var(--space-5) var(--space-3);
+  }
+
+  .menu-close,
+  .menu-open,
+  .bar .brand {
+    display: none;
+  }
+
+  .page {
+    display: grid;
+    grid-row: 1;
+    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    padding-inline: var(--space-7);
+  }
+
+  .page > .crumbs {
+    grid-row: 1;
+    grid-column: 1;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+
+  .crumbs ol {
+    padding-top: var(--space-4);
+  }
+
+  .bar {
+    position: static;
+    grid-row: 1;
+    grid-column: 2;
+    padding: var(--space-4) 0 0;
+    border: 0;
+    background: none;
+  }
+
+  .bar .buy {
+    display: inline-flex;
+  }
+
+  .page > main,
+  .page > footer {
+    grid-column: 1 / -1;
+    width: 100%;
+    padding-inline: 0;
+  }
+
+  html {
+    scroll-padding-top: var(--space-6);
+  }
 }
 
 h1,
@@ -283,21 +557,27 @@ a {
   outline-offset: 2px;
 }
 
-/* Первый экран. Заголовок — ниже кругов украшения при любой ширине:
-   шапка, строка меню (задача 134; 3,8rem) и 2,25rem над ним — больше их
-   высоты (11rem), как у первого экрана окна; до строки меню над ним было
-   6rem, и заголовок стоит там же, где стоял. Ширина строки — не больше
-   ~70 знаков. */
+/* Первый экран (стр. 6): заголовок, слова, кнопки и пробный ключ.
+   Ширина строки — не больше ~70 знаков. Кнопки — большие (48 px), в строку,
+   а где не помещаются, — одна под другой. */
 .hero {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
   max-width: 40rem;
-  padding-block: 2.25rem var(--space-7);
+  padding-block: var(--space-6) var(--space-7);
 }
 
+.hero .button {
+  min-height: var(--button-large);
+}
+
+/* Слова под заголовком — тише и мельче его (стр. 6 и 10): заголовок
+   читается первым. */
 .lead {
   margin: 0;
-  font-size: var(--font-size-xl);
+  color: var(--text-muted);
+  font-size: var(--font-size-lg);
 }
 
 .actions {
@@ -309,34 +589,46 @@ a {
   color: var(--text-muted);
 }
 
-/* Главная кнопка — как у окна: заливка --accent, текст --on-accent, пилюля
-   высотой 56 px. Ссылка, а не кнопка: она ведёт на другую страницу.
+/* Главная кнопка — как у окна (base.css, «Kvartik Night», стр. 3 и 4):
+   заливка --accent, текст --on-accent, скругление кнопки, высота — цель
+   пальца 44 px (`--touch`), а с мышью — 40 px (`--button-height`, ниже);
+   у первого экрана — большая, 48 px. До этапа 4 задачи 168 — пилюля в 56 px
+   «Kvartik Design». Ссылка, а не кнопка: она ведёт на другую страницу.
    Подпись в две строки (армянская на телефоне) не прижимается к краям. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
   box-sizing: border-box;
-  min-height: var(--control);
-  padding: var(--space-2) var(--space-6);
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-5);
   border: 0;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-button);
   background: var(--accent);
   color: var(--on-accent);
   /* Шрифт страницы и у `<button>` (оплата картой, задача 90): кнопка его
      не наследует, и подпись вышла системным Arial (глазной прогон). */
   font-family: inherit;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-md);
   font-weight: var(--weight-strong);
   line-height: var(--leading-tight);
   text-align: center;
   text-decoration: none;
 }
 
+/* С мышью цель меньше пальца не нужна: кнопка — 40 px (стр. 3). */
+@media (pointer: fine) {
+  .button {
+    min-height: var(--button-height);
+  }
+}
+
 /* Второстепенная — рамкой без заливки: рядом с главной видно, какая
-   главная. Рамка --border-strong — 3:1 на каждом фоне (WCAG 1.4.11). */
+   главная. Рамка --border-strong — 3:1 на каждом фоне (WCAG 1.4.11), в 1 px,
+   как на стр. 4. */
 .button.secondary {
-  border: 2px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   background: none;
   color: var(--text);
 }
@@ -361,9 +653,18 @@ a {
     background: var(--surface);
   }
 
-  /* Раздел меню под мышью — на утопленном фоне, как дорожка языков
-     (--text на --surface-sunken). */
-  .sections ul a:hover {
+  /* Пункт и группа меню под мышью — на утопленном фоне, как дорожка языков
+     (--text и --text-muted на --surface-sunken). */
+  .tree summary:hover,
+  .tree a:hover:not([aria-current]) {
+    background: var(--surface-sunken);
+  }
+
+  .crumbs a:hover {
+    color: var(--text);
+  }
+
+  .round:hover {
     background: var(--surface-sunken);
   }
 }
@@ -526,11 +827,14 @@ main > .plans + section {
   list-style: none;
 }
 
+/* Карточка — «Kvartik Night» (стр. 4): приподнятый фон, тонкая рамка
+   и скругление карточки 14 px. */
 .cards li,
 .card {
   box-sizing: border-box;
   padding: var(--space-5);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
 }
 
@@ -542,6 +846,13 @@ main > .plans + section {
 
 .card .actions {
   margin-block: var(--space-4);
+}
+
+/* Заголовок первой строкой карточки — без своего отступа сверху: у текста
+   условий он есть (`.legal h2`), а в карточке «Купить» он вставал под
+   отступом самой карточки. */
+.card > h2:first-child {
+  margin-top: 0;
 }
 
 .hint,
@@ -561,8 +872,9 @@ main > .plans + section {
   -webkit-user-select: all;
 }
 
-/* Калькулятор (задача 34): поля — как у окна, пилюлями высотой 56 px
-   с рамкой --border-strong (3:1 на каждом фоне), подпись над полем. На
+/* Калькулятор (задача 34): поля — как у окна (стр. 3 и 4): 44 px,
+   скругление кнопки, рамка --border-strong в 1 px (3:1 на каждом фоне),
+   подпись над полем; на карточке — утопленным фоном, как на стр. 7. На
    телефоне — столбцом, шире — в две колонки. */
 .fields {
   display: grid;
@@ -588,15 +900,15 @@ main > .plans + section {
 .field select {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control);
+  min-height: var(--touch);
   margin: 0;
-  padding: 0 var(--space-5);
-  border: 2px solid var(--border-strong);
-  border-radius: var(--radius-round);
-  background-color: var(--surface-raised);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-button);
+  background-color: var(--surface-sunken);
   color: var(--text);
   font: inherit;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-md);
   font-weight: var(--weight-regular);
 }
 
@@ -617,8 +929,8 @@ main > .plans + section {
     linear-gradient(45deg, transparent 50%, currentColor 50%),
     linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position:
-    right var(--space-6) center,
-    right calc(var(--space-6) - 0.375rem) center;
+    right var(--space-5) center,
+    right calc(var(--space-5) - 0.375rem) center;
   background-size: 0.375rem 0.375rem;
   background-repeat: no-repeat;
 }
@@ -655,8 +967,43 @@ main > .plans + section {
 }
 
 .result .sum {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-stat);
   font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+}
+
+/* Ответ калькулятора, «Перенести в Kvartik» и слова под ней — справа от
+   полей (стр. 7), с 60rem колонки: уже — под полями, как раньше. Слева от
+   ответа — линия, а не своя карточка. */
+@media (min-width: 60rem) {
+  .calc {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+
+  .calc > h2,
+  .calc > p {
+    grid-column: 1 / -1;
+  }
+
+  .calc > .fields {
+    grid-column: 1;
+    margin-bottom: 0;
+  }
+
+  .calc > .outcome {
+    grid-column: 2;
+    max-width: none;
+    margin-top: var(--space-4);
+    padding-inline-start: var(--space-6);
+    border-inline-start: 1px solid var(--border);
+  }
+
+  .calc .outcome .result:first-child {
+    margin-top: 0;
+  }
 }
 
 .note {
@@ -670,6 +1017,11 @@ footer {
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   font-size: var(--font-size-sm);
+}
+
+/* В колонке страницы подвал — по её краям, как карточки над ним. */
+.page > footer {
+  margin-top: var(--space-8);
 }
 
 footer p {
@@ -778,9 +1130,31 @@ main > .plans {
 }
 
 /* Под карточками — первые документы без ключа и пробный ключ (задача 135):
-   во всю ширину, и рядом с 48rem — под обеими. */
+   во всю ширину, и рядом с 48rem — под обеими; с 80rem — третьей карточкой
+   рядом с ключами (стр. 7), заливкой «Месяца бесплатно». */
 .plans > .trial {
   grid-column: 1 / -1;
+}
+
+@media (min-width: 80rem) {
+  main > .plans.plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* В трети колонки цена крупнее 3xl не встаёт: «AMD 120,000» по-английски
+     шире карточки (проверка сайта, шаг «лендинг»). */
+  .plans > .card .price {
+    font-size: var(--font-size-3xl);
+  }
+
+  .plans > .trial {
+    grid-column: auto;
+    box-sizing: border-box;
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--fill-hero);
+    color: var(--on-fill-hero);
+  }
 }
 
 /* «Месяц бесплатно» (задача 159): ИП и бухгалтерам — сразу под первым
@@ -814,10 +1188,126 @@ main > .offers + section {
   }
 }
 
-/* Страница «Купить»: читается, как юридический текст (`.legal`), а шаги
-   покупки отделены воздухом больше, чем строки внутри шага. */
+/* «Месяц Kvartik бесплатно» — заливкой (стр. 6): --on-fill-hero на
+   --fill-hero, 11.4; кнопка письма — обратной парой, светлой на заливке
+   (стр. 6), та же пара — 11.4. */
+.offers > .card:first-child {
+  border-color: var(--fill-hero);
+  background: var(--fill-hero);
+  color: var(--on-fill-hero);
+}
+
+.offers > .card:first-child .button {
+  background: var(--on-fill-hero);
+  color: var(--fill-hero);
+}
+
+/* С 80rem (стр. 6) — справа от первого экрана, а «Бухгалтерам» — во всю
+   колонку под ними: страница становится сеткой, в которой блок карточек
+   отдаёт свои две ей (`display: contents`); порядок в разметке тот же. */
+@media (min-width: 80rem) {
+  main:has(> .hero + .offers) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    column-gap: var(--space-7);
+    align-items: start;
+  }
+
+  main:has(> .hero + .offers) > * {
+    grid-column: 1 / -1;
+  }
+
+  main:has(> .hero + .offers) > .hero {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  main > .hero + .offers {
+    display: contents;
+  }
+
+  .offers > .card:first-child {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: var(--space-6);
+  }
+
+  .offers > .card + .card {
+    grid-column: 1 / -1;
+    margin-top: var(--space-6);
+  }
+}
+
+/* Страница «Купить» (стр. 8): ключи — карточками рядом с 48rem, оплата
+   картой — карточкой, шаги перевода — номерами в кружках, а шаги отделены
+   воздухом больше, чем строки внутри шага. Колонка шире текста условий:
+   две карточки рядом. Номер шага — счётчиком CSS, цифрой: слов в нём нет. */
+article.buy:not(.ordered) {
+  max-width: 60rem;
+}
+
 .buy .plan {
   margin-block: var(--space-6);
+}
+
+@media (min-width: 48rem) {
+  article.buy:not(.ordered) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+    align-items: start;
+  }
+
+  article.buy:not(.ordered) > * {
+    grid-column: 1 / -1;
+  }
+
+  article.buy:not(.ordered) > .plan {
+    grid-column: auto;
+    align-self: stretch;
+  }
+}
+
+.buy .pay {
+  box-sizing: border-box;
+  margin-block: var(--space-4) var(--space-6);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.buy .pay > h2 {
+  margin-top: 0;
+}
+
+.buy .steps {
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.buy .steps > li {
+  position: relative;
+  padding-inline-start: 2.75rem;
+  counter-increment: step;
+}
+
+.buy .steps > li::before {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-round);
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-strong);
+  content: counter(step);
 }
 
 .buy .steps > li + li {
@@ -854,11 +1344,11 @@ main > .offers + section {
 }
 
 /* Форма оплаты картой (задача 90, сессия 3): поля — как у калькулятора
-   (`.field`: подпись над полем, пилюля 56 px), но одним столбцом и все во
+   (`.field`: подпись над полем, поле 44 px), но одним столбцом и все во
    всю ширину. Тариф — двумя строками с кнопкой выбора, согласие — флажком:
-   строка выбора не ниже кнопки (--control), чтобы в неё попадал палец.
-   Ключ продления — полем в несколько строк со скруглением карточки: ключ
-   длиннее строки телефона. Что не так — словами под формой (`.error`). */
+   строка выбора не ниже цели пальца (--touch). Ключ продления — полем
+   в несколько строк: ключ длиннее строки телефона. Что не так — словами
+   под формой (`.error`). */
 .order {
   display: grid;
   gap: var(--space-4);
@@ -880,7 +1370,7 @@ main > .offers + section {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--control);
+  min-height: var(--touch);
   font-size: var(--font-size-md);
   font-weight: var(--weight-regular);
 }
@@ -896,12 +1386,12 @@ main > .offers + section {
 .field textarea {
   box-sizing: border-box;
   width: 100%;
-  min-height: calc(var(--control) * 2);
+  min-height: calc(var(--touch) * 2);
   margin: 0;
-  padding: var(--space-3) var(--space-5);
-  border: 2px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background-color: var(--surface-raised);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-button);
+  background-color: var(--surface-sunken);
   color: var(--text);
   font: inherit;
   font-size: var(--font-size-md);
@@ -1120,6 +1610,47 @@ main > .offers + section {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch);
+}
+
+/* С 80rem (стр. 9) оглавление — справа от текста, столбцом с линией слева,
+   и стоит на месте, пока текст прокручивается (`sticky` в своей полосе
+   сетки). В разметке оно там же, под ответом и строкой автора: читатель
+   с диктором и телефон получают его, где получали. Полоса — на 200 строк
+   сетки: пустые строки высоты не имеют, а у руководств разделов меньше. */
+@media (min-width: 80rem) {
+  article.tax:has(> nav.contents) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    column-gap: var(--space-7);
+    max-width: 63rem;
+  }
+
+  article.tax:has(> nav.contents) > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  article.tax > nav.contents {
+    position: sticky;
+    top: var(--space-6);
+    grid-row: 1 / span 200;
+    grid-column: 2;
+    align-self: start;
+    padding-top: var(--space-6);
+  }
+
+  .tax .contents ul {
+    flex-direction: column;
+    padding-inline-start: var(--space-4);
+    border-inline-start: 2px solid var(--border);
+  }
+
+  .tax .contents a {
+    min-height: var(--nav-item);
+    color: var(--text-muted);
+    font-size: var(--font-size-menu);
+    text-decoration: none;
+  }
 }
 
 /* Кто подготовил страницу (задача 158): под ответом, тише текста (.note),
@@ -1363,17 +1894,26 @@ main > .offers + section {
     navigation: auto;
   }
 
-  .top {
-    view-transition-name: top;
+  /* Боковое меню и строка телефона — те же на каждой странице и стоят на
+     месте (закрытая панель телефона не видна и в переход не идёт). */
+  .menu {
+    view-transition-name: menu;
   }
 
-  /* Строка меню (задача 134) — та же на каждой странице и стоит на месте. */
-  .sections {
-    view-transition-name: sections;
+  .bar {
+    view-transition-name: bar;
   }
 
-  .decor {
-    view-transition-name: decor;
+  /* Панель меню телефона выезжает слева, когда её открыли (стр. 10);
+     закрывается сразу. Сдвиг ведёт видеокарта (Правило 1). */
+  .menu:popover-open {
+    transition: translate var(--motion-duration) var(--motion-ease);
+  }
+
+  @starting-style {
+    .menu:popover-open {
+      translate: -100% 0;
+    }
   }
 
   .langs a[aria-current="page"] {
@@ -1427,6 +1967,22 @@ main > .offers + section {
       animation-range: entry 0% entry var(--motion-reveal);
     }
 
+    /* Раздел, к которому ведёт якорь, ниже окна ещё «выплывает»: он
+       и его заголовок сдвинуты вниз (2 × --motion-rise), браузер ставит
+       прокрутку по сдвинутым, а встав в окно, они поднимаются на место — и
+       заголовок уходил под строку телефона на 20 точек (с 0.0.220), а на
+       компьютере, где запас меньше, — за край окна. Поэтому запас над
+       якорем — с этим сдвигом. */
+    html {
+      scroll-padding-top: calc(5rem + 2 * var(--motion-rise));
+    }
+
+    @media (min-width: 64rem) {
+      html {
+        scroll-padding-top: calc(var(--space-6) + 2 * var(--motion-rise));
+      }
+    }
+
     /* Ключи рядом (задача 127) — второй чуть позже, как соседние карточки. */
     @media (min-width: 48rem) {
       .plans > .card:nth-child(2) {
@@ -1462,29 +2018,6 @@ main > .offers + section {
         animation-range: entry var(--motion-step) entry calc(var(--motion-reveal) + var(--motion-step));
       }
     }
-  }
-}
-
-/* Фон строки меню (задача 134) проявляется с первыми точками прокрутки:
-   у самого верха страницы строка прозрачна, и круги украшения в углу не
-   режет полоса, а к тому времени, когда строка встаёт наверх, фон уже есть.
-   Меняется только прозрачность слоя фона — её ведёт видеокарта (Правило 1).
-   Без шкалы прокрутки и при «меньше движения» фон есть всегда. */
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .sections::before {
-      animation-name: motion-shade;
-      animation-fill-mode: both;
-      animation-timing-function: linear;
-      animation-timeline: scroll(root);
-      animation-range: 0 var(--space-8);
-    }
-  }
-}
-
-@keyframes motion-shade {
-  from {
-    opacity: 0;
   }
 }
 

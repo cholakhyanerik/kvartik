@@ -1020,35 +1020,86 @@ async function landing(browser) {
       // прокрутки вбок не видела (Chrome 157, 2026-11-09).
       checks.check(`лендинг ${at}: без прокрутки вбок на 360`, await page.eval(`const d = document.documentElement;
         return d.clientWidth === 360 && d.scrollWidth <= d.clientWidth ? true : null;`));
-      // Шапка (задача 134): под знаком и языками — строка меню разделов
-      // с «Открыть Kvartik». Строка не шире окна, кнопка в ней целиком,
-      // а каждая ссылка меню ведёт на раздел, который на странице есть.
-      // Прокрутили до подвала — строка стоит наверху, кнопка видна и ничем
-      // не закрыта (`elementFromPoint`: раздел ниже не лёг поверх).
+      // Меню (задача 134; боковое — «Kvartik Night», задача 168, этап 4,
+      // стр. 10): на 360 строка телефона — ☰, знак и «Открыть Kvartik»,
+      // целиком в ширине окна и ничем не закрыта, а меню в панели ведёт на
+      // разделы, которые на странице есть, — «Обзор» и одиннадцать якорей.
+      // Прокрутили до подвала — строка стоит наверху, кнопка видна
+      // (`elementFromPoint`: раздел ниже не лёг поверх).
       await page.waitFor(`return ${SCRIPTED} ? true : null;`);
-      const BAR = `const bar = document.querySelector("nav.sections");
+      const BAR = `const bar = document.querySelector("header.bar");
         const open = bar?.querySelector('a.button[href="/app/?lang=${lang}"][data-handoff]');
-        const links = [...(bar?.querySelectorAll("ul a") ?? [])];
-        const r = bar?.getBoundingClientRect(), o = open?.getBoundingClientRect();
+        const burger = bar?.querySelector('button[popovertarget="menu"]');
+        const links = [...document.querySelectorAll('#menu .tree a[href^="${at}#"]')];
+        const r = bar?.getBoundingClientRect(), o = open?.getBoundingClientRect(), m = burger?.getBoundingClientRect();
         const width = document.documentElement.clientWidth;
-        const fits = !!(r && o && r.left >= 0 && r.right <= width + 0.5 && o.left >= r.left && o.right <= r.right + 0.5 && o.width > 0);
-        const targets = links.length === 4 && links.every((a) => document.getElementById(new URL(a.href).hash.slice(1)));
+        const fits = !!(r && o && m && r.left >= 0 && r.right <= width + 0.5 && o.left >= r.left && o.right <= r.right + 0.5
+          && o.width > 0 && m.width >= 44 && m.height >= 44);
+        const targets = links.length === 11 && links.every((a) => document.getElementById(new URL(a.href).hash.slice(1)))
+          && document.querySelector('#menu .tree a[href="${at}"]');
         const seen = () => o && document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2)?.closest("a") === open;`;
-      checks.check(`лендинг ${at}: меню разделов и «Открыть Kvartik» в шапке на 360`, await page.eval(`${BAR}
-        return targets && fits && seen() ? true : { links: links.length, targets, bar: r && [r.left, r.right], open: o && [o.left, o.right] };`));
+      checks.check(`лендинг ${at}: строка телефона — ☰ и «Открыть Kvartik», меню ведёт на разделы, на 360`, await page.eval(`${BAR}
+        return targets && fits && seen() ? true : { links: links.length, targets, bar: r && [r.left, r.right], open: o && [o.left, o.right],
+          burger: m && [m.width, m.height] };`));
       await page.eval(`window.scrollTo(0, document.documentElement.scrollHeight); return true;`);
-      checks.check(`лендинг ${at}: у подвала строка меню наверху и «Открыть Kvartik» видна`, await page.waitFor(`${BAR}
+      checks.check(`лендинг ${at}: у подвала строка телефона наверху и «Открыть Kvartik» видна`, await page.waitFor(`${BAR}
         return fits && Math.abs(r.top) < 1 && o.bottom <= innerHeight && seen() ? true : null;`) ?? await page.eval(`${BAR}
         return { bar: r && [r.top, r.bottom], open: o && [o.top, o.bottom], seen: seen() };`));
-      // «Вопросы» в меню — к разделу вопросов, и заголовок встаёт под
-      // строкой меню, а не за ней (`scroll-padding-top`).
-      await page.eval(`document.querySelector('nav.sections a[href$="#faq"]').click(); return true;`);
-      checks.check(`лендинг ${at}: «Вопросы» в меню — к вопросам, заголовок не под строкой меню`, await page.waitFor(`
-        const bar = document.querySelector("nav.sections").getBoundingClientRect();
+      // ☰ открывает панель меню слева (не шире 300 точек), с раскрытой
+      // группой «Главная»; «Вопросы» в ней — к вопросам: панель закрылась,
+      // а заголовок встал под строкой телефона, а не за ней
+      // (`scroll-padding-top`). Переход — с верха страницы: раздел ниже окна
+      // ещё «выплывает», и до 0.0.277 его заголовок вставал под строку
+      // (снизу, как шла прежняя проверка, этого не видно).
+      await page.eval(`window.scrollTo(0, 0); return true;`);
+      await page.eval(`document.querySelector('header.bar button[popovertarget="menu"]').click(); return true;`);
+      checks.check(`лендинг ${at}: ☰ открывает панель меню с группой «Главная»`, await page.waitFor(`
+        const menu = document.getElementById("menu"), box = menu.getBoundingClientRect();
+        const faq = menu.querySelector('.tree a[href="${at}#faq"]');
+        return menu.matches(":popover-open") && box.left === 0 && box.width <= 300.5 && box.height >= innerHeight - 1
+          && faq?.getClientRects().length > 0 && faq.closest("details").open ? true : null;`));
+      await page.eval(`document.querySelector('#menu .tree a[href="${at}#faq"]').click(); return true;`);
+      checks.check(`лендинг ${at}: «Вопросы» в меню — к вопросам, панель закрыта, заголовок не под строкой`, await page.waitFor(`
+        const bar = document.querySelector("header.bar").getBoundingClientRect();
         const h = document.getElementById("faq").getBoundingClientRect();
-        return location.hash === "#faq" && h.top >= bar.bottom - 0.5 && h.top < innerHeight / 2 ? true : null;`)
-        ?? await page.eval(`return { hash: location.hash, bar: document.querySelector("nav.sections").getBoundingClientRect().bottom,
-          faq: document.getElementById("faq").getBoundingClientRect().top };`));
+        return location.hash === "#faq" && !document.getElementById("menu").matches(":popover-open")
+          && h.top >= bar.bottom - 0.5 && h.top < innerHeight / 2 ? true : null;`)
+        ?? await page.eval(`return { hash: location.hash, bar: document.querySelector("header.bar").getBoundingClientRect().bottom,
+          faq: document.getElementById("faq").getBoundingClientRect().top,
+          open: document.getElementById("menu").matches(":popover-open") };`));
+      // Закрыть панель (стр. 10) — ✕, нажатием на затемнение, Esc и свайпом
+      // влево; каждый раз — заново открытую ☰.
+      if (lang === "ru") {
+        const CLOSES = {
+          "✕": `document.querySelector('#menu button[popovertargetaction="hide"]').click(); return true;`,
+          "затемнение": null,
+          "Esc": null,
+          "свайп влево": `const menu = document.getElementById("menu");
+            const at = (x) => [new Touch({ identifier: 1, target: menu, clientX: x, clientY: 300 })];
+            menu.dispatchEvent(new TouchEvent("touchstart", { touches: at(250), changedTouches: at(250), bubbles: true }));
+            menu.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: at(120), bubbles: true }));
+            return true;`,
+        };
+        for (const [how, script] of Object.entries(CLOSES)) {
+          await page.eval(`document.querySelector('header.bar button[popovertarget="menu"]').click(); return true;`);
+          await page.waitFor(`return document.getElementById("menu").matches(":popover-open") ? true : null;`);
+          if (how === "затемнение") {
+            await page.send("Page.bringToFront");
+            for (const type of ["mousePressed", "mouseReleased"]) {
+              await page.send("Input.dispatchMouseEvent", { type, x: 340, y: 400, button: "left", clickCount: 1 });
+            }
+          } else if (how === "Esc") {
+            await page.send("Page.bringToFront");
+            for (const type of ["keyDown", "keyUp"]) {
+              await page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+            }
+          } else {
+            await page.eval(script);
+          }
+          checks.check(`лендинг ${at}: панель меню закрывает ${how}`, await page.waitFor(`
+            return document.getElementById("menu").matches(":popover-open") ? null : true;`));
+        }
+      }
       // Вопросы в описании для поисковиков — те же, что видны, семь
       // (`landing::described`, `FAQPage`).
       checks.check(`лендинг ${at}: вопросы в JSON-LD — видимые вопросы страницы`, await page.eval(`
@@ -1099,12 +1150,47 @@ async function landing(browser) {
         await page.eval(`${PLANS} && Math.abs(a.top - b.top) < 1 && b.left >= a.right && Math.abs(a.height - b.height) < 1;
           return ok ? true : { cards: cards.length, prices, links, fits, first: a && [a.left, a.top, a.right, a.height],
             second: b && [b.left, b.top, b.right, b.height] };`));
-      // На 1280 меню целиком в одну строку с кнопкой — без прокрутки вбок.
-      checks.check(`лендинг ${at}: на 1280 меню и «Открыть Kvartik» — одной строкой`, await page.eval(`${BAR}
-        const list = bar?.querySelector("ul");
-        const row = links.every((a) => { const x = a.getBoundingClientRect(); return x.top >= r.top && x.bottom <= r.bottom; });
-        return targets && fits && row && list.scrollWidth <= list.clientWidth && r.height < 80 ? true
-          : { height: r?.height, row, scroll: list && [list.scrollWidth, list.clientWidth] };`));
+      // На 1280 (стр. 6 и 7) меню — колонкой слева во всю высоту окна, без
+      // ☰ и строки телефона: группа «Главная» раскрыта, её пункты — в ширине
+      // дерева (оно листается само: все адреса в 800 точек не встают), «Обзор»
+      // виден, «Открыть Kvartik» внизу меню видна всегда; над страницей —
+      // путь и «Купить».
+      // Пролистали к ценам — их пункт подсвечен сам, и путь называет его.
+      checks.check(`лендинг ${at}: на 1280 меню — колонкой слева, «Главная» раскрыта, «Открыть Kvartik» внизу`, await page.waitFor(`
+        const menu = document.getElementById("menu"), box = menu.getBoundingClientRect();
+        const groups = menu.querySelectorAll(".tree details[open]");
+        const tree = menu.querySelector(".tree").getBoundingClientRect();
+        const links = [...(groups[0]?.querySelectorAll("a") ?? [])];
+        const open = menu.querySelector('.menu-foot a.button[href="/app/?lang=${lang}"][data-handoff]')?.getBoundingClientRect();
+        const burger = document.querySelector('header.bar button[popovertarget="menu"]');
+        const buy = document.querySelector('header.bar a.buy[href="${buyPath(lang)}"]');
+        const ok = box.left === 0 && box.width > 250 && Math.abs(box.height - innerHeight) < 1 && burger.getClientRects().length === 0
+          && groups.length === 1 && links.length === 12 && links[0].getAttribute("href") === "${at}"
+          && links.every((a) => { const x = a.getBoundingClientRect(); return x.width > 0 && x.left >= tree.left - 0.5 && x.right <= tree.right + 0.5; })
+          && links[0].getBoundingClientRect().top >= tree.top && links[0].getBoundingClientRect().bottom <= tree.bottom
+          && menu.querySelector(".tree").scrollWidth <= menu.querySelector(".tree").clientWidth
+          && open && open.bottom <= innerHeight && open.top > 0 && buy?.getClientRects().length > 0
+          && document.querySelector(".crumbs a")?.getAttribute("href") === "${at}";
+        return ok ? true : null;`) ?? await page.eval(`const menu = document.getElementById("menu");
+        return { menu: [menu.getBoundingClientRect().width, menu.getBoundingClientRect().height],
+          links: [...(menu.querySelector(".tree details[open]")?.querySelectorAll("a") ?? [])].map((a) => Math.round(a.getBoundingClientRect().bottom)) };`));
+      // «Калькулятор» с верха страницы — заголовок в окне, не за его краем
+      // (раздел ещё «выплывает», `scroll-padding-top` — с его сдвигом).
+      await page.eval(`window.scrollTo(0, 0); document.querySelector('#menu .tree a[href="${at}#calc"]').click(); return true;`);
+      checks.check(`лендинг ${at}: на 1280 «Калькулятор» из меню с верха страницы — заголовок в окне`, await page.waitFor(`
+        const top = document.getElementById("calc").getBoundingClientRect().top;
+        return location.hash === "#calc" && top >= 0 && top < innerHeight / 2 ? true : null;`)
+        ?? await page.eval(`return { hash: location.hash, top: document.getElementById("calc").getBoundingClientRect().top };`));
+      await page.eval(`document.getElementById("price").scrollIntoView(); return true;`);
+      checks.check(`лендинг ${at}: на 1280 пункт «Цены» подсвечен прокруткой, путь называет его`, await page.waitFor(`
+        const link = document.querySelector('#menu .tree a[href="${at}#price"]');
+        const crumb = document.querySelector(".crumbs [data-section]");
+        return link?.getAttribute("aria-current") === "location" && document.querySelectorAll("#menu .tree a[aria-current]").length === 1
+          && !crumb.hidden && crumb.textContent === link.textContent ? true : null;`));
+      await page.eval(`window.scrollTo(0, 0); return true;`);
+      checks.check(`лендинг ${at}: на 1280 наверху снова подсвечен «Обзор»`, await page.waitFor(`
+        return document.querySelector('#menu .tree a[href="${at}"]')?.getAttribute("aria-current") === "page"
+          && document.querySelector(".crumbs [data-section]").hidden ? true : null;`));
       checks.check(`лендинг ${at}: «Где ваши данные» на 1280 — в ряд`, await page.eval(`${FLOW}
         && Math.abs(steps[0].top - steps[1].top) < 1 && Math.abs(steps[1].top - steps[2].top) < 1
         && steps[1].left > steps[0].right && steps[2].left > steps[1].right;

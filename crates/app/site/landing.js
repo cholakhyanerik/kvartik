@@ -35,6 +35,114 @@ for (const link of document.querySelectorAll(".langs a[hreflang]")) {
   });
 }
 
+// Боковое меню (задача 168, этап 4): на телефоне — панель `popover`
+// (crates/sw/src/landing.rs, `top`). Открывают и закрывают её ☰, ✕, нажатие
+// мимо и Esc — сам браузер, без скрипта; здесь — ещё переход по пункту
+// (раздел той же страницы открытая панель закрыла бы собой), свайп влево
+// и ширина компьютера, на которой меню — колонка, а не панель. Браузер без
+// `popover` открыть панель и не может — тут нечего и закрывать.
+const menu = document.getElementById("menu");
+if (menu && typeof menu.hidePopover === "function") {
+  const close = () => {
+    if (menu.matches(":popover-open")) menu.hidePopover();
+  };
+  menu.addEventListener("click", (event) => {
+    if (event.target.closest("a[href]")) close();
+  });
+  // Свайп — палец ушёл влево дальше, чем вверх или вниз, и не меньше чем на
+  // 60 точек: прокрутку панели он не закрывает.
+  let start = null;
+  menu.addEventListener("touchstart", (event) => {
+    const touch = event.touches[0];
+    start = { x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  menu.addEventListener("touchend", (event) => {
+    const touch = event.changedTouches[0];
+    const left = start ? start.x - touch.clientX : 0;
+    if (left > 60 && Math.abs(touch.clientY - start.y) < left) close();
+    start = null;
+  }, { passive: true });
+  matchMedia("(min-width: 64rem)").addEventListener("change", (event) => {
+    if (event.matches) close();
+  });
+  // Пункт открытой страницы — в видимой части дерева: дерево листается само,
+  // и пункт внизу (политика, условия) был бы за его краем. Колонка видна
+  // сразу, панель телефона — когда её открыли.
+  const reveal = () => {
+    const tree = menu.querySelector(".tree");
+    const link = tree?.querySelector("a[aria-current]");
+    if (!link) return;
+    const box = link.getBoundingClientRect();
+    const area = tree.getBoundingClientRect();
+    if (box.top < area.top || box.bottom > area.bottom) tree.scrollTop += box.top - area.top - area.height / 3;
+  };
+  reveal();
+  menu.addEventListener("toggle", (event) => {
+    if (event.newState === "open") reveal();
+  });
+}
+
+// Подсветка раздела при прокрутке (стр. 7 дизайна): пункт меню, чей раздел
+// этой страницы ближе всех над линией в трети окна, — `aria-current`
+// (`location`), а пока виден путь над страницей (её верх) — пункт самой
+// страницы (`page`), если он есть: «Месяц бесплатно» на компьютере стоит
+// рядом с первым экраном, и его заголовок — сразу над линией. Путь называет
+// раздел подписью его пункта. Пункты, разделы и слова — из разметки: здесь
+// их нет. Работа — только когда раздел или путь пересекает линию
+// (IntersectionObserver), в покое ни таймеров, ни опросов (CLAUDE.md,
+// Правило 1). Спрятанный раздел (заказы браузера, пока их нет) не в счёт.
+const tree = menu?.querySelector(".tree");
+if (tree && "IntersectionObserver" in window) {
+  const own = [...tree.querySelectorAll("a[href]")]
+    .filter((link) => link.origin === location.origin && link.pathname === location.pathname);
+  const page = own.find((link) => !link.hash) ?? null;
+  const parts = own.filter((link) => link.hash)
+    .map((link) => ({ link, target: document.getElementById(decodeURIComponent(link.hash.slice(1))) }))
+    .filter((part) => part.target);
+  const crumbs = document.querySelector(".crumbs");
+  const crumb = crumbs?.querySelector("[data-section]");
+  const bar = document.querySelector("header.bar");
+  let shown = page;
+  const mark = (link) => {
+    if (link === shown) return;
+    for (const one of own) one.removeAttribute("aria-current");
+    if (link) link.setAttribute("aria-current", link === page ? "page" : "location");
+    shown = link;
+    if (crumb) {
+      const named = link && link !== page;
+      crumb.textContent = named ? link.querySelector(".label")?.textContent ?? "" : "";
+      crumb.hidden = !named;
+    }
+  };
+  // Верх страницы — путь ещё виден ниже строки телефона (у компьютера её
+  // нет: она не `sticky`).
+  const atTop = () => {
+    if (!crumbs) return false;
+    const under = bar && getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().bottom : 0;
+    return crumbs.getBoundingClientRect().bottom > under;
+  };
+  const update = () => {
+    const line = innerHeight / 3;
+    let active = page;
+    let best = -Infinity;
+    if (page && atTop()) return mark(page);
+    for (const { link, target } of parts) {
+      if (target.getClientRects().length === 0) continue;
+      const top = target.getBoundingClientRect().top;
+      if (top <= line && top > best) {
+        best = top;
+        active = link;
+      }
+    }
+    mark(active);
+  };
+  if (parts.length > 0) {
+    const watch = new IntersectionObserver(update, { rootMargin: "0px 0px -66% 0px" });
+    for (const { target } of parts) watch.observe(target);
+    if (crumbs) watch.observe(crumbs);
+  }
+}
+
 // Подписку `webcal:` на Windows открывает Outlook, а он, по жалобам людей,
 // переписывает её в `http://` (задача 75, 2026-11-21): в чужом Wi-Fi ответ
 // подменят, и в календаре встанут чужие события от имени Kvartik. Там

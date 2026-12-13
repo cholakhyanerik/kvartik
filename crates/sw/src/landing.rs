@@ -1326,6 +1326,7 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
         <p>{about}</p>
         <div class="fields">
 {fields}        </div>
+        <div class="outcome">
         <div class="result" aria-live="polite">
           <p class="note">{prompt}</p>
         </div>
@@ -1333,6 +1334,7 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
         <p class="note" data-state="failed" role="alert" hidden>{failed}</p>
         <p class="actions"><a class="button" href="{link}" data-handoff><span class="label">{open}</span></a></p>
         <p class="hint">{handoff}</p>
+        </div>
       </section>
 "#,
         module = escape(calc.module),
@@ -1400,7 +1402,7 @@ fn page(
     );
     format!(
         r#"{head}  <body>
-{top}    <main>
+{top}    <main id="main">
       <section class="hero">
         <h1>{headline}</h1>
         <p class="lead">{lead}</p>
@@ -1433,7 +1435,7 @@ fn page(
 </html>
 "#,
         head = head(lang, &title, url, &meta, css, js, app),
-        top = top(lang, app, url),
+        top = top(lang, app, checked, url),
         footer = footer(lang, app, checked),
         offers = offers(lang),
         calculator = calculator(lang, calc, app),
@@ -1527,9 +1529,9 @@ fn legal_page(
         ),
     };
     format!(
-        "{head}  <body>\n{top}    <main>\n      <article class=\"legal\">\n{before}{body}{after}      </article>\n    </main>\n{footer}  </body>\n</html>\n",
+        "{head}  <body>\n{top}    <main id=\"main\">\n      <article class=\"legal\">\n{before}{body}{after}      </article>\n    </main>\n{footer}  </body>\n</html>\n",
         head = head(lang, &escape(&text.title), path, &meta, css, js, app),
-        top = top(lang, app, path),
+        top = top(lang, app, checked, path),
         body = legal::html(text, escape),
         footer = footer(lang, app, checked),
     )
@@ -2103,7 +2105,7 @@ fn buy_page(
     let holder_note = escape(&fill(t(lang, Key::BuyHolderNote), &[SELLER_TIN]));
     format!(
         r#"{head}  <body>
-{top}    <main>
+{top}    <main id="main">
       <article class="legal buy">
         <h1>{title}</h1>
 {standard_card}{pro_card}        <p class="hint">{trial} {after_trial}</p>
@@ -2149,7 +2151,7 @@ fn buy_page(
 </html>
 "#,
         head = head(lang, &text(Key::BuyTitle), buy_path, &meta, css, js, app),
-        top = top(lang, app, buy_path),
+        top = top(lang, app, checked, buy_path),
         footer = footer(lang, app, checked),
         title = text(Key::BuyTitle),
         standard_card = plan_card(lang, standard, standard.buy_id(), ""),
@@ -2346,7 +2348,7 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
 fn mine(lang: Lang) -> String {
     let link = format!("<li><a href=\"{}\">", order_path(lang));
     format!(
-        "          <div class=\"mine\" hidden>\n            <h3>{}</h3>\n            <ul></ul>\n{}          </div>\n",
+        "          <div class=\"mine\" id=\"orders\" hidden>\n            <h3>{}</h3>\n            <ul></ul>\n{}          </div>\n",
         escape(t(lang, Key::BuyMineTitle)),
         what_templates(lang, "mine", (&link, "</a></li>")),
     )
@@ -2376,7 +2378,7 @@ fn order_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>)
     ));
     format!(
         r#"{head}  <body>
-{top}    <main>
+{top}    <main id="main">
       <article class="legal buy ordered" data-order>
         <h1>{title}</h1>
         <p class="hint" data-show="loading">{loading}</p>
@@ -2428,7 +2430,7 @@ fn order_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>)
 </html>
 "#,
         head = head(lang, &text(Key::OrderTitle), order_path, meta, css, js, app),
-        top = top(lang, app, order_path),
+        top = top(lang, app, checked, order_path),
         footer = footer(lang, app, checked),
         title = text(Key::OrderTitle),
         loading = text(Key::OrderLoading),
@@ -2489,7 +2491,7 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
     .collect();
     format!(
         r#"{head}  <body>
-{top}    <main>
+{top}    <main id="main">
       <article class="legal feedback">
         <h1>{title}</h1>
         <p>{about}</p>
@@ -2515,7 +2517,7 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
             js,
             app
         ),
-        top = top(lang, app, feedback_path),
+        top = top(lang, app, checked, feedback_path),
         footer = footer(lang, app, checked),
         title = text(Key::FeedbackTitle),
         about = text(Key::FeedbackAbout),
@@ -2613,7 +2615,7 @@ fn accountants_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<
     );
     format!(
         r#"{head}  <body>
-{top}    <main>
+{top}    <main id="main">
       <section class="hero">
         <h1>{title}</h1>
         <p class="lead">{lead}</p>
@@ -2634,7 +2636,7 @@ fn accountants_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<
 </html>
 "#,
         head = head(lang, &title, accountants_path, &meta, css, js, app),
-        top = top(lang, app, accountants_path),
+        top = top(lang, app, checked, accountants_path),
         footer = footer_with(lang, app, checked, Key::AccountantsDisclaimer),
         lead = with_pro(Key::AccountantsLead),
         mail = escape(&accountants_mail(lang)),
@@ -2737,7 +2739,7 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
     }
     format!(
         r#"{head}  <body>
-{top}    <main>
+{top}    <main id="main">
       <article class="legal tax">
         <h1>{title}</h1>
 {body}        <p class="actions"><a class="button" href="{link}" data-handoff><span class="label">{open}</span></a></p>
@@ -2748,7 +2750,7 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
 </html>
 "#,
         head = head(lang, &title, tax_path, &meta, css, js, app),
-        top = top(lang, app, tax_path),
+        top = top(lang, app, checked, tax_path),
         footer = footer(lang, app, checked),
         link = app_link(app, lang),
         open = text(Key::LandingOpen),
@@ -3312,7 +3314,7 @@ fn guide_page(
     let path = |other: Lang| guide_path(other, guide);
     Some(format!(
         r#"{head}  <body>
-{top}    <main>
+{top}    <main id="main">
       <article class="legal tax guide">
         <h1>{title}</h1>
 {body}        <p class="actions"><a class="button" href="{link}" data-handoff><span class="label">{open}</span></a></p>
@@ -3323,7 +3325,7 @@ fn guide_page(
 </html>
 "#,
         head = head(lang, &title, path, &meta, css, js, app),
-        top = top(lang, app, path),
+        top = top(lang, app, checked, path),
         body = guide_body(lang, guide, day, media),
         footer = footer(lang, app, checked),
         link = app_link(app, lang),
@@ -4831,36 +4833,310 @@ fn head<P: std::fmt::Display>(
     )
 }
 
-/// Меню разделов шапки (задача 134): якорь раздела страницы языка и подпись.
-/// Якоря — навсегда, как `#rates` страницы о налоге: на них поведут посты
-/// и поисковики. `#price` — карточка «Стандарта» (`plans`).
-const MENU: [(&str, Key); 4] = [
-    ("features", Key::LandingMenuFeatures),
+/// Разделы страницы языка в боковом меню сайта (задача 134; «Kvartik Night»,
+/// задача 168, этап 4, стр. 5 дизайна): якорь и подпись — под «Обзором»
+/// (первый экран, сама страница языка), в порядке разделов на странице, чтобы
+/// подсветка шла по меню вниз вместе с прокруткой (`site/landing.js`). Якоря
+/// — навсегда, как `#rates` страницы о налоге: на них ведут посты, поисковики
+/// и реклама. `#price` — карточка «Стандарта» (`plans`).
+const MENU: [(&str, Key); 11] = [
+    ("free", Key::SiteMenuFree),
     ("calc", Key::LandingMenuCalc),
+    ("features", Key::LandingMenuFeatures),
+    ("look", Key::LandingLookTitle),
+    ("tax", Key::SiteMenuTax),
+    ("calendar", Key::SiteMenuCalendar),
+    ("fit", Key::LandingFitTitle),
+    ("data", Key::LandingDataTitle),
     ("price", Key::LandingMenuPrice),
     ("faq", Key::BuyFaq),
+    ("author", Key::LandingAuthorTitle),
 ];
 
-/// Шапка страницы: круги украшения, «Kvartik» — ссылкой на страницу языка —
-/// и языки ссылками на ту же страницу на каждом (`path`). Под ней — меню
-/// разделов страницы языка (`MENU`) и «Открыть Kvartik» (задача 134): строка
-/// видна всегда — `position: sticky`, без скрипта (`site/landing.css`). Меню
-/// одно на всех страницах сайта и ведёт на разделы страницы языка, а на ней
-/// самой это переход внутри страницы; одна шапка — и переход между
-/// страницами языков её не двигает. «Открыть Kvartik» — сразу в программу
-/// с языком страницы (`app_link`: переадресация — круг сети) и с
-/// `data-handoff`: на странице языка калькулятор отдаёт введённое.
-fn top<P: std::fmt::Display>(lang: Lang, app: &str, path: impl Fn(Lang) -> P) -> String {
+/// Значки сайта — те же рисунки, что у окна (`ui/icon.rs` крейта окна):
+/// линии на сетке 24×24 цветом текста рядом (`currentColor`). Разметкой SVG
+/// в самой странице: атрибуты рисунка — не стиль, и CSP их не касается
+/// (`pitfalls/css.md`, «Атрибут style»). Портфель, корзина, вопрос и выход
+/// наружу — свои, той же манерой: у окна их нет.
+const ICON_HOME: &str =
+    "<path d=\"M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\" />";
+const ICON_PERCENT: &str = "<path d=\"M19 5 5 19\" /><circle cx=\"6.5\" cy=\"6.5\" r=\"2.5\" /><circle cx=\"17.5\" cy=\"17.5\" r=\"2.5\" />";
+const ICON_BOOK: &str = "<path d=\"M12 6.5C10.3 5 7.8 4.5 4 4.5v13c3.8 0 6.3.5 8 2 1.7-1.5 4.2-2 8-2v-13c-3.8 0-6.3.5-8 2z\" /><path d=\"M12 6.5v13\" />";
+const ICON_CASE: &str = "<rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\" /><path d=\"M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18\" />";
+const ICON_CART: &str = "<path d=\"M3 4h2l2.4 11h10.2L20 8H6.3\" /><circle cx=\"9\" cy=\"19.5\" r=\"1.5\" /><circle cx=\"17\" cy=\"19.5\" r=\"1.5\" />";
+const ICON_HELP: &str = "<circle cx=\"12\" cy=\"12\" r=\"9\" /><path d=\"M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17.5v.01\" />";
+const ICON_MENU: &str = "<path d=\"M4 6h16M4 12h16M4 18h16\" />";
+const ICON_CLOSE: &str = "<path d=\"M6 6l12 12M18 6 6 18\" />";
+const ICON_CHEVRON: &str = "<path d=\"m6 9 6 6 6-6\" />";
+const ICON_OUT: &str =
+    "<path d=\"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5\" />";
+
+/// Значок разметкой: только украшает — что делает ссылка, говорит подпись
+/// рядом, — поэтому диктору не читается (`aria-hidden`). `class` — свой
+/// класс рядом с `icon`.
+fn glyph(shape: &str, class: &str) -> String {
+    let class = if class.is_empty() {
+        "icon".to_owned()
+    } else {
+        format!("icon {class}")
+    };
+    format!(
+        "<svg class=\"{class}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" \
+         stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">{shape}</svg>"
+    )
+}
+
+/// Знак Kvartik — четыре квадрата, светится один (стр. 2 дизайна): CSS, как
+/// у окна (`.logo`), без шрифта и картинки. Рядом всегда слово «Kvartik»,
+/// поэтому диктору знак не читается.
+const LOGO: &str = "<span class=\"logo\" aria-hidden=\"true\"><span></span><span></span><span></span><span></span></span>";
+
+/// Пункт бокового меню сайта: подпись (не экранирована) и адрес — страница
+/// сайта или раздел страницы по якорю. `outside` — не страница сайта:
+/// подписка на общий календарь открывается в программе календаря.
+struct MenuItem {
+    label: String,
+    href: String,
+    outside: bool,
+}
+
+impl MenuItem {
+    fn new(label: impl Into<String>, href: impl Into<String>) -> Self {
+        MenuItem {
+            label: label.into(),
+            href: href.into(),
+            outside: false,
+        }
+    }
+
+    /// Адрес страницы пункта — без якоря.
+    fn page(&self) -> &str {
+        self.href.split('#').next().unwrap_or(&self.href)
+    }
+}
+
+/// Группа бокового меню сайта (стр. 5): значок, подпись, своя страница — она
+/// звено пути над страницей (`top`), — метка «Pro» и пункты.
+struct MenuGroup {
+    icon: &'static str,
+    label: String,
+    page: Option<String>,
+    pro: bool,
+    items: Vec<MenuItem>,
+}
+
+impl MenuGroup {
+    /// Группа страницы `here`: в ней пункт этой страницы или страницы, в чьей
+    /// папке она лежит (заказ — в «Купить», прежняя редакция условий —
+    /// у условий). Страница языка `home` — только сама: её адрес — начало
+    /// всех адресов своего языка.
+    fn holds(&self, here: &str, home: &str) -> bool {
+        self.items.iter().any(|item| {
+            let page = item.page();
+            !item.outside && (page == here || (page != home && here.starts_with(page)))
+        })
+    }
+
+    /// Пункт-страница группы, к которой относится `here`, — звено пути после
+    /// группы: сама страница или та, в чьей папке она лежит. Не раздел по
+    /// якорю и не своя страница группы: она уже звено пути.
+    fn item_of(&self, here: &str, home: &str) -> Option<&MenuItem> {
+        let pages = || {
+            self.items.iter().filter(|item| {
+                !item.outside
+                    && !item.href.contains('#')
+                    && Some(item.href.as_str()) != self.page.as_deref()
+            })
+        };
+        pages()
+            .find(|item| item.href == here)
+            .or_else(|| pages().find(|item| item.href != home && here.starts_with(&item.href)))
+    }
+}
+
+/// Боковое меню сайта на языке `lang` — все адреса сайта (стр. 5 дизайна):
+/// «Главная» — первый экран и разделы страницы языка (`MENU`); «Налог
+/// с оборота» — ставки и пример страницы о налоге; «Руководства» — те, что
+/// есть на день сверки `checked` (`guide_name`: нет страницы — нет пункта);
+/// «Бухгалтерам» с меткой «Pro» — что даёт ключ и пробный месяц; «Купить»
+/// — оплата, заказы этого браузера и вопросы; «Помощь и документы» — подписка
+/// на общий календарь, отзывы, условия и политика. Подписи — таблица строк:
+/// заголовки разделов, где они короткие, и короткие пункты меню, где нет.
+fn site_menu(lang: Lang, checked: Option<Date>) -> Vec<MenuGroup> {
     let home = url(lang);
-    let menu: String = MENU
-        .iter()
-        .map(|&(id, key)| {
-            format!(
-                "<li><a href=\"{home}#{id}\">{}</a></li>",
-                escape(t(lang, key))
-            )
+    let pro = t(lang, Key::PlanPro);
+    let mut overview = vec![MenuItem::new(t(lang, Key::SiteMenuOverview), home)];
+    overview.extend(
+        MENU.iter()
+            .map(|&(id, key)| MenuItem::new(t(lang, key), format!("{home}#{id}"))),
+    );
+    let guides = Guide::ALL
+        .into_iter()
+        .filter_map(|guide| {
+            let name = guide_name(lang, guide, checked)?;
+            Some(MenuItem::new(name.link, guide_path(lang, guide)))
         })
         .collect();
+    let tax = tax_path(lang);
+    let accountants = accountants_path(lang);
+    let buy = buy_path(lang);
+    vec![
+        MenuGroup {
+            icon: ICON_HOME,
+            label: t(lang, Key::NavHome).to_owned(),
+            page: Some(home.to_owned()),
+            pro: false,
+            items: overview,
+        },
+        MenuGroup {
+            icon: ICON_PERCENT,
+            label: t(lang, Key::TaxTurnover).to_owned(),
+            page: Some(tax.to_owned()),
+            pro: false,
+            items: vec![
+                MenuItem::new(t(lang, Key::TaxPageRates), format!("{tax}#rates")),
+                MenuItem::new(t(lang, Key::SiteMenuExample), format!("{tax}#example")),
+            ],
+        },
+        MenuGroup {
+            icon: ICON_BOOK,
+            label: t(lang, Key::SiteMenuGuides).to_owned(),
+            page: None,
+            pro: false,
+            items: guides,
+        },
+        MenuGroup {
+            icon: ICON_CASE,
+            label: t(lang, Key::SiteMenuAccountants).to_owned(),
+            page: Some(accountants.to_owned()),
+            pro: true,
+            items: vec![
+                MenuItem::new(
+                    fill(t(lang, Key::AccountantsWhatTitle), &[pro]),
+                    format!("{accountants}#pro"),
+                ),
+                MenuItem::new(
+                    fill(t(lang, Key::AccountantsFreeTitle), &[pro]),
+                    format!("{accountants}#free"),
+                ),
+            ],
+        },
+        MenuGroup {
+            icon: ICON_CART,
+            label: t(lang, Key::BuyLink).to_owned(),
+            page: Some(buy.to_owned()),
+            pro: false,
+            items: vec![
+                MenuItem::new(t(lang, Key::SiteMenuPay), format!("{buy}#pay")),
+                MenuItem::new(t(lang, Key::SiteMenuOrders), format!("{buy}#orders")),
+                MenuItem::new(t(lang, Key::SiteMenuBuyFaq), format!("{buy}#faq")),
+            ],
+        },
+        MenuGroup {
+            icon: ICON_HELP,
+            label: t(lang, Key::SiteMenuHelp).to_owned(),
+            page: None,
+            pro: false,
+            items: vec![
+                MenuItem {
+                    label: t(lang, Key::SiteMenuCalendar).to_owned(),
+                    href: format!("/{}", calendar::path(lang)),
+                    outside: true,
+                },
+                MenuItem::new(t(lang, Key::FeedbackTitle), feedback_path(lang)),
+                MenuItem::new(t(lang, Key::LegalTerms), Legal::Terms.path(lang)),
+                MenuItem::new(t(lang, Key::LegalPrivacy), Legal::Privacy.path(lang)),
+            ],
+        },
+    ]
+}
+
+/// Начало страницы до `<main>`: «К содержимому», боковое меню сайта
+/// (`site_menu`), а в колонке страницы — строка с ☰, знаком, «Купить»
+/// и «Открыть Kvartik» и путь «kvartik.com › Главная › …» («Kvartik Night»,
+/// задача 168, этап 4, стр. 5–10 дизайна; до него — шапка со знаком
+/// и языками и строка из четырёх разделов страницы языка, задача 134).
+///
+/// Меню одно на каждой странице: с 64rem — колонкой слева во всю высоту окна,
+/// уже — выдвижной панелью по ☰. Открывает и закрывает её браузер, без
+/// скрипта (`popover`: ✕, нажатие мимо панели и Esc), а скрипт сайта
+/// закрывает её ещё свайпом влево и переходом по пункту (`site/landing.js`).
+/// Группы раскрываются тоже без скрипта (`details`), и группа открытой
+/// страницы раскрыта с первого кадра, а её пункт — `aria-current`. Внизу меню
+/// — языки ссылками на ту же страницу на каждом (`path`) и «Открыть Kvartik».
+///
+/// «Открыть Kvartik» — сразу в программу с языком страницы (`app_link`:
+/// переадресация — круг сети) и с `data-handoff`: на странице языка
+/// калькулятор отдаёт введённое. Колонку страницы (`<div class="page">`)
+/// закрывает подвал (`footer_with`).
+fn top<P: std::fmt::Display>(
+    lang: Lang,
+    app: &str,
+    checked: Option<Date>,
+    path: impl Fn(Lang) -> P,
+) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let home = url(lang);
+    let here = path(lang).to_string();
+    let mut tree = String::new();
+    let mut crumbs = format!(
+        "<li><a href=\"{home}\">{}</a></li>",
+        escape(SITE.trim_start_matches("https://"))
+    );
+    for group in site_menu(lang, checked) {
+        if group.items.is_empty() {
+            continue;
+        }
+        let holds = group.holds(&here, home);
+        let mut items = String::new();
+        for item in &group.items {
+            let current = if item.href == here {
+                " aria-current=\"page\""
+            } else {
+                ""
+            };
+            let out = if item.outside {
+                glyph(ICON_OUT, "out")
+            } else {
+                String::new()
+            };
+            items.push_str(&format!(
+                "              <li><a href=\"{}\"{current}><span class=\"label\">{}</span>{out}</a></li>\n",
+                item.href,
+                escape(&item.label)
+            ));
+        }
+        let pro = if group.pro {
+            format!("<span class=\"count\">{}</span>", text(Key::PlanPro))
+        } else {
+            String::new()
+        };
+        let label = escape(&group.label);
+        tree.push_str(&format!(
+            "        <li>\n          <details{open}>\n            <summary{class}>{icon}<span class=\"label\">{label}</span>{pro}{chevron}</summary>\n            <ul>\n{items}            </ul>\n          </details>\n        </li>\n",
+            open = if holds { " open" } else { "" },
+            class = if holds { " class=\"here\"" } else { "" },
+            icon = glyph(group.icon, ""),
+            chevron = glyph(ICON_CHEVRON, "chevron"),
+        ));
+        if holds {
+            crumbs.push_str(&match group.page.as_deref().filter(|page| *page != here) {
+                Some(page) => format!("<li><a href=\"{page}\">{label}</a></li>"),
+                None => format!("<li>{label}</li>"),
+            });
+            if let Some(item) = group.item_of(&here, home) {
+                crumbs.push_str(&if item.href == here {
+                    format!("<li>{}</li>", escape(&item.label))
+                } else {
+                    format!(
+                        "<li><a href=\"{}\">{}</a></li>",
+                        item.href,
+                        escape(&item.label)
+                    )
+                });
+            }
+        }
+    }
     // Язык — ссылкой на свою страницу, именем на нём самом (как
     // переключатель окна, `Lang::native_name`). Текущий — `aria-current`:
     // им же его выделяет оформление, не одним цветом (Правило 4).
@@ -4878,22 +5154,49 @@ fn top<P: std::fmt::Display>(lang: Lang, app: &str, path: impl Fn(Lang) -> P) ->
             c = other.code()
         ));
     }
+    let open = format!(
+        "<a class=\"button\" href=\"{}\" data-handoff><span class=\"label\">{}</span></a>",
+        app_link(app, lang),
+        text(Key::LandingOpen)
+    );
+    let brand = format!(
+        "<a class=\"brand\" href=\"{home}\">{LOGO}<span>{}</span></a>",
+        text(Key::Brand)
+    );
     format!(
-        r#"    <div class="decor" aria-hidden="true"><span></span><span></span></div>
-    <header class="top">
-      <a class="brand" href="{home}">{brand}</a>
-      <nav class="langs" aria-label="{language}">{langs}</nav>
-    </header>
-    <nav class="sections" aria-label="{sections}">
-      <ul>{menu}</ul>
-      <a class="button" href="{link}" data-handoff><span class="label">{open}</span></a>
+        r##"    <a class="skip" href="#main">{skip}</a>
+    <nav class="menu" id="menu" popover aria-label="{sections}">
+      <div class="menu-head">
+        {brand}
+        <button class="round menu-close" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="{close}">{close_icon}</button>
+      </div>
+      <ul class="tree">
+{tree}      </ul>
+      <div class="menu-foot">
+        <nav class="langs" aria-label="{language}">{langs}</nav>
+        {open}
+      </div>
     </nav>
-"#,
-        brand = escape(t(lang, Key::Brand)),
-        language = escape(t(lang, Key::Language)),
-        sections = escape(t(lang, Key::NavSections)),
-        link = app_link(app, lang),
-        open = escape(t(lang, Key::LandingOpen)),
+    <div class="page">
+    <header class="bar">
+      <button class="round menu-open" type="button" popovertarget="menu" aria-label="{menu}">{menu_icon}</button>
+      {brand}
+      <a class="button secondary buy" href="{buy}">{cart}<span class="label">{buy_label}</span></a>
+      {open}
+    </header>
+    <nav class="crumbs" aria-label="{crumbs_label}"><ol>{crumbs}<li data-section hidden></li></ol></nav>
+"##,
+        skip = text(Key::SkipToContent),
+        sections = text(Key::NavSections),
+        close = text(Key::NavClose),
+        close_icon = glyph(ICON_CLOSE, ""),
+        language = text(Key::Language),
+        menu = text(Key::NavOpen),
+        menu_icon = glyph(ICON_MENU, ""),
+        buy = buy_path(lang),
+        cart = glyph(ICON_CART, ""),
+        buy_label = text(Key::BuyLink),
+        crumbs_label = text(Key::SiteCrumbs),
     )
 }
 
@@ -4938,6 +5241,7 @@ fn footer_with(lang: Lang, app: &str, checked: Option<Date>, disclaimer: Key) ->
       <p class="links"><span>{contact}</span> <a class="phone" href="{PHONE_LINK}">{PHONE}</a> <a href="mailto:{EMAIL}">{EMAIL}</a> <a href="{TELEGRAM}">{telegram}</a> <a href="{feedback}">{feedback_label}</a></p>
       <p>{seller}</p>
     </footer>
+    </div>
 "#,
         seller = escape(&fill(
             t(lang, Key::Seller),
@@ -5814,7 +6118,7 @@ mod tests {
                     wrong.push(format!("{lang:?}: нет {piece}"));
                 }
             }
-            if html.matches("aria-current=\"page\"").count() != 1 {
+            if current_langs(&html) != 1 {
                 wrong.push(format!("{lang:?}: текущий язык не один"));
             }
             // Письмо — адресом продавца, с темой и строками, первая из
@@ -5945,14 +6249,15 @@ mod tests {
                 wrong.push(format!("{lang:?}: не сказано, что ссылка возьмёт с собой"));
             }
             // Ссылка в программу — с языком страницы (полный прогон
-            // 2026-11-10, п. 11), и голой `/app/` не осталось. Ссылок четыре:
-            // строка меню (задача 134), первый экран, калькулятор и «Кому
-            // подходит».
+            // 2026-11-10, п. 11), и голой `/app/` не осталось. Ссылок пять:
+            // низ бокового меню и строка телефона (задача 168, этап 4; до
+            // него — строка меню, задача 134), первый экран, калькулятор
+            // и «Кому подходит».
             let link = format!("href=\"/app/?lang={}\"", lang.code());
             let links = html.matches(&link).count();
-            if links != 4 || html.matches(&format!("{link} data-handoff>")).count() != links {
+            if links != 5 || html.matches(&format!("{link} data-handoff>")).count() != links {
                 wrong.push(format!(
-                    "{lang:?}: не у всех четырёх ссылок в программу есть data-handoff и язык"
+                    "{lang:?}: не у всех пяти ссылок в программу есть data-handoff и язык"
                 ));
             }
             if html.contains("href=\"/app/\"") {
@@ -6018,7 +6323,7 @@ mod tests {
                     wrong.push(format!("{lang:?}: нет {piece}"));
                 }
             }
-            if html.matches("aria-current=\"page\"").count() != 1 {
+            if current_langs(&html) != 1 {
                 wrong.push(format!("{lang:?}: текущий язык не один"));
             }
         }
@@ -6078,7 +6383,7 @@ mod tests {
                         wrong.push(format!("{name}: нет {piece}"));
                     }
                 }
-                if html.matches("aria-current=\"page\"").count() != 1 {
+                if current_langs(&html) != 1 {
                     wrong.push(format!("{name}: текущий язык не один"));
                 }
                 if html.contains("Для проверки") || html.contains("og:") {
@@ -6183,6 +6488,15 @@ mod tests {
             "/app/",
             checked(),
         )
+    }
+
+    /// Сколько языков переключатель страницы называет текущим
+    /// (`aria-current` в `nav.langs`): ровно один — свой. Пункт открытой
+    /// страницы в боковом меню (задача 168, этап 4) — тоже `aria-current`,
+    /// но он не язык.
+    fn current_langs(html: &str) -> usize {
+        piece(html, "<nav class=\"langs\"", "</nav>")
+            .map_or(0, |langs| langs.matches("aria-current=\"page\"").count())
     }
 
     /// Кусок `html` от первого `start` до ближайшего после него `end`
@@ -7909,7 +8223,7 @@ mod tests {
                     wrong.push(format!("{lang:?}: нет {piece}"));
                 }
             }
-            if html.matches("aria-current=\"page\"").count() != 1 {
+            if current_langs(&html) != 1 {
                 wrong.push(format!("{lang:?}: текущий язык не один"));
             }
             // Письмо — тем же адресом, с темой и текстом, где слова
@@ -9147,14 +9461,37 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    /// Меню шапки (задача 134) — на каждой странице сайта: разделы страницы
-    /// своего языка по их якорям и «Открыть Kvartik» сразу в программу с
-    /// языком страницы и с передачей введённого в калькулятор. Каждый якорь
-    /// на странице языка есть, и ровно один.
+    /// Все страницы для проверок меню: `every_page` и страницы заказа.
+    fn every_page_with_orders() -> Vec<(String, String)> {
+        let mut pages = every_page();
+        pages.extend(
+            Lang::ALL
+                .into_iter()
+                .map(|lang| (format!("{lang:?} {}", order_path(lang)), order_sample(lang))),
+        );
+        pages
+    }
+
+    /// Боковое меню сайта страницы `html` — без языков и «Открыть Kvartik»
+    /// внизу: от `<nav class="menu"` до `<div class="menu-foot">`.
+    fn menu_tree(html: &str) -> Option<&str> {
+        piece(
+            html,
+            "<nav class=\"menu\" id=\"menu\" popover",
+            "<div class=\"menu-foot\">",
+        )
+    }
+
+    /// Меню (задача 134; боковое — «Kvartik Night», задача 168, этап 4) — на
+    /// каждой странице сайта: «Обзор» и разделы страницы своего языка по их
+    /// якорям; «Открыть Kvartik» — внизу меню и в строке телефона, сразу
+    /// в программу с языком страницы и с передачей введённого в калькулятор;
+    /// ☰ строки телефона открывает панель меню, ✕ в ней закрывает. Каждый
+    /// якорь на странице языка есть, и ровно один.
     #[test]
     fn the_menu_leads_to_the_sections_of_the_language_page() {
         let mut wrong = Vec::new();
-        for (name, html) in every_page() {
+        for (name, html) in every_page_with_orders() {
             let Some(lang) = Lang::ALL
                 .into_iter()
                 .find(|lang| html.contains(&format!("<html lang=\"{}\">", lang.code())))
@@ -9162,27 +9499,43 @@ mod tests {
                 wrong.push(format!("{name}: язык страницы"));
                 continue;
             };
-            let Some(menu) = piece(&html, "<nav class=\"sections\"", "</nav>") else {
+            let Some(menu) = menu_tree(&html) else {
                 wrong.push(format!("{name}: нет меню"));
                 continue;
             };
-            for (id, key) in MENU {
-                let link = format!(
-                    "<a href=\"{}#{id}\">{}</a>",
-                    url(lang),
-                    escape(t(lang, key))
-                );
-                if !menu.contains(&link) {
-                    wrong.push(format!("{name}: в меню нет {link}"));
+            let home = url(lang);
+            let mut links = vec![(home.to_owned(), t(lang, Key::SiteMenuOverview))];
+            links.extend(
+                MENU.iter()
+                    .map(|&(id, key)| (format!("{home}#{id}"), t(lang, key))),
+            );
+            for (href, label) in links {
+                let text = format!("><span class=\"label\">{}</span></a>", escape(label));
+                if !menu.contains(&format!("<a href=\"{href}\"{text}"))
+                    && !menu.contains(&format!("<a href=\"{href}\" aria-current=\"page\"{text}"))
+                {
+                    wrong.push(format!("{name}: в меню нет {href} «{label}»"));
                 }
+            }
+            if !menu.contains("popovertarget=\"menu\" popovertargetaction=\"hide\"") {
+                wrong.push(format!("{name}: в меню нет ✕"));
             }
             let open = format!(
                 "<a class=\"button\" href=\"/app/?lang={}\" data-handoff><span class=\"label\">{}</span></a>",
                 lang.code(),
                 escape(t(lang, Key::LandingOpen))
             );
-            if !menu.contains(&open) {
-                wrong.push(format!("{name}: в меню нет «Открыть Kvartik»"));
+            let foot = piece(&html, "<div class=\"menu-foot\">", "    </nav>\n");
+            if !foot.is_some_and(|foot| foot.contains(&open)) {
+                wrong.push(format!("{name}: внизу меню нет «Открыть Kvartik»"));
+            }
+            let bar = piece(&html, "<header class=\"bar\">", "</header>");
+            if !bar.is_some_and(|bar| {
+                bar.contains(&open) && bar.contains("popovertarget=\"menu\" aria-label")
+            }) {
+                wrong.push(format!(
+                    "{name}: в строке телефона нет ☰ или «Открыть Kvartik»"
+                ));
             }
         }
         for lang in Lang::ALL {
@@ -9192,6 +9545,109 @@ mod tests {
                 if count != 1 {
                     wrong.push(format!("{lang:?}: якорей #{id} — {count}"));
                 }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// В боковом меню каждой страницы — все адреса сайта своего языка (стр. 5
+    /// дизайна, задача 168, этап 4): каждая страница, которую пишет сборка, —
+    /// пунктом или страницей пункта с якорем, кроме прежних редакций (они —
+    /// у действующей) и заказа (он — в «Купить»); каждый пункт ведёт на
+    /// страницу, которая есть, и на якорь, который на ней есть, ровно один;
+    /// подписка на календарь — на файл календаря своего языка. Раскрыта ровно
+    /// одна группа — открытой страницы; её пункт — `aria-current`, если он
+    /// есть, и только он. Путь над страницей начинается со ссылки на страницу
+    /// языка.
+    #[test]
+    fn the_menu_holds_every_page_of_the_site() {
+        let pages = every_page_with_orders();
+        let by_path: std::collections::HashMap<&str, &str> = pages
+            .iter()
+            .filter_map(|(name, html)| Some((name.split_once(' ')?.1, html.as_str())))
+            .collect();
+        let mut wrong = Vec::new();
+        for (name, html) in &pages {
+            let Some((_, here)) = name.split_once(' ') else {
+                continue;
+            };
+            let Some(lang) = Lang::ALL
+                .into_iter()
+                .find(|lang| html.contains(&format!("<html lang=\"{}\">", lang.code())))
+            else {
+                wrong.push(format!("{name}: язык страницы"));
+                continue;
+            };
+            let Some(menu) = menu_tree(html) else {
+                wrong.push(format!("{name}: нет меню"));
+                continue;
+            };
+            let hrefs: Vec<&str> = menu
+                .match_indices("<a href=\"")
+                .filter_map(|(at, start)| {
+                    let rest = &menu[at + start.len()..];
+                    rest.find('"').map(|end| &rest[..end])
+                })
+                .collect();
+            let mut reached = Vec::new();
+            for href in &hrefs {
+                if href.ends_with(".ics") {
+                    if *href != format!("/{}", calendar::path(lang)) {
+                        wrong.push(format!("{name}: календарь не своего языка — {href}"));
+                    }
+                    continue;
+                }
+                let (page, id) = href.split_once('#').unwrap_or((href, ""));
+                reached.push(page);
+                let Some(target) = by_path.get(page) else {
+                    wrong.push(format!(
+                        "{name}: пункт ведёт на страницу, которой нет, — {href}"
+                    ));
+                    continue;
+                };
+                if !target.contains(&format!("<html lang=\"{}\">", lang.code())) {
+                    wrong.push(format!(
+                        "{name}: пункт ведёт на страницу другого языка — {href}"
+                    ));
+                }
+                if !id.is_empty() {
+                    let count = target.matches(&format!(" id=\"{id}\"")).count();
+                    if count != 1 {
+                        wrong.push(format!("{name}: якорей #{id} на {page} — {count}"));
+                    }
+                }
+            }
+            for (path, page) in &by_path {
+                let own = page.contains(&format!("<html lang=\"{}\">", lang.code()));
+                let earlier = page.contains("<meta name=\"robots\" content=\"noindex\" />");
+                if own && !earlier && !reached.contains(path) {
+                    wrong.push(format!("{name}: в меню нет страницы {path}"));
+                }
+            }
+            if menu.matches("<details open>").count() != 1 {
+                wrong.push(format!("{name}: раскрытых групп не одна"));
+            }
+            let current: Vec<&str> = menu
+                .match_indices(" aria-current=\"page\"")
+                .filter_map(|(at, _)| {
+                    let before = &menu[..at];
+                    let start = before.rfind("<a href=\"")? + "<a href=\"".len();
+                    before[start..].strip_suffix('"')
+                })
+                .collect();
+            let expected: Vec<&str> = hrefs.iter().copied().filter(|href| *href == here).collect();
+            if current != expected {
+                wrong.push(format!(
+                    "{name}: открытый пункт меню — {current:?}, а не {expected:?}"
+                ));
+            }
+            let root = format!(
+                "<nav class=\"crumbs\" aria-label=\"{}\"><ol><li><a href=\"{}\">kvartik.com</a></li>",
+                escape(t(lang, Key::SiteCrumbs)),
+                url(lang)
+            );
+            if !html.contains(&root) {
+                wrong.push(format!("{name}: путь не начинается со страницы языка"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
