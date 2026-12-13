@@ -1852,9 +1852,9 @@ fn Reply(
                 let found = Callback::new(move |bytes: Vec<u8>| take(sync::frame(&bytes)));
                 let stop = Callback::new(move |()| replying.set(Replying::Waiting));
                 view! {
-                    {Suspend::new(async move {
-                        scanner_part(ScanView { lang, found, stop }).await.ok()
-                    })}
+                    {Suspend::new(super::split::dressed(Box::pin(
+                        scanner_part(ScanView { lang, found, stop }),
+                    )))}
                     <p role="status">{got_words}</p>
                 }
                 .into_any()
@@ -2295,9 +2295,9 @@ fn Receive(ctx: Ctx, seen: Signal<bool>) -> impl IntoView {
                 let stop = Callback::new(move |()| receiving.set(Receiving::Idle));
                 view! {
                     <p>{tr(lang, Key::SyncScanHint)}</p>
-                    {Suspend::new(async move {
-                        scanner_part(ScanView { lang, found, stop }).await.ok()
-                    })}
+                    {Suspend::new(super::split::dressed(Box::pin(
+                        scanner_part(ScanView { lang, found, stop }),
+                    )))}
                     <p role="status">{got_words}</p>
                 }
                 .into_any()

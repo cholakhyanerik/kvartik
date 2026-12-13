@@ -732,7 +732,7 @@ pub fn TaxCard(ctx: Ctx) -> impl IntoView {
     move || {
         wanted
             .get()
-            .then(|| Suspend::new(async move { tax_part(ctx, Part::Card).await.ok() }))
+            .then(|| Suspend::new(super::split::dressed(Box::pin(tax_part(ctx, Part::Card)))))
     }
 }
 

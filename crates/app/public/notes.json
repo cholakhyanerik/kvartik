@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.281",
+      "date": "2026-12-13",
+      "hy": [
+        "Առաջին անգամ բացելիս ծրագիրն իր նշանն ավելի շուտ է ցույց տալիս. այն էկրանների ոճերը, որոնք անմիջապես պետք չեն, բեռնվում են հենց այդ էկրանների հետ։ Ծրագրի տեսքը չի փոխվել։"
+      ],
+      "ru": [
+        "При первом заходе программа раньше показывает свой знак: стили экранов, которые не нужны сразу, грузятся вместе с этими экранами. Вид программы не изменился."
+      ],
+      "en": [
+        "On the first visit the program shows its logo sooner: the styles of screens that are not needed right away now load together with those screens. The program looks the same."
+      ]
+    },
+    {
       "version": "0.0.280",
       "date": "2026-12-13",
       "hy": [
@@ -290,22 +303,6 @@
       "en": [
         "Nothing has changed in the app for individual entrepreneurs.",
         "The tax rules are a new version, 2026.15: it adds records that don't apply to individual entrepreneurs yet, while their rates, threshold and deadlines stay the same. Quarters closed earlier say “closed under earlier rules” — their numbers haven't changed."
-      ]
-    },
-    {
-      "version": "0.0.261",
-      "date": "2026-12-08",
-      "hy": [
-        "Ծրագրում ԱՁ-ի համար ոչինչ չի փոխվել։",
-        "Հարկային կանոնները՝ նոր տարբերակ 2026.14. դրանում նոր ժամկետ կա, որն ԱՁ-ին չի վերաբերում, իսկ ԱՁ-ի դրույքաչափերը, շեմն ու ժամկետները նույնն են։ Ուստի փակված եռամսյակների վերևում այժմ գրված է «Եռամսյակը փակված է նախկին կանոններով (2026.13)» — դրանց թվերը չեն փոխվել։"
-      ],
-      "ru": [
-        "Для ИП в программе ничего не изменилось.",
-        "Налоговые правила — новая версия 2026.14: в ней новый срок, который ИП не касается, а ставки, порог и сроки ИП те же. Поэтому над закрытыми кварталами теперь написано «Квартал закрыт по прежним правилам (2026.13)» — их числа не изменились."
-      ],
-      "en": [
-        "Nothing has changed in the app for individual entrepreneurs.",
-        "The tax rules are a new version, 2026.14: it adds a deadline that doesn't apply to individual entrepreneurs, while their rates, threshold and deadlines stay the same. So closed quarters now say “The quarter is closed under earlier rules (2026.13)” — their numbers haven't changed."
       ]
     }
   ]

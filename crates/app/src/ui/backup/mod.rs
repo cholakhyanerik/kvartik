@@ -1048,9 +1048,9 @@ fn BackupBody(ctx: Ctx) -> impl IntoView {
             // Автокопия — из части книги ([`AutoView`]), как карточки налога на
             // главном. Пока часть грузится или если не загрузилась, блока нет,
             // а ручная копия работает и без него.
-            {move || (!quiet.get()).then(|| Suspend::new(async move {
-                super::ledger::auto_part(AutoView { lang, backups, forms }).await.ok()
-            }))}
+            {move || (!quiet.get()).then(|| Suspend::new(super::split::dressed(Box::pin(
+                super::ledger::auto_part(AutoView { lang, backups, forms }),
+            ))))}
         </Show>
     }
 }

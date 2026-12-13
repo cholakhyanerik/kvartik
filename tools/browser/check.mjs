@@ -143,6 +143,55 @@ const HIDDEN = (selector) =>
 const TEXT_IN = (scope, text) =>
   `return document.querySelector(${JSON.stringify(scope)})?.innerText.includes(${JSON.stringify(text)}) ? true : null;`;
 const NO_PANIC = `return document.getElementById("panic") ? null : true;`;
+
+// Стили частей (задача 171): в `<head>` — подмножество `base.css` первого
+// кадра, а ссылку на полный `base.css` сборка пишет с меткой
+// `release::LATER_STYLES` вместо `stylesheet` (`crates/sw/src/styles.rs`),
+// и включает её окно с первым видом из части (`platform::styles`). Класс,
+// которого в подмножестве нет, рисуют только части: элемент с ним, вставший
+// раньше полного файла, — экран части без своего вида. Сторож (`GUARD`)
+// ставится до первого скрипта и копит такие классы в `sessionStorage`
+// вкладки — и через перезагрузки.
+const LATER = RELEASE.match(/pub const LATER_STYLES: &str = "([^"]+)";/)?.[1];
+const APP_PAGE = fs.readFileSync(path.join(DIST, "app/index.html"), "utf8");
+const FIRST_CSS = APP_PAGE.match(/href="?\/app\/(base-first-[0-9a-f]+\.css)/)?.[1];
+// Полный файл — по имени, а не по метке: ссылку с чужой меткой окно не
+// включит, и это должен поймать сторож, а не разбор страницы.
+const FULL_CSS = APP_PAGE.match(/href="?\/app\/(base-[0-9a-f]{16}\.css)/)?.[1];
+if (!LATER || !FIRST_CSS || !FULL_CSS) {
+  throw new Error(`в странице программы нет подмножества base.css или ссылки «${LATER}» на полный (задача 171)`);
+}
+const classesOf = (file) => new Set([...fs.readFileSync(path.join(DIST, "app", file), "utf8")
+  .matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g)].map((m) => m[1]));
+const FIRST_CLASSES = classesOf(FIRST_CSS);
+const PART_CLASSES = [...classesOf(FULL_CSS)].filter((c) => !FIRST_CLASSES.has(c));
+const GUARD = `(() => {
+  const part = new Set(${JSON.stringify(PART_CLASSES)});
+  const full = () => [...document.styleSheets].some((s) => s.href?.endsWith(${JSON.stringify(`/app/${FULL_CSS}`)}));
+  const note = (el) => {
+    const c = [...el.classList].find((c) => part.has(c));
+    if (!c) return;
+    const seen = JSON.parse(sessionStorage.getItem("check.unstyled") ?? "[]");
+    if (!seen.includes(c)) sessionStorage.setItem("check.unstyled", JSON.stringify([...seen, c]));
+  };
+  new MutationObserver((records) => {
+    if (full()) return;
+    for (const r of records) {
+      if (r.type === "attributes") { if (r.target.nodeType === 1) note(r.target); continue; }
+      for (const n of r.addedNodes) if (n.nodeType === 1) { note(n); n.querySelectorAll("[class]").forEach(note); }
+    }
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+})();`;
+// Классы частей, вставшие без полного `base.css`, — пусто, если не было.
+const UNSTYLED = `return sessionStorage.getItem("check.unstyled") ?? "[]";`;
+// Полный `base.css` лёг, а подмножество первого кадра снято.
+const FULL_APPLIED = `const sheets = [...document.styleSheets].map((s) => s.href ?? "");
+  return sheets.some((h) => h.endsWith(${JSON.stringify(`/app/${FULL_CSS}`)}))
+    && !sheets.some((h) => h.endsWith(${JSON.stringify(`/app/${FIRST_CSS}`)})) ? true : null;`;
+// Полного `base.css` нет ни в стилях страницы, ни в её запросах.
+const FULL_UNTOUCHED = `return document.querySelector(${JSON.stringify(`link[rel="${LATER}"]`)})
+  && !performance.getEntriesByType("resource").some((e) => e.name.endsWith(${JSON.stringify(`/app/${FULL_CSS}`)}))
+  && [...document.styleSheets].some((s) => s.href?.endsWith(${JSON.stringify(`/app/${FIRST_CSS}`)})) ? true : null;`;
 /// Виден ли текст внутри раздела — выражением, для своих условий.
 const SHOWN_IN = (scope, text) =>
   `document.querySelector(${JSON.stringify(scope)})?.innerText.includes(${JSON.stringify(text)})`;
@@ -444,6 +493,90 @@ const FRAME_TYPE = (label, text) => `const el = [...document.querySelectorAll("l
   el.value = ${JSON.stringify(text)};
   el.dispatchEvent(new Event("input", { bubbles: true }));
   return true;`;
+
+/// Стили частей без service worker (задача 171; задача 170 — его бывает нет
+/// во встроенных браузерах приложений): части грузит не `split::preload`,
+/// а первый вид из части, и полный `base.css` идёт вместе с ней из сети.
+/// Экран первого запуска его не грузит; экраны, формы, карточка и PDF —
+/// со стилями. Задержанный файл экран части ждёт «Загрузкой…», а не встаёт
+/// голым; не пришедший — слова о сбое с «Отменой», и следующий показ
+/// пробует снова.
+async function partStyles(browser) {
+  const alone = async (run) => {
+    const page = await browser.page({ context: true });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Navigator.prototype.serviceWorker;" });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: GUARD });
+    await page.emulate(360);
+    try {
+      await run(page);
+    } finally {
+      await page.send("Fetch.disable").catch(() => {});
+      await page.close();
+    }
+  };
+  await alone(async (page) => {
+    await page.go(`${ORIGIN}/app/`);
+    checks.check("без service worker: экран первого запуска", await page.waitFor(VISIBLE(".welcome")));
+    checks.check("без service worker: экран первого запуска — без полного base.css", await page.eval(FULL_UNTOUCHED));
+    await page.setLang(opt.lang);
+    checks.check("без service worker: рабочий экран", await page.waitFor(WORKING));
+    await restore(page);
+    await forms(page, "без service worker");
+    await screens(page, "без service worker");
+    await card(page, "без service worker");
+    checks.check("без service worker: полный base.css лёг, подмножество снято", await page.waitFor(FULL_APPLIED));
+    checks.check("без service worker: ни одного вида из части без полного base.css",
+      (await page.eval(UNSTYLED)) === "[]", await page.eval(UNSTYLED));
+    checks.check("без service worker: без плашки сбоя", await page.eval(NO_PANIC));
+    const errors = [...new Set(page.errors)];
+    checks.check("без service worker: без ошибок в консоли", errors.length === 0, errors.slice(0, 8).join(" | "));
+  });
+  // Задержанный и не пришедший полный файл: экран счетов, открытый первым.
+  let hold = "delay";
+  const pause = (page) => {
+    page.on((msg) => {
+      if (msg.method !== "Fetch.requestPaused") return;
+      const { requestId } = msg.params;
+      if (hold === "fail") page.send("Fetch.failRequest", { requestId, errorReason: "Failed" }).catch(() => {});
+      else setTimeout(() => page.send("Fetch.continueRequest", { requestId }).catch(() => {}), hold === "delay" ? 2500 : 0);
+    });
+    return page.send("Fetch.enable", { patterns: [{ urlPattern: `*/app/${FULL_CSS}`, requestStage: "Request" }] });
+  };
+  // Экран счетов встал — в нём есть элемент с классом части, а «Загрузки…»
+  // нет: кнопки над списком рисует главный wasm, и по ним этого не видно.
+  const loading = TEXT_IN("#documents", s("PartLoading"));
+  const shown = `const part = new Set(${JSON.stringify(PART_CLASSES)});
+    return !${SHOWN_IN("#documents", s("PartLoading"))} && [...document.querySelectorAll("#documents [class]")]
+      .some((el) => el.getClientRects().length > 0 && [...el.classList].some((c) => part.has(c))) ? true : null;`;
+  await alone(async (page) => {
+    await page.go(`${ORIGIN}/app/`);
+    await page.eval(`localStorage.setItem("kvartik.lang", ${JSON.stringify(opt.lang)}); return true;`);
+    await pause(page);
+    await page.fresh(`${ORIGIN}/app/#/documents`);
+    checks.check("полный base.css задержан: экран счетов ждёт его «Загрузкой…»", await page.waitFor(loading, 2000));
+    checks.check("полный base.css задержан: экран счетов встал, когда он пришёл", await page.waitFor(shown, 15000));
+    checks.check("полный base.css задержан: ни одного вида из части без него",
+      (await page.eval(UNSTYLED)) === "[]", await page.eval(UNSTYLED));
+  });
+  await alone(async (page) => {
+    await page.go(`${ORIGIN}/app/`);
+    await page.eval(`localStorage.setItem("kvartik.lang", ${JSON.stringify(opt.lang)}); return true;`);
+    hold = "fail";
+    await pause(page);
+    await page.fresh(`${ORIGIN}/app/#/documents`);
+    checks.check("полный base.css не пришёл: экран счетов говорит о сбое, «Отмена» на месте",
+      await page.waitFor(`return ${SHOWN_IN("#documents", s("PartFailed"))} && ${BUTTON("#documents", s("Cancel"))} ? true : null;`));
+    checks.check("полный base.css не пришёл: ни одного вида из части без него",
+      (await page.eval(UNSTYLED)) === "[]", await page.eval(UNSTYLED));
+    hold = "pass";
+    await press(page, "#documents", s("Cancel"));
+    await page.waitFor(VISIBLE("#home"));
+    await go(page, "#/documents");
+    checks.check("полный base.css не пришёл: следующий показ экрана счетов пробует снова и встаёт",
+      await page.waitFor(shown, 15000));
+    checks.check("полный base.css пришёл со второго раза: подмножество снято", await page.waitFor(FULL_APPLIED));
+  });
+}
 
 async function assistant(browser) {
   if (!fs.existsSync(path.join(DIST_AI, "index.html"))) {
@@ -2766,10 +2899,14 @@ async function main() {
     await office(browser);
     await motion(browser);
     await assistant(browser);
+    await partStyles(browser);
 
     const page = await browser.page();
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: GUARD });
     await page.emulate(360);
     await page.go(`${ORIGIN}/app/`);
+    checks.check("первый заход: экран первого запуска — без полного base.css",
+      (await page.waitFor(VISIBLE(".welcome"))) && (await page.eval(FULL_UNTOUCHED)));
     await page.setLang(opt.lang);
     checks.check("с сетью: рабочий экран", await page.waitFor(WORKING));
     checks.check("первый запуск: версия запомнена, окна «Что нового» нет",
@@ -2792,6 +2929,9 @@ async function main() {
     const loaded = await page.eval(`return performance.getEntriesByType("resource").map((e) => e.name);`);
     const missing = parts.filter((p) => !loaded.some((u) => u.endsWith(`/app/${p}`)));
     checks.check("с сетью: все части загружены", missing.length === 0, missing.join(", "));
+    checks.check("с сетью: полный base.css лёг, подмножество снято", await page.eval(FULL_APPLIED));
+    checks.check("с сетью: ни одного вида из части без полного base.css",
+      (await page.eval(UNSTYLED)) === "[]", await page.eval(UNSTYLED));
     checks.check("с сетью: без плашки сбоя", await page.eval(NO_PANIC));
     const errors = [...new Set(page.errors)];
     checks.check("с сетью: без ошибок в консоли", errors.length === 0, errors.slice(0, 8).join(" | "));
@@ -2806,6 +2946,9 @@ async function main() {
     await screens(page, "без сети");
     await card(page, "без сети");
     await exported(page, "без сети");
+    checks.check("без сети: полный base.css лёг из кэша, подмножество снято", await page.waitFor(FULL_APPLIED));
+    checks.check("без сети: ни одного вида из части без полного base.css",
+      (await page.eval(UNSTYLED)) === "[]", await page.eval(UNSTYLED));
     checks.check("без сети: без плашки сбоя", await page.eval(NO_PANIC));
     const offline = [...new Set(page.errors)];
     checks.check("без сети: без ошибок в консоли", offline.length === 0, offline.slice(0, 8).join(" | "));

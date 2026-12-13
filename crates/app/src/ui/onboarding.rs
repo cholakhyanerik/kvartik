@@ -312,7 +312,7 @@ pub fn FirstSteps(card: Card, welcome: RwSignal<bool>) -> impl IntoView {
     move || {
         wanted
             .get()
-            .then(|| Suspend::new(async move { steps_part(card).await.ok() }))
+            .then(|| Suspend::new(super::split::dressed(Box::pin(steps_part(card)))))
     }
 }
 
@@ -331,7 +331,7 @@ pub fn HandoffOffer(card: Card, welcome: RwSignal<bool>) -> impl IntoView {
     move || {
         wanted
             .get()
-            .then(|| Suspend::new(async move { handoff_part(card).await.ok() }))
+            .then(|| Suspend::new(super::split::dressed(Box::pin(handoff_part(card)))))
     }
 }
 

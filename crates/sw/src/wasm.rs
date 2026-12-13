@@ -99,6 +99,9 @@ pub struct Built {
     /// `package_id` крейтов, скомпилированных в wasm, — для файла лицензий
     /// (`licenses.rs`).
     pub crates: BTreeSet<String>,
+    /// Имя файла главного модуля — по его строкам сборка выбирает стили
+    /// первого кадра (`styles.rs`, задача 171).
+    pub main: String,
 }
 
 /// Выпускная ли сборка: `trunk build --release` или отладочная.
@@ -474,6 +477,7 @@ pub fn build(package: &str, app: &Path, public_url: &str) -> Result<Built, Strin
         hash,
         parts: parts.len(),
         crates,
+        main: wasm_name,
     })
 }
 

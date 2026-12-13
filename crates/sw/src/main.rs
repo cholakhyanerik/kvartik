@@ -59,6 +59,7 @@ mod landing;
 mod legal;
 mod licenses;
 mod precompress;
+mod styles;
 mod wasm;
 
 /// Строка шаблона, вместо которой встаёт хэш сборки.
@@ -194,6 +195,12 @@ fn run() -> Result<String, String> {
     let wasm = match &package {
         Some(package) => {
             let built = wasm::build(package, &app_dir, &public_url)?;
+            // Стили первого кадра (задача 171) — по строкам главного модуля:
+            // в `<head>` — только правила, которые могут сработать на его
+            // элементах, а полный `base.css` окно включит само.
+            let main = app_dir.join(&built.main);
+            let main = fs::read(&main).map_err(|error| format!("{}: {error}", main.display()))?;
+            let styles = styles::write(&app_dir, &public_url, &main)?;
             // Тексты лицензий — всего, из чего собран код сайта: и окна,
             // и калькулятора лендинга (задача 51).
             crates.extend(built.crates);
@@ -206,8 +213,9 @@ fn run() -> Result<String, String> {
                 0
             };
             format!(
-                ", wasm {} с частями: {}, сжато заранее: {packed}, крейтов в {LICENSES}: {crates}",
-                built.hash, built.parts
+                ", wasm {} с частями: {}, стили первого кадра: {} Б из {}, сжато заранее: \
+                 {packed}, крейтов в {LICENSES}: {crates}",
+                built.hash, built.parts, styles.first, styles.full
             )
         }
         None => String::new(),

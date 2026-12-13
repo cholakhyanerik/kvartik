@@ -513,9 +513,13 @@ pub(super) async fn preload() {
     let _ = preload_pwa().await;
 }
 
-/// Вид из части: пока она грузится или если не загрузилась — ничего.
+/// Вид из части со стилями частей: пока они грузятся или если не
+/// загрузились — ничего.
 fn from_part(job: Job) -> impl IntoView {
-    Suspend::new(async move { pwa_part(job).await.ok().map(Done::view) })
+    // Вид — до ожидания стилей: работа части (`Done::Work`) не `Send`.
+    Suspend::new(super::split::dressed(Box::pin(async move {
+        pwa_part(job).await.map(Done::view)
+    })))
 }
 
 /// Окно «Что нового» на языке окна (задача 67): уже после обновления, поверх

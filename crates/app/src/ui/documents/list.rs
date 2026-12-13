@@ -896,7 +896,7 @@ pub fn Awaiting(lang: ReadSignal<Lang>, documents: Documents, clients: Clients) 
             {move || {
                 if any.get() {
                     let view = BookView::Awaiting(lang, documents, clients, today);
-                    Suspend::new(async move { book_view(view).await.ok() }).into_any()
+                    Suspend::new(super::super::split::dressed(Box::pin(book_view(view)))).into_any()
                 } else {
                     none().into_any()
                 }

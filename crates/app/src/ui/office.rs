@@ -595,8 +595,11 @@ pub(super) fn view(view: OfficeView) -> AnyView {
 #[component]
 pub fn OfficeBar(ctx: Ctx) -> impl IntoView {
     move || {
-        (ctx.office.listed.get() && ctx.office.chosen.get())
-            .then(|| Suspend::new(async move { office_view(OfficeView::Bar(ctx)).await.ok() }))
+        (ctx.office.listed.get() && ctx.office.chosen.get()).then(|| {
+            Suspend::new(super::split::dressed(Box::pin(office_view(
+                OfficeView::Bar(ctx),
+            ))))
+        })
     }
 }
 

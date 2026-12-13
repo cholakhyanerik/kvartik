@@ -25,6 +25,12 @@
 //! вместо 3,4 (замер задачи 61; CLAUDE.md, Правило 6). Без экрана форму не
 //! открыть, и своя часть ей ничего не даёт.
 //!
+//! Вид из части встаёт только со стилями частей (задача 171,
+//! `platform::styles`): в `<head>` — только правила главного экрана, а полный
+//! `base.css` окно включает вместе с первой частью, которую показывает
+//! ([`part`], [`dressed`]), — без него экран части был бы голым. Стили легли
+//! раньше — вид встаёт сразу; не легли — как часть, которая не загрузилась.
+//!
 //! Не загрузилась (нет сети, а кэша ещё нет) — функция возвращает `Err`,
 //! и окно говорит это словами, а следующее нажатие пробует снова. `#[lazy]`
 //! из Leptos так не умеет: он паникует (`expect` в `wasm_split_helpers`
@@ -44,6 +50,7 @@ use leptos::wasm_split::SplitLoaderError;
 
 use super::route::{Router, Screen};
 use super::tr;
+use crate::platform::styles;
 
 /// Работа из части, которую ждут после загрузки (сборка копии,
 /// восстановление): через границу части `async fn` не передаётся, а будущее
@@ -122,25 +129,40 @@ macro_rules! split {
 }
 pub(super) use split;
 
-/// Вид из части: пока она грузится — «Загрузка…», не загрузилась — слова
-/// и «Отмена» (`back` — куда вернуться). Загруженная часть рисуется сразу,
-/// в том же кадре.
+/// Вид из части, который ждут: будущее — в коробке, и код ожидания части
+/// и её стилей ([`part`], [`dressed`]) — один на все части, а не своя копия
+/// у каждой. Своя копия у каждого экрана части стоила главному wasm 2,6 КБ
+/// после brotli (задача 171, первая сборка).
+pub type Coming = Pin<Box<dyn Future<Output = Result<AnyView, SplitLoaderError>> + Send>>;
+
+/// Вид из части: пока она и стили частей грузятся — «Загрузка…», не
+/// загрузилась часть или стили — слова и «Отмена» (`back` — куда
+/// вернуться). Загруженная часть рисуется сразу, в том же кадре.
 pub fn part(
     lang: ReadSignal<Lang>,
     content: impl Future<Output = Result<AnyView, SplitLoaderError>> + Send + 'static,
     back: impl Fn() + Copy + Send + Sync + 'static,
 ) -> AnyView {
+    waited(lang, Box::pin(content), Callback::new(move |()| back()))
+}
+
+/// [`part`] без обобщений.
+fn waited(lang: ReadSignal<Lang>, content: Coming, back: Callback<()>) -> AnyView {
     let loading = RwSignal::new(true);
     view! {
         {move || loading.get().then(|| view! {
             <p role="status">{tr(lang, Key::PartLoading)}</p>
         })}
         {Suspend::new(async move {
-            let loaded = content.await;
+            // Стили — вместе с частью, а не после неё.
+            let styled = styles::ready();
+            // Ошибка части — не `Send`, а `Suspend` ждёт будущее `Send`.
+            let loaded = content.await.ok();
+            let styled = styled.await;
             loading.set(false);
             match loaded {
-                Ok(content) => content,
-                Err(_) => failed(lang, back),
+                Some(content) if styled => content,
+                _ => failed(lang, back),
             }
         })}
     }
@@ -151,14 +173,23 @@ pub fn part(
 /// ряда `.actions`: ряд снимает у кнопки отступ сверху, а держать его здесь
 /// нечему — слова стоят вне формы, и «Отмена» легла бы вплотную к ним
 /// (0.0.18–0.0.38).
-fn failed(lang: ReadSignal<Lang>, back: impl Fn() + Copy + Send + Sync + 'static) -> AnyView {
+fn failed(lang: ReadSignal<Lang>, back: Callback<()>) -> AnyView {
     view! {
         <p role="alert">{tr(lang, Key::PartFailed)}</p>
-        <button type="button" class="secondary" on:click=move |_| back()>
+        <button type="button" class="secondary" on:click=move |_| back.run(())>
             <span class="label">{tr(lang, Key::Cancel)}</span>
         </button>
     }
     .into_any()
+}
+
+/// Вид из части вне экрана — карточка на главном, строка над экраном,
+/// окно, — со стилями частей (задача 171): `None` — часть или стили не
+/// загрузились. Стили грузятся вместе с частью, а не после неё.
+pub async fn dressed(content: Coming) -> Option<AnyView> {
+    let styled = styles::ready();
+    let done = content.await.ok();
+    if styled.await { done } else { None }
 }
 
 /// Содержимое экрана `page` — частью wasm с первого показа (задача 61):
@@ -202,9 +233,12 @@ where
 /// а часть настроек уже в памяти, — и копия для первого кадра вслед за ними
 /// (задача 89). Самой первой — маленькая часть новой версии и установки
 /// (задача 161): весть о версии, включённой в другой вкладке, приходит, когда
-/// кэша этой сборки уже нет, и часть должна быть в памяти до неё.
+/// кэша этой сборки уже нет, и часть должна быть в памяти до неё. Рядом с ней
+/// — стили частей (задача 171): по той же причине — её окно без них не встанет.
 pub async fn preload() {
+    let styled = styles::ready();
     super::pwa::preload().await;
+    let _ = styled.await;
     let _ = super::documents::preload_screen().await;
     let _ = super::ledger::preload_book().await;
     super::ledger::start_rates().await;
@@ -252,7 +286,8 @@ mod browser {
             .unchecked_into();
         body.append_child(&host).expect("вставляется");
         let (lang, _) = signal(Lang::Ru);
-        let mounted = leptos::mount::mount_to(host.clone(), move || failed(lang, || {}));
+        let mounted =
+            leptos::mount::mount_to(host.clone(), move || failed(lang, Callback::new(|()| {})));
         let element = |selector: &str| -> HtmlElement {
             host.query_selector(selector)
                 .ok()
