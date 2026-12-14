@@ -858,6 +858,16 @@ impl Header {
         self.part
     }
 
+    /// Что несёт файл копии ([`merge`]): копия одним файлом — все записи,
+    /// часть копии частями — только часть.
+    pub const fn scope(&self) -> Scope {
+        if self.part.is_some() {
+            Scope::Part
+        } else {
+            Scope::Whole
+        }
+    }
+
     /// Версия формата копии.
     pub const fn format_version(&self) -> u32 {
         self.format_version
@@ -1832,6 +1842,19 @@ impl Merge<'_> {
     }
 }
 
+/// Что принесла копия: все записи базы того устройства или только часть.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scope {
+    /// Все записи: копия файлом без частей, код передачи «Все записи»
+    /// (не встречный). Записи, которой в копии нет, не было на том
+    /// устройстве, когда копию делали (старая копия — не нынешнее
+    /// устройство: второй проход ревью reviewer-data 0.0.286).
+    Whole,
+    /// Часть: код с изменениями с дня, код файлов, часть копии частями.
+    /// Записи, которой в копии нет, на том устройстве может и быть.
+    Part,
+}
+
 /// Слить записи копии с тем, что в базе.
 ///
 /// Из двух записей с одним видом и идентификатором каждое поле берётся
@@ -1842,7 +1865,9 @@ impl Merge<'_> {
 /// и логотипов (`fields::WHOLE`) и когда слитую запись её вид не читает.
 /// Выпущенный документ остаётся и против черновика, изменённого позже,
 /// а два разных выпуска одного черновика остаются оба: второй ложится
-/// развилкой (`issues`, задача 174). Оплаты счёта и файлы записи книги —
+/// развилкой (`issues`, задача 174), и акты, пришедшие только с его
+/// стороны, — по нему (`rebase_acts`; со стороны базы — только у копии
+/// всех записей, `scope`). Оплаты счёта и файлы записи книги —
 /// объединением (`lists`, задача 174). Нечитаемую запись базы копия чинит: «восстановите из резервной копии» —
 /// ровно то, что окно советует при `StoreError::Damaged`. Запись базы новее
 /// программы — отказ целиком: её переписала бы старая версия (Правило 2).
@@ -1850,6 +1875,7 @@ pub fn merge<'a, 'b>(
     kinds: &[Kind],
     incoming: &'a [Entry],
     existing: impl IntoIterator<Item = Raw<'b>>,
+    scope: Scope,
 ) -> Result<Merge<'a>, FormatError> {
     // Вставкой, а не `collect`: `collect` в `BTreeMap` сначала сортирует,
     // и сортировка прибавляла wasm 4 КБ кода (замер задачи 7), а база и так
@@ -1882,6 +1908,7 @@ pub fn merge<'a, 'b>(
     // Вторые выпуски — после всех записей копии: развилка может лечь поверх
     // развилки, которую копия принесла сама или которая уже в базе.
     let mut forks: Vec<Entry> = Vec::new();
+    let mut twins: Vec<Twin> = Vec::new();
     for entry in incoming {
         let id = entry.meta.id().to_string();
         let Some(&raw) = existing.get(&(entry.kind, id.as_str())) else {
@@ -1910,6 +1937,11 @@ pub fn merge<'a, 'b>(
                     incoming_stays,
                     fork,
                 } => {
+                    twins.push(Twin {
+                        draft: entry.meta.id(),
+                        fork: fork.meta.id(),
+                        theirs_forked: !incoming_stays,
+                    });
                     forks.push(fork);
                     incoming_stays.then_some(Cow::Borrowed(entry))
                 }
@@ -1929,6 +1961,7 @@ pub fn merge<'a, 'b>(
     for fork in forks {
         lay_fork(kinds, fork, &existing, &files, &mut merge)?;
     }
+    rebase_acts(kinds, incoming, &existing, &twins, scope, &mut merge)?;
     // Убранный файл — и из списка своей записи книги (задача 174): код файлов
     // несёт метку удаления файла без записи книги, а код изменений — запись
     // без файлов, и объединение списков, легшее раньше, оставило бы убранный
@@ -2059,6 +2092,120 @@ fn lay_fork(
     Ok(())
 }
 
+/// Два выпуска одного черновика, слитые развилкой ([`issues`]).
+struct Twin {
+    /// Черновик: под его идентификатором остался другой выпуск.
+    draft: RecordId,
+    /// Развилка — идентификатор выпуска, лёгшего вторым документом.
+    fork: RecordId,
+    /// Развилкой лёг выпуск копии, а не базы.
+    theirs_forked: bool,
+}
+
+/// Акты по черновику, выпущенному дважды, — по развилке, когда они пришли
+/// только со стороны выпуска, лёгшего ею (решение человека 2026-12-15 к
+/// задаче 174): там их обычно и сделали, по нему, а под идентификатором
+/// черновика теперь другой выпуск, и доход по актам и счетам считался бы
+/// неверно.
+/// Сторона копии — акт копии, которого в базе нет; сторона базы — акт базы,
+/// которого нет в копии, и только у копии всех записей ([`Scope::Whole`]):
+/// код с изменениями с дня мог не нести акт, который пришёл в базу с того
+/// же устройства раньше, — по какому выпуску сделан такой, не узнать. Акт,
+/// который есть с обеих сторон, не трогается: его называет карточка акта
+/// (`Key::DocBasisTwice`). Перенос делает каждое устройство само, той же
+/// записью байт в байт ([`Document::rebased`]), а пришедший перенесённым
+/// перебивает прежний по моменту поля `data.basis` (`fields::stamp`,
+/// `fields::APART`). Наверняка «по присутствию» происхождения не узнать:
+/// акт, пересланный третьим устройством кодом «с дня» без счёта, или
+/// старая копия без акта дают ложный перенос — поэтому карточка говорит
+/// осторожно (`Key::DocBasisFork`; ревью reviewer-data 0.0.286).
+fn rebase_acts(
+    kinds: &[Kind],
+    incoming: &[Entry],
+    existing: &BTreeMap<(&str, &str), Raw<'_>>,
+    twins: &[Twin],
+    scope: Scope,
+    merge: &mut Merge<'_>,
+) -> Result<(), FormatError> {
+    if twins.is_empty() {
+        return Ok(());
+    }
+    let incoming_documents: BTreeSet<RecordId> = incoming
+        .iter()
+        .filter(|entry| entry.kind == Document::KIND)
+        .map(|entry| entry.meta.id())
+        .collect();
+    for twin in twins {
+        // Строкой, а не разбором: документов в базе бывают тысячи, а слияние
+        // идёт внутри транзакции записи, где паузы быть не может (Правило 6).
+        let marker = format!(r#""basis":"{}""#, twin.draft);
+        if twin.theirs_forked {
+            for entry in incoming
+                .iter()
+                .filter(|entry| entry.kind == Document::KIND && entry.record().contains(&marker))
+            {
+                let id = entry.meta.id().to_string();
+                if existing.contains_key(&(Document::KIND, id.as_str())) {
+                    continue;
+                }
+                let Some(rebased) = rebased_act(kinds, entry, twin) else {
+                    continue;
+                };
+                match merge.writes.iter().position(|write| {
+                    write.kind == Document::KIND && write.meta.id() == entry.meta.id()
+                }) {
+                    Some(at) => merge.writes[at] = Cow::Owned(rebased),
+                    None => {
+                        merge.added += 1;
+                        merge.writes.push(Cow::Owned(rebased));
+                    }
+                }
+            }
+        } else if scope == Scope::Whole {
+            for raw in existing.values().filter(|raw| {
+                raw.kind == Document::KIND && raw.text.is_some_and(|text| text.contains(&marker))
+            }) {
+                if RecordId::parse(raw.id).is_some_and(|id| incoming_documents.contains(&id)) {
+                    continue;
+                }
+                let stored = match read_stored(kinds, *raw) {
+                    Ok(stored) => stored,
+                    Err(FormatError::Newer { found }) => return Err(FormatError::Newer { found }),
+                    Err(FormatError::Damaged(_)) => continue,
+                };
+                if let Some(rebased) = rebased_act(kinds, &stored, twin) {
+                    merge.updated += 1;
+                    merge.writes.push(Cow::Owned(rebased));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Акт `entry` — по развилке `twin` ([`Document::rebased`]), с моментом поля
+/// `data.basis` в момент переноса (`fields::stamp`), как его записала бы
+/// правка команды. `None` — это не акт по черновику `twin` или он не разбирается.
+fn rebased_act(kinds: &[Kind], entry: &Entry, twin: &Twin) -> Option<Entry> {
+    let act = decode_record::<Document>(FORMAT_VERSION, entry.record())
+        .ok()?
+        .rebased(twin.draft, twin.fork)?;
+    let after = Entry::of(&act, entry.base).ok()?;
+    let Some(stamped) = fields::stamp(Document::KIND, &entry.stored(), &after.stored()) else {
+        return Some(after);
+    };
+    let id = act.id().to_string();
+    let raw = Raw {
+        kind: Document::KIND,
+        id: &id,
+        text: Some(&stamped),
+    };
+    read_stored(kinds, raw).ok().map(|read| Entry {
+        base: entry.base,
+        ..read
+    })
+}
+
 /// Файлы книги, известные слиянию: записи копии и записи базы, — чтобы
 /// узнать, убран ли файл, не разбирая его байтов (`lists`).
 struct KnownFiles<'m, 'b> {
@@ -2178,7 +2325,11 @@ fn issues(incoming: &Entry, stored: &Entry) -> Issues {
     match (theirs.issue_print(), ours.issue_print()) {
         (Some(_), None) => Issues::Incoming,
         (None, Some(_)) => Issues::Stored,
-        (Some(theirs_print), Some(ours_print)) if theirs_print != ours_print => {
+        // Акт, перенесённый на развилку (`rebase_acts`), против себя же до
+        // переноса — тот же выпуск: по полям.
+        (Some(theirs_print), Some(ours_print))
+            if theirs_print != ours_print && !theirs.differs_only_in_basis(&ours) =>
+        {
             let incoming_stays = theirs_print < ours_print;
             let loser = if incoming_stays { &ours } else { &theirs };
             match loser

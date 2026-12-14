@@ -961,7 +961,8 @@ pub(super) async fn restore(backups: Backups, job: RestoreJob) -> Result<Recover
         RestoreJob::Merge(asked) => {
             // Копия другого ИП: программа не пуста — в ней свой профиль.
             let ahead = backup::ahead(&asked.entries, clock::now());
-            match stored::restore(&store, KINDS, &asked.entries, OtherIe::Merge).await? {
+            let scope = asked.sealed.header().scope();
+            match stored::restore(&store, KINDS, &asked.entries, OtherIe::Merge, scope).await? {
                 Merged::Done(restored) => Ok(Recovered::Done(
                     restored_from(
                         backups,
@@ -1023,7 +1024,15 @@ async fn opened(
     // при нескольких ИП — ещё не значит новое устройство.
     let fresh = !several && empty(store).await?;
     Ok(
-        match stored::restore(store, KINDS, &entries, OtherIe::Ask).await? {
+        match stored::restore(
+            store,
+            KINDS,
+            &entries,
+            OtherIe::Ask,
+            sealed.header().scope(),
+        )
+        .await?
+        {
             Merged::Done(restored) => Recovered::Done(
                 restored_from(
                     backups,

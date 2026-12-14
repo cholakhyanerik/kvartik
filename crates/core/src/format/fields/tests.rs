@@ -123,6 +123,7 @@ fn merged<T: Stored>(
             id: &id,
             text: Some(&stored_text),
         }],
+        backup::Scope::Whole,
     )
     .expect("слито");
     // Под идентификатором записи: развилка документа (задача 174) ложится
@@ -436,7 +437,8 @@ fn every_field_fits_under_the_limit() {
 
 /// Поля слияния — поля верхнего уровня, `data` одним полем и отдельно — поля
 /// `data` из таблицы `APART`; глубже слияние не смотрит: сумма с валютой, курс
-/// с днём, валюта с ценами строк — одно поле. У вида без строки в таблице
+/// с днём, валюта с ценами строк — одно поле; основание акта — своё (формат
+/// 34: перенос на развилку не спорит с курсом). У вида без строки в таблице
 /// `data` — одно поле целиком.
 #[test]
 fn units_are_top_fields_data_and_its_fields_apart() {
@@ -453,6 +455,7 @@ fn units_are_top_fields_data_and_its_fields_apart() {
             "annulled",
             "data",
             "data.activity",
+            "data.basis",
             "data.income_kind",
             "issued",
             "payments",

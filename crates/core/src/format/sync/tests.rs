@@ -21,6 +21,31 @@ fn line(text: &str) -> Line {
     Line::new(text).expect("годный текст")
 }
 
+/// Все ли записи того устройства принёс код (`Header::scope`, ревью
+/// reviewer-data 0.0.286): только код «Все записи». Встречный код — тоже
+/// без дня, но без записей-эха: по нему слияние решило бы, что акта на
+/// том устройстве нет, и перенесло бы его на развилку. Метка встречного
+/// проходит через код — его могут принять и на «Принять сюда».
+#[test]
+fn only_a_code_of_all_records_brings_everything() {
+    let device = RecordId::random();
+    let all = Header::new("0.0.286", at(9_000), device, None);
+    let since = Header::new("0.0.286", at(9_000), device, Some(at(4_000)));
+    let files = Header::new("0.0.286", at(9_000), device, None).for_files();
+    let back = Header::new("0.0.286", at(9_000), device, None).for_back();
+    let got = [all.scope(), since.scope(), files.scope(), back.scope()];
+    assert_eq!(got, [Scope::Whole, Scope::Part, Scope::Part, Scope::Part]);
+    let lock = Lock::new(600_000, (0..16).collect(), (100..112).collect()).expect("замок");
+    let code = seal(&lock, &pack(&back, &[]).expect("помещается"));
+    let sealed = open(&code).expect("код открывается");
+    let read = read(&sealed, sealed.ciphertext()).expect("код читается");
+    assert_eq!(
+        read.header().scope(),
+        Scope::Part,
+        "метка встречного потерялась в коде"
+    );
+}
+
 fn client(name: &str, modified: i64) -> Client {
     Client::create(
         ClientData {

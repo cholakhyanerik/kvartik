@@ -112,6 +112,7 @@ impl Base {
                 id,
                 text: Some(text),
             }),
+            Scope::Whole,
         )
         .expect("слито");
         let writes: Vec<((String, String), String)> = merge
@@ -128,8 +129,8 @@ impl Base {
         count
     }
 
-    /// Записи слияния — в базу.
-    fn land(&mut self, entries: &[Entry]) {
+    /// Записи слияния — в базу; `scope` — что принёс код (все ли записи).
+    fn land(&mut self, entries: &[Entry], scope: Scope) {
         let raws: Vec<(String, String, String)> = self
             .0
             .iter()
@@ -143,6 +144,7 @@ impl Base {
                 id,
                 text: Some(text),
             }),
+            scope,
         )
         .expect("слито");
         let writes: Vec<((String, String), String)> = merge
@@ -178,7 +180,7 @@ impl Base {
         let whole = collector.whole().expect("код собран из текста");
         let sealed = sync::open(&whole).expect("код открывается");
         let read = sync::read(&sealed, sealed.ciphertext()).expect("код читается");
-        to.land(read.entries());
+        to.land(read.entries(), Scope::Whole);
         let files = sync::pick_files(self.raws(), None).expect("файлы собраны");
         let header = sync::Header::new("0.0.285", at(9_000_001), device, None).for_files();
         let code = sync::seal(
@@ -192,7 +194,23 @@ impl Base {
         let whole = series.whole().expect("серия собрана");
         let sealed = sync::open_series(&whole).expect("серия открывается");
         let read = sync::read(&sealed, sealed.ciphertext()).expect("серия читается");
-        to.land(read.entries());
+        to.land(read.entries(), Scope::Part);
+    }
+
+    /// Код с изменениями с момента `since` в `to` — без файлов: записи,
+    /// изменённые раньше, он не несёт ([`Scope::Part`]).
+    fn code_since_to(&self, to: &mut Base, since: Timestamp) {
+        use crate::format::sync;
+        let lock = Lock::new(600_000, (0..16).collect(), (100..112).collect()).expect("замок");
+        let picked = sync::pick(self.raws(), Some(since)).expect("код собран");
+        let header = sync::Header::new("0.0.286", at(9_000_000), RecordId::random(), Some(since));
+        let code = sync::seal(
+            &lock,
+            &sync::pack(&header, picked.entries()).expect("помещается"),
+        );
+        let sealed = sync::open(&code).expect("код открывается");
+        let read = sync::read(&sealed, sealed.ciphertext()).expect("код читается");
+        to.land(read.entries(), Scope::Part);
     }
 }
 
@@ -901,6 +919,269 @@ fn acts_over_their_invoice_after_a_merge_are_named_by(way: Way) {
     assert_eq!(over.len(), 1, "счёт с актами больше суммы не назван");
     assert_eq!(over[0].0.id(), invoice.id());
     assert_eq!(over[0].1, Money::new(30_000, Currency::Amd));
+}
+
+/// Один черновик выпустили оба устройства — ноутбук на 100 000 ֏, телефон,
+/// поправив, на 200 000 ֏, — и каждый сделал акт по своему выпуску: ноутбук
+/// на 60 000, телефон на 150 000. Ноутбук, телефон, черновик, акты ноутбука
+/// и телефона.
+struct ActsOfTwins {
+    laptop: Base,
+    phone: Base,
+    draft: RecordId,
+    laptop_act: RecordId,
+    phone_act: RecordId,
+}
+
+fn acts_of_twins() -> ActsOfTwins {
+    let start = start();
+    let draft =
+        Document::create(invoice_data(&start.client, 100_000), at(1_000)).expect("черновик");
+    let mut laptop = start.base.clone();
+    laptop.insert(&draft);
+    let mut phone = laptop.clone();
+    let laptop_issue = issue(&mut laptop, &start, &draft, 2_000);
+    let laptop_act = act(&mut laptop, &start, &laptop_issue, 60_000, 3_000).id();
+    let edited = draft
+        .edit(invoice_data(&start.client, 200_000), at(4_000))
+        .expect("правится")
+        .expect("изменён");
+    phone.update(&edited);
+    let phone_issue = issue(&mut phone, &start, &edited, 5_000);
+    let phone_act = act(&mut phone, &start, &phone_issue, 150_000, 6_000).id();
+    ActsOfTwins {
+        laptop,
+        phone,
+        draft: draft.id(),
+        laptop_act,
+        phone_act,
+    }
+}
+
+/// Выпуск на `amount` среди документов базы.
+fn issue_of(documents: &[Document], amount: i64) -> &Document {
+    documents
+        .iter()
+        .find(|document| {
+            document.data().kind == DocKind::Invoice
+                && document.total().ok() == Some(Money::new(amount, Currency::Amd))
+        })
+        .expect("выпуск")
+}
+
+/// Акт, пришедший только со стороны выпуска, лёгшего развилкой, — по
+/// развилке (решение человека 2026-12-15 к задаче 174): после обмена в обе
+/// стороны — копией и кодом, кто бы ни начал, — у каждого выпуска свой акт,
+/// доход по актам верен, счёта с актами больше суммы нет, обе базы — одни
+/// и те же строки, а повтор слияния ничего не пишет. До этой версии оба акта
+/// оставались на черновике, и выпуск под ним получал оба: 60 000 и 150 000
+/// на счёт в 100 000 или 200 000. Чей выпуск ляжет развилкой, решают
+/// случайные идентификаторы, — поэтому по восемь раз: первым сливает то
+/// устройство, чей выпуск проиграл, и то, чей выиграл.
+#[test]
+fn acts_of_the_forked_issue_follow_it() {
+    let mut wrong = Vec::new();
+    for (way, laptop_first) in (0..8).flat_map(|_| {
+        [Way::Backup, Way::Code]
+            .into_iter()
+            .flat_map(|way| [(way, true), (way, false)])
+    }) {
+        let ActsOfTwins {
+            mut laptop,
+            mut phone,
+            draft,
+            laptop_act,
+            phone_act,
+        } = acts_of_twins();
+        if laptop_first {
+            exchange_by(way, &mut laptop, &mut phone);
+        } else {
+            exchange_by(way, &mut phone, &mut laptop);
+        }
+        let case = format!("{way:?}, ноутбук первым — {laptop_first}");
+        if laptop != phone {
+            wrong.push(format!("{case}: базы разошлись"));
+            continue;
+        }
+        let documents: Vec<Document> = laptop.all();
+        let (hundred, two_hundred) = (issue_of(&documents, 100_000), issue_of(&documents, 200_000));
+        let basis_of = |id: RecordId| documents.iter().find(|d| d.id() == id)?.data().basis;
+        if basis_of(laptop_act) != Some(hundred.id()) {
+            wrong.push(format!("{case}: акт ноутбука — не по его выпуску"));
+        }
+        if basis_of(phone_act) != Some(two_hundred.id()) {
+            wrong.push(format!("{case}: акт телефона — не по его выпуску"));
+        }
+        let acted = |invoice: &Document| invoice.acted(&documents).map(|money| money.minor());
+        if (acted(hundred), acted(two_hundred)) != (Ok(60_000), Ok(150_000)) {
+            wrong.push(format!(
+                "{case}: доход по актам {:?}, {:?}",
+                acted(hundred),
+                acted(two_hundred)
+            ));
+        }
+        if !Document::over_acted(&documents).is_empty() {
+            wrong.push(format!("{case}: счёт с актами больше суммы"));
+        }
+        // Под черновиком — один из выпусков, развилка — другой.
+        if ![hundred.id(), two_hundred.id()].contains(&draft) {
+            wrong.push(format!("{case}: под черновиком не выпуск"));
+        }
+        let again = laptop.clone();
+        if phone.restore(&again.backup()) != 0 || laptop != phone {
+            wrong.push(format!("{case}: повтор что-то записал"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Акт, который уже был на обоих устройствах, когда выпуск лёг развилкой, —
+/// не трогается: он пришёл на телефон кодом с изменениями с дня без своего
+/// счёта и связан там с выпуском телефона, и по какому выпуску он сделан,
+/// слиянию не узнать. Его называет карточка (`Key::DocBasisTwice`), а базы
+/// после обмена — одни и те же строки.
+#[test]
+fn an_act_on_both_sides_stays_on_the_draft() {
+    let mut wrong = Vec::new();
+    for laptop_first in [true, false] {
+        let start = start();
+        let draft =
+            Document::create(invoice_data(&start.client, 100_000), at(1_000)).expect("черновик");
+        let mut laptop = start.base.clone();
+        laptop.insert(&draft);
+        let mut phone = laptop.clone();
+        let laptop_issue = issue(&mut laptop, &start, &draft, 2_000);
+        let edited = draft
+            .edit(invoice_data(&start.client, 200_000), at(2_500))
+            .expect("правится")
+            .expect("изменён");
+        phone.update(&edited);
+        issue(&mut phone, &start, &edited, 2_600);
+        let laptop_act = act(&mut laptop, &start, &laptop_issue, 60_000, 3_000).id();
+        // Код ноутбука с изменениями с момента после выпуска: акт без счёта.
+        laptop.code_since_to(&mut phone, at(2_800));
+        let carried: Document = phone.get(laptop_act);
+        assert_eq!(
+            carried.data().basis,
+            Some(draft.id()),
+            "акт не пришёл кодом"
+        );
+        if laptop_first {
+            exchange(&mut laptop, &mut phone);
+        } else {
+            exchange(&mut phone, &mut laptop);
+        }
+        if laptop != phone {
+            wrong.push(format!("ноутбук первым — {laptop_first}: базы разошлись"));
+            continue;
+        }
+        let act: Document = laptop.get(laptop_act);
+        if act.data().basis != Some(draft.id()) {
+            wrong.push(format!(
+                "ноутбук первым — {laptop_first}: акт с обеих сторон перенесён"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Со стороны базы акт переносит только копия всех записей
+/// ([`Scope::Whole`]): код с изменениями с дня ([`Scope::Part`]) мог не
+/// нести акт, пришедший в базу с того же устройства раньше. Устройство,
+/// чей выпуск ложится развилкой, получает выпуск другого кодом с дня — его
+/// акт остаётся на черновике; копией — переходит на развилку.
+#[test]
+fn only_a_whole_copy_moves_the_act_of_the_base() {
+    let ActsOfTwins {
+        laptop,
+        phone,
+        draft,
+        laptop_act,
+        phone_act,
+    } = acts_of_twins();
+    // Чей выпуск ляжет развилкой: с большим отпечатком.
+    let print = |base: &Base| -> [u8; 32] {
+        let issued: Document = base.get(draft);
+        issued.issue_print().expect("выпущен")
+    };
+    let (mut loser, winner, loser_act) = if print(&laptop) > print(&phone) {
+        (laptop, phone, laptop_act)
+    } else {
+        (phone, laptop, phone_act)
+    };
+    let mut by_code = loser.clone();
+    winner.code_since_to(&mut by_code, at(1_500));
+    let kept: Document = by_code.get(loser_act);
+    assert_eq!(kept.data().basis, Some(draft), "код с дня перенёс акт базы");
+    loser.restore(&winner.backup());
+    let moved: Document = loser.get(loser_act);
+    let fork = moved.data().basis.expect("основание");
+    assert_ne!(fork, draft, "копия всех записей не перенесла акт базы");
+    let forked: Document = loser.get(fork);
+    assert_eq!(forked.twin(), Some(draft));
+}
+
+/// Перенос акта на развилку перебивает только то, что было до него (ревью
+/// reviewer-data 0.0.286): курс акта, поставленный на третьем устройстве
+/// после прежней правки поля, не пропадает, хотя устройство стороны развилки
+/// подписало акт ещё позже — момент записи у него позже курса. Основание —
+/// своё поле слияния (`fields::APART`, формат 34): перенос не спорит с курсом,
+/// и после обмена целы и перенос, и курс, и подпись.
+#[test]
+fn a_rate_set_elsewhere_survives_the_rebase() {
+    let start = start();
+    let usd = |amount| DocumentData {
+        currency: Currency::Usd,
+        ..invoice_data(&start.client, amount)
+    };
+    let draft = Document::create(usd(100_000), at(1_000)).expect("черновик");
+    let mut laptop = start.base.clone();
+    laptop.insert(&draft);
+    let mut phone = laptop.clone();
+    let laptop_issue = issue(&mut laptop, &start, &draft, 2_000);
+    let edited = draft
+        .edit(usd(200_000), at(2_500))
+        .expect("правится")
+        .expect("изменён");
+    phone.update(&edited);
+    let phone_issue = issue(&mut phone, &start, &edited, 2_600);
+    let (mut loser, mut winner, loser_issue) =
+        if laptop_issue.issue_print() > phone_issue.issue_print() {
+            (laptop, phone, laptop_issue)
+        } else {
+            (phone, laptop, phone_issue)
+        };
+    let x = act(&mut loser, &start, &loser_issue, 50_000, 3_000).id();
+    let mut third = loser.clone();
+    let rated = third
+        .get::<Document>(x)
+        .set_rate(Some(3_900_000), at(4_000))
+        .expect("курс ставится")
+        .expect("курс поставлен");
+    third.update(&rated);
+    let signed = loser
+        .get::<Document>(x)
+        .sign(day(11, 26), at(5_000))
+        .expect("подписывается")
+        .expect("подписан");
+    loser.update(&signed);
+
+    winner.restore(&loser.backup());
+    let moved: Document = winner.get(x);
+    assert_ne!(moved.data().basis, Some(draft.id()), "акт не перенесён");
+    winner.restore(&third.backup());
+    let merged: Document = winner.get(x);
+    assert_eq!(
+        merged.data().rate.map(|rate| rate.per_unit_e4()),
+        Some(3_900_000),
+        "курс третьего устройства пропал"
+    );
+    assert_eq!(merged.signed(), Some(day(11, 26)), "подпись пропала");
+    assert_eq!(
+        merged.data().basis,
+        moved.data().basis,
+        "курс отменил перенос"
+    );
 }
 
 /// Порядок зависит от случайных идентификаторов файлов, и расхождение

@@ -470,6 +470,7 @@ macro_rules! en {
     (DocTwinLink) => { "{} for {}" };
     (DocTwinHere) => { "This draft was also issued on another device\u{A0}— both issues were kept. If this one didn’t go to the client, cancel it; if it did, cancel the other:" };
     (DocBasisTwice) => { "The underlying invoice was issued twice on two devices, and this act is linked to one of the issues but may have been made for the other. If it isn’t for the issue that went to the client, cancel the act and make it again from that issue’s card\u{A0}— otherwise the income from the acts and the invoice is counted wrong:" };
+    (DocBasisFork) => { "The underlying invoice was issued twice on two devices, and the app linked this act to the issue from the device the act came from. If the act was made for the other issue, cancel it and make it again from that issue’s card, and if this issue is the extra one, cancel the act along with it\u{A0}— otherwise the income from the acts and the invoice is counted wrong:" };
     (ActsOverInvoice) => { "{}: its acts exceed its amount by {}\u{A0}— they were issued on different devices. The ledger and the tax count income by the acts: if one of them is extra, cancel it." };
     (DocsMore) => { "Show more" };
     (DocsDeleted) => { "Deleted drafts ({})" };

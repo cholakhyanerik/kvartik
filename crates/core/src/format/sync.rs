@@ -92,8 +92,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use super::backup::{
-    self, BackupError, Entry, FILE_KINDS, KINDS, Lock, Meter, OFFICE_KINDS, Raw, Tally, at_once,
-    no_pause,
+    self, BackupError, Entry, FILE_KINDS, KINDS, Lock, Meter, OFFICE_KINDS, Raw, Scope, Tally,
+    at_once, no_pause,
 };
 use super::qr::{self, Ecc};
 use super::{FIRST_VERSION, FORMAT_VERSION, FormatError, Stored, decode_record, split_raw};
@@ -689,6 +689,9 @@ pub struct Header {
     name: Option<String>,
     /// Выпускает ли оно счета и акты этого кода; `None` — неизвестно.
     issues: Option<bool>,
+    /// Встречный код (`Picked::without_echo`): записей-эха в нём нет
+    /// (с формата 34; у прежних — `false`).
+    back: bool,
 }
 
 impl Header {
@@ -708,6 +711,7 @@ impl Header {
             files: false,
             name: None,
             issues: None,
+            back: false,
         }
     }
 
@@ -743,6 +747,28 @@ impl Header {
     /// Код ли это файлов.
     pub const fn files(&self) -> bool {
         self.files
+    }
+
+    /// Та же шапка у встречного кода — без записей-эха.
+    #[must_use]
+    pub fn for_back(self) -> Self {
+        Self { back: true, ..self }
+    }
+
+    /// Все ли записи того устройства принёс код (`backup::merge`): да —
+    /// только код «Все записи», принятый на «Принять сюда». Код «с дня»
+    /// и код файлов — часть, и встречный — тоже: он не несёт записей-эха
+    /// (`Picked::without_echo`), и их отсутствие в нём не значит, что на
+    /// том устройстве их нет (ревью reviewer-data 0.0.286: перенос акта на
+    /// развилку решал по нему, что акта там нет). Встречный узнаётся по
+    /// метке своей шапки ([`Self::for_back`]), а не по тому, где его
+    /// приняли: под квитанцией или на «Принять сюда» (второй проход ревью).
+    pub const fn scope(&self) -> Scope {
+        if !self.back && self.since.is_none() && !self.files {
+            Scope::Whole
+        } else {
+            Scope::Part
+        }
     }
 
     /// Версия программы, которая сделала код.
@@ -781,6 +807,8 @@ struct PlainOut<'a> {
     name: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     issues: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    back: bool,
     records: Vec<RecordOut<'a>>,
 }
 
@@ -810,6 +838,10 @@ struct PlainIn<'a> {
     name: Option<String>,
     #[serde(default)]
     issues: Option<bool>,
+    /// С формата 34 (0.0.286); у прежних — нет. Прежние версии такой код
+    /// не откроют вовсе: версия формата в конверте — до пароля.
+    #[serde(default)]
+    back: bool,
     #[serde(borrow)]
     records: Vec<RecordIn<'a>>,
 }
@@ -864,6 +896,7 @@ where
         files: header.files,
         name: header.name.as_deref(),
         issues: header.issues,
+        back: header.back,
         records: entries
             .iter()
             .map(|entry| RecordOut {
@@ -1105,6 +1138,7 @@ where
             files: fields.files,
             name,
             issues: fields.issues,
+            back: fields.back,
         },
         entries,
     })

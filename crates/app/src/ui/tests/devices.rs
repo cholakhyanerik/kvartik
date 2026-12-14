@@ -124,10 +124,20 @@ async fn two_issues_of_one_draft_are_named_with_their_cards() {
     let mut act_data = first.act_data(today).expect("акт по счёту");
     act_data.items[0].price = 100_000;
     let act = issued(act_data, &[first.clone(), second.clone()], &client);
+    // Акт по развилке — так его кладёт слияние, перенося акт, пришедший
+    // только со стороны второго выпуска (решение человека 2026-12-15).
+    let mut fork_act_data = second.act_data(today).expect("акт по развилке");
+    fork_act_data.items[0].price = 50_000;
+    let fork_act = issued(
+        fork_act_data,
+        &[first.clone(), second.clone(), act.clone()],
+        &client,
+    );
     let mut writes = Writes::default();
     writes.insert(&first);
     writes.insert(&second);
     writes.insert(&act);
+    writes.insert(&fork_act);
     commit(writes).await;
 
     let mut wrong = Vec::new();
@@ -146,6 +156,19 @@ async fn two_issues_of_one_draft_are_named_with_their_cards() {
     set_hash(&Screen::Document(act.id()).href());
     if !wait_for(&host, t(lang, Key::DocBasisTwice)).await {
         wrong.push("в карточке акта нет слов о счёте-основании".to_owned());
+    }
+    // Акт по развилке связан со своим выпуском: слова — о нём, а не «мог
+    // быть сделан по другому».
+    set_hash(&Screen::Document(fork_act.id()).href());
+    if !wait_for(&host, t(lang, Key::DocBasisFork)).await {
+        wrong.push("в карточке акта по развилке нет слов о его выпуске".to_owned());
+    }
+    let twice_gone = super::documents::wait_until(|| {
+        !text(&host, "#documents").contains(t(lang, Key::DocBasisTwice))
+    })
+    .await;
+    if !twice_gone {
+        wrong.push("в карточке акта по развилке — «мог быть сделан по другому»".to_owned());
     }
     // И на экране налога квартала выпусков — там, где виден доход: квартал
     // «Дальше», пока не встанут слова (экран открывается кварталом к уплате).

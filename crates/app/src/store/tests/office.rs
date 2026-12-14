@@ -4,7 +4,7 @@
 
 use kvartik_core::format::Stored;
 use kvartik_core::format::backup::{
-    Entry, FILE_KINDS, Header, KDF_ITERATIONS, KINDS, SALT_BYTES, is_full, open as open_file,
+    Entry, FILE_KINDS, Header, KDF_ITERATIONS, KINDS, SALT_BYTES, Scope, is_full, open as open_file,
 };
 use kvartik_core::license::{self, License, MAX_KEYS, OfficeLicense, Plan};
 use kvartik_core::model::attachment::{Attachment, FileBytes};
@@ -141,6 +141,7 @@ async fn a_backup_of_all_ies_lands_in_each_base() {
         entries.clone(),
         None,
         Some(DB_NAME),
+        Scope::Whole,
     )
     .await
     .expect("легла");
@@ -177,9 +178,17 @@ async fn a_backup_of_all_ies_lands_in_each_base() {
         wrong.push("убранный ИП вернулся не убранным".to_owned());
     }
     // Повтор безвреден: всё уже такое же.
-    let again = restore_all(&open, DB_NAME, &office, entries.clone(), None, None)
-        .await
-        .expect("повтор");
+    let again = restore_all(
+        &open,
+        DB_NAME,
+        &office,
+        entries.clone(),
+        None,
+        None,
+        Scope::Whole,
+    )
+    .await
+    .expect("повтор");
     if again.restored.added + again.restored.updated != 0
         || list(&office).await.expect("список").records.len() != 3
     {
@@ -197,7 +206,7 @@ async fn a_backup_of_all_ies_lands_in_each_base() {
         .commit(writes)
         .await
         .expect("записано");
-    let partial = restore_all(&open, DB_NAME, &office, entries, None, None)
+    let partial = restore_all(&open, DB_NAME, &office, entries, None, None, Scope::Whole)
         .await
         .expect("ещё повтор");
     if partial.covers_all {
@@ -290,6 +299,7 @@ async fn a_pro_key_travels_only_with_the_backup_of_all_ies() {
         entries.clone(),
         None,
         Some(DB_NAME),
+        Scope::Whole,
     )
     .await
     .expect("легла");
@@ -342,7 +352,7 @@ async fn a_pro_key_travels_only_with_the_backup_of_all_ies() {
             "в базе ИП ключей {in_base} и записей конторы {others}"
         ));
     }
-    let again = restore_all(&open, DB_NAME, &office, entries, None, None)
+    let again = restore_all(&open, DB_NAME, &office, entries, None, None, Scope::Whole)
         .await
         .expect("повтор");
     if again.restored.added + again.restored.updated != 0 || keys().await.len() != 1 {
@@ -497,14 +507,14 @@ async fn base_keys_over_the_limit_are_not_restored() {
             .len()
     };
     let mut wrong = Vec::new();
-    match restore(&open, KINDS, &copy(1_000, 2), OtherIe::Merge).await {
+    match restore(&open, KINDS, &copy(1_000, 2), OtherIe::Merge, Scope::Whole).await {
         Err(Failure::TooManyKeys) => {}
         other => wrong.push(format!("сверх предела: {other:?}")),
     }
     if count().await != MAX_KEYS - 1 {
         wrong.push("сверх предела что-то легло".to_owned());
     }
-    match restore(&open, KINDS, &copy(2_000, 1), OtherIe::Merge).await {
+    match restore(&open, KINDS, &copy(2_000, 1), OtherIe::Merge, Scope::Whole).await {
         Ok(Merged::Done(done)) if done.added == 1 => {}
         other => wrong.push(format!("ровно предел: {other:?}")),
     }
@@ -525,13 +535,14 @@ async fn base_keys_over_the_limit_are_not_restored() {
         KINDS,
         &entries(std::slice::from_ref(&kept)),
         OtherIe::Merge,
+        Scope::Whole,
     )
     .await
     {
         Ok(Merged::Done(_)) => {}
         other => wrong.push(format!("без новых ключей сверх предела: {other:?}")),
     }
-    match restore(&open, KINDS, &copy(4_000, 1), OtherIe::Merge).await {
+    match restore(&open, KINDS, &copy(4_000, 1), OtherIe::Merge, Scope::Whole).await {
         Err(Failure::TooManyKeys) => {}
         other => wrong.push(format!("новый ключ сверх предела: {other:?}")),
     }
@@ -611,7 +622,7 @@ async fn pro_keys_over_the_limit_are_not_restored() {
         ("в файле", with_new(1_000, MAX_KEYS + 1)),
         ("с прежними", with_new(1_000, 2)),
     ] {
-        match restore_all(&open, DB_NAME, &office, entries, None, None).await {
+        match restore_all(&open, DB_NAME, &office, entries, None, None, Scope::Whole).await {
             Err(Failure::TooManyKeys) => {}
             other => wrong.push(format!(
                 "{what} сверх предела: {:?}",
@@ -622,7 +633,17 @@ async fn pro_keys_over_the_limit_are_not_restored() {
             wrong.push(format!("{what} сверх предела что-то легло"));
         }
     }
-    match restore_all(&open, DB_NAME, &office, with_new(2_000, 1), None, None).await {
+    match restore_all(
+        &open,
+        DB_NAME,
+        &office,
+        with_new(2_000, 1),
+        None,
+        None,
+        Scope::Whole,
+    )
+    .await
+    {
         Ok(done) if done.restored.added == 1 => {}
         other => wrong.push(format!(
             "ровно предел: {:?}",
@@ -948,7 +969,7 @@ async fn a_backup_of_all_ies_in_parts_keeps_the_records_first() {
     let office = Store::open_office(|_| {}).await.expect("контора открыта");
     for (index, entries) in parts.into_iter().enumerate().rev() {
         let spare = (index + 1 == made.sheets.len()).then_some(DB_NAME);
-        match restore_all(&open, DB_NAME, &office, entries, None, spare).await {
+        match restore_all(&open, DB_NAME, &office, entries, None, spare, Scope::Whole).await {
             Ok(done) if done.failed.is_none() => {}
             Ok(done) => wrong.push(format!(
                 "часть {} легла не вся: {:?}",

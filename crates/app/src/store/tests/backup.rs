@@ -4,8 +4,8 @@
 //! к файлу и обратно.
 
 use kvartik_core::format::backup::{
-    DeviceKey, Entry, FILE_KINDS, Files, Header, KDF_ITERATIONS, KINDS, Kind, SALT_BYTES, is_full,
-    open,
+    DeviceKey, Entry, FILE_KINDS, Files, Header, KDF_ITERATIONS, KINDS, Kind, SALT_BYTES, Scope,
+    is_full, open,
 };
 use kvartik_core::i18n::Lang;
 use kvartik_core::model::office::Ip;
@@ -92,7 +92,7 @@ async fn restore_all(
     kinds: &[Kind],
     entries: &[Entry],
 ) -> Result<Restored, Failure> {
-    match restore(store, kinds, entries, OtherIe::Ask).await? {
+    match restore(store, kinds, entries, OtherIe::Ask, Scope::Whole).await? {
         Merged::Done(restored) => Ok(restored),
         other => panic!("вопрос о другом ИП там, где сравнивать не с чем: {other:?}"),
     }
@@ -782,7 +782,7 @@ async fn backup_of_another_ie_asks_first() {
         async move { tx.all::<Profile>().await.map(|all| all.len()) }
     };
     let mut wrong = Vec::new();
-    match restore(&store, KINDS, &annas, OtherIe::Ask).await {
+    match restore(&store, KINDS, &annas, OtherIe::Ask, Scope::Whole).await {
         Ok(Merged::Other {
             ours: Some(ours),
             theirs,
@@ -797,7 +797,7 @@ async fn backup_of_another_ie_asks_first() {
             profiles(&store).await
         ));
     }
-    match restore(&store, KINDS, &annas, OtherIe::Merge).await {
+    match restore(&store, KINDS, &annas, OtherIe::Merge, Scope::Whole).await {
         Ok(Merged::Done(restored)) if restored.added == 1 => {}
         other => wrong.push(format!("ответ «слить»: {other:?}")),
     }
@@ -807,7 +807,7 @@ async fn backup_of_another_ie_asks_first() {
             profiles(&store).await
         ));
     }
-    match restore(&store, KINDS, &arams, OtherIe::Ask).await {
+    match restore(&store, KINDS, &arams, OtherIe::Ask, Scope::Whole).await {
         Ok(Merged::Done(restored)) if restored.added == 1 => {}
         other => wrong.push(format!("копия того же ИП с тем же ՀՎՀՀ: {other:?}")),
     }
@@ -821,7 +821,7 @@ async fn backup_of_another_ie_asks_first() {
     let store = damaged.open(DB_VERSION).await.expect("база открыта");
     let profile_key = key(Profile::KIND, aram.id());
     put_raw(&store, &profile_key, "не запись").await;
-    match restore(&store, KINDS, &annas, OtherIe::Ask).await {
+    match restore(&store, KINDS, &annas, OtherIe::Ask, Scope::Whole).await {
         Ok(Merged::Other { ours: None, theirs }) if theirs.name(Lang::En) == "IE Anna Hakobyan" => {
         }
         other => wrong.push(format!("профиль базы не читается: {other:?}")),
@@ -837,7 +837,7 @@ async fn backup_of_another_ie_asks_first() {
         FORMAT_VERSION + 1
     );
     put_raw(&store, &profile_key, &newer).await;
-    match restore(&store, KINDS, &annas, OtherIe::Ask).await {
+    match restore(&store, KINDS, &annas, OtherIe::Ask, Scope::Whole).await {
         Err(Failure::Store(StoreError::Newer)) => {}
         other => wrong.push(format!("профиль базы новее программы: {other:?}")),
     }
@@ -924,6 +924,7 @@ async fn by_ip(entries: &[Entry], records: usize) -> Result<(), String> {
         entries.to_vec(),
         None,
         Some(DB_NAME),
+        Scope::Whole,
     )
     .await;
     let ips = office_list(&office)

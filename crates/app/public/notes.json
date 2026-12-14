@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.286",
+      "date": "2026-12-15",
+      "hy": [
+        "Երկու սարքում երկու անգամ թողարկված հաշվով ակտը փոխանակումից հետո անցնում է այն սարքի թողարկմանը, որտեղից եկել է։",
+        "Նախորդ տարբերակները չեն բացի այս տարբերակի պատճենը և փոխանցման կոդը, ուստի թարմացրեք ծրագիրը բոլոր սարքերում։"
+      ],
+      "ru": [
+        "Акт по счёту, выпущенному дважды на двух устройствах, после обмена переходит к выпуску того устройства, откуда он пришёл.",
+        "Прежние версии не откроют копию и код передачи этой версии, поэтому обновите программу на всех устройствах."
+      ],
+      "en": [
+        "After an exchange, an act for an invoice issued twice on two devices moves to the issue of the device it came from.",
+        "Earlier versions won’t open a backup or transfer code made by this version, so update the app on all your devices."
+      ]
+    },
+    {
       "version": "0.0.285",
       "date": "2026-12-14",
       "hy": [
@@ -290,19 +306,6 @@
       "en": [
         "The payment advice under the deadlines and in calendar events is now more precise: tax counts as paid on the day the money reaches the unified account, so pay at least one working day before the deadline and during the day, before 17:00.",
         "The Fastbank step of the payment guide on kvartik.com is fixed: you enter the unified account number yourself — the app doesn't fill it in. And when you pay by card in the SRC (ՊԵԿ) cabinet, the 0.17% fee comes on top: for 10,000 ֏ of tax, 10,017 ֏ is charged to the card."
-      ]
-    },
-    {
-      "version": "0.0.266",
-      "date": "2026-12-11",
-      "hy": [
-        "«Հարկ» էկրանին՝ «Հարկի վճարում» քայլում, նոր հղում կա՝ «Ինչպես վճարել շրջանառության հարկը»։ Այն բացում է kvartik.com-ի ուղեցույցը. միասնական հաշիվը, ՀՎՀՀ-ն ճիշտ դաշտում, և քայլ առ քայլ՝ քարտով ՊԵԿ անձնական գրասենյակում կամ Fastbank հավելվածից։"
-      ],
-      "ru": [
-        "На экране «Налог», в шаге «Уплата налога», появилась ссылка «Как уплатить налог с оборота». Она открывает руководство на kvartik.com: единый счёт, ИНН (ՀՎՀՀ) в нужном поле и шаги — картой в кабинете КГД (ՊԵԿ) или из приложения Fastbank."
-      ],
-      "en": [
-        "On the Tax screen, in the “Paying the tax” step, there's a new link, “How to pay turnover tax”. It opens a guide on kvartik.com: the unified account, your TIN (ՀՎՀՀ) in the right field, and the steps — by card in the SRC (ՊԵԿ) cabinet or from the Fastbank app."
       ]
     }
   ]

@@ -123,6 +123,7 @@ pub(super) async fn restore_full(
         entries,
         first,
         spare.as_deref(),
+        sealed.header().scope(),
     )
     .await?;
     for (base, oldest) in &done.landed {

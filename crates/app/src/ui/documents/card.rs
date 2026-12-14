@@ -100,8 +100,12 @@ pub(super) fn DocCard(
     let covered = covered_by_act(ctx, &document);
     let staged = staged_acts(ctx, &document);
     // Один черновик, выпущенный на двух устройствах (задача 174): остальные
-    // выпуски — ссылками; у акта — выпуски его счёта-основания (решение
-    // человека 2026-12-14: основание акта не переносится, а называется).
+    // выпуски — ссылками; у акта — выпуски его счёта-основания. Акт, который
+    // пришёл только со стороны второго выпуска, слияние переносит на него
+    // (решение человека 2026-12-15) — у такого основание — развилка, и он
+    // связан с выпуском, по которому сделан; акт на черновике мог быть сделан
+    // по другому выпуску (решение человека 2026-12-14: такой не переносится,
+    // а называется).
     let twins = Memo::new(move |_| {
         documents.with(|list, _, _| {
             Document::twins_of(list, id)
@@ -120,6 +124,14 @@ pub(super) fn DocCard(
                     .cloned()
                     .collect::<Vec<_>>()
             })
+        })
+    });
+    // Основание — развилка: акт по своему выпуску.
+    let basis_forked = Memo::new(move |_| {
+        basis_twins.with(|issues| {
+            issues
+                .iter()
+                .any(|issue| Some(issue.id()) == basis_id && issue.twin().is_some())
         })
     });
     // Сколько дней до срока — у счёта, который ждёт оплаты и ещё не
@@ -224,7 +236,10 @@ pub(super) fn DocCard(
             let issues = basis_twins.get();
             (!issues.is_empty()).then(|| view! {
                 <div class="notice" role="status">
-                    <p class="warning">{tr(lang, Key::DocBasisTwice)}</p>
+                    <p class="warning">{move || {
+                        let key = if basis_forked.get() { Key::DocBasisFork } else { Key::DocBasisTwice };
+                        t(lang.get(), key)
+                    }}</p>
                     <DocLinks lang linked=issues />
                 </div>
             })

@@ -35,7 +35,7 @@ use kvartik_core::format::FormatError;
 use kvartik_core::format::Stored;
 use kvartik_core::format::backup::{
     self, BackupError, Entry, Files, Grew, Header, IV_BYTES, KINDS, Kind, Lock, MAX_FILE_BYTES,
-    MAX_PARTS, Merge, OFFICE_KINDS, Owner, Packed, Part, Relation, Sealed, Stream, Tally,
+    MAX_PARTS, Merge, OFFICE_KINDS, Owner, Packed, Part, Relation, Scope, Sealed, Stream, Tally,
     sealed_bound,
 };
 use kvartik_core::format::office::{self as route, RouteError};
@@ -645,6 +645,7 @@ pub enum Merged {
 /// не сливать, а вернуть обоих ИП; сверка — в той же транзакции, что
 /// запись, а профиль базы новее программы — отказ целиком, как у слияния.
 /// С [`OtherIe::Merge`] сверки нет: человек только что видел обоих.
+/// `scope` — все ли записи того устройства принесла копия (`backup::merge`).
 ///
 /// Между чтением базы и записью — только расчёт ядра, без ожидания
 /// чужого: транзакция ещё жива (шапка `store/mod.rs`). Транзакция, брошенная
@@ -654,6 +655,7 @@ pub async fn restore(
     kinds: &[Kind],
     entries: &[Entry],
     other: OtherIe,
+    scope: Scope,
 ) -> Result<Merged, Failure> {
     let tx = store.write()?;
     let dumped = tx.dump().await?;
@@ -663,7 +665,8 @@ pub async fn restore(
     {
         return Ok(Merged::Other { ours, theirs });
     }
-    let merge = backup::merge(kinds, entries, dumped.iter().map(Dumped::raw)).map_err(newer)?;
+    let merge =
+        backup::merge(kinds, entries, dumped.iter().map(Dumped::raw), scope).map_err(newer)?;
     keys_fit(&dumped, &merge, License::KIND)?;
     let mut writes = Writes::default();
     for entry in merge.writes() {
@@ -729,7 +732,8 @@ pub struct RestoredAll {
 /// дальше не идёт, а говорит, что уже легло ([`RestoredAll::failed`]): окно
 /// перечитывает тронутое и просит повторить. Ключи «Pro» копии (с 0.0.134)
 /// ложатся той же транзакцией, что список, — слиянием с ключами конторы по
-/// идентификатору, как любые записи.
+/// идентификатору, как любые записи. `scope` — все ли записи каждого ИП
+/// принесла копия (`backup::merge`).
 pub async fn restore_all(
     open: &Store,
     open_name: &str,
@@ -737,6 +741,7 @@ pub async fn restore_all(
     entries: Vec<Entry>,
     first: Option<Ip>,
     spare: Option<&str>,
+    scope: Scope,
 ) -> Result<RestoredAll, Failure> {
     let mut local = office::list(office_store).await?.records;
     local.extend(first.clone());
@@ -747,8 +752,14 @@ pub async fn restore_all(
     })?;
     let tx = office_store.write()?;
     let dumped = tx.dump().await?;
-    let keys =
-        backup::merge(OFFICE_KINDS, &route.keys, dumped.iter().map(Dumped::raw)).map_err(newer)?;
+    // У записей конторы документов нет, и что принесла копия, не важно.
+    let keys = backup::merge(
+        OFFICE_KINDS,
+        &route.keys,
+        dumped.iter().map(Dumped::raw),
+        Scope::Part,
+    )
+    .map_err(newer)?;
     // Записей ключей с копией стало бы больше предела — и вместе с прежними:
     // не писать ничего.
     keys_fit(&dumped, &keys, OfficeLicense::KIND)?;
@@ -788,10 +799,10 @@ pub async fn restore_all(
     };
     for landing in &route.bases {
         let landed = if landing.base == open_name {
-            merge_into(open, &landing.entries).await
+            merge_into(open, &landing.entries, scope).await
         } else {
             match Store::open_base(&landing.base, |_| {}).await {
-                Ok(other) => merge_into(&other, &landing.entries).await,
+                Ok(other) => merge_into(&other, &landing.entries, scope).await,
                 Err(error) => Err(error.into()),
             }
         };
@@ -839,7 +850,8 @@ pub async fn restore_new(
         new.copy_profile(&profile, now);
     }
     let store = Store::open_base(new.base(), |_| {}).await?;
-    let restored = merge_into(&store, entries).await?;
+    // База новая и пустая: переносить с её стороны нечего.
+    let restored = merge_into(&store, entries, Scope::Part).await?;
     let mut writes = Writes::default();
     if let Some(first) = &first {
         writes.insert(first);
@@ -850,11 +862,12 @@ pub async fn restore_new(
 }
 
 /// Слить записи с базой одной транзакцией — без сверки ИП: куда они идут,
-/// уже решено.
-async fn merge_into(store: &Store, entries: &[Entry]) -> Result<Restored, Failure> {
+/// уже решено. `scope` — все ли записи принесла копия (`backup::merge`).
+async fn merge_into(store: &Store, entries: &[Entry], scope: Scope) -> Result<Restored, Failure> {
     let tx = store.write()?;
     let dumped = tx.dump().await?;
-    let merge = backup::merge(KINDS, entries, dumped.iter().map(Dumped::raw)).map_err(newer)?;
+    let merge =
+        backup::merge(KINDS, entries, dumped.iter().map(Dumped::raw), scope).map_err(newer)?;
     keys_fit(&dumped, &merge, License::KIND)?;
     let mut writes = Writes::default();
     for entry in merge.writes() {

@@ -1181,6 +1181,42 @@ impl Document {
         Some(document)
     }
 
+    /// Этот акт — по развилке `fork` вместо черновика `original` (решение
+    /// человека 2026-12-15 к задаче 174): акт пришёл только со стороны
+    /// выпуска, лёгшего развилкой, — там он и сделан, по нему. Ставит только
+    /// слияние (`backup::merge`). Момент — на миллисекунду позже прежнего:
+    /// каждое устройство переносит тот же акт в ту же запись байт в байт,
+    /// а перенесённый перебивает прежний при следующем обмене. `None` — это
+    /// не акт по `original`.
+    pub(crate) fn rebased(&self, original: RecordId, fork: RecordId) -> Option<Self> {
+        if self.data.kind != DocKind::Act || self.data.basis != Some(original) {
+            return None;
+        }
+        let mut act = self.clone();
+        act.data.basis = Some(fork);
+        let at = act.meta.modified();
+        act.meta.touch(at);
+        Some(act)
+    }
+
+    /// Тот же ли это выпущенный акт, что `other`, кроме основания: акт,
+    /// перенесённый на развилку ([`Self::rebased`]), и он же до переноса —
+    /// один выпуск, хотя отпечатки у них разные (основание — в данных
+    /// документа, [`Self::issue_print`]). Слияние сливает их по полям, а не
+    /// развилкой, — иначе перенос сделал бы из акта два.
+    pub(crate) fn differs_only_in_basis(&self, other: &Self) -> bool {
+        let without_basis = |document: &Self| {
+            let mut document = document.clone();
+            document.data.basis = None;
+            document.issue_print()
+        };
+        self.data.kind == DocKind::Act
+            && other.data.kind == DocKind::Act
+            && self.data.basis != other.data.basis
+            && without_basis(self).is_some()
+            && without_basis(self) == without_basis(other)
+    }
+
     /// Выпуски одного черновика — документ `id` и его развилки
     /// ([`Self::forked`]), действующие: не аннулированные и не удалённые,
     /// по номеру. Пусто — `id` не выпускали дважды или лишний уже

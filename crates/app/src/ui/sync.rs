@@ -52,7 +52,7 @@ use std::time::Duration;
 
 use kvartik_core::format::Stored;
 use kvartik_core::format::backup::{
-    self, DeviceKey, IV_BYTES, KDF_ITERATIONS, KINDS, Owner, Tally,
+    self, DeviceKey, IV_BYTES, KDF_ITERATIONS, KINDS, Owner, Scope, Tally,
 };
 use kvartik_core::format::office as office_route;
 use kvartik_core::format::qr::{self, Gray};
@@ -1063,6 +1063,13 @@ async fn seal_code(
         since.map(sync::since_day),
     )
     .from_device(&my_name(ctx.lang.get_untracked()), issues_here());
+    // Встречный код — без записей-эха (`echo`): его метка говорит
+    // принимающему, что код несёт не все записи (`Header::scope`).
+    let header = if echo.is_some() {
+        header.for_back()
+    } else {
+        header
+    };
     let sealing = Sealing {
         header: &header,
         key: &lock.key,
@@ -2634,6 +2641,9 @@ async fn accept(
         open: device.sync_arrived(&ctx.office.open_name()),
         office: device.sync_arrived(OFFICE_DB),
     };
+    // Встречный код несёт не все записи — по метке шапки
+    // (`sync::Header::scope`), где бы его ни приняли.
+    let scope = header.scope();
     let (landed, fresh, base) = if everyone {
         land_all(
             ctx,
@@ -2641,6 +2651,7 @@ async fn accept(
             code.into_entries(),
             header.since(),
             header.files(),
+            scope,
         )
         .await?
     } else {
@@ -2651,6 +2662,7 @@ async fn accept(
             header.since(),
             since,
             header.files(),
+            scope,
         )
         .await?
     };
@@ -2736,6 +2748,7 @@ async fn land_one(
     from: Option<kvartik_core::model::record::Timestamp>,
     since: Option<Date>,
     files: bool,
+    scope: Scope,
 ) -> Result<(Restored, bool, String), Say> {
     let device = Device::new();
     let failure = |error| Say::from(Problem::from(stored::Failure::from(error)));
@@ -2796,7 +2809,7 @@ async fn land_one(
             return Err(Say::Elsewhere(name));
         }
     }
-    let restored = match stored::restore(store, KINDS, &entries, OtherIe::Ask).await {
+    let restored = match stored::restore(store, KINDS, &entries, OtherIe::Ask, scope).await {
         Ok(Merged::Done(restored)) => restored,
         Ok(Merged::Other { ours, theirs }) => return Err(Say::OtherIe(Box::new((ours, theirs)))),
         Err(failure) => return Err(Problem::from(failure).into()),
@@ -2822,6 +2835,7 @@ async fn land_all(
     entries: Vec<backup::Entry>,
     from: Option<kvartik_core::model::record::Timestamp>,
     files: bool,
+    scope: Scope,
 ) -> Result<(Restored, bool, String), Say> {
     let failure = |error: stored::Failure| Say::from(Problem::from(error));
     let office_store = ctx
@@ -2863,6 +2877,7 @@ async fn land_all(
         entries,
         first,
         spare.as_deref(),
+        scope,
     )
     .await
     .map_err(failure)?;
