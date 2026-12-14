@@ -266,7 +266,9 @@ pub struct OperationData {
     /// (ст. 260, ч. 3), — и кода и «прямой ли» у такого расхода нет. `None` —
     /// с кодом или общий.
     pub income_kind: Option<IncomeKind>,
-    /// Вложения — не больше [`OperationData::MAX_ATTACHMENTS`], без
+    /// Вложения — не больше [`OperationData::MAX_ATTACHMENTS`] у добавления
+    /// в форме и [`OperationData::MAX_STORED_ATTACHMENTS`] в данных (у записи,
+    /// слитой с двух устройств, их бывает больше десяти — задача 174), без
     /// повторов.
     pub attachments: Vec<AttachmentRef>,
 }
@@ -313,13 +315,24 @@ pub enum OperationError {
     /// расхода вместе с кодом или «прямой ли». Форма такого не пишет — это
     /// порча.
     WrongFlow,
-    /// Вложений больше [`OperationData::MAX_ATTACHMENTS`] или одно дважды.
+    /// Вложений больше [`OperationData::MAX_STORED_ATTACHMENTS`], новый
+    /// файл к записи, у которой их уже [`OperationData::MAX_ATTACHMENTS`],
+    /// или одно дважды.
     Attachments,
 }
 
 impl OperationData {
-    /// Вложений у операции — с запасом: чек, счёт и договор.
+    /// Вложений у операции — с запасом: чек, счёт и договор. Предел
+    /// добавления: новый файл к записи, у которой их столько, не ложится
+    /// ([`Operation::save`]).
     pub const MAX_ATTACHMENTS: usize = 10;
+
+    /// Вложений в данных (задача 174): два устройства, приложившие файлы к
+    /// одной записи между обменами, после слияния дают их объединение
+    /// ([`Self::unite_files`]), и оно бывает больше [`Self::MAX_ATTACHMENTS`] —
+    /// такую запись окно называет словами, а не теряет файл. Предел —
+    /// от чужого ввода (Правило 13).
+    pub const MAX_STORED_ATTACHMENTS: usize = 100;
 
     /// Годны ли данные.
     pub fn check(&self) -> Result<(), OperationError> {
@@ -362,11 +375,45 @@ impl OperationData {
             return Err(OperationError::WrongFlow);
         }
         let unique: BTreeSet<RecordId> = self.attachments.iter().map(|file| file.id).collect();
-        if self.attachments.len() > Self::MAX_ATTACHMENTS || unique.len() != self.attachments.len()
+        if self.attachments.len() > Self::MAX_STORED_ATTACHMENTS
+            || unique.len() != self.attachments.len()
         {
             return Err(OperationError::Attachments);
         }
         Ok(())
+    }
+
+    /// Файлы записи двух сторон слияния одним списком (задача 174): `ours`
+    /// и `theirs` — файлы базы и копии. Файл, который есть хоть у одной
+    /// стороны, остаётся, кроме убранного: убран ли он, говорит метка его
+    /// записи (`removed` — `Some(true)`), а не список, — другая сторона могла
+    /// его просто не видеть. Запись файла ещё не пришла (код изменений файлов
+    /// не несёт) — `None`, и файл остаётся. До задачи 174 список брался
+    /// у стороны, правившей его позже, и файл другой стороны оставался
+    /// записью без своей операции.
+    ///
+    /// Порядок — по идентификатору: он зависит только от набора файлов, а не
+    /// от того, что каждая сторона знает о метках, — поэтому после обмена
+    /// в обе стороны, и кодом изменений с кодом файлов тоже, строки записи
+    /// одни и те же, а уборка файла по метке (`backup::merge`) порядка не
+    /// меняет. Правила по стороне — «её список», «раньше правленный» —
+    /// расходились, когда одна сторона и убирала, и прикладывала (два прохода
+    /// ревью reviewer-data задачи 174). Одинаковые списки сюда не приходят
+    /// (`backup::lists`): у записи одного устройства порядок — как приложены.
+    pub fn unite_files(
+        ours: &[AttachmentRef],
+        theirs: &[AttachmentRef],
+        removed: impl Fn(RecordId) -> Option<bool>,
+    ) -> Vec<AttachmentRef> {
+        let mut united: Vec<AttachmentRef> = Vec::new();
+        for file in ours.iter().chain(theirs) {
+            if united.iter().any(|known| known.id == file.id) || removed(file.id) == Some(true) {
+                continue;
+            }
+            united.push(file.clone());
+        }
+        united.sort_by_key(|file| file.id);
+        united
     }
 
     /// Курс валюты операции для её дня ([`Self::date`]): `per_unit_e4` —
@@ -512,6 +559,11 @@ impl Operation {
             .collect();
         data.attachments
             .extend(added.iter().map(Attachment::reference));
+        // Предел — у добавления (задача 174): запись, слитая с двух устройств
+        // с одиннадцатью файлами, сохраняется, а новый файл к ней не ложится.
+        if !added.is_empty() && data.attachments.len() > OperationData::MAX_ATTACHMENTS {
+            return Err(OperationError::Attachments);
+        }
         let dropped = existing.map_or_else(Vec::new, |known| data.dropped_attachments(&known.data));
         let operation = match existing {
             None => {
@@ -525,6 +577,21 @@ impl Operation {
             added,
             dropped,
         })
+    }
+
+    /// Та же запись без файла `file` в списке — моменты те же (задача 174):
+    /// слияние убирает так файл, убранный на другом устройстве, когда его
+    /// метка пришла без записи книги (`backup::merge`). `None` — файла в
+    /// списке нет.
+    pub(crate) fn without_file(&self, file: RecordId) -> Option<Self> {
+        let at = self
+            .data
+            .attachments
+            .iter()
+            .position(|known| known.id == file)?;
+        let mut operation = self.clone();
+        operation.data.attachments.remove(at);
+        Some(operation)
     }
 
     /// Команда «удалить операцию»: метка, а не стирание; вложения остаются

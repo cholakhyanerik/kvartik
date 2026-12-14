@@ -46,7 +46,8 @@ const INVOICE: &str = concat!(
     r#""tax_id":"DE123456789","currency":"EUR","lang":"en","payment_days":14}},"#,
     r#""annulled":null,"signed":null,"#,
     r#""settlement":{"day":"2026-09-30","number":"Ա12345678"},"#,
-    r#""payments":[{"date":"2026-10-10","amount":200000},{"date":"2026-10-20","amount":350000}]}"#
+    r#""payments":[{"date":"2026-10-10","amount":200000,"id":"bc6b0078-aebf-8e17-a8bf-61f927ce3408"},"#,
+    r#"{"date":"2026-10-20","amount":350000,"id":"9359080b-8094-8332-8e48-62763883a517"}]}"#
 );
 
 /// Черновик акта в драмах по этому счёту — по-армянски, одна строка.
@@ -445,7 +446,10 @@ fn issued_act_sample() -> String {
         .replacen(r#""kind":"invoice""#, r#""kind":"act""#, 1)
         .replacen(r#""due":"2026-10-15""#, r#""due":null"#, 1)
         .replacen(
-            r#""payments":[{"date":"2026-10-10","amount":200000},{"date":"2026-10-20","amount":350000}]"#,
+            concat!(
+                r#""payments":[{"date":"2026-10-10","amount":200000,"id":"bc6b0078-aebf-8e17-a8bf-61f927ce3408"},"#,
+                r#"{"date":"2026-10-20","amount":350000,"id":"9359080b-8094-8332-8e48-62763883a517"}]"#
+            ),
             r#""payments":[]"#,
             1,
         )
@@ -1946,4 +1950,85 @@ fn profile_record_is_enough_to_issue() {
             .issue(&[], 0, Some(saved.data()), Some(None), &client, at(3_000))
             .is_ok()
     );
+}
+
+/// Оплаты версий до 33 (задача 174) — без идентификатора: он выводится из
+/// документа, дня, суммы и номера среди равных, и это договор между
+/// версиями — те же идентификаторы на любом устройстве и в любой версии,
+/// иначе объединение списков удвоило бы оплату из копии, записанной раньше.
+/// Записывается выведенным: образец `INVOICE` — те же байты.
+#[test]
+fn legacy_payments_get_pinned_ids() {
+    let legacy = INVOICE
+        .replace(r#","id":"bc6b0078-aebf-8e17-a8bf-61f927ce3408""#, "")
+        .replace(r#","id":"9359080b-8094-8332-8e48-62763883a517""#, "");
+    assert!(!legacy.contains("bc6b0078"), "образец без идентификаторов");
+    let invoice: Document = serde_json::from_str(&legacy).expect("счёт версии 32 читается");
+    let ids: Vec<String> = invoice
+        .received()
+        .iter()
+        .map(|r| r.id.to_string())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "bc6b0078-aebf-8e17-a8bf-61f927ce3408",
+            "9359080b-8094-8332-8e48-62763883a517"
+        ]
+    );
+    assert!(
+        invoice
+            .received()
+            .iter()
+            .all(|r| r.changed.is_none() && !r.removed)
+    );
+    assert_eq!(
+        serde_json::to_string(&invoice).ok().as_deref(),
+        Some(INVOICE)
+    );
+    // Две равные оплаты одного дня — разные идентификаторы: номер среди равных.
+    let id = invoice.id();
+    let payment = Payment {
+        date: day(2026, 10, 10),
+        amount: 200_000,
+    };
+    assert_ne!(
+        Received::legacy_id(id, payment, 0),
+        Received::legacy_id(id, payment, 1)
+    );
+}
+
+/// Отпечаток выпуска и идентификатор развилки (задача 174) — договор между
+/// версиями, как `legacy_payments_get_pinned_ids`: каждое устройство делает ту
+/// же развилку само, и другой отпечаток у новой версии (новое поле выпуска
+/// или данных без `skip_serializing_if`) дал бы развилку под другим
+/// идентификатором — третий документ рядом с лёгшей раньше — и мог бы
+/// перевернуть, какой выпуск остаётся под черновиком. Поменялось — это
+/// поменялся договор: сначала решить, как сохранить прежние отпечатки (ревью
+/// reviewer-data задачи 174). Курс, вид деятельности и строка налога в
+/// отпечаток не входят: их правят у выпущенного.
+#[test]
+fn the_twin_id_is_pinned() {
+    let invoice: Document = serde_json::from_str(INVOICE).expect("счёт читается");
+    let print = invoice.issue_print().expect("выпущен");
+    let hex: String = print.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(
+        hex,
+        "48b43d3acca7ccc9a77050e7032bbfeed8995cdd6eb012e07261e5c2d71d7caf"
+    );
+    assert_eq!(
+        Document::twin_id(invoice.id(), &print).to_string(),
+        "15440dd8-94b6-8b84-8dd5-e148b9d6916a"
+    );
+    let rated = invoice
+        .set_rate(
+            Some(3_900_000),
+            Timestamp::from_unix_millis(1_770_000_000_000),
+        )
+        .expect("курс годится")
+        .unwrap_or_else(|| invoice.clone());
+    assert_eq!(rated.issue_print(), Some(print), "курс сдвинул отпечаток");
+    let draft =
+        Document::create(invoice.data().clone(), Timestamp::from_unix_millis(1)).expect("черновик");
+    assert_eq!(draft.issue_print(), None);
 }

@@ -1278,6 +1278,7 @@ async fn documents_are_found_opened_and_marked_paid() {
         .iter()
         .find(|d| d.id() == first.id())
         .map(Document::payments)
+        .as_deref()
     {
         Some([paid]) if paid.date == today && paid.amount == 240_000 => {}
         other => wrong.push(format!("оплаты в базе: {other:?}")),

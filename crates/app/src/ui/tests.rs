@@ -27,6 +27,7 @@ use crate::store::{Store, StoreError, Writes};
 
 mod annual;
 mod assistant;
+mod devices;
 mod documents;
 mod install;
 mod ledger;

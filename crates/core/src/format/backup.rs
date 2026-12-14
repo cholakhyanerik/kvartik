@@ -94,7 +94,7 @@
 //! записи обоих. Из двух правок одной записи каждое поле берётся с той
 //! стороны, где его правили позже по часам её устройства (`format::fields`,
 //! задача 116), а у документа — выпущенный целиком, а не черновик
-//! ([`issued_wins`]), — поэтому о часах, которые спешат, окно говорит
+//! ([`issues`]), — поэтому о часах, которые спешат, окно говорит
 //! ([`ahead`]), а номера документов выдаёт одно устройство
 //! (`model::document`).
 //!
@@ -128,7 +128,7 @@ use crate::model::attachment::Attachment;
 use crate::model::client::Client;
 use crate::model::date::Date;
 use crate::model::document::Document;
-use crate::model::ledger::Operation;
+use crate::model::ledger::{Operation, OperationData};
 use crate::model::logo::{IssuedLogo, Logo};
 use crate::model::office::Ip;
 use crate::model::payroll::{Employee, Salary};
@@ -648,6 +648,24 @@ pub(super) fn entry_of(
         record: checked.record,
         base: None,
     })
+}
+
+impl Entry {
+    /// Запись `record`, которую собрало само слияние, — развилку документа,
+    /// выпущенного дважды (задача 174), — с меткой базы `base` той записи,
+    /// из которой она вышла. Записывается так же, как её записала бы
+    /// команда.
+    fn of<T: Stored>(record: &T, base: Option<RecordId>) -> Result<Self, FormatError> {
+        let text = serde_json::to_string(record)
+            .map_err(|error| FormatError::Damaged(error.to_string()))?;
+        let checked = canon::<T>(&text)?;
+        Ok(Self {
+            kind: T::KIND,
+            meta: checked.meta,
+            record: checked.record,
+            base,
+        })
+    }
 }
 
 /// Записи базы, собранные для копии.
@@ -1822,8 +1840,10 @@ impl Merge<'_> {
 /// правлены в момент изменения записи, и остаётся целиком изменённая позже
 /// (`RecordMeta::modified`), как до 0.0.171; так же — у файлов книги
 /// и логотипов (`fields::WHOLE`) и когда слитую запись её вид не читает.
-/// Выпущенный документ остаётся и против черновика, изменённого позже
-/// ([`issued_wins`]). Нечитаемую запись базы копия чинит: «восстановите из резервной копии» —
+/// Выпущенный документ остаётся и против черновика, изменённого позже,
+/// а два разных выпуска одного черновика остаются оба: второй ложится
+/// развилкой (`issues`, задача 174). Оплаты счёта и файлы записи книги —
+/// объединением (`lists`, задача 174). Нечитаемую запись базы копия чинит: «восстановите из резервной копии» —
 /// ровно то, что окно советует при `StoreError::Damaged`. Запись базы новее
 /// программы — отказ целиком: её переписала бы старая версия (Правило 2).
 pub fn merge<'a, 'b>(
@@ -1848,6 +1868,20 @@ pub fn merge<'a, 'b>(
     // Начало строки базы у записи текущей версии: `{"format_version":10,"record":`.
     let empty = wrap("");
     let prefix = &empty[..empty.len() - 1];
+    // Файлы книги копии — по идентификатору: убран ли файл, говорит его
+    // запись (`lists`), а не список операции.
+    let incoming_files: BTreeMap<RecordId, &RecordMeta> = incoming
+        .iter()
+        .filter(|entry| entry.kind == Attachment::KIND)
+        .map(|entry| (entry.meta.id(), &entry.meta))
+        .collect();
+    let files = KnownFiles {
+        incoming: &incoming_files,
+        existing: &existing,
+    };
+    // Вторые выпуски — после всех записей копии: развилка может лечь поверх
+    // развилки, которую копия принесла сама или которая уже в базе.
+    let mut forks: Vec<Entry> = Vec::new();
     for entry in incoming {
         let id = entry.meta.id().to_string();
         let Some(&raw) = existing.get(&(entry.kind, id.as_str())) else {
@@ -1869,12 +1903,17 @@ pub fn merge<'a, 'b>(
             continue;
         }
         let chosen = match read_stored(kinds, raw) {
-            Ok(stored) => match issued_wins(entry, &stored) {
-                Some(true) => Some(Cow::Borrowed(entry)),
-                Some(false) => None,
-                None => by_fields(kinds, &stored, entry).unwrap_or_else(|| {
-                    (entry.meta.modified() > stored.meta.modified()).then_some(Cow::Borrowed(entry))
-                }),
+            Ok(stored) => match issues(entry, &stored) {
+                Issues::Incoming => Some(Cow::Borrowed(entry)),
+                Issues::Stored => None,
+                Issues::Twins {
+                    incoming_stays,
+                    fork,
+                } => {
+                    forks.push(fork);
+                    incoming_stays.then_some(Cow::Borrowed(entry))
+                }
+                Issues::Fields => chosen(kinds, &stored, entry, &files),
             },
             Err(FormatError::Newer { found }) => return Err(FormatError::Newer { found }),
             Err(FormatError::Damaged(_)) => Some(Cow::Borrowed(entry)),
@@ -1887,7 +1926,170 @@ pub fn merge<'a, 'b>(
             None => merge.unchanged += 1,
         }
     }
+    for fork in forks {
+        lay_fork(kinds, fork, &existing, &files, &mut merge)?;
+    }
+    // Убранный файл — и из списка своей записи книги (задача 174): код файлов
+    // несёт метку удаления файла без записи книги, а код изменений — запись
+    // без файлов, и объединение списков, легшее раньше, оставило бы убранный
+    // файл в записи у одного устройства. Копия несёт и то, и другое, и здесь
+    // ей делать нечего.
+    for entry in incoming
+        .iter()
+        .filter(|entry| entry.kind == Attachment::KIND && entry.meta.is_deleted())
+    {
+        if let Some(owner) = owner_of(entry) {
+            drop_file(kinds, owner, entry, &existing, &files, &mut merge);
+        }
+    }
     Ok(merge)
+}
+
+/// Запись книги, к которой приложен файл `entry`, — строкой из начала
+/// записи, без разбора её байтов: убранных файлов в копии бывают сотни, по
+/// мегабайту base64, а слияние идёт внутри транзакции записи, где паузы быть
+/// не может (Правило 6). Канонический текст записи файла — `meta`, потом
+/// `owner` (порядок полей типа, `kind.canon`).
+fn owner_of(entry: &Entry) -> Option<RecordId> {
+    const FIELD: &str = r#","owner":""#;
+    let text = entry.record();
+    let start = text.find(FIELD)? + FIELD.len();
+    RecordId::parse(text.get(start..start + 36)?)
+}
+
+/// Файл `file` — из списка записи книги `owner` в слиянии `merge`: из уже
+/// записанной слиянием или из базы. Моменты записи не трогаются — так её
+/// записало то устройство, где файл убрали. Нет записи, она не читается или
+/// файла в ней нет — ничего.
+fn drop_file(
+    kinds: &[Kind],
+    owner: RecordId,
+    entry: &Entry,
+    existing: &BTreeMap<(&str, &str), Raw<'_>>,
+    files: &KnownFiles<'_, '_>,
+    merge: &mut Merge<'_>,
+) {
+    let (file, base) = (entry.meta.id(), entry.base);
+    let written = merge
+        .writes
+        .iter()
+        .position(|write| write.kind == Operation::KIND && write.meta.id() == owner);
+    let text = owner.to_string();
+    let current = match written {
+        Some(at) => Some(merge.writes[at].clone().into_owned()),
+        None => existing
+            .get(&(Operation::KIND, text.as_str()))
+            .and_then(|&raw| read_stored(kinds, raw).ok()),
+    };
+    // Обычно файла в списке уже нет — убравшее устройство убрало и его: тогда
+    // и метку записи файла в базе читать незачем.
+    let Some(pruned) = current
+        .as_ref()
+        .and_then(|current| decode_record::<Operation>(FORMAT_VERSION, current.record()).ok())
+        .and_then(|operation| operation.without_file(file))
+        .filter(|_| files.removed(file) == Some(true))
+        .and_then(|pruned| Entry::of(&pruned, base).ok())
+    else {
+        return;
+    };
+    match written {
+        Some(at) => merge.writes[at] = Cow::Owned(pruned),
+        None => {
+            merge.updated += 1;
+            merge.writes.push(Cow::Owned(pruned));
+        }
+    }
+}
+
+/// Что записать вместо записи базы `stored` с пришедшей `incoming` того же
+/// идентификатора, решая по полям, а не вышло — по моментам записей целиком;
+/// `None` — в базе уже то, что нужно.
+fn chosen<'a>(
+    kinds: &[Kind],
+    stored: &Entry,
+    incoming: &'a Entry,
+    files: &KnownFiles<'_, '_>,
+) -> Option<Cow<'a, Entry>> {
+    by_fields(kinds, stored, incoming, files).unwrap_or_else(|| {
+        (incoming.meta.modified() > stored.meta.modified()).then_some(Cow::Borrowed(incoming))
+    })
+}
+
+/// Развилку `fork` — в слияние, тем же путём, что запись копии: поверх того,
+/// что под её идентификатором уже записало слияние или лежит в базе
+/// (задача 174). Она бывает и там, и там: каждое устройство делает ту же
+/// развилку само, а копия приносит сделанную другим.
+fn lay_fork(
+    kinds: &[Kind],
+    fork: Entry,
+    existing: &BTreeMap<(&str, &str), Raw<'_>>,
+    files: &KnownFiles<'_, '_>,
+    merge: &mut Merge<'_>,
+) -> Result<(), FormatError> {
+    let id = fork.meta.id();
+    let written = merge
+        .writes
+        .iter()
+        .position(|write| write.kind == fork.kind && write.meta.id() == id);
+    if let Some(at) = written {
+        let stored = merge.writes[at].clone().into_owned();
+        if let Some(write) = chosen(kinds, &stored, &fork, files) {
+            merge.writes[at] = Cow::Owned(write.into_owned());
+        }
+        return Ok(());
+    }
+    let text = id.to_string();
+    let Some(&raw) = existing.get(&(fork.kind, text.as_str())) else {
+        merge.added += 1;
+        merge.writes.push(Cow::Owned(fork));
+        return Ok(());
+    };
+    let write = match read_stored(kinds, raw) {
+        Ok(stored) => chosen(kinds, &stored, &fork, files).map(Cow::into_owned),
+        Err(FormatError::Newer { found }) => return Err(FormatError::Newer { found }),
+        Err(FormatError::Damaged(_)) => Some(fork),
+    };
+    match write {
+        Some(write) => {
+            merge.updated += 1;
+            merge.writes.push(Cow::Owned(write));
+        }
+        None => merge.unchanged += 1,
+    }
+    Ok(())
+}
+
+/// Файлы книги, известные слиянию: записи копии и записи базы, — чтобы
+/// узнать, убран ли файл, не разбирая его байтов (`lists`).
+struct KnownFiles<'m, 'b> {
+    incoming: &'m BTreeMap<RecordId, &'m RecordMeta>,
+    existing: &'m BTreeMap<(&'b str, &'b str), Raw<'b>>,
+}
+
+impl KnownFiles<'_, '_> {
+    /// Убран ли файл `id` после слияния: у той записи, что изменена позже
+    /// (у файлов слияние — целиком, `fields::WHOLE`); при равных моментах —
+    /// убран, если убран хоть где-то. `None` — записи файла нет ни в копии,
+    /// ни в базе (код изменений файлов не несёт — их несёт код файлов) или
+    /// она не читается: такой файл из списка не уходит.
+    fn removed(&self, id: RecordId) -> Option<bool> {
+        let text = id.to_string();
+        let stored = self
+            .existing
+            .get(&(Attachment::KIND, text.as_str()))
+            .and_then(|raw| raw.text)
+            .and_then(|text| super::sync::peek(text).ok().flatten());
+        let incoming = self.incoming.get(&id).copied();
+        match (incoming, stored.as_ref()) {
+            (Some(theirs), Some(ours)) => Some(match theirs.modified().cmp(&ours.modified()) {
+                std::cmp::Ordering::Greater => theirs.is_deleted(),
+                std::cmp::Ordering::Less => ours.is_deleted(),
+                std::cmp::Ordering::Equal => theirs.is_deleted() || ours.is_deleted(),
+            }),
+            (Some(only), None) | (None, Some(only)) => Some(only.is_deleted()),
+            (None, None) => None,
+        }
+    }
 }
 
 /// Запись копии `incoming`, слитая по полям с записью базы `stored`
@@ -1899,18 +2101,22 @@ fn by_fields<'a>(
     kinds: &[Kind],
     stored: &Entry,
     incoming: &'a Entry,
+    files: &KnownFiles<'_, '_>,
 ) -> Option<Option<Cow<'a, Entry>>> {
     if fields::WHOLE.contains(&incoming.kind) {
         return None;
     }
     let kind = find(kinds, incoming.kind)?;
-    let (_, text) = fields::merge(
+    let (_, mut text) = fields::merge(
         incoming.kind,
         stored.record(),
         &stored.meta,
         incoming.record(),
         &incoming.meta,
     )?;
+    if let Some((unit, united)) = lists(stored, incoming, files) {
+        text = fields::replace(incoming.kind, &text, unit, &united)?;
+    }
     let merged = (kind.canon)(&text).ok()?;
     Some(if merged.record.get() == stored.record() {
         None
@@ -1926,36 +2132,121 @@ fn by_fields<'a>(
     })
 }
 
-/// Выпущенный документ против того же документа черновиком (задача 41):
-/// `Some(true)` — остаётся запись копии, `Some(false)` — базы, `None` —
-/// решают моменты. Выпуск у черновика не отнять: черновик, ушедший копией на
-/// устройство, которое выпускает, и выпущенный там, на прежнем устройстве
-/// правят или удаляют дальше, и его поздний момент вернул бы выпущенный счёт
-/// в черновики — без номера, копии реквизитов и дохода, а номер выдался бы
-/// снова (ревью задачи 41). Правки черновика после выпуска тогда пропадают:
-/// выпущенный не правится (Правило 2). Два разных выпуска одного черновика —
-/// на двух устройствах, где выпуск не выключили, — решают моменты записи
-/// целиком (ревью 0.0.171): номер и реквизиты одного выпуска со строками
-/// другого были бы документом, которого никто не выпускал. Один и тот же
-/// выпуск с правками после него — по полям (`None`).
-fn issued_wins(incoming: &Entry, stored: &Entry) -> Option<bool> {
+/// Как слить документ копии с тем же документом базы ([`issues`]).
+enum Issues {
+    /// По полям — или по моментам записей целиком, как любую запись.
+    Fields,
+    /// Остаётся запись копии целиком.
+    Incoming,
+    /// Остаётся запись базы.
+    Stored,
+    /// Два разных выпуска одного черновика: под его идентификатором
+    /// остаётся один (`incoming_stays` — выпуск копии), а другой ложится
+    /// развилкой `fork` (задача 174).
+    Twins { incoming_stays: bool, fork: Entry },
+}
+
+/// Выпущенный документ против того же документа черновиком (задача 41) —
+/// остаётся выпущенный: черновик, ушедший копией на устройство, которое
+/// выпускает, и выпущенный там, на прежнем устройстве правят или удаляют
+/// дальше, и его поздний момент вернул бы выпущенный счёт в черновики — без
+/// номера, копии реквизитов и дохода, а номер выдался бы снова (ревью задачи
+/// 41). Правки черновика после выпуска тогда пропадают: выпущенный не
+/// правится (Правило 2). Один и тот же выпуск с правками после него — по
+/// полям ([`Issues::Fields`]): один отпечаток выпуска
+/// (`Document::issue_print`).
+///
+/// Два разных выпуска одного черновика — на двух устройствах, где выпуск не
+/// выключили, — остаются оба (задача 174; до неё оставался поздний, и
+/// выпущенный документ другого устройства пропадал молча, хотя его PDF уже
+/// мог уйти клиенту). Под идентификатором черновика — выпуск с меньшим
+/// отпечатком, а не поздний: по самой записи, одинаково на любом устройстве
+/// и при любом числе устройств (решение человека 2026-12-14 — «по самой
+/// записи», а не «каждому своё»; поздний момент у третьего устройства мог бы
+/// вернуть под идентификатор выпуск, уже лёгший развилкой, — и он стал бы
+/// двумя). Другой — развилкой (`Document::forked`): номер и реквизиты те
+/// же, идентификатор выведен из черновика и отпечатка, и второе устройство
+/// делает ту же развилку само.
+fn issues(incoming: &Entry, stored: &Entry) -> Issues {
     if incoming.kind != Document::KIND {
-        return None;
+        return Issues::Fields;
     }
-    let issued = |entry: &Entry| {
-        decode_record::<Document>(FORMAT_VERSION, entry.record.get())
-            .ok()
-            .map(|document| document.issued().cloned())
+    let read = |entry: &Entry| decode_record::<Document>(FORMAT_VERSION, entry.record.get()).ok();
+    let (Some(theirs), Some(ours)) = (read(incoming), read(stored)) else {
+        return Issues::Fields;
     };
-    match (issued(incoming)?, issued(stored)?) {
-        (Some(_), None) => Some(true),
-        (None, Some(_)) => Some(false),
-        (Some(theirs), Some(ours)) if theirs != ours => {
-            Some(incoming.meta.modified() > stored.meta.modified())
+    match (theirs.issue_print(), ours.issue_print()) {
+        (Some(_), None) => Issues::Incoming,
+        (None, Some(_)) => Issues::Stored,
+        (Some(theirs_print), Some(ours_print)) if theirs_print != ours_print => {
+            let incoming_stays = theirs_print < ours_print;
+            let loser = if incoming_stays { &ours } else { &theirs };
+            match loser
+                .forked(ours.id())
+                .and_then(|fork| Entry::of(&fork, incoming.base).ok())
+            {
+                Some(fork) => Issues::Twins {
+                    incoming_stays,
+                    fork,
+                },
+                // Развилка не записалась бы — как до задачи 174, поздний.
+                None if incoming.meta.modified() > stored.meta.modified() => Issues::Incoming,
+                None => Issues::Stored,
+            }
         }
-        (Some(_), Some(_)) | (None, None) => None,
+        (Some(_), Some(_)) | (None, None) => Issues::Fields,
     }
 }
+
+/// Списки записи, которые слияние объединяет, а не берёт одной стороной
+/// (задача 174): оплаты счёта (`Document::unite_payments`) и файлы записи
+/// книги (`OperationData::unite_files`). Две оплаты одного счёта и два файла
+/// одного расхода, внесённые на двух устройствах между обменами, иначе
+/// оставляли бы одну — позднюю. `Some((поле, текст))` — что лечь в поле;
+/// `None` — у этого вида списков нет или они одинаковы.
+fn lists(
+    stored: &Entry,
+    incoming: &Entry,
+    files: &KnownFiles<'_, '_>,
+) -> Option<(&'static str, String)> {
+    let at = |entry: &Entry, unit: &str| {
+        fields::Moments::of(&entry.meta)
+            .map_or(entry.meta.modified(), |moments| moments.changed(unit))
+    };
+    if incoming.kind == Document::KIND {
+        let read =
+            |entry: &Entry| decode_record::<Document>(FORMAT_VERSION, entry.record.get()).ok();
+        let (ours, theirs) = (read(stored)?, read(incoming)?);
+        if ours.received() == theirs.received() {
+            return None;
+        }
+        let united = Document::unite_payments(
+            ours.received(),
+            at(stored, PAYMENTS),
+            theirs.received(),
+            at(incoming, PAYMENTS),
+        );
+        return Some((PAYMENTS, serde_json::to_string(&united).ok()?));
+    }
+    if incoming.kind == Operation::KIND {
+        let read =
+            |entry: &Entry| decode_record::<Operation>(FORMAT_VERSION, entry.record.get()).ok();
+        let (ours, theirs) = (read(stored)?, read(incoming)?);
+        let (ours, theirs) = (&ours.data().attachments, &theirs.data().attachments);
+        if ours == theirs {
+            return None;
+        }
+        let united = OperationData::unite_files(ours, theirs, |id| files.removed(id));
+        return Some((ATTACHMENTS, serde_json::to_string(&united).ok()?));
+    }
+    None
+}
+
+/// Поле оплат документа — для слияния списков ([`lists`]).
+const PAYMENTS: &str = "payments";
+
+/// Поле файлов записи книги.
+const ATTACHMENTS: &str = "data.attachments";
 
 /// Сколько записей вида `kind` станет в базе после слияния `merge` с её
 /// записями `existing` — и удалённых, и нечитаемых: для пределов накопителей,
@@ -2485,3 +2776,6 @@ impl DeviceKey {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod devices;

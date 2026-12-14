@@ -321,3 +321,53 @@ fn the_live_recurring_wins() {
         Some(stopped.id())
     );
 }
+
+/// Повтор одного счёта, запущенный на двух устройствах (задача 174, п. 4):
+/// после слияния живых повторов два, а черновики месяца создаёт один —
+/// со счётчиком дальнего из них: месяц, черновик которого уже создал другой,
+/// не создаётся снова. Остановленный повтор черновиков не создаёт вовсе.
+#[test]
+fn two_live_repeats_of_one_invoice_create_one_draft() {
+    let client = client();
+    let source = invoice(&client, day(2026, 10, 5), day(2026, 10, 5));
+    let today = day(2026, 11, 10);
+    let laptop = Recurring::start(None, &source, today, at(4_000))
+        .expect("счёт годится")
+        .expect("повтор ноутбука");
+    let (laptop, drafts) = laptop
+        .generate(&source, true, today, at(4_100))
+        .expect("черновик за ноябрь");
+    assert_eq!(drafts.len(), 1);
+    let phone = Recurring::start(None, &source, day(2026, 11, 3), at(3_000))
+        .expect("счёт годится")
+        .expect("повтор телефона");
+    let both = [laptop.clone(), phone.clone()];
+    let active = Recurring::active(&both);
+    assert_eq!(active.len(), 1, "черновики создают два повтора");
+    let made: usize = active
+        .iter()
+        .filter_map(|recurring| recurring.generate(&source, true, today, at(5_000)))
+        .map(|(_, drafts)| drafts.len())
+        .sum();
+    assert_eq!(made, 0, "ноябрь создан второй раз");
+    let december = day(2026, 12, 6);
+    let made: usize = Recurring::active(&both)
+        .iter()
+        .filter_map(|recurring| recurring.generate(&source, true, december, at(6_000)))
+        .map(|(_, drafts)| drafts.len())
+        .sum();
+    assert_eq!(made, 1, "декабрь — один черновик");
+    assert_eq!(Recurring::live(&both, source.id()).count(), 2);
+    let stopped: Vec<Recurring> = both
+        .iter()
+        .map(|recurring| {
+            recurring
+                .stop(at(7_000))
+                .unwrap_or_else(|| recurring.clone())
+        })
+        .collect();
+    assert!(
+        Recurring::active(&stopped).is_empty(),
+        "остановленный повтор создаёт черновики"
+    );
+}

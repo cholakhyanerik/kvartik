@@ -200,3 +200,65 @@ fn restoring_unmarks_and_keeps_the_numbers() {
         Some(closing.id())
     );
 }
+
+/// Квартал, закрытый на двух устройствах (задача 174, п. 3): после слияния
+/// у квартала два живых снимка. «Открыть снова» помечает оба — квартал
+/// открыт с первого нажатия, — «Вернуть» возвращает тот, что был на экране,
+/// а разные числа двух снимков окно называет; одинаковые — один расчёт.
+#[test]
+fn a_quarter_closed_on_two_devices_is_opened_whole() {
+    let laptop: Closing = serde_json::from_str(CLOSING).expect("снимок читается");
+    let q = laptop.quarter();
+    // Телефон закрыл квартал по другим данным: другая версия правил.
+    let mut phone: Closing =
+        serde_json::from_str(&CLOSING.replace(r#""rules":"2026.2""#, r#""rules":"2026.3""#))
+            .expect("снимок телефона читается");
+    phone.meta = RecordMeta::new(Timestamp::from_unix_millis(1_760_000_000_500));
+    let both = [laptop.clone(), phone.clone()];
+    assert_eq!(Closing::live(&both, q).count(), 2);
+    assert_eq!(
+        Closing::differing(&both, q).len(),
+        2,
+        "разные снимки не названы"
+    );
+    let shown = Closing::current(&both, q).expect("закрыт").clone();
+    assert_eq!(shown.id(), phone.id(), "на экране — изменённый последним");
+
+    let now = Timestamp::from_unix_millis(1_760_000_001_000);
+    let reopened: Vec<Closing> = Closing::live(&both, q)
+        .filter_map(|closing| closing.reopen(now))
+        .collect();
+    assert_eq!(reopened.len(), 2, "открылся не весь квартал");
+    assert!(
+        Closing::current(&reopened, q).is_none(),
+        "квартал остался закрытым"
+    );
+
+    let back = reopened
+        .iter()
+        .find(|closing| closing.id() == shown.id())
+        .expect("снимок на экране")
+        .restore(&reopened, Timestamp::from_unix_millis(1_760_000_002_000))
+        .expect("возвращён");
+    let after: Vec<Closing> = reopened
+        .iter()
+        .map(|closing| {
+            if closing.id() == back.id() {
+                back.clone()
+            } else {
+                closing.clone()
+            }
+        })
+        .collect();
+    assert_eq!(
+        Closing::current(&after, q).map(Closing::id),
+        Some(shown.id()),
+        "вернулся не тот снимок"
+    );
+    assert_eq!(Closing::live(&after, q).count(), 1);
+
+    // Одинаковые числа — один расчёт, слов нет.
+    let mut same = laptop.clone();
+    same.meta = RecordMeta::new(Timestamp::from_unix_millis(1_760_000_000_700));
+    assert!(Closing::differing(&[laptop.clone(), same], q).is_empty());
+}

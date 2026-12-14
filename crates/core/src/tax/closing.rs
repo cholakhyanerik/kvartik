@@ -210,10 +210,37 @@ impl Closing {
     /// больше одного, когда квартал закрыли на двух устройствах и слили
     /// копии (задача 41).
     pub fn current(closings: &[Closing], quarter: Quarter) -> Option<&Closing> {
+        Self::live(closings, quarter).max_by_key(|closing| closing.modified())
+    }
+
+    /// Все живые снимки квартала `quarter` (задача 174): «Открыть снова»
+    /// открывает квартал — помечает их все, — а не только тот, что на экране:
+    /// иначе квартал, закрытый на двух устройствах, оставался бы закрытым
+    /// снимком другого и открывался бы вторым нажатием.
+    pub fn live(closings: &[Closing], quarter: Quarter) -> impl Iterator<Item = &Closing> {
         closings
             .iter()
-            .filter(|closing| !closing.is_deleted() && closing.quarter() == quarter)
-            .max_by_key(|closing| closing.modified())
+            .filter(move |closing| !closing.is_deleted() && closing.quarter() == quarter)
+    }
+
+    /// Квартал закрыт разными расчётами (задача 174): живых снимков больше
+    /// одного, и числа у них не одни и те же — его закрыли на двух
+    /// устройствах по разным данным. Окно называет их налоги; одинаковые
+    /// снимки — один расчёт, и слов о них нет.
+    pub fn differing(closings: &[Closing], quarter: Quarter) -> Vec<&Closing> {
+        let mut live: Vec<&Closing> = Self::live(closings, quarter).collect();
+        live.sort_by_key(|closing| (closing.modified(), closing.id()));
+        let mut distinct: Vec<&Closing> = Vec::new();
+        for closing in live {
+            if !distinct.iter().any(|known| known.data == closing.data) {
+                distinct.push(closing);
+            }
+        }
+        if distinct.len() > 1 {
+            distinct
+        } else {
+            Vec::new()
+        }
     }
 
     /// Постоянный идентификатор.

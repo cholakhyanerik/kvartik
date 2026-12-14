@@ -125,9 +125,11 @@ fn merged<T: Stored>(
         }],
     )
     .expect("слито");
+    // Под идентификатором записи: развилка документа (задача 174) ложится
+    // своим.
     let written = merge
         .writes()
-        .next()
+        .find(|entry| entry.meta().id() == stored.meta().id())
         .map(|entry| decode(&entry.stored()).expect("слитое читается"));
     (written, (merge.added(), merge.updated(), merge.unchanged()))
 }
@@ -289,14 +291,30 @@ fn deleted_on_one_and_changed_on_the_other_stays_deleted_with_the_change() {
     }
 }
 
+/// Оплата версии до 33 — без идентификатора и момента: так её записали
+/// прежние версии (задача 174).
+fn without_payment_moments(document: &Document) -> Document {
+    let mut text = encode(document);
+    for payment in document.received() {
+        text = text.replace(&format!(r#","id":"{}""#, payment.id), "");
+        if let Some(changed) = payment.changed {
+            text = text.replace(&format!(r#","changed":{}"#, changed.unix_millis()), "");
+        }
+    }
+    decode(&text).expect("оплата без момента читается")
+}
+
 /// Записи без моментов полей — прежних версий — сливаются, как прежде:
-/// целиком поздняя.
+/// целиком поздняя, и оплата версии до 33 — тоже. А оплата с моментом
+/// (версии 33) остаётся и у такой записи: другая сторона её не видела
+/// (задача 174).
 #[test]
 fn records_without_moments_merge_whole() {
     let start = issued();
-    let phone = paid(&start, 3_000);
+    let phone = without_payment_moments(&paid(&start, 3_000));
     let computer = settled(&start, 4_000);
     assert!(phone.meta().edits().is_none() && computer.meta().edits().is_none());
+    assert!(phone.received()[0].changed.is_none());
 
     let (written, counts) = merged(KINDS, &phone, &computer);
     assert_eq!(counts, (0, 1, 0));
@@ -307,6 +325,22 @@ fn records_without_moments_merge_whole() {
     );
     let (written, counts) = merged(KINDS, &computer, &phone);
     assert_eq!((written, counts), (None, (0, 0, 1)));
+
+    let phone = paid(&start, 3_000);
+    for (stored, incoming) in [(&phone, &computer), (&computer, &phone)] {
+        let (written, _) = merged(KINDS, stored, incoming);
+        let result = written.unwrap_or_else(|| stored.clone());
+        assert_eq!(
+            result.payments(),
+            phone.payments(),
+            "оплата с моментом пропала"
+        );
+        assert_eq!(
+            result.settlement(),
+            computer.settlement(),
+            "отметка пропала"
+        );
+    }
 }
 
 /// Проба: запись, которую её вид не читает, если оба поля `data` — единицы.
@@ -561,9 +595,11 @@ fn currency_and_prices_of_a_draft_merge_together() {
     );
 }
 
-/// Два выпуска одного черновика на двух устройствах (ревью 0.0.171) — целиком
-/// поздний: реквизиты и номер одного выпуска со строками другого — выпущенный
-/// документ, которого никто не выпускал.
+/// Два выпуска одного черновика на двух устройствах (ревью 0.0.171) не
+/// смешиваются: реквизиты и номер одного выпуска со строками другого —
+/// выпущенный документ, которого никто не выпускал. С задачи 174 остаются
+/// оба: под идентификатором черновика — один целиком, другой — развилкой
+/// (`backup::devices`); здесь — что запись черновика — один выпуск целиком.
 #[test]
 fn two_issues_of_one_draft_are_not_mixed() {
     let client = client();
@@ -590,11 +626,17 @@ fn two_issues_of_one_draft_are_not_mixed() {
             .issue(&[], 0, Some(&profile), Some(None), &client, at(2_000))
             .expect("выпущен"),
     );
+    let mut kept = Vec::new();
     for (stored, incoming) in [(&computer, &phone), (&phone, &computer)] {
         let (written, _) = merged(KINDS, stored, incoming);
         let result = written.unwrap_or_else(|| stored.clone());
-        assert_eq!(result, computer, "выпуски смешались");
+        assert!(result == computer || result == phone, "выпуски смешались");
+        kept.push(result);
     }
+    assert_eq!(
+        kept[0], kept[1],
+        "под черновиком на двух устройствах — разные выпуски"
+    );
 }
 
 /// Повтор, сдвинутый при открытии программы, пишется без моментов полей

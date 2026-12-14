@@ -499,7 +499,7 @@ struct MetaOnly {
 
 /// Момент изменения записи из её текста, не разбирая остального; `None` —
 /// не читается так.
-fn peek(text: &str) -> Result<Option<RecordMeta>, FormatError> {
+pub(super) fn peek(text: &str) -> Result<Option<RecordMeta>, FormatError> {
     let (_, record) = split_raw(text)?;
     Ok(serde_json::from_str::<MetaOnly>(record.get())
         .ok()

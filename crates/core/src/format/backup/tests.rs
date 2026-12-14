@@ -56,13 +56,13 @@ const TAG_ID: &str = "92d87e64-1ccb-46d0-93d7-917b1e773af5";
 /// Запись `note` в базе — в конверте текущей версии, как её кладёт
 /// хранилище.
 const STORED_NOTE: &str = concat!(
-    r#"{"format_version":32,"record":{"meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","#,
+    r#"{"format_version":33,"record":{"meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","#,
     r#""modified":1760000000000,"deleted":null},"text":"Ереван ֏"}}"#
 );
 
 /// Запись `tag` в базе: удалена.
 const STORED_TAG: &str = concat!(
-    r#"{"format_version":32,"record":{"meta":{"id":"92d87e64-1ccb-46d0-93d7-917b1e773af5","#,
+    r#"{"format_version":33,"record":{"meta":{"id":"92d87e64-1ccb-46d0-93d7-917b1e773af5","#,
     r#""modified":1760000000500,"deleted":1760000000500}}}"#
 );
 
@@ -923,10 +923,7 @@ const SAMPLE_SEALED_V31: &str = concat!(
     r#""data":"yMnKy8zNzs/Q0dLT1NXW19jZ2ts="}"#
 );
 
-/// Открытый текст копии текущей версии 32 — так её пишет эта программа,
-/// до сжатия. Выписан человеком: от версии 31 отличается номером версии
-/// и версией программы в шапке — ՍՊԸ в окне, конец связи и названные виды
-/// (задача 148, этап 5а) текста копии не меняют.
+/// Открытый текст копии версии 32 — так её писала 0.0.263.
 const SAMPLE_PLAIN_V32: &str = concat!(
     r#"{"file":"kvartik-backup","format_version":32,"app_version":"0.0.263","created":1760270400000,"#,
     r#""records":["#,
@@ -937,8 +934,7 @@ const SAMPLE_PLAIN_V32: &str = concat!(
     r#"]}"#
 );
 
-/// Тот же текст, сжатый, как образцы версий 6–31, модулем `zlib` Python
-/// (`compressobj(9, DEFLATED, -15)`), а не этим кодом (2026-12-09).
+/// Тот же текст, сжатый модулем `zlib` Python (2026-12-09).
 const SAMPLE_PACKED_V32: &str = concat!(
     "dY5NasMwEIWvUmYtBf3YVuyrlFJkaVSEf2QUJRSMoDfoqvcohS57B3fT89QuJCWLvM3Ae29mvhmc7xEa6E46Jt/RVpvuOAEBF+Kg",
     "0+MJ48GHERopCOhp+jeA7dhOVHLtmog6oYWGq4oJxQq2iUBEE6I9QHM/Q+fHtQBjSAjnBJoZBkx6m35LmdsbqUtBy5YjLYyytNai",
@@ -946,8 +942,7 @@ const SAMPLE_PACKED_V32: &str = concat!(
     "UlK78gZPecVz5eecH/Iv",
 );
 
-/// Файл копии версии 32 — с теми же солью, вектором и «шифротекстом», что
-/// у образцов прошлых версий.
+/// Файл копии версии 32.
 const SAMPLE_SEALED_V32: &str = concat!(
     r#"{"file":"kvartik-backup","format_version":32,"app_version":"0.0.263","created":1760270400000,"#,
     r#""kdf":{"name":"PBKDF2-SHA256","iterations":600000,"salt":"AAECAwQFBgcICQoLDA0ODw=="},"#,
@@ -955,9 +950,51 @@ const SAMPLE_SEALED_V32: &str = concat!(
     r#""data":"yMnKy8zNzs/Q0dLT1NXW19jZ2ts="}"#
 );
 
+/// Открытый текст копии текущей версии 33 — так её пишет эта программа,
+/// до сжатия. Выписан человеком: от версии 32 отличается номером версии
+/// и версией программы в шапке — оплаты с идентификаторами, развилка
+/// и объединение списков (задача 174) текста этих записей не меняют.
+const SAMPLE_PLAIN_V33: &str = concat!(
+    r#"{"file":"kvartik-backup","format_version":33,"app_version":"0.0.285","created":1760270400000,"#,
+    r#""records":["#,
+    r#"{"kind":"note","record":{"meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","#,
+    r#""modified":1760000000000,"deleted":null},"text":"Ереван ֏"}},"#,
+    r#"{"kind":"tag","record":{"meta":{"id":"92d87e64-1ccb-46d0-93d7-917b1e773af5","#,
+    r#""modified":1760000000500,"deleted":1760000000500}}}"#,
+    r#"]}"#
+);
+
+/// Тот же текст, сжатый, как образцы версий 6–32, модулем `zlib` Python
+/// (`compressobj(9, DEFLATED, -15)`), а не этим кодом (2026-12-14).
+const SAMPLE_PACKED_V33: &str = concat!(
+    "dY5NasMwEIWvUmYtBf3Ylu2rlBJkaVSEf1GUEDCC3qCr3qMUuuwd3E3PU7uQlCzyNgPvvZn5ZnC+Q6ihPekQfUsbbdrjBATcGHod",
+    "9ycMBz8OUEtJQE/TvwFsx3aizNeuCagjWqi5KphQLGObCAQ0Y7AHqB9naP2wFmAYI8IlgXqGHqPept9S5kojdS5o3nCkmVGWVlo0",
+    "tMDMcSuNaLhet/vReucvD68iYLHDP5Dh2HWJQMRzXM8ub98vy+fysbwvXw8/r5ASuQJF/XyfpxK2VFhklBvT0KywjFbSKlpxtQIq",
+    "JbXL7/DkNzw3fkrpKf0C",
+);
+
+/// Файл копии версии 33 — с теми же солью, вектором и «шифротекстом», что
+/// у образцов прошлых версий.
+const SAMPLE_SEALED_V33: &str = concat!(
+    r#"{"file":"kvartik-backup","format_version":33,"app_version":"0.0.285","created":1760270400000,"#,
+    r#""kdf":{"name":"PBKDF2-SHA256","iterations":600000,"salt":"AAECAwQFBgcICQoLDA0ODw=="},"#,
+    r#""cipher":{"name":"AES-256-GCM","iv":"ZGVmZ2hpamtsbW5v"},"#,
+    r#""data":"yMnKy8zNzs/Q0dLT1NXW19jZ2ts="}"#
+);
+
 /// Шапка копии, которую пишет эта программа.
 fn sample_header() -> Header {
-    Header::new("0.0.263", at(1_760_270_400_000))
+    Header::new("0.0.285", at(1_760_270_400_000))
+}
+
+/// Шапка образца версии 32: так её писала 0.0.263.
+fn header_v32() -> Header {
+    Header {
+        format_version: 32,
+        app_version: "0.0.263".to_owned(),
+        created: at(1_760_270_400_000),
+        part: None,
+    }
 }
 
 /// Шапка образца версии 31: так её писала 0.0.259.
@@ -1275,7 +1312,11 @@ fn sample_lock() -> Lock {
 }
 
 fn sealed_sample() -> Sealed {
-    open(SAMPLE_SEALED_V32).expect("образец файла копии открывается")
+    open(SAMPLE_SEALED_V33).expect("образец файла копии открывается")
+}
+
+fn sealed_sample_v32() -> Sealed {
+    open(SAMPLE_SEALED_V32).expect("образец файла копии версии 32 открывается")
 }
 
 fn sealed_sample_v31() -> Sealed {
@@ -1386,7 +1427,12 @@ fn sealed_sample_v5() -> Sealed {
     open(SAMPLE_SEALED_V5).expect("образец файла копии версии 5 открывается")
 }
 
-/// Сжатый текст образца версии 32 — так его отдаёт расшифровка.
+/// Сжатый текст образца версии 33 — так его отдаёт расшифровка.
+fn packed_sample_v33() -> Vec<u8> {
+    base64::decode(SAMPLE_PACKED_V33).expect("образец — base64")
+}
+
+/// Сжатый текст образца версии 32 — так его отдавала расшифровка 0.0.263.
 fn packed_sample_v32() -> Vec<u8> {
     base64::decode(SAMPLE_PACKED_V32).expect("образец — base64")
 }
@@ -1563,11 +1609,11 @@ fn stored_pair() -> [Raw<'static>; 2] {
 /// же значений — слово в слово образец. Поменялась запись — это новая
 /// версия формата (Правило 5), а не правка образца.
 #[test]
-fn sealed_sample_v32_is_pinned() {
+fn sealed_sample_v33_is_pinned() {
     let sealed = sealed_sample();
     assert_eq!(sealed.header(), &sample_header());
-    assert_eq!(sealed.header().format_version(), 32);
-    assert_eq!(sealed.header().app_version(), "0.0.263");
+    assert_eq!(sealed.header().format_version(), 33);
+    assert_eq!(sealed.header().app_version(), "0.0.285");
     assert_eq!(sealed.header().created(), at(1_760_270_400_000));
     assert_eq!(sealed.lock(), &sample_lock());
     assert_eq!(sealed.ciphertext(), (200..220).collect::<Vec<u8>>());
@@ -1577,7 +1623,7 @@ fn sealed_sample_v32_is_pinned() {
             &sample_lock(),
             &(200..220).collect::<Vec<u8>>()
         ),
-        SAMPLE_SEALED_V32
+        SAMPLE_SEALED_V33
     );
 }
 
@@ -1617,6 +1663,7 @@ fn older_sealed_samples_still_open() {
         (sealed_sample_v29(), header_v29()),
         (sealed_sample_v30(), header_v30()),
         (sealed_sample_v31(), header_v31()),
+        (sealed_sample_v32(), header_v32()),
     ] {
         assert_eq!(sealed.header(), &header);
         assert_eq!(sealed.lock(), &sample_lock());
@@ -1628,9 +1675,9 @@ fn older_sealed_samples_still_open() {
 /// а запись тех же записей — слово в слово образец; сжатое [`pack`]
 /// разжимается в тот же текст.
 #[test]
-fn plain_sample_v32_is_pinned() {
+fn plain_sample_v33_is_pinned() {
     let entries =
-        read(KINDS_UNDER_TEST, &sealed_sample(), &packed_sample_v32()).expect("образец читается");
+        read(KINDS_UNDER_TEST, &sealed_sample(), &packed_sample_v33()).expect("образец читается");
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].kind(), "note");
     assert_eq!(entries[0].meta().id().to_string(), NOTE_ID);
@@ -1640,11 +1687,11 @@ fn plain_sample_v32_is_pinned() {
     assert_eq!(entries[1].kind(), "tag");
     assert_eq!(entries[1].meta().deleted(), Some(at(1_760_000_000_500)));
     assert_eq!(entries[1].stored(), STORED_TAG);
-    assert_eq!(plaintext(&sample_header(), &entries), SAMPLE_PLAIN_V32);
+    assert_eq!(plaintext(&sample_header(), &entries), SAMPLE_PLAIN_V33);
     let packed = pack(&sample_header(), &entries);
     assert_eq!(
         unpack(&packed, MAX_PLAIN_BYTES).ok().as_deref(),
-        Some(SAMPLE_PLAIN_V32.as_bytes())
+        Some(SAMPLE_PLAIN_V33.as_bytes())
     );
 }
 
@@ -1917,6 +1964,16 @@ fn older_plain_samples_still_read() {
         .expect("образец версии 31 читается");
     let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
     assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 31");
+    assert_eq!(
+        unpack(&packed_sample_v32(), MAX_PLAIN_BYTES)
+            .ok()
+            .as_deref(),
+        Some(SAMPLE_PLAIN_V32.as_bytes())
+    );
+    let entries = read(KINDS_UNDER_TEST, &sealed_sample_v32(), &packed_sample_v32())
+        .expect("образец версии 32 читается");
+    let stored: Vec<String> = entries.iter().map(Entry::stored).collect();
+    assert_eq!(stored, [STORED_NOTE, STORED_TAG], "версия 32");
 }
 
 /// Записи базы версии 1 собираются в копию текущей версии.
@@ -1933,7 +1990,7 @@ fn records_of_version_1_go_into_a_current_backup() {
     assert_eq!(collected.unreadable(), [] as [String; 0]);
     assert_eq!(
         plaintext(&sample_header(), collected.entries()),
-        SAMPLE_PLAIN_V32
+        SAMPLE_PLAIN_V33
     );
 }
 
@@ -1972,7 +2029,7 @@ fn empty_base_makes_an_empty_backup() {
     let text = plaintext(&sample_header(), collected.entries());
     assert_eq!(
         text,
-        r#"{"file":"kvartik-backup","format_version":32,"app_version":"0.0.263","created":1760270400000,"records":[]}"#
+        r#"{"file":"kvartik-backup","format_version":33,"app_version":"0.0.285","created":1760270400000,"records":[]}"#
     );
     let packed = pack(&sample_header(), collected.entries());
     let entries = read(&[], &sealed_sample(), &packed).expect("пустая копия читается");
@@ -2056,8 +2113,8 @@ fn open_tells_foreign_newer_and_damaged_apart() {
     for text in [
         format!(r#"{{"file":"kvartik-backup","format_version":{next}}}"#),
         format!(r#"{{"format_version":{next},"file":"kvartik-backup","wings":{{"left":1}}}}"#),
-        SAMPLE_SEALED_V32.replace(
-            r#""format_version":32"#,
+        SAMPLE_SEALED_V33.replace(
+            r#""format_version":33"#,
             &format!(r#""format_version":{next}"#),
         ),
     ] {
@@ -2068,26 +2125,26 @@ fn open_tells_foreign_newer_and_damaged_apart() {
     let mut cases = vec![
         // Метка своя, а версии нет — своя копия, но испорченная.
         r#"{"file":"kvartik-backup"}"#.to_owned(),
-        SAMPLE_SEALED_V32[..SAMPLE_SEALED_V32.len() / 2].to_owned(),
-        SAMPLE_SEALED_V32[..SAMPLE_SEALED_V32.len() - 1].to_owned(),
+        SAMPLE_SEALED_V33[..SAMPLE_SEALED_V33.len() / 2].to_owned(),
+        SAMPLE_SEALED_V33[..SAMPLE_SEALED_V33.len() - 1].to_owned(),
         SAMPLE_SEALED_V1[..SAMPLE_SEALED_V1.len() / 2].to_owned(),
-        format!("{SAMPLE_SEALED_V32} хвост"),
-        SAMPLE_SEALED_V32.replace(r#""format_version":32"#, r#""format_version":0"#),
-        SAMPLE_SEALED_V32.replace(r#""format_version":32"#, r#""format_version":"2""#),
-        SAMPLE_SEALED_V32.replace(r#""data""#, r#""extra":1,"data""#),
-        SAMPLE_SEALED_V32.replace("PBKDF2-SHA256", "PBKDF2-SHA1"),
-        SAMPLE_SEALED_V32.replace("AES-256-GCM", "AES-256-CBC"),
-        SAMPLE_SEALED_V32.replace("600000", "0"),
-        SAMPLE_SEALED_V32.replace("600000", "10000001"),
-        SAMPLE_SEALED_V32.replace("AAECAwQFBgcICQoLDA0ODw==", "AAECAwQFBgcICQoLDA0O"),
-        SAMPLE_SEALED_V32.replace("AAECAwQFBgcICQoLDA0ODw==", "не base64"),
-        SAMPLE_SEALED_V32.replace("ZGVmZ2hpamtsbW5v", "ZGVmZ2hpamtsbW5vcA=="),
-        SAMPLE_SEALED_V32.replace("yMnKy8zNzs/Q0dLT1NXW19jZ2ts=", "yMnKy8zNzs/Q0dLT1NXW"),
-        SAMPLE_SEALED_V32.replace("yMnKy8zNzs/Q0dLT1NXW19jZ2ts=", "yMnK\ny8zN"),
-        SAMPLE_SEALED_V32.replace(r#""0.0.263""#, r#""<b>0.0.12</b>""#),
-        SAMPLE_SEALED_V32.replace(r#""0.0.263""#, r#""""#),
-        SAMPLE_SEALED_V32.replace("1760270400000", "8640000000000001"),
-        SAMPLE_SEALED_V32.replace(
+        format!("{SAMPLE_SEALED_V33} хвост"),
+        SAMPLE_SEALED_V33.replace(r#""format_version":33"#, r#""format_version":0"#),
+        SAMPLE_SEALED_V33.replace(r#""format_version":33"#, r#""format_version":"2""#),
+        SAMPLE_SEALED_V33.replace(r#""data""#, r#""extra":1,"data""#),
+        SAMPLE_SEALED_V33.replace("PBKDF2-SHA256", "PBKDF2-SHA1"),
+        SAMPLE_SEALED_V33.replace("AES-256-GCM", "AES-256-CBC"),
+        SAMPLE_SEALED_V33.replace("600000", "0"),
+        SAMPLE_SEALED_V33.replace("600000", "10000001"),
+        SAMPLE_SEALED_V33.replace("AAECAwQFBgcICQoLDA0ODw==", "AAECAwQFBgcICQoLDA0O"),
+        SAMPLE_SEALED_V33.replace("AAECAwQFBgcICQoLDA0ODw==", "не base64"),
+        SAMPLE_SEALED_V33.replace("ZGVmZ2hpamtsbW5v", "ZGVmZ2hpamtsbW5vcA=="),
+        SAMPLE_SEALED_V33.replace("yMnKy8zNzs/Q0dLT1NXW19jZ2ts=", "yMnKy8zNzs/Q0dLT1NXW"),
+        SAMPLE_SEALED_V33.replace("yMnKy8zNzs/Q0dLT1NXW19jZ2ts=", "yMnK\ny8zN"),
+        SAMPLE_SEALED_V33.replace(r#""0.0.285""#, r#""<b>0.0.12</b>""#),
+        SAMPLE_SEALED_V33.replace(r#""0.0.285""#, r#""""#),
+        SAMPLE_SEALED_V33.replace("1760270400000", "8640000000000001"),
+        SAMPLE_SEALED_V33.replace(
             r#","cipher":{"name":"AES-256-GCM","iv":"ZGVmZ2hpamtsbW5v"}"#,
             "",
         ),
@@ -2111,27 +2168,27 @@ fn open_tells_foreign_newer_and_damaged_apart() {
 #[test]
 fn read_is_all_or_nothing() {
     let sealed = sealed_sample();
-    let second_note = SAMPLE_PLAIN_V32.replace(
+    let second_note = SAMPLE_PLAIN_V33.replace(
         r#"]}"#,
         &format!(
             r#",{{"kind":"note","record":{{"meta":{{"id":"{NOTE_ID}","modified":1,"deleted":null}},"text":""}}}}]}}"#
         ),
     );
     let mut cases = vec![
-        SAMPLE_PLAIN_V32.replace(r#""0.0.263""#, r#""0.0.26""#),
-        SAMPLE_PLAIN_V32.replace("1760270400000", "1760270400001"),
-        SAMPLE_PLAIN_V32.replace(r#""file":"kvartik-backup""#, r#""file":"other""#),
-        SAMPLE_PLAIN_V32.replace(r#""format_version":32"#, r#""format_version":1"#),
+        SAMPLE_PLAIN_V33.replace(r#""0.0.285""#, r#""0.0.26""#),
+        SAMPLE_PLAIN_V33.replace("1760270400000", "1760270400001"),
+        SAMPLE_PLAIN_V33.replace(r#""file":"kvartik-backup""#, r#""file":"other""#),
+        SAMPLE_PLAIN_V33.replace(r#""format_version":33"#, r#""format_version":1"#),
         // Шапка внутри — версии 1, а снаружи — текущей: подмена версии.
-        SAMPLE_PLAIN_V1.replace(r#""0.0.8""#, r#""0.0.263""#),
-        SAMPLE_PLAIN_V32.replace(r#""kind":"tag""#, r#""kind":"unicorn""#),
-        SAMPLE_PLAIN_V32.replace(r#""text":"Ереван ֏""#, r#""text":7"#),
-        SAMPLE_PLAIN_V32.replace(r#""text":"Ереван ֏""#, r#""text":"Ереван ֏","wings":2"#),
-        SAMPLE_PLAIN_V32.replace(r#""records""#, r#""extra":1,"records""#),
-        SAMPLE_PLAIN_V32.replace(r#"{"kind":"tag","#, r#"{"extra":1,"kind":"tag","#),
-        SAMPLE_PLAIN_V32.replace(r#""deleted":1760000000500"#, r#""deleted":1760000000501"#),
+        SAMPLE_PLAIN_V1.replace(r#""0.0.8""#, r#""0.0.285""#),
+        SAMPLE_PLAIN_V33.replace(r#""kind":"tag""#, r#""kind":"unicorn""#),
+        SAMPLE_PLAIN_V33.replace(r#""text":"Ереван ֏""#, r#""text":7"#),
+        SAMPLE_PLAIN_V33.replace(r#""text":"Ереван ֏""#, r#""text":"Ереван ֏","wings":2"#),
+        SAMPLE_PLAIN_V33.replace(r#""records""#, r#""extra":1,"records""#),
+        SAMPLE_PLAIN_V33.replace(r#"{"kind":"tag","#, r#"{"extra":1,"kind":"tag","#),
+        SAMPLE_PLAIN_V33.replace(r#""deleted":1760000000500"#, r#""deleted":1760000000501"#),
         second_note,
-        SAMPLE_PLAIN_V32[..SAMPLE_PLAIN_V32.len() - 2].to_owned(),
+        SAMPLE_PLAIN_V33[..SAMPLE_PLAIN_V33.len() - 2].to_owned(),
         "не JSON".to_owned(),
     ];
     cases.push(String::new());
@@ -2151,7 +2208,7 @@ fn read_is_all_or_nothing() {
     }
     // Версия 6 сжимает всегда: несжатый текст под её шапкой — порча, как
     // и сжатый обрезанный.
-    let unpacked = SAMPLE_PLAIN_V32.as_bytes();
+    let unpacked = SAMPLE_PLAIN_V33.as_bytes();
     let cut = packed_sample_v12();
     for opened in [unpacked, &cut[..cut.len() / 2], &[]] {
         if !matches!(
@@ -2849,7 +2906,7 @@ fn padding_inside_the_data_is_damage() {
     let piece = SLICE_BYTES / 4 * 4;
     let data = format!("{}QQ==QUFB", "A".repeat(piece - 4));
     let text = format!(
-        r#"{{"file":"kvartik-backup","format_version":32,"app_version":"0.0.263","created":1760270400000,"kdf":{{"name":"PBKDF2-SHA256","iterations":600000,"salt":"AAECAwQFBgcICQoLDA0ODw=="}},"cipher":{{"name":"AES-256-GCM","iv":"ZGVmZ2hpamtsbW5v"}},"data":"{data}"}}"#
+        r#"{{"file":"kvartik-backup","format_version":33,"app_version":"0.0.285","created":1760270400000,"kdf":{{"name":"PBKDF2-SHA256","iterations":600000,"salt":"AAECAwQFBgcICQoLDA0ODw=="}},"cipher":{{"name":"AES-256-GCM","iv":"ZGVmZ2hpamtsbW5v"}},"data":"{data}"}}"#
     );
     assert!(matches!(open(&text), Err(BackupError::Damaged(_))));
     let fine = text.replace("QQ==QUFB", "QUFBQUFB");
@@ -3046,7 +3103,7 @@ const IP_ID: &str = "5d0c2f7e-8a41-4e3b-9c6d-2b7a1f0e9d34";
 
 /// Запись ИП конторы в базе — в конверте текущей версии.
 const STORED_IP: &str = concat!(
-    r#"{"format_version":32,"record":{"meta":{"id":"5d0c2f7e-8a41-4e3b-9c6d-2b7a1f0e9d34","#,
+    r#"{"format_version":33,"record":{"meta":{"id":"5d0c2f7e-8a41-4e3b-9c6d-2b7a1f0e9d34","#,
     r#""modified":1762300000000,"deleted":null},"#,
     r#""base":"kvartik","profile":null,"name":{"hy":"","ru":"ИП Анна Акопян","en":""},"#,
     r#""tin":"99999990","added":"2026-11-05","added_at":null}}"#
@@ -3226,7 +3283,7 @@ const SAMPLE_PLAIN_FULL_V24: &str = concat!(
 /// записи конторы без метки, записи баз — с меткой своего ИП. Выписан
 /// человеком.
 const SAMPLE_PLAIN_FULL_V25: &str = concat!(
-    r#"{"file":"kvartik-backup","format_version":32,"app_version":"0.0.263","created":1760270400000,"#,
+    r#"{"file":"kvartik-backup","format_version":33,"app_version":"0.0.285","created":1760270400000,"#,
     r#""records":["#,
     r#"{"kind":"ip","record":{"meta":{"id":"5d0c2f7e-8a41-4e3b-9c6d-2b7a1f0e9d34","#,
     r#""modified":1762300000000,"deleted":null},"#,
@@ -3504,7 +3561,7 @@ fn full_backup_structure_is_checked() {
         ),
         (
             "метка в копии одного ИП",
-            SAMPLE_PLAIN_V32.replace(
+            SAMPLE_PLAIN_V33.replace(
                 r#"{"kind":"tag","#,
                 r#"{"kind":"tag","base":"5d0c2f7e-8a41-4e3b-9c6d-2b7a1f0e9d34","#,
             ),
@@ -3617,7 +3674,7 @@ fn a_pro_key_sits_in_the_office_of_a_full_backup() {
         ),
         (
             "ключ рядом с записями без меток",
-            with_key(SAMPLE_PLAIN_V32, ""),
+            with_key(SAMPLE_PLAIN_V33, ""),
         ),
     ] {
         if !matches!(
@@ -3802,7 +3859,7 @@ fn a_copy_over_the_limit_goes_in_parts() {
         if header.part() != Some(Part { copy, number, of }) {
             wrong.push(format!("часть {number}: шапка {:?}", header.part()));
         }
-        if header.app_version() != "0.0.263" || header.created() != sample_header().created() {
+        if header.app_version() != "0.0.285" || header.created() != sample_header().created() {
             wrong.push(format!("часть {number}: шапка не той копии"));
         }
         let shared: Vec<&str> = records
@@ -3899,7 +3956,7 @@ fn part_is_in_both_headers() {
     assert_eq!(
         file,
         concat!(
-            r#"{"file":"kvartik-backup","format_version":32,"app_version":"0.0.263","created":1760270400000,"#,
+            r#"{"file":"kvartik-backup","format_version":33,"app_version":"0.0.285","created":1760270400000,"#,
             r#""part":{"copy":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","number":2,"of":3},"#,
             r#""kdf":{"name":"PBKDF2-SHA256","iterations":600000,"salt":"AAECAwQFBgcICQoLDA0ODw=="},"#,
             r#""cipher":{"name":"AES-256-GCM","iv":"ZGVmZ2hpamtsbW5v"},"#,
@@ -3913,7 +3970,7 @@ fn part_is_in_both_headers() {
         .entries;
     let text = plaintext(&header, &entries);
     assert!(text.starts_with(concat!(
-        r#"{"file":"kvartik-backup","format_version":32,"app_version":"0.0.263","created":1760270400000,"#,
+        r#"{"file":"kvartik-backup","format_version":33,"app_version":"0.0.285","created":1760270400000,"#,
         r#""part":{"copy":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","number":2,"of":3},"records":["#
     )));
     let read_back = read(KINDS_UNDER_TEST, &sealed, &pack(&header, &entries)).expect("читается");
@@ -3971,8 +4028,8 @@ fn a_wrong_part_is_damage() {
             r#""part":{"copy":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","number":2,"of":3}"#,
             r#""part":7"#,
         ),
-        spoil(r#""format_version":32"#, r#""format_version":26"#),
-        spoil(r#""format_version":32"#, r#""format_version":1"#),
+        spoil(r#""format_version":33"#, r#""format_version":26"#),
+        spoil(r#""format_version":33"#, r#""format_version":1"#),
     ];
     let wrong: Vec<&String> = cases
         .iter()
@@ -4446,7 +4503,7 @@ fn the_first_pass_measures_a_base() {
             .plain_bytes()
     };
     let file_bytes =
-        file_text.len() - r#"{"format_version":32,"record":}"#.len() + RECORD_FRAME_BYTES;
+        file_text.len() - r#"{"format_version":33,"record":}"#.len() + RECORD_FRAME_BYTES;
     let mut wrong = Vec::new();
     if measured.records != [by("note"), by("tag")] || measured.files != [file_bytes] {
         wrong.push(format!(

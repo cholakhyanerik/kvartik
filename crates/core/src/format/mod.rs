@@ -217,7 +217,22 @@ use crate::model::record::RecordMeta;
 ///   новее себя, а не возьмут ՍՊԸ как своё — без формы в документе,
 ///   с годовыми платежами ԱՁ (ревью этапа 1), — и не назовут порчей документ
 ///   ՍՊԸ или запись работника.
-pub const FORMAT_VERSION: u32 = 32;
+/// - 33 (0.0.285) — слияние двух устройств без потерь (задача 174): у оплаты
+///   документа — идентификатор, момент правки и метка «убрана»
+///   (`{"date":…,"amount":…,"id":"…","changed":…,"removed":true}`,
+///   `model::document::Received`), у документа — поле `twin` (развилка:
+///   второй выпуск того же черновика, `Document::forked`), у записи книги
+///   файлов в данных — до `OperationData::MAX_STORED_ATTACHMENTS`. И новый
+///   смысл слияния без новых полей: два разных выпуска одного черновика
+///   остаются оба, оплаты и файлы записи книги объединяются
+///   (`backup::merge`). Записи версий 1–32 читаются как есть: оплата без
+///   идентификатора получает выведенный (`Received::legacy_id`; держит тест
+///   `legacy_payments_get_pinned_ids`), без момента — сливается по прежнему
+///   правилу. Версии до 0.0.285 копию, базу или код с записью версии 33
+///   назовут новее себя: иначе они слили бы по-старому и потеряли бы
+///   второй выпуск, оплату или файл снова (ловушка «Новая строка таблицы
+///   слияния — тоже подъём формата», `pitfalls/core.md`).
+pub const FORMAT_VERSION: u32 = 33;
 
 /// Первая версия формата: старше не бывает.
 pub(crate) const FIRST_VERSION: u32 = 1;
@@ -727,12 +742,22 @@ mod tests {
         r#"}}"#
     );
 
-    /// Та же запись в версии 32 — так её пишет эта программа. Выписана
-    /// человеком: версия 32 называет ՍՊԸ в окне, документ ՍՊԸ, виды работника
-    /// и зарплаты и конец связи (задача 148, этап 5а), а не эту запись,
-    /// и запись отличается только номером.
+    /// Та же запись в версии 32 — так её писали 0.0.263–0.0.284.
     const SAMPLE_V32: &str = concat!(
         r#"{"format_version":32,"record":{"#,
+        r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
+        r#""day":"2026-10-12","#,
+        r#""sum":{"minor":150000,"currency":"USD"},"#,
+        r#""rate":{"currency":"USD","per_unit_e4":3619300,"date":"2026-10-09","source":"central_bank"}"#,
+        r#"}}"#
+    );
+
+    /// Та же запись в версии 33 — так её пишет эта программа. Выписана
+    /// человеком: версия 33 называет оплаты с идентификаторами, развилку
+    /// документа и объединение списков при слиянии (задача 174), а не эту
+    /// запись, и запись отличается только номером.
+    const SAMPLE_V33: &str = concat!(
+        r#"{"format_version":33,"record":{"#,
         r#""meta":{"id":"0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a","modified":1760000000000,"deleted":null},"#,
         r#""day":"2026-10-12","#,
         r#""sum":{"minor":150000,"currency":"USD"},"#,
@@ -756,8 +781,8 @@ mod tests {
     /// значений — слово в слово образец. Поменялась запись — это новая
     /// версия формата с миграцией (Правило 5), а не правка образца.
     #[test]
-    fn sample_v32_is_pinned() {
-        let record: Probe = decode(SAMPLE_V32).expect("образец версии 32 читается");
+    fn sample_v33_is_pinned() {
+        let record: Probe = decode(SAMPLE_V33).expect("образец версии 33 читается");
         assert_eq!(
             record.meta.id().to_string(),
             "0f8c3a52-5b1e-4c7d-9a2b-6e4f1d3c2b1a"
@@ -770,14 +795,14 @@ mod tests {
         assert_eq!(record.day, day(2026, 10, 12));
         assert_eq!(record.sum, Money::new(150_000, Currency::Usd));
         assert_eq!(record.rate, probe().rate);
-        assert_eq!(encode(&record), SAMPLE_V32);
+        assert_eq!(encode(&record), SAMPLE_V33);
     }
 
-    /// Записи версий 1–31 читаются той же записью, а пишутся уже версией 32:
+    /// Записи версий 1–32 читаются той же записью, а пишутся уже версией 33:
     /// данные прошлых версий не теряются (Правило 2).
     #[test]
     fn older_samples_still_read() {
-        let current: Probe = decode(SAMPLE_V32).expect("образец версии 32 читается");
+        let current: Probe = decode(SAMPLE_V33).expect("образец версии 33 читается");
         let older = [
             (1, SAMPLE_V1),
             (2, SAMPLE_V2),
@@ -810,12 +835,13 @@ mod tests {
             (29, SAMPLE_V29),
             (30, SAMPLE_V30),
             (31, SAMPLE_V31),
+            (32, SAMPLE_V32),
         ];
         for (version, sample) in older {
             let old: Probe = decode(sample)
                 .unwrap_or_else(|error| panic!("образец версии {version}: {error:?}"));
             assert_eq!(old, current, "версия {version}");
-            assert_eq!(encode(&old), SAMPLE_V32, "версия {version}");
+            assert_eq!(encode(&old), SAMPLE_V33, "версия {version}");
         }
     }
 

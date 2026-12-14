@@ -193,6 +193,48 @@ impl Recurring {
             && self.next_date(source).is_some_and(|date| date <= today)
     }
 
+    /// Повторы, которые создают черновики (задача 174): по одному на счёт —
+    /// тот, что видно ([`Self::of`]), со счётчиком самого дальнего из живых
+    /// повторов этого счёта. Два живых повтора одного счёта бывают после
+    /// слияния копий двух устройств, где повтор запустили порознь, и оба
+    /// создавали бы черновик месяца: два счёта за ноябрь. Лишний живой
+    /// повтор лежит, как лежал, и черновиков не создаёт; счётчик — дальний,
+    /// чтобы месяц, черновик которого уже создал другой, не создать снова.
+    pub fn active(recurrings: &[Recurring]) -> Vec<Recurring> {
+        let mut sources: Vec<RecordId> = recurrings
+            .iter()
+            .filter(|recurring| !recurring.meta.is_deleted())
+            .map(|recurring| recurring.data.source)
+            .collect();
+        sources.sort();
+        sources.dedup();
+        sources
+            .into_iter()
+            .filter_map(|source| {
+                let mut chosen = Self::of(recurrings, source)?.clone();
+                let farthest = recurrings
+                    .iter()
+                    .filter(|recurring| {
+                        recurring.data.source == source && !recurring.meta.is_deleted()
+                    })
+                    .map(|recurring| recurring.data.next)
+                    .max()
+                    .unwrap_or(chosen.data.next);
+                chosen.data.next = chosen.data.next.max(farthest);
+                Some(chosen)
+            })
+            .collect()
+    }
+
+    /// Живые повторы счёта `source` — все (задача 174): «Остановить»
+    /// останавливает повтор счёта, а не одну из его записей, — иначе после
+    /// слияния двух устройств счёт повторялся бы вторым.
+    pub fn live(recurrings: &[Recurring], source: RecordId) -> impl Iterator<Item = &Recurring> {
+        recurrings.iter().filter(move |recurring| {
+            recurring.data.source == source && !recurring.meta.is_deleted()
+        })
+    }
+
     /// Повтор счёта `source` — живой или остановленный.
     pub fn of(recurrings: &[Recurring], source: RecordId) -> Option<&Recurring> {
         recurrings

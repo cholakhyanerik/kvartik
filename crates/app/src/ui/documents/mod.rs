@@ -348,8 +348,11 @@ pub(super) async fn read(documents: Documents, store: &Store, today: Option<Date
             return;
         }
     };
+    // Один повтор на счёт (задача 174): лишний живой после слияния двух
+    // устройств черновиков не создаёт.
+    let active = Recurring::active(&recurrings.records);
     let due = today.filter(|today| {
-        recurrings.records.iter().any(|recurring| {
+        active.iter().any(|recurring| {
             listed
                 .records
                 .iter()
@@ -392,7 +395,9 @@ async fn create_due(
     let now = clock::now();
     let mut writes = Writes::default();
     let (mut drafts, mut moved) = (Vec::new(), Vec::new());
-    for recurring in &recurrings {
+    // Черновик месяца — один на счёт (задача 174): повтор, который видно,
+    // со счётчиком дальнего из живых, а не каждый живой.
+    for recurring in &Recurring::active(&recurrings) {
         let Some(source) = documents.iter().find(|d| d.id() == recurring.data().source) else {
             continue;
         };
@@ -715,12 +720,33 @@ pub(super) const fn kind_key(kind: DocKind) -> Key {
 
 /// Название документа на языке окна: «Счёт № 2026-001» или «Счёт,
 /// черновик».
-fn title(lang: Lang, document: &Document) -> String {
+pub(super) fn title(lang: Lang, document: &Document) -> String {
     let kind = t(lang, kind_key(document.data().kind));
     match document.number() {
         Some(number) => fill(t(lang, Key::DocNumbered), &[kind, &number.to_string()]),
         None => fill(t(lang, Key::DocDraftTitle), &[kind]),
     }
+}
+
+/// Ссылки на карточки документов `linked` — «Счёт № 2026-001 на 100 000 ֏»
+/// (задача 174): выпуски одного черновика, счёт с актами больше суммы.
+/// Ссылками внутри плашки (`.notice` — сетка), каждая своей строкой.
+#[component]
+pub(super) fn DocLinks(lang: ReadSignal<Lang>, linked: Vec<Document>) -> impl IntoView {
+    linked
+        .into_iter()
+        .map(|document| {
+            let href = Screen::Document(document.id()).href();
+            let total = document.total().ok();
+            view! {
+                <a href=href>{move || {
+                    let lang = lang.get();
+                    let amount = total.map(|money| i18n::money(lang, money)).unwrap_or_default();
+                    fill(t(lang, Key::DocTwinLink), &[&title(lang, &document), &amount])
+                }}</a>
+            }
+        })
+        .collect_view()
 }
 
 /// Название в строке списка: у черновика — только вид документа,

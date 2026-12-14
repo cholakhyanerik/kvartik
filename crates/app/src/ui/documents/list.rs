@@ -193,6 +193,26 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
     // копий оставило оба документа.
     let repeated =
         Memo::new(move |_| documents.with(|list, _, _| Document::repeated_numbers(list)));
+    // Один черновик, выпущенный на двух устройствах (задача 174): оба выпуска
+    // остались, и окно называет их ссылками на карточки.
+    let twins = Memo::new(move |_| {
+        documents.with(|list, _, _| {
+            Document::issued_twice(list)
+                .into_iter()
+                .map(|group| group.into_iter().cloned().collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        })
+    });
+    // Акты больше счёта — после слияния двух устройств, где каждое выпустило
+    // свой акт (задача 174): доход по ним больше суммы счёта.
+    let over_acted = Memo::new(move |_| {
+        documents.with(|list, _, _| {
+            Document::over_acted(list)
+                .into_iter()
+                .map(|(invoice, over)| (invoice.clone(), over))
+                .collect::<Vec<_>>()
+        })
+    });
     // Живые клиенты — числом в строке «Клиенты» (задача 137); нет ни
     // одного — слова, что документ выписывается клиенту.
     let alive_clients = Memo::new(move |_| {
@@ -398,6 +418,32 @@ pub(super) fn DocList(ctx: Ctx) -> impl IntoView {
                 </a>
             </div>
         })}
+        {move || twins.get().into_iter().map(|group| {
+            let first = group.first().cloned();
+            view! {
+                <div class="notice" role="status">
+                    <p class="warning">{move || {
+                        let lang = lang.get();
+                        let named = first.as_ref().map(|first| title(lang, first)).unwrap_or_default();
+                        fill(t(lang, Key::DocsIssuedTwice), &[&named])
+                    }}</p>
+                    <p>{tr(lang, Key::DocsIssuedTwiceWhy)}</p>
+                    <DocLinks lang linked=group />
+                </div>
+            }
+        }).collect_view()}
+        {move || over_acted.get().into_iter().map(|(invoice, over)| {
+            let named = invoice.clone();
+            view! {
+                <div class="notice" role="status">
+                    <p class="warning">{move || {
+                        let lang = lang.get();
+                        fill(t(lang, Key::ActsOverInvoice), &[&title(lang, &named), &i18n::money(lang, over)])
+                    }}</p>
+                    <DocLinks lang linked=vec![invoice] />
+                </div>
+            }
+        }).collect_view()}
         {move || (documents.created.get() > 0).then(|| view! {
             <p role="status">
                 {move || {

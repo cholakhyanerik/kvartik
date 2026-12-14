@@ -99,6 +99,29 @@ pub(super) fn DocCard(
     let open = document.annulled().is_none();
     let covered = covered_by_act(ctx, &document);
     let staged = staged_acts(ctx, &document);
+    // Один черновик, выпущенный на двух устройствах (задача 174): остальные
+    // выпуски — ссылками; у акта — выпуски его счёта-основания (решение
+    // человека 2026-12-14: основание акта не переносится, а называется).
+    let twins = Memo::new(move |_| {
+        documents.with(|list, _, _| {
+            Document::twins_of(list, id)
+                .into_iter()
+                .filter(|twin| twin.id() != id)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
+    let basis_id = data.basis;
+    let basis_twins = Memo::new(move |_| {
+        basis_id.map_or_else(Vec::new, |basis| {
+            documents.with(|list, _, _| {
+                Document::twins_of(list, basis)
+                    .into_iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
     // Сколько дней до срока — у счёта, который ждёт оплаты и ещё не
     // просрочен: о просроченном говорит статус.
     let days_left = match (ctx.today, data.due) {
@@ -188,6 +211,24 @@ pub(super) fn DocCard(
         {move || staged.get().is_some_and(|staged| staged.acted.is_none()).then(|| view! {
             <p role="alert">{tr(lang, Key::DocActsMixed)}</p>
         })}
+        {move || {
+            let others = twins.get();
+            (!others.is_empty()).then(|| view! {
+                <div class="notice" role="status">
+                    <p class="warning">{tr(lang, Key::DocTwinHere)}</p>
+                    <DocLinks lang linked=others />
+                </div>
+            })
+        }}
+        {move || {
+            let issues = basis_twins.get();
+            (!issues.is_empty()).then(|| view! {
+                <div class="notice" role="status">
+                    <p class="warning">{tr(lang, Key::DocBasisTwice)}</p>
+                    <DocLinks lang linked=issues />
+                </div>
+            })
+        }}
         // Главное действие и «Создать акт» с «PDF» — одной панелью: на
         // телефоне карточка во весь экран, а панель — внизу, под пальцем
         // (стр. 17 «Kvartik Night», задача 168); на широком — под карточкой.
@@ -864,11 +905,14 @@ pub(super) fn DocActions(
         busy.set(true);
         failure.set(None);
         leptos::task::spawn_local(async move {
-            let outcome = stop_repeat(&store, recurring.id()).await;
+            let outcome = stop_repeat(&store, recurring.data().source).await;
             busy.set(false);
             match outcome {
-                Ok(Some(stopped)) => documents.put_recurring(stopped),
-                Ok(None) => {}
+                Ok(stopped) => {
+                    for stopped in stopped {
+                        documents.put_recurring(stopped);
+                    }
+                }
                 Err(problem) => failure.set(Some(problem)),
             }
         });
@@ -956,17 +1000,28 @@ pub(super) async fn start_repeat(
     Ok((recurring, drafts))
 }
 
-/// Остановить повтор — одной транзакцией. `Ok(None)` — уже остановлен.
-pub(super) async fn stop_repeat(store: &Store, id: RecordId) -> Result<Option<Recurring>, Problem> {
+/// Остановить повтор счёта `source` — все его живые записи, одной
+/// транзакцией (задача 174): после слияния двух устройств, где повтор
+/// запускали порознь, их две, и остановленная одна оставила бы счёт
+/// повторяться второй. Пусто — уже остановлен.
+pub(super) async fn stop_repeat(
+    store: &Store,
+    source: RecordId,
+) -> Result<Vec<Recurring>, Problem> {
     let tx = store.write()?;
-    let Some(recurring) = tx.get::<Recurring>(id).await? else {
-        return Ok(None);
-    };
-    let Some(stopped) = recurring.stop(clock::now()) else {
-        return Ok(None);
-    };
+    let recurrings = tx.list::<Recurring>().await?.records;
+    let now = clock::now();
     let mut writes = Writes::default();
-    writes.update(&recurring, &stopped);
+    let mut stopped = Vec::new();
+    for recurring in Recurring::live(&recurrings, source) {
+        if let Some(done) = recurring.stop(now) {
+            writes.update(recurring, &done);
+            stopped.push(done);
+        }
+    }
+    if stopped.is_empty() {
+        return Ok(stopped);
+    }
     tx.commit(writes).await?;
-    Ok(Some(stopped))
+    Ok(stopped)
 }

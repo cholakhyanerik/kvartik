@@ -2063,6 +2063,24 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
                         ],
                     )
                 }}</p>
+                // Файлов больше предела формы бывает только после слияния двух
+                // устройств (задача 174): запись их не теряет, а форма новый
+                // файл не кладёт, пока лишние не убраны.
+                {move || {
+                    let count = form.files.with(Vec::len);
+                    (count > OperationData::MAX_ATTACHMENTS).then(|| view! {
+                        <p class="warning">{move || {
+                            let lang = lang.get();
+                            fill(
+                                t(lang, Key::OpFilesMerged),
+                                &[
+                                    &i18n::integer(lang, count as i64),
+                                    &i18n::integer(lang, OperationData::MAX_ATTACHMENTS as i64),
+                                ],
+                            )
+                        }}</p>
+                    })
+                }}
                 <ul class="file-list">
                     <For each=move || form.files.get() key=|row| row.key let(row)>
                         <FileLine lang form links row />
@@ -2268,7 +2286,14 @@ fn FileLine(
                     }
                     .into_any()
                 }
-                None => view! { <span class="file-link">{name.clone()}</span> }.into_any(),
+                // Файла нет на этом устройстве — ещё не пришёл кодом файлов
+                // или не читается: убранный здесь, он может вернуться при
+                // обмене с устройства, где он есть (задача 174).
+                None => view! {
+                    <span class="file-link">{name.clone()}</span>
+                    <span class="hint">{tr(lang, Key::OpFileNotHere)}</span>
+                }
+                .into_any(),
             }}
             <span class="hint">{move || {
                 let lang = lang.get();
@@ -2369,7 +2394,13 @@ async fn save(
     let mut removed = Vec::new();
     for file in &saved.dropped {
         // Нечитаемое вложение убирать нечем: ссылка на него уходит из
-        // записи, а сама запись остаётся в базе как была.
+        // записи, а сама запись остаётся в базе как была. Файла, которого на
+        // этом устройстве нет (код изменений без кода файлов), — тоже: метку
+        // ставить не на чем, и при обмене с устройством, где он есть, он
+        // вернётся в запись; это форма говорит у такого файла
+        // (`Key::OpFileNotHere`, задача 174) — запретить уборку нельзя: файл,
+        // который не придёт никогда, иначе нельзя было бы убрать вовсе
+        // (второй проход ревью reviewer-data).
         match tx.get::<Attachment>(*file).await {
             Ok(Some(found)) => {
                 if let Some(gone) = found.remove(now) {

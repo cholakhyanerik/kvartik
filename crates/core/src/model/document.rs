@@ -95,6 +95,7 @@ use std::fmt;
 
 use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::activity::{ActivityCode, IncomeKind};
 use super::bank::BankAccount;
@@ -581,14 +582,97 @@ impl Issued {
 }
 
 /// Поступление оплаты по счёту: день и сумма в валюте счёта. Это деньги,
-/// а не доход для налога (шапка модуля).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+/// а не доход для налога (шапка модуля). Так его видит человек и окно;
+/// в данных оно лежит отметкой со своим идентификатором ([`Received`]).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Payment {
     /// День поступления.
     pub date: Date,
     /// Сумма — в младших единицах валюты счёта, больше нуля.
     pub amount: i64,
+}
+
+/// Поступление, как оно лежит в данных документа (с версии формата 33,
+/// задача 174): оплата со своим идентификатором, моментом последней правки
+/// и меткой «убрана». До неё оплаты лежали одним списком без
+/// идентификаторов, и из двух оплат одного счёта, отмеченных на двух
+/// устройствах между обменами, слияние оставляло одну (`format::fields`,
+/// шапка). Теперь список сливается объединением по идентификатору, а
+/// убранная оплата остаётся отметкой: слияние узнаёт, что её убрали, а не
+/// «не видело» (CLAUDE.md, «Записи не стираются»).
+///
+/// В данных — `{"date":"2026-11-05","amount":100000,"id":"…","changed":…}`,
+/// у убранной — ещё `"removed":true`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize)]
+pub struct Received {
+    /// День поступления.
+    pub date: Date,
+    /// Сумма — в младших единицах валюты счёта, больше нуля.
+    pub amount: i64,
+    /// Постоянный идентификатор поступления. У оплат версий до 33 его не
+    /// было — он выводится из документа, дня, суммы и порядкового номера
+    /// среди равных ([`Received::legacy_id`]): оба устройства дают одной
+    /// оплате один и тот же.
+    pub id: RecordId,
+    /// Когда оплату отметили, убрали или вернули в последний раз — момент
+    /// изменения документа той правки; `None` — оплата версии до 33: когда
+    /// её отметили, не узнать (слияние берёт для неё прежнее правило —
+    /// `format::fields`, «Списки»).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed: Option<Timestamp>,
+    /// Оплата убрана: отметка остаётся, а в оплатах её нет.
+    #[serde(skip_serializing_if = "is_false")]
+    pub removed: bool,
+}
+
+/// Флаг не поднят — для `skip_serializing_if` (serde зовёт его со ссылкой).
+const fn is_false(flag: &bool) -> bool {
+    !*flag
+}
+
+/// Поля поступления, как они лежат в данных, — до проверки: у версий до 33
+/// есть только день и сумма.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReceivedFields {
+    date: Date,
+    amount: i64,
+    #[serde(default)]
+    id: Option<RecordId>,
+    #[serde(default)]
+    changed: Option<Timestamp>,
+    #[serde(default)]
+    removed: bool,
+}
+
+impl Received {
+    /// Поступление как его видит человек.
+    pub const fn payment(&self) -> Payment {
+        Payment {
+            date: self.date,
+            amount: self.amount,
+        }
+    }
+
+    /// Идентификатор оплаты версии до 33 (задача 174): первые 16 байтов
+    /// SHA-256 от документа, дня, суммы и номера среди равных ей по дню
+    /// и сумме в списке — UUID версии 8 ([`RecordId::from_print`]). Оба
+    /// устройства дают одной оплате один и тот же, и объединение списков
+    /// не удваивает её. Договор между версиями: другие байты — другие
+    /// идентификаторы у прежних оплат, и слияние с копией, записанной
+    /// раньше, удвоило бы их (тест `legacy_payments_get_pinned_ids`).
+    pub fn legacy_id(document: RecordId, payment: Payment, ordinal: u32) -> RecordId {
+        let text = format!(
+            "kvartik payment {document} {} {} {ordinal}",
+            payment.date.iso(),
+            payment.amount
+        );
+        let print = Sha256::digest(text.as_bytes());
+        let mut head = [0_u8; 16];
+        head.copy_from_slice(&print[..16]);
+        RecordId::from_print(head)
+    }
 }
 
 /// Что в оплате, которую отмечают, похоже на опечатку ([`Document::doubts`]).
@@ -699,8 +783,15 @@ pub struct Document {
     /// у записей прежних версий, и правка документа его не теряет.
     #[serde(skip_serializing_if = "Option::is_none")]
     settlement: Option<Option<Settlement>>,
-    /// Поступления оплаты — только у выпущенного счёта, по дням.
-    payments: Vec<Payment>,
+    /// Поступления оплаты — только у выпущенного счёта, по дням, вместе
+    /// с убранными (с версии формата 33, [`Received`]).
+    payments: Vec<Received>,
+    /// Второй выпуск того же черновика на другом устройстве (с версии
+    /// формата 33, задача 174): идентификатор документа, под которым лежит
+    /// другой выпуск. Ставит только слияние ([`Document::forked`]); `None` —
+    /// документ не развилка.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    twin: Option<RecordId>,
 }
 
 /// Ключ есть — `Some` с его значением, и с `null` тоже; ключа нет — `None`
@@ -727,7 +818,12 @@ struct DocumentFields {
     /// не отмечен.
     #[serde(default, deserialize_with = "present")]
     settlement: Option<Option<Settlement>>,
-    payments: Vec<Payment>,
+    /// С версии формата 33 (задача 174) — с идентификаторами; у оплат
+    /// прежних версий их нет, и они выводятся ([`Received::legacy_id`]).
+    payments: Vec<ReceivedFields>,
+    /// С версии формата 33 (задача 174): у записей прежних — не развилка.
+    #[serde(default)]
+    twin: Option<RecordId>,
 }
 
 impl Stored for Document {
@@ -753,7 +849,9 @@ impl<'de> Deserialize<'de> for Document {
             signed,
             settlement,
             payments,
+            twin,
         } = DocumentFields::deserialize(deserializer)?;
+        let payments = received(meta.id(), payments);
         let fits = match &issued {
             None => {
                 annulled.is_none()
@@ -770,10 +868,9 @@ impl<'de> Deserialize<'de> for Document {
                     && signed.is_none_or(|day| data.kind == DocKind::Act && day >= data.date)
             }
         };
-        let payments_fit = payments.len() <= Document::MAX_PAYMENTS
-            && payments.iter().all(|payment| payment.amount > 0)
-            && payments.windows(2).all(|pair| pair[0].date <= pair[1].date);
-        if !fits || !payments_fit {
+        // Развилка — только у выпущенного и не на самого себя.
+        let twin_fits = twin.is_none_or(|twin| issued.is_some() && twin != meta.id());
+        if !fits || !payments_fit(&payments, &meta) || !twin_fits {
             return Err(de::Error::custom(
                 "состояние документа, которого команды не пишут",
             ));
@@ -786,6 +883,7 @@ impl<'de> Deserialize<'de> for Document {
             signed,
             settlement,
             payments,
+            twin,
         };
         // Сумма оплат помещается, как и сумма строк.
         document
@@ -795,9 +893,62 @@ impl<'de> Deserialize<'de> for Document {
     }
 }
 
+/// Поступления из данных: у оплат версий до 33 идентификатора нет — он
+/// выводится из документа `document`, дня, суммы и номера среди равных
+/// ([`Received::legacy_id`]).
+fn received(document: RecordId, fields: Vec<ReceivedFields>) -> Vec<Received> {
+    let mut seen: BTreeMap<Payment, u32> = BTreeMap::new();
+    fields
+        .into_iter()
+        .map(|field| {
+            let payment = Payment {
+                date: field.date,
+                amount: field.amount,
+            };
+            let ordinal = seen.entry(payment).or_insert(0);
+            let id = field
+                .id
+                .unwrap_or_else(|| Received::legacy_id(document, payment, *ordinal));
+            *ordinal += 1;
+            Received {
+                date: field.date,
+                amount: field.amount,
+                id,
+                changed: field.changed,
+                removed: field.removed,
+            }
+        })
+        .collect()
+}
+
+/// Годны ли поступления документа с общими полями `meta`: живых — не больше
+/// [`Document::MAX_PAYMENTS`], всех — не больше [`Document::MAX_RECEIVED`],
+/// суммы больше нуля, по дням, идентификаторы не повторяются, а момент
+/// правки — не позже изменения документа; убранная — с моментом: убирает
+/// её команда (Правило 13).
+fn payments_fit(payments: &[Received], meta: &RecordMeta) -> bool {
+    let alive = payments.iter().filter(|payment| !payment.removed).count();
+    let ids: std::collections::BTreeSet<RecordId> =
+        payments.iter().map(|payment| payment.id).collect();
+    alive <= Document::MAX_PAYMENTS
+        && payments.len() <= Document::MAX_RECEIVED
+        && ids.len() == payments.len()
+        && payments.iter().all(|payment| {
+            payment.amount > 0
+                && payment.changed.is_none_or(|at| at <= meta.modified())
+                && (!payment.removed || payment.changed.is_some())
+        })
+        && payments.windows(2).all(|pair| pair[0].date <= pair[1].date)
+}
+
 impl Document {
     /// Оплат — с запасом: счёт обычно оплачивают одним-двумя платежами.
     pub const MAX_PAYMENTS: usize = 100;
+
+    /// Отметок оплат вместе с убранными (задача 174): убранная остаётся
+    /// отметкой, а «Вернуть» её же и возвращает, поэтому отметки копятся,
+    /// только когда убирают разные оплаты.
+    pub const MAX_RECEIVED: usize = 2 * Self::MAX_PAYMENTS;
 
     /// Команда «новый черновик».
     pub fn create(data: DocumentData, now: Timestamp) -> Result<Self, DocError> {
@@ -810,6 +961,7 @@ impl Document {
             signed: None,
             settlement: Some(None),
             payments: Vec::new(),
+            twin: None,
         })
     }
 
@@ -951,6 +1103,123 @@ impl Document {
         Money::total(self.data.currency, totals)
     }
 
+    /// На сколько выпущенные действующие акты больше этого счёта (задача
+    /// 174): выпуск такого не пускает (`fits`), а два устройства, выпустившие
+    /// акты порознь, — дают, и доход в книге и налоге — сумма актов. `None` —
+    /// не больше, это не счёт или суммы в разных валютах (`acted`).
+    pub fn acted_over(&self, documents: &[Document]) -> Option<Money> {
+        if self.data.kind != DocKind::Invoice || self.issued.is_none() {
+            return None;
+        }
+        let acted = self.acted(documents).ok()?;
+        let whole = self.total().ok()?;
+        (acted.minor() > whole.minor())
+            .then(|| Money::new(acted.minor() - whole.minor(), self.data.currency))
+    }
+
+    /// Действующие счета, чьи акты больше их суммы ([`Self::acted_over`]),
+    /// с переизбытком — для слов там, где виден доход: в списке документов
+    /// и на экране налога (задача 174).
+    pub fn over_acted(documents: &[Document]) -> Vec<(&Document, Money)> {
+        documents
+            .iter()
+            .filter(|invoice| invoice.annulled.is_none() && !invoice.is_deleted())
+            .filter_map(|invoice| Some((invoice, invoice.acted_over(documents)?)))
+            .collect()
+    }
+
+    /// Отпечаток выпуска (задача 174): SHA-256 номера и копии реквизитов
+    /// (`Issued`) вместе с данными документа без того, что у выпущенного
+    /// правят (курс, вид деятельности, строка налога). Один черновик,
+    /// выпущенный на двух устройствах с одним отпечатком, — один и тот же
+    /// документ, и сливается по полям; с разными — два документа
+    /// ([`Self::forked`]). `None` — черновик. Договор между версиями, как
+    /// [`Received::legacy_id`]: держит тест `the_twin_id_is_pinned`.
+    pub fn issue_print(&self) -> Option<[u8; 32]> {
+        let issued = self.issued.as_ref()?;
+        let data = DocumentData {
+            rate: None,
+            activity: None,
+            income_kind: None,
+            ..self.data.clone()
+        };
+        let text = serde_json::to_string(&(issued, &data))
+            .expect("выпуск и данные документа в JSON не падают");
+        let digest = Sha256::digest(text.as_bytes());
+        let mut print = [0_u8; 32];
+        print.copy_from_slice(&digest);
+        Some(print)
+    }
+
+    /// Идентификатор развилки (задача 174): выпуск с отпечатком `print`
+    /// черновика `original` — первые 16 байтов SHA-256 от них, UUID версии 8.
+    /// Выводится, а не случаен: каждое устройство, сливая два выпуска, делает
+    /// ту же развилку, и после обмена в обе стороны у обоих два документа,
+    /// а не три.
+    pub fn twin_id(original: RecordId, print: &[u8; 32]) -> RecordId {
+        let mut text = format!("kvartik twin {original} ");
+        for byte in print {
+            text.push_str(&format!("{byte:02x}"));
+        }
+        let digest = Sha256::digest(text.as_bytes());
+        let mut head = [0_u8; 16];
+        head.copy_from_slice(&digest[..16]);
+        RecordId::from_print(head)
+    }
+
+    /// Этот выпуск — вторым документом (задача 174): под идентификатором
+    /// [`Self::twin_id`] своего отпечатка и черновика `original`, со ссылкой
+    /// на него ([`Self::twin`]); всё остальное — строки, номер, реквизиты,
+    /// оплаты, отметки, моменты правки — то же. Номер не трогается: два
+    /// документа с одним номером называет `repeated_numbers`. `None` —
+    /// черновик.
+    pub(crate) fn forked(&self, original: RecordId) -> Option<Self> {
+        let print = self.issue_print()?;
+        let mut document = self.clone();
+        document.meta = self.meta.renamed(Self::twin_id(original, &print));
+        document.twin = Some(original);
+        Some(document)
+    }
+
+    /// Выпуски одного черновика — документ `id` и его развилки
+    /// ([`Self::forked`]), действующие: не аннулированные и не удалённые,
+    /// по номеру. Пусто — `id` не выпускали дважды или лишний уже
+    /// аннулирован (задача 174).
+    pub fn twins_of(documents: &[Document], id: RecordId) -> Vec<&Document> {
+        let root = documents
+            .iter()
+            .find(|document| document.id() == id)
+            .and_then(|document| document.twin)
+            .unwrap_or(id);
+        let mut twins: Vec<&Document> = documents
+            .iter()
+            .filter(|document| document.id() == root || document.twin == Some(root))
+            .filter(|document| {
+                document.issued.is_some() && document.annulled.is_none() && !document.is_deleted()
+            })
+            .collect();
+        if twins.len() < 2 {
+            return Vec::new();
+        }
+        twins.sort_by_key(|document| (document.number(), document.id()));
+        twins
+    }
+
+    /// Все черновики, выпущенные дважды и больше (задача 174): у каждой
+    /// группы — её выпуски ([`Self::twins_of`]), по номеру первого.
+    pub fn issued_twice(documents: &[Document]) -> Vec<Vec<&Document>> {
+        let mut roots: Vec<RecordId> = documents.iter().filter_map(|d| d.twin).collect();
+        roots.sort();
+        roots.dedup();
+        let mut groups: Vec<Vec<&Document>> = roots
+            .into_iter()
+            .map(|root| Self::twins_of(documents, root))
+            .filter(|group| !group.is_empty())
+            .collect();
+        groups.sort_by_key(|group| group.first().and_then(|first| first.number()));
+        groups
+    }
+
     /// Следующий номер серии `kind` и `year` — на единицу больше самого
     /// большого выданного, считая аннулированные. `None` — номера кончились.
     pub fn next_number(documents: &[Document], kind: DocKind, year: u16) -> Option<Number> {
@@ -1053,7 +1322,9 @@ impl Document {
 
     /// Команда «отметить оплату» выпущенного действующего счёта. Оплаты
     /// лежат по дням: та же сумма в тот же день — вторая оплата, а не
-    /// повтор.
+    /// повтор. Убранная оплата с тем же днём и суммой возвращается — та же
+    /// отметка, а не новая (задача 174): так «Вернуть» после «Убрать» не
+    /// копит отметок, а другое устройство узнаёт, что вернули ту же.
     pub fn add_payment(&self, payment: Payment, now: Timestamp) -> Result<Self, DocError> {
         self.must_be_invoice()?;
         if self.annulled.is_some() {
@@ -1062,27 +1333,56 @@ impl Document {
         if payment.amount <= 0 {
             return Err(DocError::PaymentAmount);
         }
-        if self.payments.len() >= Self::MAX_PAYMENTS {
+        let alive = self.payments.iter().filter(|known| !known.removed).count();
+        let revived = self
+            .payments
+            .iter()
+            .rposition(|known| known.removed && known.payment() == payment);
+        if alive >= Self::MAX_PAYMENTS
+            || (revived.is_none() && self.payments.len() >= Self::MAX_RECEIVED)
+        {
             return Err(DocError::TooManyPayments);
         }
         let mut document = self.clone();
-        // После оплат того же дня — по порядку, в каком их отметили.
-        let at = document
-            .payments
-            .partition_point(|known| known.date <= payment.date);
-        document.payments.insert(at, payment);
-        document.paid().map_err(|_| DocError::TooLarge)?;
         document.meta.touch(now);
+        let changed = Some(document.meta.modified());
+        match revived {
+            Some(at) => {
+                document.payments[at].removed = false;
+                document.payments[at].changed = changed;
+            }
+            None => {
+                // После оплат того же дня — по порядку, в каком их отметили.
+                let at = document
+                    .payments
+                    .partition_point(|known| known.date <= payment.date);
+                document.payments.insert(
+                    at,
+                    Received {
+                        date: payment.date,
+                        amount: payment.amount,
+                        id: RecordId::random(),
+                        changed,
+                        removed: false,
+                    },
+                );
+            }
+        }
+        document.paid().map_err(|_| DocError::TooLarge)?;
         Ok(document)
     }
 
-    /// Команда «убрать оплату» — отмеченную по ошибке. `None` — такой
-    /// оплаты нет: её уже убрали.
+    /// Команда «убрать оплату» — отмеченную по ошибке: отметка остаётся
+    /// убранной (задача 174). `None` — такой оплаты нет: её уже убрали.
     pub fn remove_payment(&self, payment: Payment, now: Timestamp) -> Option<Self> {
-        let at = self.payments.iter().position(|known| *known == payment)?;
+        let at = self
+            .payments
+            .iter()
+            .position(|known| !known.removed && known.payment() == payment)?;
         let mut document = self.clone();
-        document.payments.remove(at);
         document.meta.touch(now);
+        document.payments[at].removed = true;
+        document.payments[at].changed = Some(document.meta.modified());
         Some(document)
     }
 
@@ -1331,9 +1631,76 @@ impl Document {
         self.settlement.is_some()
     }
 
-    /// Поступления оплаты — по дням.
-    pub fn payments(&self) -> &[Payment] {
+    /// Поступления оплаты — по дням, без убранных.
+    pub fn payments(&self) -> Vec<Payment> {
+        self.payments
+            .iter()
+            .filter(|payment| !payment.removed)
+            .map(Received::payment)
+            .collect()
+    }
+
+    /// Отметки оплат, как они лежат в данных, — с убранными (задача 174).
+    pub fn received(&self) -> &[Received] {
         &self.payments
+    }
+
+    /// Оплаты двух сторон слияния одним списком (задача 174): `ours` и
+    /// `theirs` — отметки базы и копии, `ours_at` и `theirs_at` — когда
+    /// у каждой стороны правили список оплат (`format::fields`). Отметка,
+    /// которая есть у обеих, — с поздней правкой (отметили, убрали,
+    /// вернули), при равной — убранная; отметка одной стороны остаётся:
+    /// другая её не видела. Кроме отметок версий до 33 (без момента): убрать
+    /// оплату тогда значило стереть её, и есть ли она у одной стороны потому,
+    /// что другая её не видела или стёрла, не узнать, — такая остаётся, только
+    /// если список своей стороны правили не раньше, как до задачи 174.
+    /// Порядок — одной из сторон, если вышел ровно её список, иначе по дню,
+    /// моменту и идентификатору: одинаково на обоих устройствах.
+    pub fn unite_payments(
+        ours: &[Received],
+        ours_at: Timestamp,
+        theirs: &[Received],
+        theirs_at: Timestamp,
+    ) -> Vec<Received> {
+        let later = |a: &Received, b: &Received| {
+            let key = |r: &Received| (r.changed, r.removed, r.date, r.amount);
+            if key(b) > key(a) { *b } else { *a }
+        };
+        let mut united: Vec<Received> = Vec::new();
+        for (side, side_at, other, other_at) in [
+            (ours, ours_at, theirs, theirs_at),
+            (theirs, theirs_at, ours, ours_at),
+        ] {
+            for payment in side {
+                if united.iter().any(|known| known.id == payment.id) {
+                    continue;
+                }
+                match other.iter().find(|known| known.id == payment.id) {
+                    Some(twin) => united.push(later(payment, twin)),
+                    None if payment.changed.is_some() || side_at >= other_at => {
+                        united.push(*payment);
+                    }
+                    None => {}
+                }
+            }
+        }
+        let same = |list: &[Received]| {
+            list.len() == united.len() && list.iter().all(|p| united.contains(p))
+        };
+        match (same(ours), same(theirs)) {
+            (true, false) => ours.to_vec(),
+            (false, true) => theirs.to_vec(),
+            _ => {
+                united.sort_by_key(|payment| (payment.date, payment.changed, payment.id));
+                united
+            }
+        }
+    }
+
+    /// Второй выпуск какого документа этот документ (задача 174,
+    /// [`Document::forked`]); `None` — он не развилка.
+    pub const fn twin(&self) -> Option<RecordId> {
+        self.twin
     }
 
     /// Удалён ли черновик.
@@ -1353,6 +1720,7 @@ impl Document {
             currency,
             self.payments
                 .iter()
+                .filter(|payment| !payment.removed)
                 .map(|payment| Money::new(payment.amount, currency)),
         )
     }

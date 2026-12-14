@@ -1,6 +1,25 @@
 {
   "notes": [
     {
+      "version": "0.0.285",
+      "date": "2026-12-14",
+      "hy": [
+        "Երկու սարքի փոխանակումը՝ պատճենով կամ փոխանցման կոդով, այլևս ոչինչ չի կորցնում։ Երկու սարքում թողարկված մեկ սևագիրը մնում է երկու փաստաթուղթ, և ծրագիրը դա ասում է փաստաթղթերի ցանկի վերևում՝ երկու քարտերի հղումներով։",
+        "Երկու սարքում նշված վճարումները և մատյանի մեկ գրառմանը կցված ֆայլերը փոխանակումից հետո մնում են բոլորը, իսկ մի սարքում հեռացվածը հեռացվում է նաև մյուսում։",
+        "Երկու սարքում փակված եռամսյակը «Կրկին բացել»-ով բացվում է առաջին սեղմումից, և մեկ հաշվի կրկնությունն ամսական մեկ սևագիր է ստեղծում։"
+      ],
+      "ru": [
+        "Обмен двух устройств — копией или кодом передачи — больше ничего не теряет. Один черновик, выпущенный на обоих, остаётся двумя документами, и программа говорит об этом над списком документов со ссылками на обе карточки.",
+        "Оплаты, отмеченные на двух устройствах, и файлы одной записи книги после обмена остаются все, а убранное на одном устройстве убирается и на другом.",
+        "Квартал, закрытый на двух устройствах, «Открыть снова» открывает с первого нажатия, а повтор одного счёта создаёт один черновик в месяц."
+      ],
+      "en": [
+        "Exchanging data between two devices — by backup or by transfer code — no longer loses anything. One draft issued on both stays as two documents, and the app says so above the documents list with links to both cards.",
+        "Payments marked on two devices and files attached to one ledger entry are all kept after an exchange, and what you remove on one device is removed on the other too.",
+        "A quarter closed on two devices reopens with the first press of “Reopen”, and a repeating invoice creates one draft a month."
+      ]
+    },
+    {
       "version": "0.0.284",
       "date": "2026-12-14",
       "hy": [
@@ -284,22 +303,6 @@
       ],
       "en": [
         "On the Tax screen, in the “Paying the tax” step, there's a new link, “How to pay turnover tax”. It opens a guide on kvartik.com: the unified account, your TIN (ՀՎՀՀ) in the right field, and the steps — by card in the SRC (ՊԵԿ) cabinet or from the Fastbank app."
-      ]
-    },
-    {
-      "version": "0.0.265",
-      "date": "2026-12-10",
-      "hy": [
-        "Ծրագրում ԱՁ-ի համար ոչինչ չի փոխվել։",
-        "Հարկային կանոնները՝ նոր տարբերակ 2026.16. դրանում նոր գրառումներ կան, որոնք ԱՁ-ին դեռ չեն վերաբերում, իսկ ԱՁ-ի դրույքաչափերը, շեմն ու ժամկետները նույնն են։ Ավելի վաղ փակված եռամսյակների վերևում ծրագիրը գրում է «նախկին կանոններով» — դրանց թվերը չեն փոխվել։"
-      ],
-      "ru": [
-        "Для ИП в программе ничего не изменилось.",
-        "Налоговые правила — новая версия 2026.16: в ней новые записи, которые ИП пока не касаются, а ставки, порог и сроки ИП те же. Над кварталами, закрытыми раньше, программа пишет «по прежним правилам» — их числа не изменились."
-      ],
-      "en": [
-        "Nothing has changed in the app for individual entrepreneurs.",
-        "The tax rules are a new version, 2026.16: it adds records that don't apply to individual entrepreneurs yet, while their rates, threshold and deadlines stay the same. Quarters closed earlier say “closed under earlier rules” — their numbers haven't changed."
       ]
     }
   ]

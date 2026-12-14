@@ -34,6 +34,7 @@ mod board;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
+use kvartik_core::model::document::Document;
 use kvartik_core::model::money::{Currency, Lumas, Money};
 use kvartik_core::model::payroll::{Employee, Salary};
 use kvartik_core::model::profile::{ProfileData, Related};
@@ -57,7 +58,7 @@ use super::annual::{AnnualCard, AnnualEntry, AnnualPage};
 use super::assistant::{AssistantEntry, AssistantFrame};
 use super::backup::{AutoCards, BackupChip, Backups};
 use super::deadlines::{ApplicationCard, DeadlineReminder, DeadlinesEntry, DeadlinesPage};
-use super::documents::{Documents, SettlementReminder, documents_count};
+use super::documents::{DocLinks, Documents, SettlementReminder, documents_count, title};
 use super::form::{FieldError, Forms};
 use super::icon::{Icon, icon};
 use super::ledger::{Operations, tax_part};
@@ -376,6 +377,59 @@ impl Sources {
     pub(super) fn closing(&self, quarter: Quarter) -> Option<Closing> {
         self.closings
             .with(|closings, _, _, _| Closing::current(closings, quarter).cloned())
+    }
+
+    /// Налоги живых снимков квартала, закрытого на двух устройствах разными
+    /// расчётами (задача 174, `Closing::differing`): пусто — снимок один или
+    /// числа те же. Отслеживаемое.
+    pub(super) fn closed_twice(&self, quarter: Quarter) -> Vec<i64> {
+        self.closings
+            .with(|closings, _, _, _| {
+                Some(
+                    Closing::differing(closings, quarter)
+                        .into_iter()
+                        .map(|closing| closing.data().tax)
+                        .collect(),
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    /// Счета с актами больше их суммы (задача 174, `Document::over_acted`),
+    /// у которых хоть один акт оказан в квартале `quarter`, — названием
+    /// и переизбытком: доход квартала по ним больше суммы счёта. Отслеживаемое.
+    pub(super) fn over_acted(&self, quarter: Quarter) -> Vec<(Document, Money)> {
+        self.documents.with(|documents, _, _| {
+            Document::over_acted(documents)
+                .into_iter()
+                .filter(|(invoice, _)| {
+                    invoice.acts(documents).any(|act| {
+                        let day = act.data().service_date;
+                        quarter.first_day() <= day && day <= quarter.last_day()
+                    })
+                })
+                .map(|(invoice, over)| (invoice.clone(), over))
+                .collect()
+        })
+    }
+
+    /// Черновики, выпущенные дважды (задача 174, `Document::issued_twice`),
+    /// у которых хоть один выпуск оказан в квартале `quarter`: доход квартала
+    /// по ним может быть посчитан неверно, пока лишний не аннулирован.
+    /// Отслеживаемое.
+    pub(super) fn issued_twice(&self, quarter: Quarter) -> Vec<Vec<Document>> {
+        self.documents.with(|documents, _, _| {
+            Document::issued_twice(documents)
+                .into_iter()
+                .filter(|group| {
+                    group.iter().any(|document| {
+                        let day = document.data().service_date;
+                        quarter.first_day() <= day && day <= quarter.last_day()
+                    })
+                })
+                .map(|group| group.into_iter().cloned().collect())
+                .collect()
+        })
     }
 
     /// Перенос на начало квартала, если его указали. Отслеживаемое.
@@ -1057,6 +1111,29 @@ type Command = fn(&Closing, &[Closing], Timestamp) -> Option<Closing>;
 /// Открыть квартал снова или вернуть снимок — снимки читаются и снимок
 /// меняется в одной транзакции. `None` — его или квартал уже поменяли, или
 /// снимок стёрли, в другой вкладке.
+/// «Открыть снова» — все живые снимки квартала `quarter`, одной транзакцией
+/// (задача 174): после слияния двух устройств, закрывших квартал, их два, и
+/// помеченный один оставлял квартал закрытым снимком другого — он
+/// открывался вторым нажатием. Пусто — открывать нечего: квартал открыли
+/// в другой вкладке.
+async fn reopen(store: &Store, quarter: Quarter) -> Result<Vec<Closing>, StoreError> {
+    let tx = store.write()?;
+    let closings = tx.list::<Closing>().await?.records;
+    let now = clock::now();
+    let mut writes = Writes::default();
+    let mut reopened = Vec::new();
+    for closing in Closing::live(&closings, quarter) {
+        if let Some(marked) = closing.reopen(now) {
+            writes.update(closing, &marked);
+            reopened.push(marked);
+        }
+    }
+    if !reopened.is_empty() {
+        tx.commit(writes).await?;
+    }
+    Ok(reopened)
+}
+
 async fn apply(
     store: &Store,
     id: RecordId,
@@ -1243,15 +1320,47 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
             }
         });
     };
+    // «Открыть снова» открывает квартал — все живые снимки (задача 174), —
+    // а «Вернуть» возвращает тот, что был на экране (`Notice::Reopened`).
     let reopen_quarter = move |_| {
-        if let Some(id) = closing.with_untracked(|closing| closing.as_ref().map(Closing::id)) {
-            change(
-                id,
-                |closing, _, now| closing.reopen(now),
-                Notice::Reopened(id),
-            );
+        let Some(id) = closing.with_untracked(|closing| closing.as_ref().map(Closing::id)) else {
+            return;
+        };
+        if busy.get_untracked() {
+            return;
         }
+        let Some(store) = ctx.base.get() else {
+            failure.set(Some(StoreError::Failed));
+            return;
+        };
+        busy.set(true);
+        failure.set(None);
+        let shown = quarter.get_untracked();
+        leptos::task::spawn_local(async move {
+            let outcome = reopen(&store, shown).await;
+            busy.set(false);
+            match outcome {
+                Ok(reopened) if !reopened.is_empty() => {
+                    for marked in reopened {
+                        sources.closings.put(marked);
+                    }
+                    notice.set(Some(Notice::Reopened(id)));
+                }
+                // Квартал открыли в другой вкладке: окно показывает, что в базе.
+                Ok(_) => {
+                    notice.set(None);
+                    sources.closings.load(&store).await;
+                }
+                Err(error) => failure.set(Some(error)),
+            }
+        });
     };
+    // Квартал закрыт на двух устройствах разными расчётами (задача 174).
+    let closed_twice = Memo::new(move |_| sources.closed_twice(quarter.get()));
+    // Акты больше счёта и черновики, выпущенные дважды, в этом квартале
+    // (задача 174): там, где виден доход.
+    let over_acted = Memo::new(move |_| sources.over_acted(quarter.get()));
+    let issued_twice = Memo::new(move |_| sources.issued_twice(quarter.get()));
     // Квартал кончился, но не закрыт: закрыть — или сказать, чего не хватает.
     let ended = move || {
         ctx.today
@@ -1288,6 +1397,56 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                 fill(t(lang, Key::TaxUnreadable), &[&i18n::integer(lang, unreadable.get() as i64)])
             }}</p>
         })}
+        {move || {
+            let taxes = closed_twice.get();
+            (!taxes.is_empty()).then(|| view! {
+                <p role="status" class="warning">{move || {
+                    let lang = lang.get();
+                    let joined = taxes
+                        .iter()
+                        .map(|tax| i18n::money(lang, Money::new(*tax, Currency::Amd)))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    fill(t(lang, Key::TaxClosedTwice), &[&joined])
+                }}</p>
+            })
+        }}
+        {move || issued_twice.get().into_iter().map(|group| {
+            let first = group.first().cloned();
+            view! {
+                <div class="notice" role="status">
+                    <p class="warning">{move || {
+                        let lang = lang.get();
+                        let named = first.as_ref().map(|first| title(lang, first)).unwrap_or_default();
+                        fill(t(lang, Key::DocsIssuedTwice), &[&named])
+                    }}</p>
+                    <p>{tr(lang, Key::DocsIssuedTwiceWhy)}</p>
+                    <DocLinks lang linked=group />
+                </div>
+            }
+        }).collect_view()}
+        // Ссылкой — только название счёта: подчёркнутый абзац читается тяжело
+        // (глазной прогон задачи 174).
+        {move || over_acted.get().into_iter().map(|(invoice, over)| {
+            let href = Screen::Document(invoice.id()).href();
+            let words = move |part: usize| {
+                let lang = lang.get();
+                let template = t(lang, Key::ActsOverInvoice);
+                let (before, after) = template.split_once("{}").unwrap_or(("", template));
+                if part == 0 {
+                    before.to_owned()
+                } else {
+                    fill(after, &[&i18n::money(lang, over)])
+                }
+            };
+            view! {
+                <p role="status" class="warning">
+                    {move || words(0)}
+                    <a href=href>{move || title(lang.get(), &invoice)}</a>
+                    {move || words(1)}
+                </p>
+            }
+        }).collect_view()}
         {move || (unreadable_paid.get() > 0).then(|| view! {
             <p role="alert">{move || {
                 let lang = lang.get();

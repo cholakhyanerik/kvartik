@@ -465,6 +465,12 @@ macro_rules! en {
     (DocsUnreadable) => { "Document records that can't be read: {}. Restore them from a backup." };
     (DocsRepeated) => { "Repeated numbers: {}." };
     (DocsRepeatedWhy) => { "These documents were issued separately on two devices. An issued document keeps its number; to avoid new repeats, issue on one device and turn issuing off on the others in Settings." };
+    (DocsIssuedTwice) => { "{} was issued twice: one draft was issued on two devices, and both issues were kept." };
+    (DocsIssuedTwiceWhy) => { "The app doesn’t know which one went to the client. Cancel the extra one on its card: while both are in force, the income in the ledger and the tax may be counted wrong. If an act was issued for this invoice, open it too: the act is linked to one of the issues but may have been made for the other." };
+    (DocTwinLink) => { "{} for {}" };
+    (DocTwinHere) => { "This draft was also issued on another device\u{A0}— both issues were kept. If this one didn’t go to the client, cancel it; if it did, cancel the other:" };
+    (DocBasisTwice) => { "The underlying invoice was issued twice on two devices, and this act is linked to one of the issues but may have been made for the other. If it isn’t for the issue that went to the client, cancel the act and make it again from that issue’s card\u{A0}— otherwise the income from the acts and the invoice is counted wrong:" };
+    (ActsOverInvoice) => { "{}: its acts exceed its amount by {}\u{A0}— they were issued on different devices. The ledger and the tax count income by the acts: if one of them is extra, cancel it." };
     (DocsMore) => { "Show more" };
     (DocsDeleted) => { "Deleted drafts ({})" };
     (DocsDeletedHide) => { "Hide deleted drafts" };
@@ -818,6 +824,8 @@ macro_rules! en {
     (OpFileNotSupported) => { "“{}” isn't a JPEG or PNG photo or a PDF." };
     (OpFileUnreadable) => { "“{}” can't be read\u{A0}— choose it again." };
     (OpFilesFull) => { "The entry already has {} files\u{A0}— no more fit." };
+    (OpFilesMerged) => { "Files on this entry: {}\u{A0}— more than {}: this happened when two devices exchanged data. You can’t attach a new file until you remove the extra ones." };
+    (OpFileNotHere) => { "This file isn’t on this device: it hasn’t arrived yet or can’t be read. If you remove it here, it may come back when you exchange data with the device that has it\u{A0}— remove it there." };
     (OpDelete) => { "Delete the entry" };
     (OpFileSize) => { "{}\u{A0}KB" };
     (OpProofMissing) => { "Choose which document you have." };
@@ -950,6 +958,7 @@ macro_rules! en {
     (TaxClosed) => { "The quarter is closed under rules checked against the law on {}." };
     (TaxClosedEarlier) => { "The quarter is closed under earlier rules ({})." };
     (TaxReopen) => { "Reopen" };
+    (TaxClosedTwice) => { "The quarter was closed on two devices with different calculations: tax {}. The screen shows the one closed later. If you filed the other one, reopen the quarter and close it again." };
     (TaxChangedAfterClose) => { "The quarter's calculation changed after it was closed: the tax is now {}, in the closed quarter\u{A0}— {}. If the quarter's data changed, file a corrected return or reopen the quarter\u{A0}— check with your accountant." };
     (TaxChangedSameTax) => { "The quarter's calculation changed after it was closed: the tax is the same, {}, but its lines differ. If the quarter's data changed, file a corrected return or reopen the quarter\u{A0}— check with your accountant." };
     (TaxChangedNotCounted) => { "The quarter's calculation changed after it was closed: the tax can't be counted now\u{A0}— see why below; in the closed quarter it's {}." };
