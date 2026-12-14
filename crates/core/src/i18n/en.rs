@@ -1567,7 +1567,7 @@ macro_rules! en {
     (GuideFilePrefillText) => { "The “Նախալրացման տեղեկատվություն” (pre-fill information) button above the form opens a summary of what the SRC already knows about your quarter. It doesn't fill in the form. Compare the quarter's income with its row 2\u{A0}— turnover from settlement documents issued for services (for goods, row 1)\u{A0}— and row 5\u{A0}— turnover through cash registers. If they differ, check the “Invoices and acts” step on Kvartik's Tax screen: whether every document of the quarter is issued and marked." };
     (GuideFileFieldsText) => { "Enter the quarter's income in column Ա (income) of the row for your type of income: for IT on the high-tech list, that's row {}. The form fills in the rate (Բ) and the tax (Գ) itself, and rows {} (total) and {} (turnover from all activities) too. Rows with an expense deduction also have their own section of the form\u{A0}— its numbered fields are on the “Numbers for the return” screen as well." };
     (GuideFileCodeText) => { "Below, in the “Եկամուտները՝ ըստ գործունեության տեսակների” (income by activity) table, enter the activity code in parts\u{A0}— բաժին (section), հատված (division, two cells), խումբ (group), դաս (class), ենթադաս (subclass)\u{A0}— and “Տեսակարար կշիռ (%)”, the share of income. With one code, the share is 100; for a second code, use “Ավելացնել նոր տող” (add a row)." };
-    (GuideFileSendText) => { "You file the return with “Գրանցել” (register) at the bottom of the form and your electronic signature. The filing date is the day named in the system's notice that the return was received and registered, and a filed return shows up on the left, under “Հանձնված հաշվետվություններ” (submitted reports). There are no screenshots of this step yet: we'll add them after filing for Q4 2026. Once filed, close the quarter in Kvartik: its numbers are kept." };
+    (GuideFileSendText) => { "You file the return with “Գրանցել” (register) at the bottom of the form and your electronic signature. The filing date is the day named in the system's notice that the return was received and registered, and a filed return shows up on the left, under “Հանձնված հաշվետվություններ” (submitted reports). This step is described in words, without screenshots. Once filed, close the quarter in Kvartik: its numbers are kept." };
     (GuideFilePayText) => { "The quarter's tax is due by {}\u{A0}— the same day as the return." };
     (GuideFilePayHow) => { "You pay to the taxpayer's unified account (միասնական հաշիվ). A payment counts from the day the money reaches the unified account, and on the deadline the tax is paid off automatically from what's there, so pay at least one working day before the deadline and during the day, before {}. Once paid, mark the payment on Kvartik's Tax screen." };
     (GuideFileAccountantText) => { "Send them the same numbers: “Copy everything” on the “Numbers for the return” screen puts every field of the form on the clipboard as text, and the Ledger exports the quarter as an Excel (XLSX) file\u{A0}— income and expenses, documents and closed quarters." };
@@ -1612,8 +1612,8 @@ macro_rules! en {
     (GuidePayBankOffice) => { "In the “Հարկային տեսչություն” (tax office) field, choose “20 ՊԵԿ հարկեր և տուրքեր” (SRC taxes and duties)." };
     (GuidePayBankForm) => { "The recipient (“Ստացող”) is “ՊԵԿ հարկեր և տուրքեր”. Enter the account (“Հաշվեհամար”), {}; the app will mark it “ՀՀ ԿԲ”. Enter the amount (“Գումար”) in drams." };
     (GuidePayBankPayer) => { "Below, choose the account to pay from (“Ելքագրվող”). The app writes the purpose (“Նպատակ”) itself\u{A0}— “Փոխանցում պետբյուջե” (transfer to the state budget)\u{A0}— and the tax authority ignores it anyway. Turn on “Վճարողի ՀՎՀՀ” (payer's TIN), enter your TIN and press “Փոխանցել” (transfer)." };
-    (GuidePayBankLater) => { "There are no screenshots of the confirmation screen and the receipt yet: we'll add them after paying for Q4 2026." };
-    (GuidePayOtherText) => { "Other banks' steps aren't here yet: we only describe what we've seen in the real app. In your bank's app, look for a budget transfer: the fields are the same\u{A0}— account {}, the amount in drams and your TIN (ՀՎՀՀ) in the TIN field, not in the purpose." };
+    (GuidePayBankLater) => { "The confirmation screen and the receipt aren't shown in the screenshots." };
+    (GuidePayOtherText) => { "Other banks' steps aren't described here: we only describe what we've seen in the real app. In your bank's app, look for a budget transfer: the fields are the same\u{A0}— account {}, the amount in drams and your TIN (ՀՎՀՀ) in the TIN field, not in the purpose." };
     (GuidePayAfterText) => { "Once you've paid, mark it in Kvartik: on the Tax screen, in the “Paying the tax” step, pick the day you paid and press “Tax paid”. Kvartik can't see payments, so the mark is yours; keep the receipt from the bank or the cabinet." };
     (GuidePayShotCabinet) => { "1\u{A0}— “Անձնական գրասենյակ” (personal cabinet); 2\u{A0}— “Էլեկտրոնային վճարումներ” (electronic payments); 3\u{A0}— “Ստեղծել Վճարման Կարգադրություն” (create a payment order)." };
     (GuidePayShotCabinetAlt) => { "The file-online cabinet: the personal cabinet tab, electronic payments in the menu on the left and the button that creates a payment order." };
@@ -1634,7 +1634,7 @@ macro_rules! en {
     (GuideSettleTitle) => { "How to issue a settlement document for a service in the SRC (ՊԵԿ) system: the file from Kvartik and the steps" };
     (GuideSettleDescription) => { "How an IE on turnover tax issues a “հաշիվ վավերագիր” for a service in the SRC (ՊԵԿ) system: the deadline, the XML file from Kvartik, the draft and signing." };
     (GuideSettleAnswer) => { "For a service to a company or an IE, an individual entrepreneur on turnover tax issues a settlement document, a “հաշիվ վավերագիր”\u{A0}— electronically, in the SRC (ՊԵԿ) system, on the day the service or its stage under the contract is completed. Kvartik prepares the file of this document: upload it to the system as a draft, check it, sign it and mark its series and number in Kvartik." };
-    (GuideSettleNotSrc) => { "This is a Kvartik guide, not an SRC (ՊԵԿ) page: the system may change. There are no screenshots of the SRC system here yet\u{A0}— we'll add them after the first real upload of the file and check the button names then. The data on the Kvartik screen is an example." };
+    (GuideSettleNotSrc) => { "This is a Kvartik guide, not an SRC (ՊԵԿ) page: the system may change. The steps in the SRC system are described in words, without screenshots, and its button names may differ. The data on the Kvartik screen is an example." };
     (GuideSettleWho) => { "1. Who, to whom and when" };
     (GuideSettleFile) => { "2. The file in Kvartik" };
     (GuideSettleLogin) => { "3. Logging in to the system" };
@@ -1673,7 +1673,7 @@ macro_rules! en {
     (BuyPlanProText) => { "For a bookkeeper: {} entrepreneurs in one app, {} per entrepreneur. The key is issued to your TIN (ՀՎՀՀ), and seats go to the entrepreneurs on the “{}” list in the order they were added; one with their own “{}” key takes no seat. The term is one year, paid up front for the whole term." };
     (BuyCardTitle) => { "Card payment" };
     (BuyCard) => { "Pay by card" };
-    (BuyCardSoon) => { "Payment by ArCa, Visa and Mastercard cards will start working once the bank has checked the site. Until then, the key is bought by bank transfer: see the steps below." };
+    (BuyCardSoon) => { "Payment by ArCa, Visa and Mastercard cards isn’t open yet: the key is bought by bank transfer, see the steps below." };
     (BuyRefund) => { "Refunds: license terms, section\u{A0}6" };
     (BuyHow) => { "How to buy" };
     (BuyStepWrite) => { "Write to {} with the plan, the TIN (ՀՎՀՀ) of your IE or organization, its name, where to send the key, and the words accepting the license terms:" };
@@ -1700,7 +1700,7 @@ macro_rules! en {
     (BuyFaqRenew) => { "When should I renew?" };
     (BuyFaqRenewWhen) => { "Whenever it suits you: the key arrives within a business day after payment." };
     (BuyOnly) => { "Kvartik is sold only to individual entrepreneurs and organizations and only for their business." };
-    (BuyCardNow) => { "After payment, the bank’s page brings you back here: the key appears at once, and the receipt link follows." };
+    (BuyCardNow) => { "The key is digital, with no physical delivery: after you pay by card, the bank’s page brings you back here, the key appears at once, and the receipt link follows." };
     (BuyFormTin) => { "TIN (ՀՎՀՀ) the key is issued to" };
     (BuyFormTinHint) => { "Eight digits. For “Standard”, your entrepreneur’s TIN; for “Pro”, the buyer’s TIN." };
     (BuyFormPlan) => { "Plan" };

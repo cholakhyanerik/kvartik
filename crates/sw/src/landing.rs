@@ -337,6 +337,11 @@ const PAY: &str = "pay";
 /// он исполнял бы свой скрипт как наш.
 const MARKS: [&str; 3] = ["arca.png", "visa.svg", "mastercard.svg"];
 
+/// Названия платёжных систем [`MARKS`] — в том же порядке: подпись `alt`
+/// логотипа в подвале, где слов рядом нет (на «Купить» системы названы
+/// словами, и `alt` там пустой). Названия — марки, одни на всех языках.
+const MARK_NAMES: [&str; 3] = ["ArCa", "Visa", "Mastercard"];
+
 /// Раздел условий лицензии о возврате денег (п. 6): на него ведёт ссылка
 /// «Возврат» у оплаты картой на «Купить» — банк требует политику возврата
 /// там, где платят (задача 90). Есть ли такой раздел в условиях каждого
@@ -997,7 +1002,9 @@ pub fn write(
     for (lang, media) in &media {
         files.push((
             page_file(url(*lang)),
-            page(*lang, &css_name, &js_name, app, calc, media, checked),
+            page(
+                *lang, &css_name, &js_name, app, calc, media, checked, &marks,
+            ),
         ));
     }
     let mut editions = 0;
@@ -1029,7 +1036,9 @@ pub fn write(
                 terms_day = Some(edition_day(&texts)?);
             }
             for (lang, text) in &texts {
-                let html = legal_page(*lang, doc, text, edition, &css_name, &js_name, app, checked);
+                let html = legal_page(
+                    *lang, doc, text, edition, &css_name, &js_name, app, checked, &marks,
+                );
                 let path = match day {
                     None => doc.path(*lang).to_owned(),
                     Some(day) => doc.earlier_path(*lang, day),
@@ -1047,19 +1056,19 @@ pub fn write(
         ));
         files.push((
             page_file(&order_path(lang)),
-            order_page(lang, &css_name, &js_name, app, checked),
+            order_page(lang, &css_name, &js_name, app, checked, &marks),
         ));
         files.push((
             page_file(feedback_path(lang)),
-            feedback_page(lang, &css_name, &js_name, app, checked),
+            feedback_page(lang, &css_name, &js_name, app, checked, &marks),
         ));
         files.push((
             page_file(accountants_path(lang)),
-            accountants_page(lang, &css_name, &js_name, app, checked),
+            accountants_page(lang, &css_name, &js_name, app, checked, &marks),
         ));
         files.push((
             page_file(tax_path(lang)),
-            tax_page(lang, &css_name, &js_name, app, checked),
+            tax_page(lang, &css_name, &js_name, app, checked, &marks),
         ));
         let own = media
             .iter()
@@ -1067,7 +1076,9 @@ pub fn write(
             .map(|(_, own)| own)
             .ok_or_else(|| format!("нет медиа страницы {lang:?}"))?;
         for guide in Guide::ALL {
-            if let Some(html) = guide_page(lang, guide, &css_name, &js_name, app, checked, own) {
+            if let Some(html) =
+                guide_page(lang, guide, &css_name, &js_name, app, checked, own, &marks)
+            {
                 files.push((page_file(&guide_path(lang, guide)), html));
                 guides += 1;
             }
@@ -1380,6 +1391,7 @@ fn page(
     calc: &Calc,
     media: &Media,
     checked: Option<Date>,
+    marks: &[Picture],
 ) -> String {
     let text = |key: Key| escape(t(lang, key));
     let trial = trial(lang);
@@ -1436,7 +1448,7 @@ fn page(
 "#,
         head = head(lang, &title, url, &meta, css, js, app),
         top = top(lang, app, checked, url),
-        footer = footer(lang, app, checked),
+        footer = footer(lang, app, checked, marks),
         offers = offers(lang),
         calculator = calculator(lang, calc, app),
         look = look(lang, media),
@@ -1492,6 +1504,7 @@ fn legal_page(
     js: &str,
     app: &str,
     checked: Option<Date>,
+    marks: &[Picture],
 ) -> String {
     let path = move |other: Lang| match edition {
         Edition::Current(_) => doc.path(other).to_owned(),
@@ -1533,7 +1546,7 @@ fn legal_page(
         head = head(lang, &escape(&text.title), path, &meta, css, js, app),
         top = top(lang, app, checked, path),
         body = legal::html(text, escape),
-        footer = footer(lang, app, checked),
+        footer = footer(lang, app, checked, marks),
     )
 }
 
@@ -2114,7 +2127,7 @@ fn buy_page(
           <p class="marks">{logos}</p>
 {form}          <p class="actions"><button class="button" type="submit" form="order" disabled aria-describedby="pay-soon"><span class="label">{card}</span></button></p>
           <p class="hint" id="pay-soon">{card_soon}</p>
-          <p class="hint" id="pay-now" hidden>{card_now}</p>
+          <p class="hint" id="pay-now">{card_now}</p>
           <p><a href="{terms}#p{REFUND_SECTION}">{refund}</a></p>
 {mine}        </section>
         <h2>{how}</h2>
@@ -2152,7 +2165,7 @@ fn buy_page(
 "#,
         head = head(lang, &text(Key::BuyTitle), buy_path, &meta, css, js, app),
         top = top(lang, app, checked, buy_path),
-        footer = footer(lang, app, checked),
+        footer = footer(lang, app, checked, marks),
         title = text(Key::BuyTitle),
         standard_card = plan_card(lang, standard, standard.buy_id(), ""),
         pro_card = plan_card(lang, pro, pro.buy_id(), ""),
@@ -2366,7 +2379,14 @@ fn mine(lang: Lang) -> String {
 /// налоговую». И всегда — как вернуться к ключу (решение человека
 /// 2026-12-03): адрес страницы, «Купить» этого браузера, письмо продавцу.
 /// Поисковики её не показывают (`noindex`), и в карте сайта её нет.
-fn order_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -> String {
+fn order_page(
+    lang: Lang,
+    css: &str,
+    js: &str,
+    app: &str,
+    checked: Option<Date>,
+    marks: &[Picture],
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let meta = "    <meta name=\"robots\" content=\"noindex\" />\n";
     let mail = format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>");
@@ -2431,7 +2451,7 @@ fn order_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>)
 "#,
         head = head(lang, &text(Key::OrderTitle), order_path, meta, css, js, app),
         top = top(lang, app, checked, order_path),
-        footer = footer(lang, app, checked),
+        footer = footer(lang, app, checked, marks),
         title = text(Key::OrderTitle),
         loading = text(Key::OrderLoading),
         error = text(Key::OrderError),
@@ -2469,7 +2489,14 @@ fn order_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>)
 /// случилось), — Telegram продавца, что приложить и чего не присылать. Сама
 /// страница ничего не отправляет. Адрес почты — и словами под кнопками:
 /// без почтовой программы `mailto:` не открывает ничего.
-fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -> String {
+fn feedback_page(
+    lang: Lang,
+    css: &str,
+    js: &str,
+    app: &str,
+    checked: Option<Date>,
+    marks: &[Picture],
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let where_version = [t(lang, Key::NavProfile), t(lang, Key::AboutTitle)];
     let meta = format!(
@@ -2518,7 +2545,7 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
             app
         ),
         top = top(lang, app, checked, feedback_path),
-        footer = footer(lang, app, checked),
+        footer = footer(lang, app, checked, marks),
         title = text(Key::FeedbackTitle),
         about = text(Key::FeedbackAbout),
         mail = escape(&mail),
@@ -2551,7 +2578,14 @@ fn feedback_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Dat
 /// преимуществом «Pro» она не названа. Превью в чатах и JSON-LD — как у
 /// страницы о налоге (`preview`, `described_page`): на неё ведут посты
 /// и реклама. Дня изменения у неё нет: её слова — не правила налога.
-fn accountants_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -> String {
+fn accountants_page(
+    lang: Lang,
+    css: &str,
+    js: &str,
+    app: &str,
+    checked: Option<Date>,
+    marks: &[Picture],
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let pro = t(lang, Key::PlanPro);
     let seats = PRO_SEATS.to_string();
@@ -2637,7 +2671,7 @@ fn accountants_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<
 "#,
         head = head(lang, &title, accountants_path, &meta, css, js, app),
         top = top(lang, app, checked, accountants_path),
-        footer = footer_with(lang, app, checked, Key::AccountantsDisclaimer),
+        footer = footer_with(lang, app, checked, Key::AccountantsDisclaimer, marks),
         lead = with_pro(Key::AccountantsLead),
         mail = escape(&accountants_mail(lang)),
         write = with_pro(Key::AccountantsWrite),
@@ -2675,7 +2709,14 @@ const TAX_EXAMPLE: (IncomeKind, i64, Residency, u16) =
 /// якорям: адреса `#rates`, `#deadlines`, `#example`, `#currency` — навсегда,
 /// на них ведут поисковики. Превью в чатах — та же функция, что у лендинга
 /// (`preview`), описание для поисковиков — `described_tax`.
-fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -> String {
+fn tax_page(
+    lang: Lang,
+    css: &str,
+    js: &str,
+    app: &str,
+    checked: Option<Date>,
+    marks: &[Picture],
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let all = rules::armenia();
     let title = text(Key::TaxPageTitle);
@@ -2751,7 +2792,7 @@ fn tax_page(lang: Lang, css: &str, js: &str, app: &str, checked: Option<Date>) -
 "#,
         head = head(lang, &title, tax_path, &meta, css, js, app),
         top = top(lang, app, checked, tax_path),
-        footer = footer(lang, app, checked),
+        footer = footer(lang, app, checked, marks),
         link = app_link(app, lang),
         open = text(Key::LandingOpen),
         trial = trial(lang),
@@ -3284,6 +3325,7 @@ fn subscription(lang: Lang) -> String {
 /// последней сверки `checked`. Нет дня или записи, о которой руководство,
 /// — нет и страницы (`guide_name`). Снимки руководства подачи — из `media`
 /// страницы языка.
+#[allow(clippy::too_many_arguments)]
 fn guide_page(
     lang: Lang,
     guide: Guide,
@@ -3292,6 +3334,7 @@ fn guide_page(
     app: &str,
     checked: Option<Date>,
     media: &Media,
+    marks: &[Picture],
 ) -> Option<String> {
     let name = guide_name(lang, guide, checked)?;
     let day = checked?;
@@ -3327,7 +3370,7 @@ fn guide_page(
         head = head(lang, &title, path, &meta, css, js, app),
         top = top(lang, app, checked, path),
         body = guide_body(lang, guide, day, media),
-        footer = footer(lang, app, checked),
+        footer = footer(lang, app, checked, marks),
         link = app_link(app, lang),
         open = escape(t(lang, Key::LandingOpen)),
         trial = trial(lang),
@@ -5206,15 +5249,21 @@ fn top<P: std::fmt::Display>(
 /// тексты лицензий рядом с программой и как написать продавцу — почтой,
 /// в Telegram (`release::EMAIL`, `release::TELEGRAM`) и страницей «Отзывы
 /// и предложения» (задача 114).
-fn footer(lang: Lang, app: &str, checked: Option<Date>) -> String {
-    footer_with(lang, app, checked, Key::LandingDisclaimer)
+fn footer(lang: Lang, app: &str, checked: Option<Date>, marks: &[Picture]) -> String {
+    footer_with(lang, app, checked, Key::LandingDisclaimer, marks)
 }
 
 /// Подвал (`footer`) с оговоркой `disclaimer`: у страницы для бухгалтеров
 /// она без совета сверить числа с бухгалтером — её читает сам бухгалтер
 /// (`AccountantsDisclaimer`, решение человека 2026-12-07); у остальных
 /// страниц — `LandingDisclaimer`.
-fn footer_with(lang: Lang, app: &str, checked: Option<Date>, disclaimer: Key) -> String {
+fn footer_with(
+    lang: Lang,
+    app: &str,
+    checked: Option<Date>,
+    disclaimer: Key,
+    marks: &[Picture],
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     // Руководства (задача 128) — сразу за страницей о налоге: о том же.
     let guides: String = Guide::ALL
@@ -5228,6 +5277,25 @@ fn footer_with(lang: Lang, app: &str, checked: Option<Date>, disclaimer: Key) ->
             ))
         })
         .collect();
+    // Логотипы платёжных систем — в подвале каждой страницы (решение
+    // человека 2026-12-15 по письму IDBank 2026-12-14: не ждать просьбы
+    // банка), теми же файлами и плашками, что на «Купить».
+    let logos: String = marks
+        .iter()
+        .zip(MARK_NAMES)
+        .map(|(mark, name)| {
+            format!(
+                "<img src=\"/{}\" width=\"{}\" height=\"{}\" alt=\"{name}\" />",
+                mark.url, mark.width, mark.height
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let logos = if logos.is_empty() {
+        String::new()
+    } else {
+        format!("      <p class=\"marks\">{logos}</p>\n")
+    };
     let rules = checked
         .map(|day| {
             let line = fill(t(lang, Key::LandingRulesChecked), &[&i18n::date(lang, day)]);
@@ -5239,7 +5307,7 @@ fn footer_with(lang: Lang, app: &str, checked: Option<Date>, disclaimer: Key) ->
       <p>{disclaimer}</p>
 {rules}      <p class="links"><a href="{tax}">{tax_label}</a>{guides} <a href="{buy}">{buy_label}</a> <a href="{accountants}">{accountants_label}</a> <a href="{terms}">{terms_label}</a> <a href="{privacy}">{privacy_label}</a> <a href="{app}{LICENSES}">{licenses}</a></p>
       <p class="links"><span>{contact}</span> <a class="phone" href="{PHONE_LINK}">{PHONE}</a> <a href="mailto:{EMAIL}">{EMAIL}</a> <a href="{TELEGRAM}">{telegram}</a> <a href="{feedback}">{feedback_label}</a></p>
-      <p>{seller}</p>
+{logos}      <p>{seller}</p>
     </footer>
     </div>
 "#,
@@ -5556,6 +5624,7 @@ mod tests {
             "kvartik-site-b.js",
             "/app/",
             checked(),
+            &marks_sample(),
         )
     }
 
@@ -5859,6 +5928,7 @@ mod tests {
             "kvartik-site-b.js",
             "/app/",
             checked(),
+            &marks_sample(),
         )
     }
 
@@ -5870,6 +5940,7 @@ mod tests {
             "kvartik-site-b.js",
             "/app/",
             checked(),
+            &marks_sample(),
         )
     }
 
@@ -5881,6 +5952,7 @@ mod tests {
             "kvartik-site-b.js",
             "/app/",
             checked(),
+            &marks_sample(),
         )
     }
 
@@ -6276,6 +6348,7 @@ mod tests {
             &CALC,
             &MEDIA_SAMPLE,
             checked(),
+            &marks_sample(),
         )
     }
 
@@ -6487,6 +6560,7 @@ mod tests {
             "kvartik-site-b.js",
             "/app/",
             checked(),
+            &marks_sample(),
         )
     }
 
@@ -6834,7 +6908,7 @@ mod tests {
                 wrong.push(format!("{lang:?}: лендинг не ведёт на страницу о налоге"));
             }
         }
-        let bare = tax_page(Lang::Ru, "a.css", "b.js", "/app/", None);
+        let bare = tax_page(Lang::Ru, "a.css", "b.js", "/app/", None, &marks_sample());
         for absent in [
             "id=\"rates\"",
             "id=\"example\"",
@@ -7111,7 +7185,7 @@ mod tests {
         if landing["@graph"][1] != tax["@graph"][2] {
             wrong.push("продавец у страницы о налоге другой".to_owned());
         }
-        let bare = tax_page(Lang::Ru, "a.css", "b.js", "/app/", None);
+        let bare = tax_page(Lang::Ru, "a.css", "b.js", "/app/", None, &marks_sample());
         let data: serde_json::Value =
             serde_json::from_str(&json_ld(&bare).expect("блок")).expect("JSON");
         if !data["@graph"][0]["dateModified"].is_null() {
@@ -7173,6 +7247,7 @@ mod tests {
             "/app/",
             checked(),
             &MEDIA_SAMPLE,
+            &marks_sample(),
         )
         .expect("руководство есть")
     }
@@ -7448,13 +7523,14 @@ mod tests {
                 "b.js",
                 "/app/",
                 None,
-                &MEDIA_SAMPLE
+                &MEDIA_SAMPLE,
+                &marks_sample()
             )
             .is_none(),
             "без сверки — страница"
         );
         assert!(
-            !footer(Lang::Ru, "/app/", None).contains("/deadlines/"),
+            !footer(Lang::Ru, "/app/", None, &marks_sample()).contains("/deadlines/"),
             "без сверки — ссылка в подвале"
         );
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -7693,7 +7769,8 @@ mod tests {
                 "b.js",
                 "/app/",
                 None,
-                &MEDIA_SAMPLE
+                &MEDIA_SAMPLE,
+                &marks_sample()
             )
             .is_none(),
             "без сверки — страница"
@@ -8024,7 +8101,8 @@ mod tests {
                 "/app/",
                 &CALC,
                 &MEDIA_SAMPLE,
-                None
+                None,
+                &marks_sample()
             )
             .contains("сверены с законом")
         );
@@ -8258,6 +8336,60 @@ mod tests {
     /// условий о возврате денег — того же языка, и раздел этот на странице
     /// условий есть, с якорем, и он о возврате. Раздел оплаты — до шагов
     /// перевода: им покупают, пока карта не работает.
+    /// Логотипы ArCa, Visa и Mastercard — в подвале каждой страницы сайта
+    /// на трёх языках (решение человека 2026-12-15 по письму IDBank
+    /// 2026-12-14): главная, условия и политика, «Купить», заказ, отзывы,
+    /// бухгалтерам, о налоге и руководства — теми же файлами, что на
+    /// «Купить», с названием в `alt`. А на «Купить» фраза о том, как
+    /// получают ключ при оплате картой и что он цифровой, — на виду и при
+    /// выключенной кнопке.
+    #[test]
+    fn every_page_shows_the_card_marks() {
+        let marks = marks_sample();
+        let row = format!(
+            "<p class=\"marks\">{}</p>",
+            marks
+                .iter()
+                .zip(MARK_NAMES)
+                .map(|(mark, name)| format!(
+                    "<img src=\"/{}\" width=\"{}\" height=\"{}\" alt=\"{name}\" />",
+                    mark.url, mark.width, mark.height
+                ))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let mut pages = vec![
+                ("главная", sample(lang)),
+                ("условия", legal_sample(Legal::Terms, lang, None)),
+                ("политика", legal_sample(Legal::Privacy, lang, None)),
+                ("«Купить»", buy_sample(lang)),
+                ("заказ", order_sample(lang)),
+                ("отзывы", feedback_sample(lang)),
+                ("бухгалтерам", accountants_sample(lang)),
+                ("о налоге", tax_sample(lang)),
+            ];
+            for guide in Guide::ALL {
+                pages.push(("руководство", guide_sample(lang, guide)));
+            }
+            for (name, html) in pages {
+                let footer = html.split("<footer>").nth(1).unwrap_or_default();
+                if !footer.contains(&row) {
+                    wrong.push(format!("{lang:?}, {name}: в подвале нет логотипов"));
+                }
+            }
+            let buy = buy_sample(lang);
+            if !buy.contains(&format!(
+                "<p class=\"hint\" id=\"pay-now\">{}</p>",
+                escape(t(lang, Key::BuyCardNow))
+            )) {
+                wrong.push(format!("{lang:?}: фраза о ключе спрятана"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     #[test]
     fn the_buy_page_offers_the_card_with_the_marks_and_refunds() {
         let mut wrong = Vec::new();
@@ -10037,7 +10169,7 @@ mod tests {
                 wrong.push(format!("{lang:?}: кнопка оплаты не выключена"));
             }
             if !html.contains(&format!(
-                "<p class=\"hint\" id=\"pay-now\" hidden>{}</p>",
+                "<p class=\"hint\" id=\"pay-now\">{}</p>",
                 escape(t(lang, Key::BuyCardNow))
             )) {
                 wrong.push(format!("{lang:?}: нет слов для открытой оплаты"));

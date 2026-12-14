@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.287",
+      "date": "2026-12-15",
+      "hy": [
+        "Այս տարբերակի փոփոխությունները kvartik.com կայքում են. «Գնել» էջը և վճարային համակարգերի պատկերանշանները յուրաքանչյուր էջի ներքևում։ Ծրագրում ամեն ինչ նույնն է։"
+      ],
+      "ru": [
+        "Изменения этой версии\u00a0— на сайте kvartik.com: страница «Купить» и логотипы платёжных систем внизу каждой страницы. В программе всё как было."
+      ],
+      "en": [
+        "This version changes the kvartik.com site: the “Buy” page and the payment system logos at the bottom of every page. Nothing has changed in the app."
+      ]
+    },
+    {
       "version": "0.0.286",
       "date": "2026-12-15",
       "hy": [
@@ -290,22 +303,6 @@
       ],
       "en": [
         "On a document's card, in the “Settlement document in the SRC system” block, there's a new link, “How to issue a settlement document”. It opens a guide on kvartik.com: who issues a “հաշիվ վավերագիր”, to whom and when, and how to upload Kvartik's file to the SRC (ՊԵԿ) system as a draft, sign it and mark its series and number."
-      ]
-    },
-    {
-      "version": "0.0.267",
-      "date": "2026-12-11",
-      "hy": [
-        "Ժամկետների տակ և օրացույցի իրադարձություններում վճարման խորհուրդն այժմ ավելի ճշգրիտ է. հարկը համարվում է վճարված այն օրը, երբ գումարը մուտքագրվել է միասնական հաշվին, ուստի վճարեք ժամկետից առնվազն մեկ աշխատանքային օր առաջ և ցերեկը՝ մինչև ժամը 17:00։",
-        "kvartik.com-ի վճարման ուղեցույցում ուղղվել է Fastbank-ի քայլը. միասնական հաշվի համարը գրում եք ինքներդ, հավելվածն այն չի լրացնում։ Իսկ ՊԵԿ անձնական գրասենյակում քարտով վճարելիս 0,17% միջնորդավճարն ավելանում է հարկին. 10 000 ֏ հարկի դեպքում քարտից կգանձվի 10 017 ֏։"
-      ],
-      "ru": [
-        "Под сроками и в событиях календаря совет об уплате теперь точнее: налог считается уплаченным в день, когда деньги пришли на единый счёт, — поэтому платите хотя бы за рабочий день до срока и днём, до 17:00.",
-        "В руководстве уплаты на kvartik.com исправлен шаг Fastbank: номер единого счёта вписывают сами — приложение его не ставит. А при оплате картой в кабинете КГД (ՊԵԿ) комиссия 0,17 % берётся сверху: при налоге 10 000 ֏ с карты спишут 10 017 ֏."
-      ],
-      "en": [
-        "The payment advice under the deadlines and in calendar events is now more precise: tax counts as paid on the day the money reaches the unified account, so pay at least one working day before the deadline and during the day, before 17:00.",
-        "The Fastbank step of the payment guide on kvartik.com is fixed: you enter the unified account number yourself — the app doesn't fill it in. And when you pay by card in the SRC (ՊԵԿ) cabinet, the 0.17% fee comes on top: for 10,000 ֏ of tax, 10,017 ֏ is charged to the card."
       ]
     }
   ]

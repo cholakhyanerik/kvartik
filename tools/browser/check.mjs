@@ -1568,6 +1568,17 @@ async function landing(browser) {
           && marks.length === 3 && marks.every((img) => img.complete && img.naturalWidth > 0)
           && heights.size === 1
           && document.querySelector('footer a.phone[href="${PHONE_LINK}"]') ? true : null;`));
+      // Как получают ключ при оплате картой и что он цифровой — на виду и при
+      // выключенной кнопке, а логотипы ArCa, Visa и Mastercard — в подвале
+      // каждой страницы, пришедшими и с названием (0.0.287, письмо IDBank
+      // 2026-12-14, решение человека 2026-12-15).
+      checks.check(`«Купить» ${at}: фраза о ключе на виду при выключенной кнопке, логотипы в подвале`, await page.waitFor(`
+        const now = document.getElementById("pay-now");
+        const footer = [...document.querySelectorAll("footer .marks img")];
+        return now && !now.hidden && now.getClientRects().length > 0
+          && now.textContent === ${JSON.stringify(t("BuyCardNow", lang))}
+          && footer.length === 3 && footer.every((img) => img.complete && img.naturalWidth > 0)
+          && footer.map((img) => img.alt).join() === "ArCa,Visa,Mastercard" ? true : null;`));
       // «Возврат» ведёт к разделу о возврате в условиях своего языка: якорь
       // там есть, и страница открывается на нём.
       const refund = await page.eval(`return document.querySelector("article.buy section.pay a[href*='#p']")?.getAttribute("href") ?? null;`);
