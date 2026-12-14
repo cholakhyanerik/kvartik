@@ -485,6 +485,10 @@ pub(super) enum Problem {
     /// по самой базе, в транзакции выпуска: список окна мог отстать от
     /// соседней вкладки ([`save`]).
     KeyNeeded,
+    /// Пока форма была открыта, черновик изменился — в другой вкладке,
+    /// обменом с другим устройством, выпуском или удалением (задача 175):
+    /// форма не пишет поверх чужой правки ([`save`]).
+    Changed,
 }
 
 impl From<StoreError> for Problem {
@@ -506,6 +510,7 @@ impl Problem {
         match self {
             Self::Store(error) => error_key(error),
             Self::KeyNeeded => Key::DocIssueLocked,
+            Self::Changed => Key::DocDraftChanged,
             Self::Doc(DocError::NoSellerName) => Key::IssueNoSellerName,
             Self::Doc(DocError::ClientDeleted) => Key::IssueClientDeleted,
             Self::Doc(DocError::NumbersUnknown) => Key::IssueNumbersUnknown,

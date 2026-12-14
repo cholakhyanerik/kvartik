@@ -1932,6 +1932,133 @@ async fn owner(store: &Store) -> Profile {
     Profile::current(tx.all::<Profile>().await.expect("профили читаются")).expect("профиль есть")
 }
 
+/// Один черновик в двух вкладках (задача 175, случай человека 2026-12-14):
+/// вкладка A сохранила текст строки, вкладка B после — цену. Сохранение
+/// из устаревшей формы не пишет поверх: правка A цела, а B говорит, что
+/// черновик изменился, и «Открыть черновик заново» показывает его нынешним.
+/// Вкладку A здесь играет запись мимо этого окна — тем же путём, что
+/// `save` соседней вкладки (`Writes::update`). С одной вкладкой сохранение —
+/// как было. До 0.0.288 форма B записывала все поля своей формы, и текст A
+/// пропадал молча.
+#[wasm_bindgen_test]
+async fn a_stale_draft_form_does_not_overwrite_another_tab() {
+    let client = fresh_base_with_client().await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let draft = Document::create(invoice_data(&client), clock::now()).expect("черновик");
+    let mut writes = Writes::default();
+    writes.insert(&draft);
+    commit(writes).await;
+    let store = Store::open(|_| {}).await.expect("база открыта");
+    let mut wrong = Vec::new();
+
+    // Окно на уровне `save`: форма помнит момент черновика, с которого её
+    // открыли. Первое сохранение с ним — проходит, второе с тем же,
+    // устаревшим, — отказ, и в базе первая правка.
+    let opened = Some(draft.meta().modified());
+    let mut first = invoice_data(&client);
+    first.items[0].text = line("Design review");
+    let saved = save(&store, Some(draft.id()), opened, first, false, false).await;
+    if saved.is_err() {
+        wrong.push(format!("первое сохранение не прошло: {saved:?}"));
+    }
+    let mut second = invoice_data(&client);
+    second.items[0].price = 300_000;
+    match save(&store, Some(draft.id()), opened, second, false, false).await {
+        Err(crate::ui::documents::Problem::Changed) => {}
+        other => wrong.push(format!("устаревшая форма записала поверх: {other:?}")),
+    }
+    let kept = store_draft(&store, draft.id()).await;
+    if kept.data().items[0].text != line("Design review") || kept.data().items[0].price != 240_000 {
+        wrong.push(format!("в базе не первая правка: {:?}", kept.data().items));
+    }
+
+    // Окно целиком: форма открыта, черновик меняет «другая вкладка», форма
+    // сохраняет — слова и «Открыть черновик заново» с нынешним текстом.
+    let (host, mounted) = mount_at("#/documents");
+    let draft_row = || {
+        row_with(
+            &host,
+            "ul.documents:not(.deleted)",
+            t(lang, Key::StatusDraft),
+        )
+        .and_then(|row| row.query_selector("a.entry").ok().flatten())
+    };
+    wait_until(|| draft_row().is_some()).await;
+    match draft_row() {
+        Some(open) => open.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("в списке нет черновика".to_owned()),
+    }
+    if !wait_until(|| button(&host, &[t(lang, Key::DocSaveDraft)]).is_some()).await {
+        wrong.push("форма черновика не открылась".to_owned());
+    }
+    let current = store_draft(&store, draft.id()).await;
+    let mut elsewhere = current.data().clone();
+    elsewhere.items[0].text = line("Code audit");
+    let other_tab = current
+        .edit(elsewhere, clock::now())
+        .expect("правится")
+        .expect("изменён");
+    let mut writes = Writes::default();
+    writes.update(&current, &other_tab);
+    commit(writes).await;
+    match button(&host, &[t(lang, Key::DocSaveDraft)]) {
+        Some(save_button) => save_button.click(),
+        None => wrong.push("нет «Сохранить черновик»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::DocDraftChanged)).await {
+        wrong.push("форма не сказала, что черновик изменился".to_owned());
+    }
+    if store_draft(&store, draft.id()).await.data().items[0].text != line("Code audit") {
+        wrong.push("правка другой вкладки пропала".to_owned());
+    }
+    match button(&host, &[t(lang, Key::DocDraftReopen)]) {
+        Some(reopen) => reopen.click(),
+        None => wrong.push("нет «Открыть черновик заново»".to_owned()),
+    }
+    let shows_current = wait_until(|| {
+        host.query_selector_all("#documents input")
+            .ok()
+            .map(|inputs| {
+                (0..inputs.length()).any(|at| {
+                    inputs
+                        .get(at)
+                        .and_then(|node| node.dyn_into::<web_sys::HtmlInputElement>().ok())
+                        .is_some_and(|input| input.value() == "Code audit")
+                })
+            })
+            .unwrap_or(false)
+    })
+    .await;
+    if !shows_current {
+        wrong.push("открытый заново черновик — не нынешний".to_owned());
+    }
+    // Теперь форма знает нынешний момент — сохранение проходит.
+    match button(&host, &[t(lang, Key::DocSaveDraft)]) {
+        Some(save_button) => save_button.click(),
+        None => wrong.push("нет «Сохранить черновик» в открытом заново".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::DocSaved)).await {
+        wrong.push("открытый заново черновик не сохранился".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "черновик в двух вкладках: {wrong:#?}");
+}
+
+/// Черновик из базы — как его прочтёт форма.
+async fn store_draft(store: &Store, id: RecordId) -> Document {
+    store
+        .read()
+        .expect("транзакция чтения")
+        .get::<Document>(id)
+        .await
+        .expect("прочитан")
+        .expect("есть")
+}
+
 /// Что выпуск помнит о логотипе (задача 63) — выпуском окна (`save`).
 /// Картинку логотипа он кладёт записью под её отпечатком один раз: второй
 /// выпуск с той же картинкой её не переписывает и не спотыкается о занятый
@@ -1951,22 +2078,22 @@ async fn issue_remembers_the_logo_of_its_day() {
 
     put_logo(&store, &owner, Some(image(&old))).await;
     spoil(&store, IssuedLogo::KIND, print).await;
-    let first = save(&store, None, invoice_data(&client), true, false).await;
+    let first = save(&store, None, None, invoice_data(&client), true, false).await;
     let once = kept_at(&store, print).await;
-    let second = save(&store, None, invoice_data(&client), true, false).await;
+    let second = save(&store, None, None, invoice_data(&client), true, false).await;
     if once.is_none() || kept_at(&store, print).await != once {
         wrong.push(format!(
             "картинка выпуска не починена или переписана вторым выпуском: {once:?}"
         ));
     }
     put_logo(&store, &owner, None).await;
-    let bare = save(&store, None, invoice_data(&client), true, false).await;
+    let bare = save(&store, None, None, invoice_data(&client), true, false).await;
     // Пустой холст в 2100 точек — лёгкий файл, а PDF его не возьмёт.
     let huge = png(2_100, 2_100).await;
     put_logo(&store, &owner, Some(image(&huge))).await;
-    let oversized = save(&store, None, invoice_data(&client), true, false).await;
+    let oversized = save(&store, None, None, invoice_data(&client), true, false).await;
     spoil(&store, Logo::KIND, owner.id()).await;
-    let unread = save(&store, None, invoice_data(&client), true, false).await;
+    let unread = save(&store, None, None, invoice_data(&client), true, false).await;
 
     let mark = |issued: &Result<Document, _>| {
         issued

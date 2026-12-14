@@ -280,6 +280,12 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
     forms.hold();
     let form = Form::new(&start, lang.get_untracked());
     let id = existing.as_ref().map(Document::id);
+    // Черновик, с которого форму открыли, — его момент изменения (задача
+    // 175): изменился он с тех пор — в другой вкладке, обменом, выпуском, —
+    // форма поверх не пишет (`save`).
+    let opened = existing
+        .as_ref()
+        .map(|draft| kvartik_core::format::Stored::meta(draft).modified());
     // Новый — по шагам; у правки и акта по счёту шаг всегда последний,
     // и видны все поля.
     let wizard = matches!(start, Start::Blank(..));
@@ -409,7 +415,7 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                 .is_some_and(|today| !access.get_untracked().runs(today));
         form.busy.set(true);
         leptos::task::spawn_local(async move {
-            let outcome = save(&store, id, data, issue, keyless).await;
+            let outcome = save(&store, id, opened, data, issue, keyless).await;
             form.busy.set(false);
             match outcome {
                 Ok(document) => {
@@ -436,6 +442,13 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
                     documents.load(ctx.base, None).await;
                     failure.set(Some(Problem::KeyNeeded));
                 }
+                // Черновик изменился, пока форма была открыта (задача 175):
+                // список — заново, а правки остаются в форме, пока человек не
+                // откроет черновик заново (`reopen`).
+                Err(Problem::Changed) => {
+                    documents.load(ctx.base, None).await;
+                    failure.set(Some(Problem::Changed));
+                }
                 Err(problem) => failure.set(Some(problem)),
             }
         });
@@ -451,6 +464,25 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
     let leave = move || {
         mode.set(Mode::List);
         ctx.router.form_closed();
+    };
+    // «Открыть черновик заново» (задача 175): список уже перечитан, и форма
+    // встаёт нынешним черновиком; выпустили его в другой вкладке — его
+    // карточка, удалили — список.
+    let reopen = move |_| {
+        let Some(id) = id else {
+            return;
+        };
+        match documents.get(id) {
+            Some(current) if current.issued().is_some() => {
+                mode.set(Mode::List);
+                ctx.router.go(Screen::Document(id));
+            }
+            Some(current) if !current.is_deleted() => {
+                mode.set(Mode::List);
+                mode.set(Mode::Edit(id));
+            }
+            _ => leave(),
+        }
     };
     // «Новый клиент» на шаге «кому» (задача 137): форма клиента — на его
     // экране, и, закрывшись, она вернёт сюда (`Router::lead`); эта форма
@@ -992,6 +1024,13 @@ pub(super) fn DocForm(ctx: Ctx, existing: Option<Document>, start: Start) -> imp
             }).map(|problem| view! {
                 <p role="alert">{tr(lang, problem.key())}</p>
             })}
+            {move || (failure.get() == Some(Problem::Changed)).then(|| view! {
+                <p class="actions">
+                    <button type="button" class="secondary" on:click=reopen>
+                        <span class="label">{tr(lang, Key::DocDraftReopen)}</span>
+                    </button>
+                </p>
+            })}
             {move || match step.get() {
                 1 => None,
                 2 => Some(view! {
@@ -1129,9 +1168,16 @@ pub(in crate::ui) fn DateField(
 /// по документам той же транзакции, а не по списку окна: соседняя вкладка
 /// могла выпустить последние, и окно с отставшим списком выпустило бы
 /// сверх (ревью задачи 135).
+///
+/// `opened` — момент изменения черновика, с которого форму открыли (задача
+/// 175). Черновик в базе уже другой — его сохранила другая вкладка, принёс
+/// обмен, выпустили или удалили, — и форма не пишет поверх: она сохранила бы
+/// все свои поля, и чужая правка пропала бы молча. Сверка — по моменту
+/// записи, а не по тексту полей ([`Problem::Changed`]).
 pub(in crate::ui) async fn save(
     store: &Store,
     id: Option<RecordId>,
+    opened: Option<Timestamp>,
     data: DocumentData,
     issue: bool,
     keyless: bool,
@@ -1143,6 +1189,12 @@ pub(in crate::ui) async fn save(
         Some(id) => Some(tx.get::<Document>(id).await?.ok_or(StoreError::Failed)?),
         None => None,
     };
+    // Транзакция без записи кончается сама.
+    if let (Some(known), Some(opened)) = (&existing, opened)
+        && kvartik_core::format::Stored::meta(known).modified() != opened
+    {
+        return Err(Problem::Changed);
+    }
     let draft = match &existing {
         None => Document::create(data, now)?,
         Some(known) => known.edit(data, now)?.unwrap_or_else(|| known.clone()),

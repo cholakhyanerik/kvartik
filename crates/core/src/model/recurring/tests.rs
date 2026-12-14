@@ -156,6 +156,49 @@ fn start_only_from_a_live_invoice() {
     );
 }
 
+/// Повтор остановили и запустили снова в том же месяце (задача 175, случай
+/// человека 2026-12-14): 10 ноября он создал черновик за 5 ноября, 12-го его
+/// остановили, 15-го запустили — второго черновика за 5 ноября нет,
+/// следующий — 5 декабря в свой день. Запущенный снова через месяцы —
+/// один черновик, за ближайший наступивший месяц, а не за все пропущенные:
+/// прежний счётчик — нижняя граница, а не точка отсчёта. До 0.0.288 запуск
+/// снова ставил счётчик заново, и черновик за 5 ноября появлялся дважды.
+#[test]
+fn a_restart_does_not_make_a_month_again() {
+    let client = client();
+    let source = invoice(&client, day(2026, 10, 5), day(2026, 10, 5));
+    let started = Recurring::start(None, &source, day(2026, 11, 10), at(4_000))
+        .expect("счёт годится")
+        .expect("новый повтор");
+    let (moved, drafts) = started
+        .generate(&source, true, day(2026, 11, 10), at(5_000))
+        .expect("пора");
+    let dates: Vec<Date> = drafts.iter().map(|draft| draft.data().date).collect();
+    assert_eq!(dates, [day(2026, 11, 5)]);
+    let stopped = moved.stop(at(6_000)).expect("остановлен");
+
+    let again = Recurring::start(Some(&stopped), &source, day(2026, 11, 15), at(7_000))
+        .expect("счёт годится")
+        .expect("запущен снова");
+    assert_eq!(
+        again
+            .generate(&source, true, day(2026, 11, 15), at(8_000))
+            .map(|(_, drafts)| drafts.len()),
+        None,
+        "черновик за 5 ноября — второй раз"
+    );
+    assert_eq!(again.next_date(&source), Some(day(2026, 12, 5)));
+
+    let later = Recurring::start(Some(&stopped), &source, day(2027, 3, 20), at(9_000))
+        .expect("счёт годится")
+        .expect("запущен снова");
+    let (_, drafts) = later
+        .generate(&source, true, day(2027, 3, 20), at(10_000))
+        .expect("пора");
+    let dates: Vec<Date> = drafts.iter().map(|draft| draft.data().date).collect();
+    assert_eq!(dates, [day(2027, 3, 5)], "пропущенные месяцы — разом");
+}
+
 /// Первый черновик повтора — за последний наступивший месяц, а если ни
 /// один не наступил — через месяц после счёта.
 #[test]

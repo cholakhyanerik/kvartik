@@ -515,6 +515,8 @@ macro_rules! en {
     (ItemAdd) => { "Add a line" };
     (DocTotal) => { "Total: {}" };
     (DocSaveDraft) => { "Save draft" };
+    (DocDraftChanged) => { "Not saved: while the form was open, the draft changed\u{A0}— in another tab or in an exchange with another device. Your edits are still in the form: note the ones you need and open the draft again\u{A0}— it will hold what is saved now." };
+    (DocDraftReopen) => { "Open the draft again" };
     (DocIssue) => { "Issue" };
     (DocIssueHint) => { "When issued, a document gets its number and a copy of your and the client's details as of that day. An issued document can't be changed\u{A0}— only cancelled." };
     (DocIssueElsewhere) => { "Invoices and acts are issued on another of your devices: issuing is turned off here in Settings. Save the draft\u{A0}— a backup carries it there." };

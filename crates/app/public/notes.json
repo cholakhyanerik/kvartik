@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.288",
+      "date": "2026-12-15",
+      "hy": [
+        "Կանգնեցված և նույն ամսում նորից գործարկված կրկնությունն այլևս երկրորդ անգամ չի ստեղծում այդ ամսի սևագիրը։",
+        "Եթե սևագիրը փոխվել է այլ ներդիրում, մինչ ձևը բաց էր, ձևը դրա վրա չի գրում, այլ ասում է այդ մասին և թույլ է տալիս նորից բացել սևագիրը։"
+      ],
+      "ru": [
+        "Повтор счёта, остановленный и запущенный снова в том же месяце, больше не создаёт черновик этого месяца второй раз.",
+        "Если черновик изменили в другой вкладке, пока форма была открыта, форма не пишет поверх, а говорит об этом и даёт открыть черновик заново."
+      ],
+      "en": [
+        "A repeating invoice that was stopped and started again in the same month no longer makes that month’s draft a second time.",
+        "If a draft was changed in another tab while its form was open, the form no longer writes over it: it says so and lets you open the draft again."
+      ]
+    },
+    {
       "version": "0.0.287",
       "date": "2026-12-15",
       "hy": [
@@ -290,19 +306,6 @@
       ],
       "en": [
         "Nothing changed in the app. On the website, step 7 of the guide “How to issue a settlement document” is fixed: what to do if only the draft in the system is wrong, and what if only the issued document is."
-      ]
-    },
-    {
-      "version": "0.0.268",
-      "date": "2026-12-11",
-      "hy": [
-        "Փաստաթղթի քարտի «Հաշվարկային փաստաթուղթ ՊԵԿ համակարգում» բաժնում նոր հղում կա՝ «Ինչպես դուրս գրել հաշվարկային փաստաթուղթը»։ Այն բացում է kvartik.com-ի ուղեցույցը. ով, ում և երբ է դուրս գրում «հաշիվ վավերագիր», ինչպես ներբեռնել Kvartik-ի ֆայլը ՊԵԿ համակարգ որպես սևագիր, ստորագրել և նշել սերիա-համարը։"
-      ],
-      "ru": [
-        "В карточке документа, в блоке «Расчётный документ в системе ՊԵԿ», появилась ссылка «Как выписать расчётный документ». Она открывает руководство на kvartik.com: кто, кому и когда выписывает «հաշիվ վավերագիր», как загрузить файл Kvartik в систему КГД (ՊԵԿ) черновиком, подписать и отметить серию и номер."
-      ],
-      "en": [
-        "On a document's card, in the “Settlement document in the SRC system” block, there's a new link, “How to issue a settlement document”. It opens a guide on kvartik.com: who issues a “հաշիվ վավերագիր”, to whom and when, and how to upload Kvartik's file to the SRC (ՊԵԿ) system as a draft, sign it and mark its series and number."
       ]
     }
   ]
