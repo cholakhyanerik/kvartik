@@ -111,10 +111,12 @@ async fn wait_install(host: &HtmlElement, lang: Lang) -> Option<HtmlElement> {
 }
 
 /// Карточка встроенного браузера на главном экране (задача 170): данные
-/// здесь уже есть — сначала копия, кнопкой на экран копии; нет — слов о них
-/// нет. В обычном браузере на том же месте — раздел «Установка», а не она.
+/// здесь уже есть — первым путём код передачи (главной кнопкой на «Другое
+/// устройство»), вторым — копия (кнопкой на экран копии; слово человека
+/// 2026-12-14); нет — слов о них нет. В обычном браузере на том же месте —
+/// раздел «Установка», а не она.
 #[wasm_bindgen_test]
-async fn the_in_app_card_asks_for_a_backup_when_there_is_data() {
+async fn the_in_app_card_moves_data_by_code_first() {
     use leptos::prelude::*;
 
     use crate::ui::pwa::{InstallSection, Program};
@@ -160,14 +162,35 @@ async fn the_in_app_card_asks_for_a_backup_when_there_is_data() {
         if (in_app && data) != text.contains(t(lang, Key::InAppHasData)) {
             wrong.push(format!("{case}: слова о данных — не там"));
         }
-        let backup = host
-            .query_selector("a.button")
-            .ok()
-            .flatten()
-            .and_then(|link| link.get_attribute("href"));
-        let wanted = (in_app && data).then(|| Screen::Backup.href());
-        if backup != wanted {
-            wrong.push(format!("{case}: ссылка на копию {backup:?}"));
+        // Ссылки-кнопки по порядку: главная — код, за ней — копия.
+        let links: Vec<(String, bool)> = host
+            .query_selector_all("a.button")
+            .map(|found| {
+                (0..found.length())
+                    .filter_map(|at| found.item(at))
+                    .filter_map(|node| node.dyn_into::<web_sys::Element>().ok())
+                    .map(|link| {
+                        (
+                            link.get_attribute("href").unwrap_or_default(),
+                            link.class_list().contains("secondary"),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let wanted = if in_app && data {
+            vec![(Screen::Sync.href(), false), (Screen::Backup.href(), true)]
+        } else {
+            Vec::new()
+        };
+        if links != wanted {
+            wrong.push(format!("{case}: кнопки {links:?}"));
+        }
+        if (in_app && data) != text.contains(t(lang, Key::InAppMoveCode)) {
+            wrong.push(format!(
+                "{case}: «{}» — не там",
+                t(lang, Key::InAppMoveCode)
+            ));
         }
         drop(mounted);
         host.remove();

@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.284",
+      "date": "2026-12-14",
+      "hy": [
+        "Եթե Kvartik-ը բացված է Instagram-ի, Facebook-ի, TikTok-ի կամ Telegram-ի ներսում, և այնտեղ արդեն տվյալներ կան, ծրագիրն այժմ նախ առաջարկում է դրանք տեղափոխել կոդով՝ առանց ֆայլի. «Պատճենել ամբողջ կոդը», իսկ նույն հեռախոսի Safari-ում կամ Chrome-ում՝ «Այլ սարք» և «Տեղադրել»։ Պահուստային պատճենը մնացել է երկրորդ ճանապարհ։"
+      ],
+      "ru": [
+        "Если Kvartik открыт внутри Instagram, Facebook, TikTok или Telegram и данные в нём уже есть, программа первым предлагает перенести их кодом, без файла: «Скопировать весь код», а в Safari или Chrome того же телефона — «Другое устройство» и «Вставить». Резервная копия осталась вторым путём."
+      ],
+      "en": [
+        "If Kvartik is open inside Instagram, Facebook, TikTok or Telegram and you already have data there, the app now first offers to move it with a code, no file needed: “Copy the whole code”, then in Safari or Chrome on the same phone, “Another device” and “Paste”. A backup is still the second way."
+      ]
+    },
+    {
       "version": "0.0.283",
       "date": "2026-12-14",
       "hy": [
@@ -287,19 +300,6 @@
       "en": [
         "Nothing has changed in the app for individual entrepreneurs.",
         "The tax rules are a new version, 2026.16: it adds records that don't apply to individual entrepreneurs yet, while their rates, threshold and deadlines stay the same. Quarters closed earlier say “closed under earlier rules” — their numbers haven't changed."
-      ]
-    },
-    {
-      "version": "0.0.264",
-      "date": "2026-12-09",
-      "hy": [
-        "Ծրագրում ԱՁ-ի համար ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "Для ИП в программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing has changed in the app for individual entrepreneurs."
       ]
     }
   ]

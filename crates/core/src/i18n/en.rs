@@ -188,8 +188,12 @@ macro_rules! en {
     (InAppAbout) => { "This is an app's built-in browser\u{A0}— Instagram, Facebook, TikTok or Telegram. Data you enter here will stay only in it: Safari and Chrome won't have it. Open Kvartik in a regular browser." };
     (InAppHowApple) => { "How: open this window's menu (the button with three dots) and choose the item that opens the page in Safari or in an external browser. If there isn't one, copy the address kvartik.com/app/ and open it in Safari." };
     (InAppHowAndroid) => { "How: open this window's menu (the button with three dots) and choose the item that opens the page in Chrome or in an external browser. If there isn't one, copy the address kvartik.com/app/ and open it in Chrome." };
-    (InAppHasData) => { "You already have data here: first make a backup, then restore it in the regular browser." };
+    (InAppHasData) => { "You already have data here\u{A0}— move it with a code, no file needed: “Move with a code” and “Copy the whole code”, then in the regular browser on this phone open kvartik.com/app/, “Move from another device” and “Paste”. The second way is a backup: make it here and restore it there." };
+    (InAppMoveCode) => { "Move with a code" };
     (InAppStay) => { "Stay here" };
+    (InAppCarryApple) => { "Moving from here to Safari? Make the code and tap “Copy the whole code”, open kvartik.com/app/ in Safari and there tap “Move from another device” (or “Another device” in the menu) and “Paste”. The password is the one you set here. Ledger files and logos don’t move with a code\u{A0}— a backup file moves them." };
+    (InAppCarryAndroid) => { "Moving from here to Chrome? Make the code and tap “Copy the whole code”, open kvartik.com/app/ in Chrome and there tap “Move from another device” (or “Another device” in the menu) and “Paste”. The password is the one you set here. Ledger files and logos don’t move with a code\u{A0}— a backup file moves them." };
+    (InAppCarryTooLarge) => { "There is more data than a code can hold: {}\u{A0}KB of {}. Move everything with a backup: on the backup screen, “Make a backup”, then in the regular browser “Restore from a backup…”. A code from a later day would move only what’s new, and the rest would stay only in this app." };
 
     (BackupTitle) => { "Backup" };
     (BackupAbout) => { "A backup is a file with all of the app's data, encrypted with your password. Keep it off this device: in the cloud, on a USB stick or in an email to yourself." };

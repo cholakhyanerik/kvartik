@@ -683,10 +683,13 @@ pub fn InstallSection(
 /// Facebook, TikTok или Telegram не поставить, а данные, введённые здесь,
 /// останутся только в этом приложении — в Safari и Chrome их не будет
 /// (`.claude/rules/pitfalls/pwa.md`). Как открыть её в обычном браузере —
-/// словами его системы; данные уже есть — сначала копия, потом
-/// восстановление там: другого пути у них туда нет. Стоит до данных — на
-/// шаге установки первого запуска и выше всего на главном экране, — как
-/// установка на iPhone (`Program::install_first`).
+/// словами его системы; данные уже есть — первым путём код передачи на
+/// «Другом устройстве», скопированный текстом и вставленный в Safari или
+/// Chrome того же телефона, без файла, а вторым — копия и восстановление
+/// там (слово человека 2026-12-14, после 0.0.282: сохраняет ли встроенный
+/// браузер файл копии, неизвестно). Стоит до данных — на шаге установки
+/// первого запуска и выше всего на главном экране, — как установка на
+/// iPhone (`Program::install_first`).
 #[component]
 fn InAppBody(lang: ReadSignal<Lang>, program: Program, data: Signal<bool>) -> impl IntoView {
     let how = match program.browser {
@@ -703,9 +706,14 @@ fn InAppBody(lang: ReadSignal<Lang>, program: Program, data: Signal<bool>) -> im
             <p class="hint">{tr(lang, how)}</p>
             {move || data.get().then(|| view! {
                 <p>{tr(lang, Key::InAppHasData)}</p>
-                <a class="button" href=Screen::Backup.href()>
-                    <span class="label">{tr(lang, Key::BackupMake)}</span>
-                </a>
+                <div class="actions">
+                    <a class="button" href=Screen::Sync.href()>
+                        <span class="label">{tr(lang, Key::InAppMoveCode)}</span>
+                    </a>
+                    <a class="button secondary" href=Screen::Backup.href()>
+                        <span class="label">{tr(lang, Key::BackupMake)}</span>
+                    </a>
+                </div>
             })}
         </section>
     }

@@ -1557,123 +1557,155 @@ fn make_carry_code(host: &HtmlElement, lang: Lang, wrong: &mut Vec<String>) {
     }
 }
 
-/// Перенос из вкладки Safari в установленную программу (ревью задачи 124):
-/// экран сразу открывает «Передать» со словами о переносе; у готового кода
-/// одна главная кнопка — «Скопировать весь код», без кусков; сделанный код
-/// убирает карточку переноса. А код больше предела не советует день позже —
-/// старое осталось бы во вкладке, которую Safari сотрёт, — а ведёт на копию
-/// файлом.
+/// Перенос кодом на том же устройстве: из вкладки Safari в установленную
+/// программу (ревью задачи 124) и из встроенного браузера приложения в Safari
+/// или Chrome (задача 170, слово человека 2026-12-14): экран сразу открывает
+/// «Передать» со словами своего переноса; у готового кода одна главная
+/// кнопка — «Скопировать весь код», без кусков; код из вкладки убирает
+/// карточку переноса, а из встроенного браузера её не трогает — там её нет.
+/// А код больше предела не советует день позже — старое осталось бы во
+/// вкладке, которую Safari сотрёт, или во встроенном браузере, — а ведёт на
+/// копию файлом.
 #[wasm_bindgen_test]
 async fn carrying_from_a_tab_moves_everything() {
+    use crate::ui::sync::Carry;
+
     let lang = Lang::Ru;
     let mut wrong = Vec::new();
-    crate::ui::sync::CARRYING.with(|carrying| carrying.set(true));
-    documents::fresh_base_with_client().await;
-    other_device();
-    Device::new().set_ui_lang(lang);
-    let (host, mounted) = mount_at("#/sync");
-    if !opened(&host, lang).await {
-        wrong.push("база не открылась".to_owned());
-    }
-    for _ in 0..100 {
-        if visible(&host, "form.sync") {
-            break;
+    for (carry, note, too_large) in [
+        (Carry::App, Key::SyncCarryNote, Key::SyncCarryTooLarge),
+        (
+            Carry::Out { apple: true },
+            Key::InAppCarryApple,
+            Key::InAppCarryTooLarge,
+        ),
+        (
+            Carry::Out { apple: false },
+            Key::InAppCarryAndroid,
+            Key::InAppCarryTooLarge,
+        ),
+    ] {
+        crate::ui::sync::CARRYING.with(|carrying| carrying.set(Some(carry)));
+        documents::fresh_base_with_client().await;
+        other_device();
+        Device::new().set_ui_lang(lang);
+        let (host, mounted) = mount_at("#/sync");
+        if !opened(&host, lang).await {
+            wrong.push(format!("{carry:?}: база не открылась"));
         }
-        sleep(50).await;
-    }
-    if !visible(&host, "form.sync") {
-        wrong.push("вкладка переноса не открыла «Передать отсюда»".to_owned());
-    }
-    if !section_text(&host, "sync").contains(t(lang, Key::SyncCarryNote)) {
-        wrong.push("нет слов о переносе".to_owned());
-    }
-    make_carry_code(&host, lang, &mut wrong);
-    if find(&host, ".sync-qr path").await.is_none() {
-        wrong.push(format!(
-            "код переноса не готов: «{}»",
-            section_text(&host, "sync")
-        ));
-    }
-    if sync_button(&host, t(lang, Key::SyncCopyAll)).is_none() {
-        wrong.push("нет «Скопировать весь код»".to_owned());
-    }
-    let piece = t(lang, Key::SyncCopyPart)
-        .split("{}")
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    let pieces = host
-        .query_selector_all("#sync button")
-        .map(|buttons| {
-            (0..buttons.length())
-                .filter_map(|at| buttons.item(at))
-                .filter_map(|node| node.text_content())
-                .filter(|text| {
-                    text.trim() == t(lang, Key::SyncCopy) || text.trim().starts_with(&piece)
-                })
-                .count()
-        })
-        .unwrap_or(0);
-    if pieces > 0 {
-        wrong.push(format!("при переносе — кнопки кусков: {pieces}"));
-    }
-    if !Device::new().carry_closed() {
-        wrong.push("код переноса сделан, а карточка переноса не убрана".to_owned());
-    }
-    drop(mounted);
-    host.remove();
+        for _ in 0..100 {
+            if visible(&host, "form.sync") {
+                break;
+            }
+            sleep(50).await;
+        }
+        if !visible(&host, "form.sync") {
+            wrong.push(format!("{carry:?}: перенос не открыл «Передать отсюда»"));
+        }
+        let text = section_text(&host, "sync");
+        if !text.contains(t(lang, note)) {
+            wrong.push(format!("{carry:?}: нет слов о переносе {note:?}"));
+        }
+        for other in [
+            Key::SyncCarryNote,
+            Key::InAppCarryApple,
+            Key::InAppCarryAndroid,
+        ] {
+            if other != note && text.contains(t(lang, other)) {
+                wrong.push(format!("{carry:?}: чужие слова {other:?}"));
+            }
+        }
+        make_carry_code(&host, lang, &mut wrong);
+        if find(&host, ".sync-qr path").await.is_none() {
+            wrong.push(format!(
+                "{carry:?}: код переноса не готов: «{}»",
+                section_text(&host, "sync")
+            ));
+        }
+        if sync_button(&host, t(lang, Key::SyncCopyAll)).is_none() {
+            wrong.push(format!("{carry:?}: нет «Скопировать весь код»"));
+        }
+        let piece = t(lang, Key::SyncCopyPart)
+            .split("{}")
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let pieces = host
+            .query_selector_all("#sync button")
+            .map(|buttons| {
+                (0..buttons.length())
+                    .filter_map(|at| buttons.item(at))
+                    .filter_map(|node| node.text_content())
+                    .filter(|text| {
+                        text.trim() == t(lang, Key::SyncCopy) || text.trim().starts_with(&piece)
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
+        if pieces > 0 {
+            wrong.push(format!("{carry:?}: кнопки кусков: {pieces}"));
+        }
+        if Device::new().carry_closed() != (carry == Carry::App) {
+            wrong.push(format!(
+                "{carry:?}: карточка переноса после кода — {}",
+                Device::new().carry_closed()
+            ));
+        }
+        drop(mounted);
+        host.remove();
 
-    // Код больше предела — путь копией, а не день позже.
-    big_base().await;
-    other_device();
-    let (host, mounted) = mount_at("#/sync");
-    if !opened(&host, lang).await {
-        wrong.push("большая база не открылась".to_owned());
-    }
-    for _ in 0..100 {
-        if visible(&host, "form.sync") {
-            break;
+        // Код больше предела — путь копией, а не день позже.
+        big_base().await;
+        other_device();
+        let (host, mounted) = mount_at("#/sync");
+        if !opened(&host, lang).await {
+            wrong.push(format!("{carry:?}: большая база не открылась"));
         }
-        sleep(50).await;
-    }
-    make_carry_code(&host, lang, &mut wrong);
-    let carry_words = t(lang, Key::SyncCarryTooLarge)
-        .split("{}")
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    let day_words = t(lang, Key::SyncTooLarge)
-        .split("{}")
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    let mut said = false;
-    for _ in 0..300 {
-        said = section_text(&host, "sync").contains(&carry_words);
-        if said {
-            break;
+        for _ in 0..100 {
+            if visible(&host, "form.sync") {
+                break;
+            }
+            sleep(50).await;
         }
-        sleep(50).await;
+        make_carry_code(&host, lang, &mut wrong);
+        let carry_words = t(lang, too_large)
+            .split("{}")
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let day_words = t(lang, Key::SyncTooLarge)
+            .split("{}")
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let mut said = false;
+        for _ in 0..300 {
+            said = section_text(&host, "sync").contains(&carry_words);
+            if said {
+                break;
+            }
+            sleep(50).await;
+        }
+        if !said {
+            wrong.push(format!(
+                "{carry:?}: большой код — без пути копией: «{}»",
+                section_text(&host, "sync")
+            ));
+        }
+        if section_text(&host, "sync").contains(&day_words) {
+            wrong.push(format!("{carry:?}: совет выбрать день позже"));
+        }
+        if !visible(&host, &format!(r#"a[href="{}"]"#, Screen::Backup.href())) {
+            wrong.push(format!("{carry:?}: большой код — без ссылки на копию"));
+        }
+        drop(mounted);
+        host.remove();
     }
-    if !said {
-        wrong.push(format!(
-            "большой код при переносе — без пути копией: «{}»",
-            section_text(&host, "sync")
-        ));
-    }
-    if section_text(&host, "sync").contains(&day_words) {
-        wrong.push("при переносе — совет выбрать день позже".to_owned());
-    }
-    if !visible(&host, &format!(r#"a[href="{}"]"#, Screen::Backup.href())) {
-        wrong.push("большой код при переносе — без ссылки на копию".to_owned());
-    }
-    drop(mounted);
-    host.remove();
-    crate::ui::sync::CARRYING.with(|carrying| carrying.set(false));
+    crate::ui::sync::CARRYING.with(|carrying| carrying.set(None));
     other_device();
     crate::platform::set_hash("");
     documents::forget_device();
-    assert!(wrong.is_empty(), "перенос из вкладки: {wrong:#?}");
+    assert!(wrong.is_empty(), "перенос кодом: {wrong:#?}");
 }
 
 /// Файлов больше, чем вмещает серия кодов (задача 124, п. 18): одна кнопка

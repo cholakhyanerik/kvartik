@@ -171,24 +171,48 @@ enum Way {
     Receive,
 }
 
-/// Вкладка браузера, данных которой установленная программа не увидит
-/// (iPhone, iPad, Mac; Правило 6), а программа ещё не установлена: отсюда
-/// данные переносят в неё кодом (задача 124).
-#[cfg(not(test))]
-fn carrying() -> bool {
-    use crate::platform::pwa::{self, Browser};
-    Browser::detect().install_first() && !pwa::installed()
+/// Откуда данные этого браузера переносят кодом на том же устройстве: здесь
+/// они останутся, а там, куда их несут, их не видно (Правило 6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Carry {
+    /// Вкладка Safari на iPhone, iPad или Mac — в установленную программу
+    /// (задача 124).
+    App,
+    /// Встроенный браузер Instagram, Facebook, TikTok или Telegram —
+    /// в Safari (`apple`) или Chrome того же телефона (задача 170, слово
+    /// человека 2026-12-14: код текстом — первым путём, копия — вторым).
+    Out { apple: bool },
 }
 
-// Браузерные тесты окна идут в headless Chrome и Firefox — вкладки Safari там
-// нет, и перенос тест включает сам.
+/// Перенос отсюда кодом ([`Carry`]) в браузере `browser`: встроенный браузер
+/// приложения — всегда, вкладка браузера, данных которой установленная
+/// программа не увидит (iPhone, iPad, Mac), — пока программа не установлена
+/// (`installed`).
+fn carry_of(browser: crate::platform::pwa::Browser, installed: bool) -> Option<Carry> {
+    use crate::platform::pwa::Browser;
+    match browser {
+        Browser::InApp { apple } => Some(Carry::Out { apple }),
+        browser if browser.install_first() && !installed => Some(Carry::App),
+        _ => None,
+    }
+}
+
+/// Перенос отсюда кодом в этом браузере ([`carry_of`]).
+#[cfg(not(test))]
+fn carrying() -> Option<Carry> {
+    use crate::platform::pwa::{self, Browser};
+    carry_of(Browser::detect(), pwa::installed())
+}
+
+// Браузерные тесты окна идут в headless Chrome и Firefox — ни вкладки Safari,
+// ни встроенного браузера там нет, и перенос тест включает сам.
 #[cfg(test)]
 thread_local! {
-    pub(super) static CARRYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static CARRYING: std::cell::Cell<Option<Carry>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
-fn carrying() -> bool {
+fn carrying() -> Option<Carry> {
     CARRYING.with(std::cell::Cell::get)
 }
 
@@ -211,13 +235,13 @@ fn Ways(ctx: Ctx) -> impl IntoView {
         ..
     } = ctx;
     let empty = !untrack(|| backups.has_data());
-    let carry = !empty && carrying();
+    let carry = if empty { None } else { carrying() };
     // Код, поделённый из мессенджера (задача 124, часть D), — сразу «Принять
     // сюда».
     let shared = shared::marked() == Some(Shared::Text);
     let way = RwSignal::new(if empty || shared {
         Some(Way::Receive)
-    } else if carry {
+    } else if carry.is_some() {
         Some(Way::Send)
     } else {
         None
@@ -654,9 +678,9 @@ fn day_after(base: &str, arrived: Option<Timestamp>) -> Option<Date> {
 
 /// Передать отсюда: что, пароль копий — и код на экране. `seen` — путь на
 /// виду: круг QR-кодов и камера квитанции идут только тогда. `carry` —
-/// вкладка, откуда переносят в установленную программу ([`carrying`]).
+/// откуда переносят кодом на том же устройстве ([`carrying`]).
 #[component]
-fn Send(ctx: Ctx, seen: Signal<bool>, carry: bool) -> impl IntoView {
+fn Send(ctx: Ctx, seen: Signal<bool>, carry: Option<Carry>) -> impl IntoView {
     let Ctx {
         lang,
         backups,
@@ -772,7 +796,7 @@ fn Send(ctx: Ctx, seen: Signal<bool>, carry: bool) -> impl IntoView {
                 repeat.set(String::new());
                 // Код переноса сделан — карточка переноса на главном больше не
                 // нужна (`ui::pwa::CarryCard`, ревью задачи 124).
-                if carry {
+                if carry == Some(Carry::App) {
                     Device::new().set_carry_closed();
                 }
             }
@@ -788,7 +812,14 @@ fn Send(ctx: Ctx, seen: Signal<bool>, carry: bool) -> impl IntoView {
         // отправлена (`ui/password.rs`).
         <form class="sync" hidden=move || matches!(sending.get(), Sending::Ready(_)) on:submit=submit>
             <PasswordLogin />
-            {carry.then(|| view! { <p class="hint">{tr(lang, Key::SyncCarryNote)}</p> })}
+            {carry.map(|carry| {
+                let note = match carry {
+                    Carry::App => Key::SyncCarryNote,
+                    Carry::Out { apple: true } => Key::InAppCarryApple,
+                    Carry::Out { apple: false } => Key::InAppCarryAndroid,
+                };
+                view! { <p class="hint">{tr(lang, note)}</p> }
+            })}
             {several.then(|| view! {
                 <fieldset class="group">
                     <legend>{tr(lang, Key::SyncWhose)}</legend>
@@ -856,12 +887,20 @@ fn Send(ctx: Ctx, seen: Signal<bool>, carry: bool) -> impl IntoView {
             // Перенос из вкладки, а код больше предела (ревью задачи 124): не
             // «выберите день позже» — старое осталось бы во вкладке, которую
             // Safari сотрёт, а человек решил бы, что перенёс всё. Копией файлом
-            // переедет всё, и файлы книги тоже.
-            Sending::Failed(Say::TooLarge(bytes)) if carry => Some(view! {
+            // переедет всё, и файлы книги тоже. Из встроенного браузера — то же:
+            // старое осталось бы только в нём (задача 170).
+            Sending::Failed(Say::TooLarge(bytes)) if carry.is_some() => Some(view! {
                 <p role="alert">{move || {
                     let lang = lang.get();
                     fill(
-                        t(lang, Key::SyncCarryTooLarge),
+                        t(
+                            lang,
+                            if carry == Some(Carry::App) {
+                                Key::SyncCarryTooLarge
+                            } else {
+                                Key::InAppCarryTooLarge
+                            },
+                        ),
                         &[
                             &i18n::integer(lang, bytes.div_ceil(1024) as i64),
                             &i18n::integer(lang, (MAX_CODE_BYTES / 1024) as i64),
@@ -873,7 +912,7 @@ fn Send(ctx: Ctx, seen: Signal<bool>, carry: bool) -> impl IntoView {
             Sending::Failed(say) => Some(view! { <p role="alert">{move || say.text(lang.get())}</p> }.into_any()),
             // Код убран — день по умолчанию уже другой: день этого кода.
             Sending::Ready(shown) => Some(view! {
-                <ShownCode ctx seen carry shown gap=Callback::new(move |chosen: Date| {
+                <ShownCode ctx seen carry=carry.is_some() shown gap=Callback::new(move |chosen: Date| {
                     day.set(chosen.iso());
                     all.set(false);
                 }) close=move || {
@@ -2963,5 +3002,51 @@ fn Scanner(view: ScanView) -> impl IntoView {
                 <span class="label">{tr(lang, Key::SyncCameraStop)}</span>
             </button>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::pwa::Browser;
+
+    /// Кодом на том же устройстве переносят из встроенного браузера
+    /// приложения — всегда, в Safari или Chrome своей системы (задача 170), —
+    /// и из вкладки Safari, чьих данных не увидит установленная программа, —
+    /// пока она не установлена (задача 124); из остальных — нет.
+    #[test]
+    fn carrying_is_chosen_by_the_browser() {
+        let mut wrong = Vec::new();
+        for (browser, installed, carry) in [
+            (
+                Browser::InApp { apple: true },
+                false,
+                Some(Carry::Out { apple: true }),
+            ),
+            (
+                Browser::InApp { apple: true },
+                true,
+                Some(Carry::Out { apple: true }),
+            ),
+            (
+                Browser::InApp { apple: false },
+                false,
+                Some(Carry::Out { apple: false }),
+            ),
+            (Browser::SafariTouch, false, Some(Carry::App)),
+            (Browser::SafariMac, false, Some(Carry::App)),
+            (Browser::SafariTouch, true, None),
+            (Browser::ChromeAndroid, false, None),
+            (Browser::Chrome, false, None),
+            (Browser::Other, false, None),
+        ] {
+            let chosen = carry_of(browser, installed);
+            if chosen != carry {
+                wrong.push(format!(
+                    "{browser:?}, установлена: {installed} — {chosen:?}"
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "перенос кодом: {wrong:#?}");
     }
 }
