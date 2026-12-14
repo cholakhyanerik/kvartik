@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.289",
+      "date": "2026-12-15",
+      "hy": [
+        "ԿԲ փոխարժեքը հուշման մեջ գալիս է առանց էջը վերբեռնելու նաև այնտեղ, որտեղ ծրագիրը դեռ տեղադրվում է առանց ցանցի աշխատելու համար, օրինակ՝ Instagram-ի ներկառուցված դիտարկիչում։"
+      ],
+      "ru": [
+        "Курс ЦБ в подсказке приходит без перезагрузки страницы и там, где программа ещё ставится для работы без сети, например во встроенном браузере Instagram."
+      ],
+      "en": [
+        "The CBA rate hint now arrives without reloading the page even where the app is still being set up to work offline, for example in Instagram’s built-in browser."
+      ]
+    },
+    {
       "version": "0.0.288",
       "date": "2026-12-15",
       "hy": [
@@ -293,19 +306,6 @@
       ],
       "en": [
         "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.269",
-      "date": "2026-12-11",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։ Կայքում ուղղվել է «Ինչպես դուրս գրել հաշվարկային փաստաթուղթը» ուղեցույցի 7-րդ քայլը՝ ինչ անել, եթե սխալը միայն համակարգի սևագրում է, և ինչ՝ եթե միայն դուրս գրված փաստաթղթում։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось. На сайте поправлен шаг 7 руководства «Как выписать расчётный документ»: что делать, если ошибка только в черновике системы, и что — если только в выписанном документе."
-      ],
-      "en": [
-        "Nothing changed in the app. On the website, step 7 of the guide “How to issue a settlement document” is fixed: what to do if only the draft in the system is wrong, and what if only the issued document is."
       ]
     }
   ]

@@ -2471,7 +2471,7 @@ async function rates(page, when) {
   const asked = `return performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/app/rates.json")).length;`;
   const once = await page.eval(asked);
   checks.check(`${when}: курс ЦБ — не больше одного запроса на открытие`,
-    when === "без service worker" ? once === 1 : once <= 1, once);
+    when === "с сетью" ? once <= 1 : once === 1, once);
   // Вернулись к окну в тот же час — нового запроса нет. Ждать здесь нечего,
   // кроме его отсутствия, поэтому — пауза, а не ожидание состояния.
   await page.eval(`document.dispatchEvent(new Event("visibilitychange")); return true;`);
@@ -2480,6 +2480,35 @@ async function rates(page, when) {
     (await page.eval(asked)) === once, await page.eval(asked));
   await press(page, "#ledger", s("Cancel"));
   checks.check("курс ЦБ: форма закрылась", await page.waitFor(HIDDEN("#ledger form.operation")));
+}
+
+/// Курс ЦБ, пока service worker ставится и так и не встал (замечание
+/// человека 2026-12-15: встроенный браузер, курс пришёл только после
+/// перезагрузки). Регистрация не кончается ничем — ни «правит страницей»,
+/// ни «не встанет»: курсы приходят с экраном книги или счетов, чьи части
+/// и так идут с сайта, — без перезагрузки. Экран первого запуска закрыт
+/// кнопкой на той же странице, а не перезагрузкой, как у шага «без service
+/// worker», и база пустая: человек из ролика заводит ИП с нуля.
+async function ratesWhileInstalling(browser) {
+  const page = await browser.page({ context: true });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: "ServiceWorkerContainer.prototype.register = function () { return new Promise(() => {}); };",
+  });
+  await page.emulate(360);
+  try {
+    await page.go(`${ORIGIN}/app/`);
+    checks.check("service worker не встал: экран первого запуска", await page.waitFor(VISIBLE(".welcome")));
+    await page.eval(`document.querySelector('label.lang-option[lang="${opt.lang}"] input')?.click(); return true;`);
+    await page.waitFor(`return [...document.querySelectorAll(".welcome button")].some((b) =>
+      b.textContent.trim() === ${JSON.stringify(s("WelcomeContinue"))} && b.getClientRects().length > 0) ? true : null;`);
+    await page.click(s("WelcomeContinue"));
+    checks.check("service worker не встал: экран первого запуска закрыт кнопкой",
+      await page.waitFor(`return document.querySelector(".welcome") ? null : true;`));
+    await rates(page, "service worker не встал");
+    checks.check("service worker не встал: без плашки сбоя", await page.eval(NO_PANIC));
+  } finally {
+    await page.close();
+  }
 }
 
 /// Восстановить последний образец копии: в нём есть выпущенные документы.
@@ -2955,6 +2984,7 @@ async function main() {
     await motion(browser);
     await assistant(browser);
     await partStyles(browser);
+    await ratesWhileInstalling(browser);
 
     const page = await browser.page();
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: GUARD });
