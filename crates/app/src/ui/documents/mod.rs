@@ -317,6 +317,14 @@ impl Documents {
         })
     }
 
+    /// Документы не прочитались — так кладёт чтение базы, когда его
+    /// транзакция отказала; тест поиска в меню (`ui/tests/search.rs`) иначе
+    /// этого состояния не получит: настоящая IndexedDB так не отказывает.
+    #[cfg(all(test, target_arch = "wasm32"))]
+    pub(super) fn fail(&self, error: StoreError) {
+        self.state.set(State::Failed(error));
+    }
+
     /// Почему документы не прочитались — отслеживаемое.
     pub(super) fn failure(&self) -> Option<StoreError> {
         self.state.with(|state| match state {

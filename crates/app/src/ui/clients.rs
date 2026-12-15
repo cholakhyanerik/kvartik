@@ -106,6 +106,15 @@ impl Clients {
         self.mode.set(Mode::Edit(id));
     }
 
+    /// Почему клиенты не прочитались — отслеживаемое: поиск в меню называет
+    /// это словами, а не «Загрузкой…» без конца.
+    pub(super) fn failure(&self) -> Option<StoreError> {
+        self.state.with(|state| match state {
+            State::Failed(error) => Some(*error),
+            State::Loading | State::Ready { .. } => None,
+        })
+    }
+
     /// Прочитаны ли клиенты — отслеживаемое: поиск в меню до того говорит
     /// «Загрузка…», а не «ничего не найдено».
     pub(super) fn ready(&self) -> bool {

@@ -4,7 +4,8 @@
 //! сравнение и строки находок — здесь (Правило 1). Ищет ядро
 //! (`kvartik_core::model::search`) по уже прочитанным спискам, без чтения
 //! базы на каждый знак. Пока списки читаются — «Загрузка…», а не «ничего не
-//! найдено».
+//! найдено»; не прочитались — словами хранилища, как экраны, а не
+//! «Загрузкой…» без конца (0.0.292).
 //!
 //! Выбор открывает клиента (его форму на экране клиентов) или документ:
 //! выпущенный — карточкой по его адресу `#/documents/<id>`, черновик — формой
@@ -22,6 +23,7 @@ use super::{Documents, row_title, status_look};
 use crate::platform::clock;
 use crate::ui::clients::Clients;
 use crate::ui::route::Screen;
+use crate::ui::storage::error_key;
 use crate::ui::tr;
 
 /// Что нужно находкам: запрос из поля меню, само поле и прочитанные списки.
@@ -62,6 +64,9 @@ pub fn results(search: Search) -> AnyView {
                 let text = query.get();
                 if text.trim().is_empty() {
                     return ().into_any();
+                }
+                if let Some(error) = documents.failure().or_else(|| clients.failure()) {
+                    return view! { <p role="alert">{tr(lang, error_key(error))}</p> }.into_any();
                 }
                 if !documents.ready() || !clients.ready() {
                     return view! { <p role="status">{tr(lang, Key::PartLoading)}</p> }.into_any();

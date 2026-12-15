@@ -15,8 +15,12 @@ use web_sys::{HtmlElement, HtmlInputElement};
 use super::documents::{commit, forget_device, fresh_base_with_client, line, profile, wait_until};
 use super::{mount_at, opened, wait_for};
 use crate::platform::{clock, set_hash};
-use crate::store::Writes;
 use crate::store::device::Device;
+use crate::store::{StoreError, Writes};
+use crate::ui::clients::Clients;
+use crate::ui::documents::Documents;
+use crate::ui::documents::search::{Search, results};
+use crate::ui::storage::error_key;
 
 /// Счёт клиенту `client` на 1 250,00 $ (или черновик того же клиента на
 /// 99,00 $): цена — в центах.
@@ -228,4 +232,45 @@ async fn the_menu_search_finds_and_opens() {
     set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "поиск в меню: {wrong:#?}");
+}
+
+/// Документы не прочитались (сбой хранилища): находки говорят это словами
+/// хранилища, как экраны, а не «Загрузкой…» без конца (0.0.292; до неё
+/// поиск ждал прочитанных списков вечно). Находки — сами по себе, без окна:
+/// настоящая IndexedDB так не отказывает, и сбой ставит тест (`Documents::fail`).
+#[wasm_bindgen_test]
+async fn the_menu_search_names_a_read_failure() {
+    let lang = Lang::Ru;
+    let host: HtmlElement = document()
+        .create_element("div")
+        .expect("создаётся")
+        .unchecked_into();
+    document()
+        .body()
+        .expect("есть <body>")
+        .append_child(&host)
+        .expect("вставляется");
+    let documents = Documents::new();
+    let clients = Clients::new();
+    documents.fail(StoreError::Unavailable);
+    let mounted = leptos::mount::mount_to(host.clone(), move || {
+        let (lang, _) = leptos::prelude::signal(lang);
+        let query = leptos::prelude::RwSignal::new("acme".to_owned());
+        results(Search {
+            lang,
+            query,
+            documents,
+            clients,
+        })
+    });
+    let said = wait_for(&host, t(lang, error_key(StoreError::Unavailable))).await;
+    let loading = host
+        .text_content()
+        .is_some_and(|content| content.contains(t(lang, Key::PartLoading)));
+    drop(mounted);
+    host.remove();
+    assert!(
+        said && !loading,
+        "сбой чтения — не словами хранилища, а «Загрузкой…» или ничем"
+    );
 }

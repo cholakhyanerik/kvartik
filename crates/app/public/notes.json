@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.292",
+      "date": "2026-12-15",
+      "hy": [
+        "Եթե ծրագրի տվյալները չեն կարդացվել, ընտրացանկի որոնումը դա ասում է բառերով, ոչ թե անվերջ «Բեռնվում է…»։"
+      ],
+      "ru": [
+        "Поиск в меню, если данные программы не прочитались, говорит это словами, а не «Загрузка…» без конца."
+      ],
+      "en": [
+        "If the app's data could not be read, the menu search now says so in words instead of showing “Loading…” forever."
+      ]
+    },
+    {
       "version": "0.0.291",
       "date": "2026-12-15",
       "hy": [
@@ -287,25 +300,6 @@
         "On phones the tabs at the bottom are gone: at the top there are the menu button, the Kvartik mark and “+” for a new invoice, and the menu slides in from the left and closes with the cross, a swipe left, a tap beside it or Esc.",
         "Home now has cards with numbers\u00a0— quarter tax, quarter income, invoices awaiting payment and “Until the deadline”\u00a0— plus a chart of income and expenses for the year, tax by quarter and upcoming deadlines.",
         "On Android the browser and installed-app bar now takes the window background color, so it is no longer dark in the light theme."
-      ]
-    },
-    {
-      "version": "0.0.272",
-      "date": "2026-12-12",
-      "hy": [
-        "Ծրագիրն ունի նոր տեսք՝ «Kvartik Night»։ Մուգ թեմա՝ գիշերային կապույտ ֆոնով և ինդիգոյով, մեկ տառատեսակ՝ Noto Sans, և նոր նշան՝ չորս քառակուսի, որոնցից մեկը լուսավոր է՝ չորսից մեկ եռամսյակ։ Մյուս էկրանները նոր տեսքին կանցնեն հաջորդ տարբերակներում։",
-        "Բաց թեման «Կարգավորումներ»-ում է՝ «Մուգ / Բաց» ընտրությամբ, և ընտրությունը հիշում է այս սարքը։ Թեման այլևս չի փոխվում սարքի հետ միասին։",
-        "Հաշիվներն ու ակտերը PDF-ում նախկինի պես սպիտակ թերթի վրա են, իսկ փաստաթղթի վերնագիրն այժմ նույն տառատեսակով է, ինչ տեքստը։"
-      ],
-      "ru": [
-        "Новый вид «Kvartik Night»: тёмная тема с ночным синим фоном и индиго, один шрифт Noto Sans и новый знак — четыре квадрата, светится один: квартал из четырёх. Остальные экраны перейдут на новый вид в следующих версиях.",
-        "Светлая тема — в «Настройках», выбором «Тёмная / Светлая», и выбор помнит это устройство. Тема больше не меняется вслед за устройством.",
-        "Счета и акты в PDF по-прежнему на белом листе, а заголовок документа теперь тем же шрифтом, что и текст."
-      ],
-      "en": [
-        "A new look, Kvartik Night: a dark theme with a night-blue background and indigo, one typeface, Noto Sans, and a new mark — four squares with one lit, one quarter out of four. The other screens will move to the new look in the next versions.",
-        "The light theme is in Settings, under Dark / Light, and this device remembers the choice. The theme no longer follows your device.",
-        "Invoices and acts in PDF are still on white paper, and the document title now uses the same typeface as the text."
       ]
     }
   ]
