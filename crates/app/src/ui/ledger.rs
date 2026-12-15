@@ -175,6 +175,11 @@ pub(super) enum BookView {
     /// 161): он есть, только когда есть документы, — тогда эту часть и так
     /// грузит карточка налога над ним. Сегодня — тот же день, что у карточки.
     Awaiting(ReadSignal<Lang>, Documents, Clients, Option<Date>),
+    /// Находки поиска в меню (задача 169, `documents::search`): ищет по
+    /// документам и клиентам, которые эта часть и читает, — своя часть
+    /// умножила бы общие куски, а в главном wasm разбор суммы и строки
+    /// находок стоили бы первому заходу.
+    Search(super::documents::search::Search),
 }
 
 split! {
@@ -203,6 +208,7 @@ split! {
             BookView::Awaiting(lang, documents, clients, today) => Done::View(
                 super::documents::awaiting_list(lang, documents, clients, today),
             ),
+            BookView::Search(search) => Done::View(super::documents::search::results(search)),
             BookView::Clients(clients, base) => Done::Work(Box::pin(async move {
                 if let Some(store) = base.get() {
                     super::clients::read(clients, &store).await;

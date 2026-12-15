@@ -83,6 +83,7 @@ mod card;
 mod form;
 mod list;
 mod marks;
+pub(super) mod search;
 
 use card::*;
 use form::*;
@@ -168,6 +169,14 @@ impl Documents {
         self.notice.set(None);
         self.created.set(0);
         self.mode.set(Mode::New(DocKind::Invoice));
+    }
+
+    /// Открыть форму черновика `id` — из поиска в меню (задача 169,
+    /// [`search`]), как строка списка: выпущенный открывается карточкой по
+    /// своему адресу, а у черновика её нет.
+    pub(super) fn edit_draft(&self, id: RecordId) {
+        self.notice.set(None);
+        self.mode.set(Mode::Edit(id));
     }
 
     /// Прочитаны ли документы — отслеживаемое: окно читает их последними,

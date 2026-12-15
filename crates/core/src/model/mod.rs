@@ -19,5 +19,6 @@ pub mod payroll;
 pub mod profile;
 pub mod record;
 pub mod recurring;
+pub mod search;
 pub mod text;
 pub mod tin;

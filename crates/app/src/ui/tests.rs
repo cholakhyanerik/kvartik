@@ -38,6 +38,7 @@ mod office;
 mod onboarding;
 mod payroll;
 mod report;
+mod search;
 mod settings;
 mod share;
 mod sync;

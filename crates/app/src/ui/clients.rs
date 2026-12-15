@@ -99,6 +99,20 @@ impl Clients {
         self.mode.set(Mode::New);
     }
 
+    /// Открыть форму клиента `id` — из поиска в меню (задача 169,
+    /// `documents::search`): экран клиентов покажет её, когда его откроют.
+    pub(super) fn open(&self, id: RecordId) {
+        self.asked.set_value(false);
+        self.mode.set(Mode::Edit(id));
+    }
+
+    /// Прочитаны ли клиенты — отслеживаемое: поиск в меню до того говорит
+    /// «Загрузка…», а не «ничего не найдено».
+    pub(super) fn ready(&self) -> bool {
+        self.state
+            .with(|state| matches!(state, State::Ready { .. }))
+    }
+
     /// Клиент, которого записала форма, открытая из формы документа, —
     /// отслеживаемое.
     pub(super) fn handed(&self) -> Option<RecordId> {

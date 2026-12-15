@@ -321,6 +321,127 @@ h1[tabindex="-1"]:focus {
   color: var(--on-fill-selected);
 }
 
+/* Поиск в меню (задача 169; стр. 11–17 дизайна): поле сверху меню,
+   подсказка сочетания — в поле справа, только с мышью и клавиатурой: с
+   пальцем сочетания нет. Находки — под полем, группами, строками меню:
+   слева что это и чьё, справа сумма и статус словом (Правило 4). */
+.nav-search {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.nav-search kbd {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Точнее общего правила полей (`input[type="search"]` ниже в файле той
+     же специфичности перебивало отступ). */
+  .nav-search input[type="search"] {
+    padding-inline-end: 4.5rem;
+  }
+
+  .nav-search kbd {
+    position: absolute;
+    top: 50%;
+    right: var(--space-3);
+    display: block;
+    padding: 0.0625rem var(--space-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-tag);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--font-size-caption);
+    white-space: nowrap;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+
+  /* С текстом в поле справа — крестик очистки браузера: подсказка уходит. */
+  .nav-search input:not(:placeholder-shown) ~ kbd {
+    display: none;
+  }
+}
+
+.menu-found {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.menu-found section,
+.menu-found ul {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.menu-found ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-found h2 {
+  margin: var(--space-1) 0 0;
+  padding-inline: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-strong);
+}
+
+.menu-found a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-button);
+  color: var(--text);
+  font-size: var(--font-size-menu);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.menu-found a:hover {
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+}
+
+.menu-found .entry-main {
+  display: grid;
+  min-width: 0;
+}
+
+.menu-found .entry-title,
+.menu-found .entry-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-found .entry-meta,
+.menu-found .entry-side {
+  font-size: var(--font-size-caption);
+}
+
+.menu-found .entry-meta {
+  color: var(--text-muted);
+}
+
+.menu-found .entry-side {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 0.125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.menu-found > p {
+  margin: 0;
+  padding-inline: var(--space-3);
+}
+
 /* «Новый счёт» — внизу меню, во всю его ширину. */
 .nav .new {
   width: 100%;

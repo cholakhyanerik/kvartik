@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.291",
+      "date": "2026-12-15",
+      "hy": [
+        "Որոնում ընտրացանկի վերևում՝ հաճախորդ, փաստաթղթի համար կամ գումար։ Ctrl K (Mac-ում՝ Cmd K)՝ անմիջապես դաշտ ցանկացած էկրանից, Esc՝ դուրս գալ դրանից։ Ընտրածը բացում է հաճախորդին, փաստաթուղթը կամ սևագիրը։"
+      ],
+      "ru": [
+        "Поиск сверху меню: клиент, номер документа или сумма. Ctrl K (на Mac — Cmd K) — сразу в поле с любого экрана, Esc — выйти из него. Выбор открывает клиента, документ или черновик."
+      ],
+      "en": [
+        "Search at the top of the menu: client, document number or amount. Ctrl K (Cmd K on a Mac) jumps to it from any screen, Esc leaves it. Picking a result opens the client, the document or the draft."
+      ]
+    },
+    {
       "version": "0.0.290",
       "date": "2026-12-15",
       "hy": [
@@ -293,19 +306,6 @@
         "A new look, Kvartik Night: a dark theme with a night-blue background and indigo, one typeface, Noto Sans, and a new mark — four squares with one lit, one quarter out of four. The other screens will move to the new look in the next versions.",
         "The light theme is in Settings, under Dark / Light, and this device remembers the choice. The theme no longer follows your device.",
         "Invoices and acts in PDF are still on white paper, and the document title now uses the same typeface as the text."
-      ]
-    },
-    {
-      "version": "0.0.271",
-      "date": "2026-12-12",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]

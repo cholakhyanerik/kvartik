@@ -424,6 +424,13 @@ macro_rules! en {
     (DocsTitle) => { "Invoices and acts" };
     (DocsAbout) => { "An invoice asks for payment; an act confirms that the service was delivered and accepted. A document gets its number when you issue it; until then it's a draft." };
     (DocsSearch) => { "Client or number" };
+    (MenuSearch) => { "Client, number or amount" };
+    (MenuSearchShort) => { "Search" };
+    (MenuSearchKeys) => { "Ctrl K" };
+    (MenuSearchKeysMac) => { "Cmd K" };
+    (MenuSearchAmounts) => { "By amount" };
+    (MenuSearchNothing) => { "Nothing found. Search by client name, document number or amount." };
+    (MenuSearchMore) => { "and {} more" };
     (DocsFilter) => { "Which documents to show" };
     (FilterAll) => { "All" };
     (FilterActs) => { "Acts" };

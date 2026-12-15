@@ -424,6 +424,13 @@ macro_rules! ru {
     (DocsTitle) => { "Счета и акты" };
     (DocsAbout) => { "Счёт\u{A0}— просьба об оплате, акт\u{A0}— подтверждение, что услуга оказана и принята. Номер документ получает, когда его выпускают, а до этого он\u{A0}— черновик." };
     (DocsSearch) => { "Клиент или номер" };
+    (MenuSearch) => { "Клиент, номер или сумма" };
+    (MenuSearchShort) => { "Поиск" };
+    (MenuSearchKeys) => { "Ctrl K" };
+    (MenuSearchKeysMac) => { "Cmd K" };
+    (MenuSearchAmounts) => { "По сумме" };
+    (MenuSearchNothing) => { "Ничего не найдено. Ищите по названию клиента, номеру документа или сумме." };
+    (MenuSearchMore) => { "и ещё {}" };
     (DocsFilter) => { "Какие документы показать" };
     (FilterAll) => { "Все" };
     (FilterActs) => { "Акты" };

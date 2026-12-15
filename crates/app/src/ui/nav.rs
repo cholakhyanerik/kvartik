@@ -32,6 +32,13 @@
 //! на ✕ при открытии и на ☰ после закрытия, кроме перехода: тогда он на
 //! заголовке нового экрана (`route::shown`). Стала ширина компьютера — меню
 //! закрывается само: колонка видна и так, а `inert` у экрана остался бы.
+//!
+//! Сверху меню — поиск (задача 169, стр. 11–17): клиент, номер документа или
+//! сумма. Ctrl K (на Mac — Cmd K) ставит фокус в поле с любого экрана — на
+//! телефоне сначала открыв меню, — Esc снимает его, оставив меню открытым.
+//! Здесь — только поле и сочетание: находки рисует часть книги, где окно
+//! читает документы и клиентов (`documents::search`, Правило 1), — она
+//! грузится с первого ввода.
 
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use leptos::ev;
@@ -44,12 +51,15 @@ use super::avatar;
 use super::backup::{BackupCount, Backups};
 use super::clients::Clients;
 use super::documents::Documents;
+use super::documents::search::Search;
 use super::icon::{Icon, icon, logo};
+use super::ledger::{BookView, book_view};
 use super::license::{LicenseCount, Licenses};
 use super::office::Office;
 use super::payroll::PAYROLL_OPEN;
 use super::profile::{Profiles, name_for};
 use super::route::{Router, Screen};
+use super::split::part;
 use super::tr;
 use crate::store::device::Device;
 
@@ -247,10 +257,36 @@ pub fn Nav(
             }
         });
     };
-    // Esc закрывает открытое меню; слушатель один на окно и в покое ничего
-    // не делает (Правило 1).
+    // Поиск (задача 169): запрос, поле и загружена ли часть с находками —
+    // с первого ввода.
+    let query = RwSignal::new(String::new());
+    let searched = RwSignal::new(false);
+    // Esc закрывает открытое меню, Ctrl K (на Mac — Cmd K) ставит фокус
+    // в поиск; слушатель один на окно и в покое ничего не делает (Правило 1).
     // Снимается вместе с окном: снятое окно освобождает сигнал меню.
     let escape = window_event_listener(ev::keydown, move |event| {
+        // `code`, а не `key`: в русской раскладке та же клавиша пишет «л».
+        // Свой Ctrl K браузера (строка адреса, поиск в сети) страница
+        // перехватывает, пока фокус в ней.
+        if (event.ctrl_key() || event.meta_key())
+            && !event.alt_key()
+            && !event.shift_key()
+            && event.code() == "KeyK"
+        {
+            event.prevent_default();
+            // На телефоне поле — в выдвижном меню: сначала открыть его,
+            // а фокус — следующим кадром, когда меню видно.
+            if !wide() && drawer.open.try_get_untracked() == Some(false) {
+                drawer.open.set(true);
+            }
+            request_animation_frame(move || {
+                if let Some(input) = search_field() {
+                    let _ = input.focus();
+                    input.select();
+                }
+            });
+            return;
+        }
         if event.key() == "Escape" && drawer.open.try_get_untracked() == Some(true) {
             close(true);
         }
@@ -307,6 +343,12 @@ pub fn Nav(
     // Сколько счетов ждут оплаты — счётчик у «Счетов и актов»: пересчитывают
     // части, которые меняют список (`Documents::recount`), а здесь только
     // число (Правило 1).
+    // Подсказка сочетания в поле поиска: на Mac — Cmd K.
+    let keys = if apple_keys() {
+        Key::MenuSearchKeysMac
+    } else {
+        Key::MenuSearchKeys
+    };
     let counter = move |screen: Screen| -> AnyView {
         match screen {
             Screen::Documents => (move || {
@@ -444,6 +486,49 @@ pub fn Nav(
                     {icon(Icon::Close)}
                 </button>
             </div>
+            <div class="nav-search" role="search">
+                <label class="search-field">
+                    <span class="visually-hidden">{tr(lang, Key::MenuSearch)}</span>
+                    {icon(Icon::Search)}
+                    <input
+                        type="search"
+                        id=SEARCH_FIELD
+                        placeholder=move || t(lang.get(), Key::MenuSearchShort)
+                        title=move || t(lang.get(), Key::MenuSearch)
+                        autocomplete="off"
+                        aria-keyshortcuts="Control+K Meta+K"
+                        // Значение — из события, а не `bind:value` и не
+                        // `NodeRef`: их обобщённый код стоил главному wasm
+                        // 2–4 КБ после brotli (замер задачи 169), а поле
+                        // очищает часть с находками сама (`Search::clear`).
+                        on:input=move |event| {
+                            query.set(event_target_value(&event));
+                            searched.set(true);
+                        }
+                        // Esc в поле снимает фокус, а меню оставляет открытым:
+                        // до слушателя окна, который закрыл бы его, событие
+                        // не доходит.
+                        on:keydown=move |event: ev::KeyboardEvent| {
+                            if event.key() == "Escape" {
+                                event.stop_propagation();
+                                if let Some(input) = search_field() {
+                                    let _ = input.blur();
+                                }
+                            }
+                        }
+                    />
+                    <kbd aria-hidden="true">{tr(lang, keys)}</kbd>
+                </label>
+                {move || searched.get().then(|| {
+                    let search = Search { lang, query, documents, clients };
+                    // «Отмена» части, которая не загрузилась: поле пустое,
+                    // и следующий ввод пробует снова.
+                    part(lang, book_view(BookView::Search(search)), move || {
+                        search.clear();
+                        searched.set(false);
+                    })
+                })}
+            </div>
             <Identity lang office profiles />
             <ul class="tree">
                 {link(Screen::Home, Icon::Home, Key::NavHome)}
@@ -475,6 +560,37 @@ pub fn Nav(
             </button>
         </nav>
     }
+}
+
+/// `id` поля поиска меню: фокус по Ctrl K и очистка после выбора находки
+/// (`documents::search`) находят его по нему.
+pub(super) const SEARCH_FIELD: &str = "menu-search";
+
+/// Поле поиска меню.
+pub(super) fn search_field() -> Option<web_sys::HtmlInputElement> {
+    web_sys::window()?
+        .document()?
+        .get_element_by_id(SEARCH_FIELD)?
+        .dyn_into()
+        .ok()
+}
+
+/// Стоит ли меню колонкой — ширина компьютера (`WIDE`).
+fn wide() -> bool {
+    web_sys::window()
+        .and_then(|window| window.match_media(WIDE).ok().flatten())
+        .is_some_and(|query| query.matches())
+}
+
+/// Клавиатура Apple — подсказка «Cmd K»: по `navigator.platform` (`MacIntel`,
+/// `iPad`): он есть у всех движков, а `userAgentData` — только у Chromium
+/// (`platform::clipboard`). Через `Reflect` — без новой привязки `web-sys`
+/// в главном wasm (Правило 6, «Импорт JS — в главном wasm»).
+fn apple_keys() -> bool {
+    web_sys::window()
+        .and_then(|window| js_sys::Reflect::get(&window.navigator(), &"platform".into()).ok())
+        .and_then(|platform| platform.as_string())
+        .is_some_and(|platform| platform.starts_with("Mac") || platform.starts_with("iP"))
 }
 
 /// ИП внизу меню (на телефоне — сверху, стр. 17): кружок с инициалами, имя
