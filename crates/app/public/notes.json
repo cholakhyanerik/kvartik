@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.290",
+      "date": "2026-12-15",
+      "hy": [
+        "Այս տարբերակի փոփոխությունը kvartik.com կայքում է. կայքի պատկերակը որոնողական համակարգերի և դիտարկչի ներդիրի համար՝ Kvartik-ի նոր նշանով։ Ծրագրում ամեն ինչ նույնն է։"
+      ],
+      "ru": [
+        "Изменение этой версии — на сайте kvartik.com: значок сайта для поисковиков и вкладки браузера — с новым знаком Kvartik. В программе всё как было."
+      ],
+      "en": [
+        "This version changes the kvartik.com site: the site icon for search engines and browser tabs now shows the new Kvartik mark. Nothing has changed in the app."
+      ]
+    },
+    {
       "version": "0.0.289",
       "date": "2026-12-15",
       "hy": [
@@ -284,19 +297,6 @@
     },
     {
       "version": "0.0.271",
-      "date": "2026-12-12",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.270",
       "date": "2026-12-12",
       "hy": [
         "Ծրագրում ոչինչ չի փոխվել։"

@@ -4833,7 +4833,10 @@ fn linked(template: &str, link: &str) -> String {
 /// Начало документа до `<body>`: язык, заголовок, та же страница на каждом
 /// языке (`path`) — своя каноническая, армянская «по умолчанию», — `meta` —
 /// описание страницы, если оно есть, значки, оформление и скрипт. `title`
-/// уже экранирован.
+/// уже экранирован. Значок вкладки — файлами корня сайта (задача 176):
+/// `/favicon.ico` (16, 32 и 48 точек; `sizes`, чтобы Chrome не брал его
+/// вместо SVG) и `/favicon.svg` (`tools/icons.py`) — Яндекс ищет значок
+/// в корне, — а для экрана «Домой» и крупных мест — значки программы.
 fn head<P: std::fmt::Display>(
     lang: Lang,
     title: &str,
@@ -4865,7 +4868,8 @@ fn head<P: std::fmt::Display>(
     <meta name="color-scheme" content="light dark" />
     <title>{title}</title>
     <link rel="canonical" href="{SITE}{own}" />
-{alternates}{meta}    <link rel="icon" href="{app}icons/icon-32.png" sizes="32x32" type="image/png" />
+{alternates}{meta}    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="{app}icons/icon-192.png" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" href="{app}icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="/{css}" />
@@ -8343,6 +8347,57 @@ mod tests {
     /// «Купить», с названием в `alt`. А на «Купить» фраза о том, как
     /// получают ключ при оплате картой и что он цифровой, — на виду и при
     /// выключенной кнопке.
+    #[test]
+    fn every_page_links_the_root_icons() {
+        // Задача 176: значок вкладки и поисковиков — файлами корня сайта
+        // на каждой странице, а значки программы — рядом, как были.
+        let links = [
+            r#"<link rel="icon" href="/favicon.ico" sizes="32x32" />"#,
+            r#"<link rel="icon" href="/favicon.svg" type="image/svg+xml" />"#,
+            r#"<link rel="icon" href="/app/icons/icon-192.png" sizes="192x192" type="image/png" />"#,
+            r#"<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon.png" />"#,
+        ];
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let mut pages = vec![
+                ("главная", sample(lang)),
+                ("условия", legal_sample(Legal::Terms, lang, None)),
+                ("политика", legal_sample(Legal::Privacy, lang, None)),
+                ("«Купить»", buy_sample(lang)),
+                ("заказ", order_sample(lang)),
+                ("отзывы", feedback_sample(lang)),
+                ("бухгалтерам", accountants_sample(lang)),
+                ("о налоге", tax_sample(lang)),
+            ];
+            for guide in Guide::ALL {
+                pages.push(("руководство", guide_sample(lang, guide)));
+            }
+            for (name, html) in pages {
+                let head = html.split("</head>").next().unwrap_or_default();
+                for link in links {
+                    if !head.contains(link) {
+                        wrong.push(format!("{lang:?}, {name}: в <head> нет {link}"));
+                    }
+                }
+                if head.contains("icon-32.png") {
+                    wrong.push(format!(
+                        "{lang:?}, {name}: ссылка на icon-32.png вместо /favicon.ico"
+                    ));
+                }
+            }
+        }
+        let missing = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/public/root/404.html"),
+        )
+        .expect("404.html читается");
+        for link in &links[..2] {
+            if !missing.contains(link) {
+                wrong.push(format!("404.html: нет {link}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     #[test]
     fn every_page_shows_the_card_marks() {
         let marks = marks_sample();

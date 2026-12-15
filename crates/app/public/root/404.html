@@ -9,13 +9,16 @@
      и в программу, и на страницу своего языка. Слов здесь нет — только
      имя программы, оно одно на трёх языках. Переход — `<meta>`, а не
      скрипт: CSP встроенных скриптов не пускает. В кэш service worker этот
-     файл не идёт: crates/sw/src/main.rs. -->
+     файл не идёт: crates/sw/src/main.rs. Значки — корня сайта, как
+     у страниц лендинга (задача 176). -->
 <html lang="hy">
   <head>
     <meta charset="utf-8" />
     <meta name="color-scheme" content="light dark" />
     <meta http-equiv="refresh" content="0; url=/" />
     <title>Kvartik</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
     <a href="/">Kvartik</a>

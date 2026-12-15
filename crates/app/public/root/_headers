@@ -62,6 +62,14 @@
 /kvartik-site-*
   Cache-Control: public, max-age=31536000, immutable
 
+# Значок корня сайта (задача 176): Pages отдаёт `.ico` типом
+# `image/vnd.microsoft.icon`, а заказ человека 2026-12-15 — `image/x-icon`,
+# имя типа, которое понимают все, кто ищет `/favicon.ico`. Своё значение
+# заменяет тип Pages, а не склеивается с ним (проверено `wrangler pages dev`
+# 4.149.0, 2026-12-15); кэш — умолчание Pages, имя постоянное.
+/favicon.ico
+  Content-Type: image/x-icon
+
 /app/*.wasm
   Cache-Control: public, max-age=31536000, immutable
 

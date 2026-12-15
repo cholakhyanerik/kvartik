@@ -333,6 +333,11 @@ expected_type() {
     # 90): SVG — тип по таблице `mime` wrangler (предпросмотр 0.0.211,
     # 2026-11-26), PNG — тот же, что у значков.
     *.svg) echo image/svg+xml ;;
+    # Значок корня сайта (задача 176): Pages ставит `.ico` тип
+    # `image/vnd.microsoft.icon`, а `_headers` — `image/x-icon` (заказ
+    # человека 2026-12-15; `wrangler pages dev` 4.149.0 заменяет, а не
+    # склеивает).
+    *.ico) echo image/x-icon ;;
     *) echo "?" ;;
   esac
 }

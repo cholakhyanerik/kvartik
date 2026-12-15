@@ -750,6 +750,24 @@ paths:
   «о налоге» и «руководство» `tools/browser/check.mjs` (строка сразу под
   ответом, цель касания, `author` JSON-LD) и переход по строке руководства
   подачи на блок автора своего языка.
+- **Значок сайта для поисковиков и вкладки** (с 0.0.290, задача 176;
+  заказ человека 2026-12-15: Google и Яндекс показывали старый логотип,
+  а `/favicon.ico` отвечал 404): в корне сайта — `/favicon.ico` (16, 32
+  и 48 точек, BMP с прозрачностью) и `/favicon.svg` (знак `icon-192.png`
+  вектором, без скрипта и ссылок), оба — новый знак «Kvartik Night» цветами
+  `tokens.css`, пишет их `tools/icons.py` в `crates/app/public/root/`;
+  `.ico` отдаётся типом `image/x-icon` (`_headers`; без правила Pages
+  ставит `image/vnd.microsoft.icon`). В `<head>` каждой страницы сайта на
+  трёх языках и у `404.html` — `<link rel="icon" href="/favicon.ico"
+  sizes="32x32">` и `<link rel="icon" href="/favicon.svg"
+  type="image/svg+xml">`, а значки программы — 192 точки и `apple-touch-icon`
+  — рядом, как были (`landing::head`); `og:image` и логотип JSON-LD —
+  `icon-512.png` того же знака. Программа `/app/`, её манифест и значки
+  установки не меняются. Держат это тесты
+  `landing::every_page_links_the_root_icons`, `site_root_icons_are_painted_with_tokens`
+  (`crates/app/tests/pwa.rs`), а собранный сайт — шаг «значок корня»
+  `tools/browser/check.mjs` (200, тип, байты сборки, ссылки на каждой
+  странице) и тип `.ico` на выкладке — `tools/deploy/check.sh`.
 - **Кольцо фокуса с клавиатуры** (с 0.0.250): у всего, что на страницах
   сайта берёт фокус, — ссылок, полей, кнопок, вопросов `<summary>` и строки
   меню, листаемой вбок, — кольцо `--focus` 3 px, 3:1 на каждом фоне, как

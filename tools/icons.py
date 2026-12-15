@@ -1,6 +1,8 @@
-"""Значки программы: вкладка браузера, установка, экран «Домой» (задача 8).
+"""Значки программы: вкладка браузера, установка, экран «Домой» (задача 8),
+и значки корня сайта для поисковиков (задача 176).
 
-Пишет PNG в crates/app/public/icons/. Цвета не придуманы, а взяты из
+Пишет PNG в crates/app/public/icons/, а favicon.ico и favicon.svg — в
+crates/app/public/root/: их сборка кладёт в корень сайта. Цвета не придуманы, а взяты из
 crates/app/style/tokens.css, тёмная тема — основная («Kvartik Night»,
 задача 168): подложка — --surface, знак — --logo-dim и --logo-lit. Тест
 crates/app/tests/pwa.rs сверяет палитру каждого значка с tokens.css:
@@ -15,6 +17,12 @@ crates/app/tests/pwa.rs сверяет палитру каждого значк�
 PNG — с палитрой (тип 3), а не RGBA: палитра лежит в файле несжатой,
 и тест читает цвета без распаковки. Края сглажены выборкой 4×4 на точку:
 цветов выходит три десятка, а не миллионы, и файлы меньше.
+
+favicon.ico (задача 176) — 16, 32 и 48 точек картинками BMP (32 бита
+с прозрачностью), а не PNG внутри ICO: Яндекс ищет значок файлом в корне
+сайта, и BMP читает любая программа, которая читает ICO. favicon.svg —
+тот же знак, что icon-192.png, вектором: прямоугольники со скруглением,
+без скрипта, ссылок и обработчиков (CSP и Правило 13).
 
 Запуск из корня репозитория:
 
@@ -53,6 +61,13 @@ ICONS = [
     ("icon-maskable-512.png", 512, "full", 0.50, 0.055),
     ("apple-touch-icon.png", 180, "full", 0.50, 0.055),
 ]
+
+# Значки корня сайта (задача 176): стороны картинок favicon.ico — знак
+# и зазор, как у значка вкладки; favicon.svg — как у icon-192.png.
+ROOT_OUT = ROOT / "crates" / "app" / "public" / "root"
+FAVICON_SIZES = (16, 32, 48)
+FAVICON_GLYPH = (0.72, 0.10)
+SVG_GLYPH = (0.56, 0.06)
 
 # Радиус скругления подложки — доля стороны, скругления квадрата знака —
 # доля его стороны.
@@ -130,23 +145,27 @@ def chunk(kind, data):
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
 
+def pixel(cell, background, dim_color, lit_color):
+    """Цвет пикселя (r, g, b, a): смесь подложки и квадрата по доле квадрата
+    (квадраты не касаются друг друга, и в пикселе их не больше одного),
+    прозрачность — по доле подложки."""
+    dim, lit, backed = cell
+    if backed == 0:
+        return (0, 0, 0, 0)
+    foreground = lit_color if lit else dim_color
+    t = (dim + lit) / backed
+    rgb = tuple(round(b + (f - b) * t) for b, f in zip(background, foreground))
+    return (*rgb, round(255 * backed / (SAMPLES * SAMPLES)))
+
+
 def write_png(path, rows, background, dim_color, lit_color):
-    """PNG с палитрой: цвет пикселя — смесь подложки и квадрата по доле
-    квадрата (квадраты не касаются друг друга, и в пикселе их не больше
-    одного), прозрачность — по доле подложки."""
-    full = SAMPLES * SAMPLES
+    """PNG с палитрой — цвета пикселей `pixel`."""
     palette = {}
     indexed = []
     for row in rows:
         line = bytearray([0])  # фильтр строки: нет
-        for dim, lit, backed in row:
-            if backed == 0:
-                key = (0, 0, 0, 0)
-            else:
-                foreground = lit_color if lit else dim_color
-                t = (dim + lit) / backed
-                rgb = tuple(round(b + (f - b) * t) for b, f in zip(background, foreground))
-                key = (*rgb, round(255 * backed / full))
+        for cell in row:
+            key = pixel(cell, background, dim_color, lit_color)
             if key not in palette:
                 palette[key] = len(palette)
             line.append(palette[key])
@@ -167,6 +186,62 @@ def write_png(path, rows, background, dim_color, lit_color):
     return len(png), len(palette)
 
 
+def bmp(rows, background, dim_color, lit_color):
+    """Картинка ICO форматом BMP: заголовок BITMAPINFOHEADER с удвоенной
+    высотой (цвет и маска), строки BGRA снизу вверх, потом маска AND —
+    бит 1 у прозрачной точки, строка дополнена до 4 байт."""
+    size = len(rows)
+    colors = bytearray()
+    mask = bytearray()
+    stride = (size + 31) // 32 * 4
+    for row in reversed(rows):
+        bits = bytearray(stride)
+        for x, cell in enumerate(row):
+            r, g, b, a = pixel(cell, background, dim_color, lit_color)
+            colors += bytes((b, g, r, a))
+            if a == 0:
+                bits[x // 8] |= 0x80 >> (x % 8)
+        mask += bits
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, len(colors) + len(mask), 0, 0, 0, 0)
+    return header + bytes(colors) + bytes(mask)
+
+
+def write_ico(path, images):
+    """ICO: каталог, по записи на картинку, картинки подряд."""
+    count = len(images)
+    offset = 6 + 16 * count
+    directory = struct.pack("<HHH", 0, 1, count)
+    body = b""
+    for size, data in images:
+        side = 0 if size >= 256 else size
+        directory += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(data), offset + len(body))
+        body += data
+    path.write_bytes(directory + body)
+    return len(directory) + len(body)
+
+
+def write_svg(path, background, dim_color, lit_color):
+    """Знак icon-192.png вектором: подложка и четыре квадрата в долях сотни."""
+    hex_ = lambda color: "#" + "".join(f"{channel:02x}" for channel in color)
+    grid, gap = SVG_GLYPH
+    side = (grid - gap) / 2
+    start = 0.5 - grid / 2
+    num = lambda value: f"{value * 100:.2f}".rstrip("0").rstrip(".")
+    shapes = [
+        f'<rect width="100" height="100" rx="{num(CORNER)}" fill="{hex_(background)}"/>'
+    ]
+    for row in range(2):
+        for col in range(2):
+            color = lit_color if (row, col) == (0, 1) else dim_color
+            shapes.append(
+                f'<rect x="{num(start + col * (side + gap))}" y="{num(start + row * (side + gap))}"'
+                f' width="{num(side)}" height="{num(side)}" rx="{num(side * SQUARE_CORNER)}" fill="{hex_(color)}"/>'
+            )
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' + "".join(shapes) + "</svg>\n"
+    path.write_bytes(svg.encode("ascii"))
+    return len(svg)
+
+
 def main():
     background = main_color("--surface")
     dim = main_color("--logo-dim")
@@ -176,6 +251,9 @@ def main():
         rows = render(size, backing, grid, gap)
         bytes_, colors = write_png(OUT / name, rows, background, dim, lit)
         print(f"{name}: {size}×{size}, {colors} цветов, {bytes_} Б")
+    images = [(size, bmp(render(size, "rounded", *FAVICON_GLYPH), background, dim, lit)) for size in FAVICON_SIZES]
+    print(f"favicon.ico: {', '.join(str(size) for size in FAVICON_SIZES)}, {write_ico(ROOT_OUT / 'favicon.ico', images)} Б")
+    print(f"favicon.svg: {write_svg(ROOT_OUT / 'favicon.svg', background, dim, lit)} Б")
 
 
 if __name__ == "__main__":

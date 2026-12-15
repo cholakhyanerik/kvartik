@@ -174,24 +174,7 @@ fn manifest_makes_the_app_installable() {
 /// и не перерисовали значки — красный.
 #[test]
 fn icons_are_painted_with_tokens() {
-    let tokens =
-        fs::read_to_string(app_dir().join("style/tokens.css")).expect("tokens.css читается");
-    let main = tokens
-        .split("\n:root[data-theme")
-        .next()
-        .expect("тёмная тема");
-    let color = |name: &str| -> [u8; 3] {
-        let line = main
-            .lines()
-            .find(|line| line.trim_start().starts_with(&format!("{name}:")))
-            .unwrap_or_else(|| panic!("{name} нет в tokens.css"));
-        let hex = line.split('#').nth(1).expect("цвет #rrggbb");
-        let channel =
-            |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).expect("шестнадцатеричное");
-        [channel(0), channel(2), channel(4)]
-    };
-    let back = color("--surface");
-    let fronts = [color("--logo-dim"), color("--logo-lit")];
+    let (back, fronts) = logo_colors();
 
     let dir = app_dir().join("public/icons");
     let mut files: Vec<String> = fs::read_dir(&dir)
@@ -223,29 +206,151 @@ fn icons_are_painted_with_tokens() {
             ));
         }
         for &[r, g, b, a] in &png.palette {
-            if a == 0 {
-                continue;
-            }
-            // Смесь подложки с одним из квадратов: доля квадрата — по каналу,
-            // где цвета расходятся сильнее всего.
-            let mixed_with = |front: [u8; 3]| {
-                let widest = (0..3)
-                    .max_by_key(|&i| back[i].abs_diff(front[i]))
-                    .expect("три канала");
-                let share = (f64::from([r, g, b][widest]) - f64::from(back[widest]))
-                    / (f64::from(front[widest]) - f64::from(back[widest]));
-                (-0.01..=1.01).contains(&share)
-                    && (0..3).all(|i| {
-                        let expected =
-                            f64::from(back[i]) + (f64::from(front[i]) - f64::from(back[i])) * share;
-                        (f64::from([r, g, b][i]) - expected).abs() <= 1.5
-                    })
-            };
-            if !fronts.iter().any(|&front| mixed_with(front)) {
+            if a != 0 && !mixed(back, fronts, [r, g, b]) {
                 wrong.push(format!(
                     "{name}: цвет #{r:02x}{g:02x}{b:02x} — не из tokens.css"
                 ));
             }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Цвета знака основной, тёмной темы `tokens.css`: подложка `--surface`
+/// и квадраты `--logo-dim`, `--logo-lit`.
+fn logo_colors() -> ([u8; 3], [[u8; 3]; 2]) {
+    let tokens =
+        fs::read_to_string(app_dir().join("style/tokens.css")).expect("tokens.css читается");
+    let main = tokens
+        .split("\n:root[data-theme")
+        .next()
+        .expect("тёмная тема");
+    let color = |name: &str| -> [u8; 3] {
+        let line = main
+            .lines()
+            .find(|line| line.trim_start().starts_with(&format!("{name}:")))
+            .unwrap_or_else(|| panic!("{name} нет в tokens.css"));
+        let hex = line.split('#').nth(1).expect("цвет #rrggbb");
+        let channel =
+            |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).expect("шестнадцатеричное");
+        [channel(0), channel(2), channel(4)]
+    };
+    (
+        color("--surface"),
+        [color("--logo-dim"), color("--logo-lit")],
+    )
+}
+
+/// Смесь подложки с одним из квадратов: доля квадрата — по каналу, где
+/// цвета расходятся сильнее всего.
+fn mixed(back: [u8; 3], fronts: [[u8; 3]; 2], rgb: [u8; 3]) -> bool {
+    fronts.iter().any(|&front| {
+        let widest = (0..3)
+            .max_by_key(|&i| back[i].abs_diff(front[i]))
+            .expect("три канала");
+        let share = (f64::from(rgb[widest]) - f64::from(back[widest]))
+            / (f64::from(front[widest]) - f64::from(back[widest]));
+        (-0.01..=1.01).contains(&share)
+            && (0..3).all(|i| {
+                let expected =
+                    f64::from(back[i]) + (f64::from(front[i]) - f64::from(back[i])) * share;
+                (f64::from(rgb[i]) - expected).abs() <= 1.5
+            })
+    })
+}
+
+/// Значки корня сайта (задача 176): `favicon.ico` — картинки BMP 16, 32
+/// и 48 точек с прозрачностью и маской, цвета — смеси цветов знака
+/// `tokens.css`; `favicon.svg` — подложка и четыре квадрата ровно этими
+/// тремя цветами, светится один, без скрипта, ссылок и обработчиков (CSP).
+/// Пишет их `tools/icons.py`; поменяли цвет и не перерисовали — красный.
+#[test]
+fn site_root_icons_are_painted_with_tokens() {
+    let (back, fronts) = logo_colors();
+    let root = app_dir().join("public/root");
+    let ico = fs::read(root.join("favicon.ico")).expect("favicon.ico читается");
+    let word = |at: usize| u16::from_le_bytes([ico[at], ico[at + 1]]);
+    let long = |at: usize| u32::from_le_bytes([ico[at], ico[at + 1], ico[at + 2], ico[at + 3]]);
+    let mut wrong = Vec::new();
+    if word(0) != 0 || word(2) != 1 || word(4) != 3 {
+        wrong.push(format!(
+            "favicon.ico: не значок из трёх картинок — {:?}",
+            &ico[..6]
+        ));
+    }
+    for (entry, side) in [16_usize, 32, 48].into_iter().enumerate() {
+        let at = 6 + entry * 16;
+        let (width, height) = (usize::from(ico[at]), usize::from(ico[at + 1]));
+        let (bits, len, offset) = (word(at + 6), long(at + 8) as usize, long(at + 12) as usize);
+        if (width, height, bits) != (side, side, 32) {
+            wrong.push(format!(
+                "favicon.ico, {entry}: {width}×{height}, {bits} бит — ждали {side}×{side}, 32"
+            ));
+            continue;
+        }
+        let image = &ico[offset..offset + len];
+        let header = |at: usize| {
+            i32::from_le_bytes([image[at], image[at + 1], image[at + 2], image[at + 3]])
+        };
+        let stride = side.div_ceil(32) * 4;
+        if header(0) != 40
+            || header(4) != side as i32
+            || header(8) != 2 * side as i32
+            || len != 40 + side * side * 4 + stride * side
+        {
+            wrong.push(format!("favicon.ico, {side}: не BMP 32 бит с маской"));
+            continue;
+        }
+        let mut pure = [false; 3];
+        for y in 0..side {
+            for x in 0..side {
+                let pixel = &image[40 + (y * side + x) * 4..][..4];
+                let (rgb, alpha) = ([pixel[2], pixel[1], pixel[0]], pixel[3]);
+                let masked =
+                    image[40 + side * side * 4 + y * stride + x / 8] & (0x80 >> (x % 8)) != 0;
+                if masked != (alpha == 0) {
+                    wrong.push(format!(
+                        "favicon.ico, {side}: маска точки {x},{y} — не по прозрачности"
+                    ));
+                }
+                if alpha != 0 && !mixed(back, fronts, rgb) {
+                    wrong.push(format!(
+                        "favicon.ico, {side}: цвет {rgb:?} — не из tokens.css"
+                    ));
+                }
+                if alpha == 255 {
+                    for (seen, color) in pure.iter_mut().zip([back, fronts[0], fronts[1]]) {
+                        *seen |= rgb == color;
+                    }
+                }
+            }
+        }
+        if side >= 32 && pure != [true; 3] {
+            wrong.push(format!(
+                "favicon.ico, {side}: нет чистых --surface, --logo-dim и --logo-lit"
+            ));
+        }
+    }
+    let svg = fs::read_to_string(root.join("favicon.svg")).expect("favicon.svg читается");
+    let hex = |rgb: [u8; 3]| format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+    let fills: Vec<&str> = svg
+        .split("fill=\"")
+        .skip(1)
+        .map(|rest| &rest[..7])
+        .collect();
+    let expected = [
+        hex(back),
+        hex(fronts[0]),
+        hex(fronts[1]),
+        hex(fronts[0]),
+        hex(fronts[0]),
+    ];
+    if fills != expected {
+        wrong.push(format!("favicon.svg: цвета {fills:?} — ждали {expected:?}"));
+    }
+    for banned in ["<script", " on", "href", "<foreignObject", "<image", "url("] {
+        if svg.contains(banned) {
+            wrong.push(format!("favicon.svg: «{banned}» — в значке только фигуры"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

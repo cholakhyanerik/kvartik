@@ -56,6 +56,9 @@ const TYPES = {
   ".xml": "application/xml",
   // Снимки и ролик лендинга (задача 119).
   ".webp": "image/webp", ".webm": "video/webm", ".mp4": "video/mp4",
+  // Значок корня сайта (задача 176) — тип, как у Cloudflare Pages
+  // (`_headers`, tools/deploy/check.sh).
+  ".ico": "image/x-icon",
 };
 
 /// Что Cloudflare не сжимает: картинки и видео уже сжаты, и в его списке

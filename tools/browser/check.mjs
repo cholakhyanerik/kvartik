@@ -2959,6 +2959,41 @@ async function indexNow() {
       && body.urlList.length === all.length && all.length >= 15, JSON.stringify(body).slice(0, 300));
 }
 
+/// Значки корня сайта (задача 176): Яндекс ищет значок файлом в корне,
+/// а Google — по ссылке страницы. `/favicon.ico` и `/favicon.svg` отдаются
+/// с кодом 200, своим типом и байтами сборки, а в `<head>` каждой страницы
+/// сайта — HTML вне `/app/`, и у `404.html` на неизвестный адрес — обе
+/// ссылки. Программу `/app/` задача не трогает.
+async function siteIcons() {
+  for (const [name, type] of [["favicon.ico", "image/x-icon"], ["favicon.svg", "image/svg+xml"]]) {
+    const response = await fetch(`${ORIGIN}/${name}`);
+    const got = response.headers.get("content-type") ?? "";
+    const bytes = Buffer.from(await response.arrayBuffer());
+    checks.check(`значок корня: /${name} — 200, ${type}, байты сборки`,
+      response.status === 200 && got === type && bytes.equals(fs.readFileSync(path.join(DIST, name))),
+      `${response.status} ${got} ${bytes.length} Б`);
+  }
+  const links = ['<link rel="icon" href="/favicon.ico" sizes="32x32" />',
+    '<link rel="icon" href="/favicon.svg" type="image/svg+xml" />'];
+  const pages = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { if (full !== path.join(DIST, "app")) walk(full); }
+      else if (e.name.endsWith(".html")) pages.push(path.relative(DIST, full).replaceAll("\\", "/"));
+    }
+  };
+  walk(DIST);
+  const without = [];
+  for (const rel of pages) {
+    const url = rel === "404.html" ? "/no-such-page/" : `/${rel.replace(/index\.html$/, "")}`;
+    const head = (await (await fetch(`${ORIGIN}${url}`)).text()).split("</head>")[0];
+    if (!links.every((link) => head.includes(link))) without.push(url);
+  }
+  checks.check(`значок корня: обе ссылки в <head> каждой страницы сайта (${pages.length})`,
+    pages.length >= 30 && without.length === 0, without.join(" "));
+}
+
 async function main() {
   const parts = fs.readdirSync(path.join(DIST, "app")).filter((n) => /^split_\w+-\w+\.wasm$/.test(n));
   checks.check("в сборке есть части wasm", parts.length > 0, parts.join(", "));
@@ -2979,6 +3014,7 @@ async function main() {
     await withoutPopover(browser);
     await turnedMidway(browser);
     await indexNow();
+    await siteIcons();
     await calendarScheme(browser);
     await office(browser);
     await motion(browser);
