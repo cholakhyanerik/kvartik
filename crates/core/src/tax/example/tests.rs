@@ -185,15 +185,16 @@ fn over_the_threshold_goes_to_an_accountant() {
         &[&amd(Lang::Ru, 115_000_000)],
     );
     assert!(
-        text.blocks.iter().any(|block| block.text == over),
+        text.flat().iter().any(|block| block.text == over),
         "{:#?}",
         text.blocks
     );
-    assert!(!text.blocks.iter().any(|block| block.kind == BlockKind::Sum));
+    assert!(!text.flat().iter().any(|block| block.kind == BlockKind::Sum));
 }
 
-/// Ответ на трёх языках: заголовок с кварталом, сумма налога, годовые
-/// платежи и допущения — без пустых блоков.
+/// Ответ на трёх языках: заголовок с кварталом, сумма налога, строка
+/// расчёта со словами об отброшенных лумах, годовые платежи свёрткой
+/// (задача 173) и допущения — без пустых блоков.
 #[test]
 fn the_answer_speaks_every_language() {
     let mut wrong = Vec::new();
@@ -210,6 +211,17 @@ fn the_answer_speaks_every_language() {
             t(lang, Key::CalcQuarterHead),
             &[&i18n::quarter(lang, today().quarter())],
         );
+        let lumas = t(lang, Key::CalcLumas).replace("{}", "");
+        let times = fill(
+            t(lang, Key::CalcTimes),
+            &[
+                t(lang, turnover::kind_key(IncomeKind::HighTech)),
+                &i18n::percent(lang, 100),
+                &amd(lang, 1_000_000),
+                &amd(lang, 10_000),
+            ],
+        );
+        let annual = fill(t(lang, Key::CalcAnnualHead), &[&today().year().to_string()]);
         let checks = [
             (
                 "заголовок",
@@ -222,6 +234,25 @@ fn the_answer_speaks_every_language() {
                     .any(|block| block.kind == BlockKind::Sum && block.text == amd(lang, 10_000)),
             ),
             (
+                "лумы отброшены — у строки расчёта",
+                got.blocks.iter().any(|block| {
+                    block.kind == BlockKind::Line
+                        && block.text.ends_with(&lumas)
+                        && block.text.contains(&times)
+                }),
+            ),
+            (
+                "годовые платежи — свёрткой",
+                got.blocks.iter().any(|block| {
+                    block.kind == BlockKind::Fold
+                        && block.text == annual
+                        && block
+                            .inside
+                            .iter()
+                            .any(|inner| inner.kind == BlockKind::Sum)
+                }),
+            ),
+            (
                 "допущения",
                 got.blocks
                     .last()
@@ -229,7 +260,7 @@ fn the_answer_speaks_every_language() {
             ),
             (
                 "без пустых",
-                got.blocks.iter().all(|block| !block.text.trim().is_empty()),
+                got.flat().iter().all(|block| !block.text.trim().is_empty()),
             ),
             ("без ошибок", got.errors.is_empty()),
         ];
@@ -273,7 +304,7 @@ fn the_monthly_premium_names_its_day_in_words() {
             ),
             summer,
         );
-        if !got.blocks.iter().any(|block| block.text.contains(want)) {
+        if !got.flat().iter().any(|block| block.text.contains(want)) {
             wrong.push(format!("{lang:?}: нет «{want}» — {:#?}", got.blocks));
         }
     }
@@ -358,7 +389,7 @@ fn missing_answers_are_asked() {
     );
     assert!(
         no_year
-            .blocks
+            .flat()
             .iter()
             .any(|block| block.text == t(Lang::Ru, Key::CalcAskBirthYear))
     );
@@ -651,21 +682,21 @@ fn an_open_kind_under_the_micro_threshold_is_compared() {
             t(lang, Key::CalcMicroAbout),
             &[&amd(lang, 24_000_000), &i18n::deadline_day(lang, 2, 20)],
         );
-        if !text.blocks.iter().any(|block| block.text == head) {
-            wrong.push(format!("{lang:?}: нет «{head}»"));
+        let flat = text.flat();
+        if !flat
+            .iter()
+            .any(|block| block.kind == BlockKind::Fold && block.text == head)
+        {
+            wrong.push(format!("{lang:?}: нет свёртки «{head}»"));
         }
         let share = t(lang, Key::MicroRelatedShare);
-        let shares = text
-            .blocks
-            .iter()
-            .filter(|block| block.text == share)
-            .count();
+        let shares = flat.iter().filter(|block| block.text == share).count();
         if shares != 1 {
             wrong.push(format!("{lang:?}: «{share}» — {shares} раз, а не один"));
         }
-        match text.blocks.iter().position(|block| block.text == about) {
+        match flat.iter().position(|block| block.text == about) {
             Some(at) => {
-                if text.blocks.get(at + 1).map(|block| block.text.as_str()) != Some(share) {
+                if flat.get(at + 1).map(|block| block.text.as_str()) != Some(share) {
                     wrong.push(format!("{lang:?}: за «{about}» нет «{share}»"));
                 }
             }

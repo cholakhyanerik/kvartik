@@ -262,9 +262,15 @@ if (demo && "IntersectionObserver" in window) {
 // пока человек вводит оборот, он успевает прийти. Клей и wasm просятся
 // вместе: клей сам попросил бы wasm только после себя — на круг сети позже.
 // Не пришли — слова об этом из разметки, и следующее касание пробует снова.
+// Годовые платежи и сравнение с микропредпринимательством — свёртками
+// (задача 173, стр. 7): блок `fold` ядра — `<details>` закрытым, со словом
+// страницы (`data-show`) у заголовка; раскрытые человеком остаются раскрытыми,
+// когда ответ пересчитан. Гражданство — сегментами: у кнопок одно имя,
+// и значение поля — выбранной (ничего — пустое, как «Не выбрано» списка).
 const calc = document.querySelector("section[data-module]");
 if (calc) {
   const fields = [...calc.querySelectorAll("[name]")];
+  const names = [...new Set(fields.map((field) => field.name))];
   const result = calc.querySelector(".result");
   const state = (name, shown) => {
     calc.querySelector(`[data-state="${name}"]`).hidden = !shown;
@@ -285,15 +291,35 @@ if (calc) {
       if (text) field.setAttribute("aria-invalid", "true");
       else field.removeAttribute("aria-invalid");
     }
-    result.replaceChildren(...answer.blocks.map(({ kind, text }) => {
+    const open = [...result.querySelectorAll("details")].map((fold) => fold.open);
+    const draw = ({ kind, text, inside = [] }) => {
+      if (kind === "fold") {
+        const fold = document.createElement("details");
+        fold.className = "fold";
+        const summary = document.createElement("summary");
+        const head = document.createElement("span");
+        head.textContent = text;
+        const more = document.createElement("span");
+        more.className = "more";
+        more.textContent = result.dataset.show;
+        summary.append(head, more);
+        fold.append(summary, ...inside.map(draw));
+        return fold;
+      }
       const block = document.createElement(kind === "head" ? "h3" : "p");
       block.className = kind;
       block.textContent = text;
       return block;
-    }));
+    };
+    result.replaceChildren(...answer.blocks.map(draw));
+    result.querySelectorAll("details").forEach((fold, at) => { fold.open = open[at] === true; });
   };
 
-  const values = () => JSON.stringify(Object.fromEntries(fields.map((field) => [field.name, field.value])));
+  const value = (name) => {
+    const field = calc.querySelector(`[name="${name}"]`);
+    return field.type === "radio" ? calc.querySelector(`[name="${name}"]:checked`)?.value ?? "" : field.value;
+  };
+  const values = () => JSON.stringify(Object.fromEntries(names.map((name) => [name, value(name)])));
 
   const update = () => {
     if (!module) return;
@@ -558,9 +584,46 @@ if (order) {
   };
   const plan = () => order.elements.plan.value;
   const seats = order.querySelector("[data-pro]");
+  // «К оплате» (задача 173, стр. 8): сумма выбранного тарифа и мест — из
+  // разметки (`data-sum`, числа ядра), а что за ключ — шаблоном `sum`, когда
+  // в поле ИНН восемь цифр. Слов и чисел здесь нет.
+  const toPay = document.querySelector("[data-to-pay]");
+  const tally = () => {
+    const pro = plan() === "pro";
+    const chosen = pro ? order.elements.seats.selectedOptions[0] : order.querySelector('input[name="plan"]:checked');
+    toPay.querySelector("[data-to-pay-value]").textContent = chosen?.dataset.sum ?? "";
+    const tin = order.elements.tin.value.replace(/\s/g, "");
+    const what = toPay.querySelector("[data-to-pay-what]");
+    what.hidden = !/^\d{8}$/.test(tin);
+    what.replaceChildren(...(what.hidden ? []
+      : [described("sum", { plan: pro ? "pro" : "standard", tin, seats: Number(order.elements.seats.value) })]));
+  };
   order.addEventListener("change", () => {
     seats.hidden = plan() !== "pro";
+    tally();
   });
+  order.elements.tin.addEventListener("input", tally);
+  // Заказы этого браузера — ссылками на их страницы. Раздел и «Мои заказы»
+  // над страницей видны, когда заказы есть или сайт их принимает; пусто —
+  // словами разметки (задача 173), а пока оплата картой закрыта, раздела нет:
+  // переводом заказ сюда не ложится.
+  const mine = document.querySelector(".mine");
+  const kept = remembered();
+  const list = mine.querySelector("ul");
+  for (const one of kept) {
+    const item = described("mine", one);
+    // Атрибутом, а не `hash`: у ссылки из `<template>` документ без адреса,
+    // и `hash` молча не ставится — ссылка вела бы на страницу без заказа.
+    const link = item.querySelector("a");
+    link.setAttribute("href", `${link.getAttribute("href")}#${one.id}`);
+    list.append(item);
+  }
+  const showMine = (open) => {
+    mine.hidden = kept.length === 0 && !open;
+    mine.querySelector("[data-empty]").hidden = kept.length > 0;
+    document.querySelector("[data-orders-link]").hidden = mine.hidden;
+  };
+  showMine(false);
   fetch("/api/order", { cache: "no-store" })
     .then((answer) => (answer.ok ? answer.json() : null))
     .then((answer) => {
@@ -570,6 +633,9 @@ if (order) {
       pay.setAttribute("aria-describedby", "pay-now");
       document.getElementById("pay-soon").hidden = true;
       document.getElementById("pay-now").hidden = false;
+      toPay.hidden = false;
+      tally();
+      showMine(true);
     })
     .catch(() => {});
   let sending = false;
@@ -621,21 +687,6 @@ if (order) {
     sending = false;
     pay.disabled = false;
   });
-  // Заказы этого браузера — ссылками на их страницы.
-  const mine = document.querySelector(".mine");
-  const kept = remembered();
-  if (mine && kept.length > 0) {
-    const list = mine.querySelector("ul");
-    for (const one of kept) {
-      const item = described("mine", one);
-      // Атрибутом, а не `hash`: у ссылки из `<template>` документ без адреса,
-      // и `hash` молча не ставится — ссылка вела бы на страницу без заказа.
-      const link = item.querySelector("a");
-      link.setAttribute("href", `${link.getAttribute("href")}#${one.id}`);
-      list.append(item);
-    }
-    mine.hidden = false;
-  }
 }
 
 // Страница заказа после оплаты (задача 90, сессия 3): номер — во фрагменте

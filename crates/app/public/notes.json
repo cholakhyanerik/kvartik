@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.293",
+      "date": "2026-12-16",
+      "hy": [
+        "Այս տարբերակի փոփոխությունները kvartik.com կայքում են. գլխավոր էջում՝ ում համար է Kvartik-ը, «Ստանալ մեկ ամիս անվճար» և եռամսյակի օրինակը թվերով, հաշվիչում՝ տարեկան վճարները՝ «Ցույց տալ» կոճակով, գներում՝ փորձնական ամիսը, «Գնել» էջում՝ քայլերը համարներով, ուղեցույցներում՝ «Կարճ» և «Հաջորդը»։ Ծրագրում ամեն ինչ նույնն է։"
+      ],
+      "ru": [
+        "Изменения этой версии — на сайте kvartik.com: на главной — для кого Kvartik, «Получить месяц бесплатно» и квартал примера числами, в калькуляторе годовые платежи раскрываются «Показать», в ценах — пробный месяц, на «Купить» — шаги номерами, в руководствах — «Коротко» и «Дальше». В программе всё как было."
+      ],
+      "en": [
+        "This version changes the kvartik.com site: the home page says who Kvartik is for, has “Get a free month” and an example quarter in numbers, the calculator shows annual payments under “Show”, prices include the free month, “Buy” has numbered steps, and the guides have “In short” and “Next”. Nothing has changed in the app."
+      ]
+    },
+    {
       "version": "0.0.292",
       "date": "2026-12-15",
       "hy": [
@@ -278,28 +291,6 @@
       ],
       "en": [
         "The number of invoices awaiting payment beside “Invoices and acts” in the menu now appears right after the very first invoice\u00a0— also when the program is opened for the first time, not only after reloading the page."
-      ]
-    },
-    {
-      "version": "0.0.273",
-      "date": "2026-12-12",
-      "hy": [
-        "Բոլոր բաժինները հիմա ձախ կողմի մեկ ընտրացանկում են՝ խմբերով․ բաց էկրանի խումբը բաց է, իսկ որոնք եք բացել, հիշում է այս սարքը։ Էկրանների հասցեները նույնն են։",
-        "Հեռախոսում ներքևի ներդիրներ այլևս չկան՝ վերևում ընտրացանկի կոճակն է, Kvartik‑ի նշանը և «+»-ը՝ նոր հաշիվ, իսկ ընտրացանկը բացվում է ձախից և փակվում խաչով, ձախ սահեցնելով, կողքին սեղմելով կամ Esc-ով։",
-        "Գլխավորում հիմա թվերով քարտեր են՝ եռամսյակի հարկ, եռամսյակի եկամուտ, վճարման սպասող հաշիվներ և մինչև ժամկետը, ինչպես նաև տարվա եկամտի և ծախսի գրաֆիկ, հարկը եռամսյակներով և մոտակա ժամկետները։",
-        "Android-ում զննարկչի և տեղադրված ծրագրի գոտին հիմա պատուհանի ֆոնի գույնն ունի՝ բաց թեմայում այն այլևս մուգ չէ։"
-      ],
-      "ru": [
-        "Все разделы\u00a0— в одном боковом меню слева, по группам: группа открытого экрана раскрыта, а какие раскрыты, помнит это устройство. Адреса экранов прежние.",
-        "На телефоне вкладок внизу больше нет: сверху кнопка меню, знак Kvartik и «+»\u00a0— новый счёт, а меню выдвигается слева и закрывается крестиком, свайпом влево, нажатием мимо него или Esc.",
-        "На главной\u00a0— карточки с числами: налог квартала, доход квартала, счета, которые ждут оплаты, и «До срока», а ещё график дохода и расхода за год, налог по кварталам и ближайшие сроки.",
-        "Полоса браузера и установленной программы на Android\u00a0— цвета фона окна: у светлой темы она больше не ночная."
-      ],
-      "en": [
-        "All sections are now in one side menu on the left, in groups: the group of the open screen is expanded, and this device remembers which ones you expanded. Screen addresses are the same.",
-        "On phones the tabs at the bottom are gone: at the top there are the menu button, the Kvartik mark and “+” for a new invoice, and the menu slides in from the left and closes with the cross, a swipe left, a tap beside it or Esc.",
-        "Home now has cards with numbers\u00a0— quarter tax, quarter income, invoices awaiting payment and “Until the deadline”\u00a0— plus a chart of income and expenses for the year, tax by quarter and upcoming deadlines.",
-        "On Android the browser and installed-app bar now takes the window background color, so it is no longer dark in the light theme."
       ]
     }
   ]

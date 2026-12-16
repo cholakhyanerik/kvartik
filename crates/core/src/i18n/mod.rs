@@ -37,7 +37,7 @@ mod ru;
 pub use locale::{
     ParseError, amount, compact, date, day_long, day_month, deadline_day, decimal, integer, lumas,
     money, month_day, month_heading, month_name, month_short, parse_decimal, parse_money,
-    parse_rate, percent, quarter, quarter_short, rate, rate_pair,
+    parse_rate, percent, quarter, quarter_mark, quarter_short, rate, rate_pair,
 };
 
 use serde::de::{self, Deserializer};
@@ -4251,7 +4251,6 @@ strings! {
     /// Шаблон: срок пробного ключа («30 дней») и первые документы без ключа
     /// («3 документа»).
     LandingFreeText;
-    LandingFreeHow;
     LandingFreeWrite;
     /// Строка письма пробного ключа на сайте — под строками письма программы
     /// (`TrialMailBody`), перед словами согласия: откуда человек узнал
@@ -4339,6 +4338,8 @@ strings! {
     /// (Правило 2, «Образец назван образцом»): поэтому «пример» в каждом
     /// заголовке ответа.
     CalcTitle;
+    /// Под заголовком калькулятора (задача 173): числа — на этом устройстве,
+    /// а `CalcMove` откроет программу с ними (`tax::example::handoff`).
     CalcAbout;
     CalcTurnover;
     /// Расход в вычет — только с документом продавца (НК, ст. 258, ч. 6;
@@ -4396,6 +4397,91 @@ strings! {
     /// с собой и где это останется — записью сайта на этом устройстве
     /// (Правило 13: ничего не уходит с устройства).
     CalcHandoffHint;
+
+    /// Задача 173 (тексты — «да» человека 2026-12-13): блоки сайта «Kvartik
+    /// Night» со стр. 6–9 дизайна. Метка над заголовком первого экрана —
+    /// вместо первой фразы `LandingLead`.
+    LandingKicker;
+    /// Строка под кнопками первого экрана: «только» — как у `WelcomeAbout`,
+    /// «и без сети» — программа после первого захода (`LandingFaqOfflineText`).
+    LandingPromiseLocal;
+    LandingPromiseNoSignUp;
+    LandingPromiseOffline;
+    /// Галочки «Месяца бесплатно» — как в условиях, п. 3: ключ присылает
+    /// продавец в течение рабочего дня, один раз на ՀՎՀՀ, без оплаты.
+    LandingFreeDay;
+    LandingFreeOnce;
+    LandingFreeNoCard;
+    /// «Так выглядит квартал» — карточки чисел примера ядра (`tax::example`,
+    /// тот же пример, что у страницы о налоге) с меткой «пример» (Правило 2,
+    /// «Образец назван образцом») и ссылкой на снимки (`LandingLookTitle`).
+    LandingQuarterTitle;
+    LandingQuarterExample;
+    /// Шаблон: квартал примера коротко (`i18n::quarter_short`: «IV», «Q4»).
+    LandingQuarterTax;
+    LandingQuarterIncome;
+    LandingQuarterIncomeNote;
+    /// Под «Ждут оплаты» (`HomeAwaiting`): числа у примера ядра нет — счетов
+    /// в нём нет, а выдуманное число сайт не показывает.
+    LandingQuarterWaitingNote;
+    LandingQuarterDue;
+    LandingQuarterDueNote;
+    /// Шаблон: строка расчёта налога (`CalcTimes`) — налог строки уже
+    /// в целых драмах: лумы отброшены (НК, ст. 318, ч. 1). По-английски —
+    /// правка человека 2026-12-13 вместо «luma dropped».
+    CalcLumas;
+    /// Раскрыть годовые платежи и сравнение с микропредпринимательством
+    /// в ответе калькулятора — словом страницы (`data-show`), а не скрипта.
+    CalcShow;
+    /// Кнопка калькулятора — та же ссылка в программу с введённым
+    /// (`data-handoff`), что «Открыть Kvartik».
+    CalcMove;
+    /// Шаблон: `LandingFaqKeyEndsText` — слова о данных без ключа те же.
+    LandingPriceLead;
+    PlanForIe;
+    PlanForAccountants;
+    PlanStandardAll;
+    PlanStandardDocs;
+    PlanStandardNumbers;
+    PlanProSummary;
+    PlanProBackup;
+    /// Шаблон: имя тарифа «Pro».
+    PlanProMonth;
+    /// Шаблон: цена и срок — «0 ֏ / 30 дней».
+    PlanFreePrice;
+    PlanFreeHow;
+    /// Шаблон: первые документы без ключа («3 документа»).
+    PlanFreeDocs;
+    PlanFreeDay;
+    /// Подзаголовок «Купить» — условия, п. 2.1 и 4.1: ключ на ՀՎՀՀ ИП или
+    /// организации, срок — со дня выдачи, оплаченный до конца действующего —
+    /// со дня после его последнего дня. «Или организации» — к словам,
+    /// утверждённым 2026-12-13: «Pro» покупают и организации (п. 2.1).
+    BuyLead;
+    BuyToPay;
+    BuyTransferTitle;
+    /// Метка перевода — он работает всегда; у оплаты картой метки нет: слов
+    /// «скоро» на сайте нет (слово человека 2026-12-16), а почему кнопка
+    /// выключена, говорят слова под ней (`BuyCardSoon`).
+    BuyTransferWorks;
+    BuyKey;
+    BuyKeyByMail;
+    /// Третий шаг формы заказа — согласие с условиями (`BuyAccept`).
+    BuyFormConsent;
+    /// Пусто в заказах этого браузера.
+    BuyMineEmpty;
+    /// Метки руководства под заголовком: шагов — разделов без «у кого
+    /// бухгалтер» (`features/site.md`: «семь шагов и раздел»).
+    GuideStepsOne;
+    GuideStepsFew;
+    GuideStepsMany;
+    GuideWithShots;
+    /// День снимка стоит под каждым снимком кабинета и банка (`shot_day`).
+    GuideShotDay;
+    GuideShort;
+    GuideOnPage;
+    /// Карточка следующего руководства: подача → уплата → расчётный документ.
+    GuideNext;
 
     /// ИИ-помощник (задача 102): экран внутри раздела налога и строка на
     /// экране налога. Отвечает модель поставщика, которого выбрал человек, по

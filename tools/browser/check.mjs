@@ -120,8 +120,10 @@ const EMAIL = RELEASE.match(/pub const EMAIL: &str = "([^"]+)";/)?.[1];
 const TELEGRAM = RELEASE.match(/pub const TELEGRAM: &str = "([^"]+)";/)?.[1];
 // Телефон продавца (задача 90) — ссылкой `tel:` в подвале каждой страницы.
 const PHONE_LINK = RELEASE.match(/pub const PHONE_LINK: &str = "([^"]+)";/)?.[1];
-if (!ACCOUNT || !PRICE || !PRO_PRICE || !EMAIL || !TELEGRAM || !PHONE_LINK) {
-  throw new Error("в crates/core/src/release.rs не нашлись ACCOUNT, PRICE, PRO_PRICE, EMAIL, TELEGRAM и PHONE_LINK");
+// Мест в «Pro» (задача 173): «К оплате» за 25 мест — цена «Pro» за место × 25.
+const PRO_SEATS = RELEASE.match(/pub const PRO_SEATS: u8 = (\d+);/)?.[1];
+if (!ACCOUNT || !PRICE || !PRO_PRICE || !EMAIL || !TELEGRAM || !PHONE_LINK || !PRO_SEATS) {
+  throw new Error("в crates/core/src/release.rs не нашлись ACCOUNT, PRICE, PRO_PRICE, EMAIL, TELEGRAM, PHONE_LINK и PRO_SEATS");
 }
 
 // Рабочий экран: база открыта, разделы прочитаны — под экраном копии встают
@@ -1639,6 +1641,17 @@ async function landing(browser) {
         return form && !form.hidden && !document.querySelector('button[form="order"]').disabled
           && document.getElementById("pay-soon").hidden && !document.getElementById("pay-now").hidden
           && document.querySelector("[data-pro]").hidden ? true : null;`));
+      // «К оплате» (задача 173, стр. 8): с формой — цена «Стандарта» ядра,
+      // а что за ключ — только когда в поле ИНН восемь цифр; заказы этого
+      // браузера — «Мои заказы» над страницей и пустой список словами.
+      checks.check("«Купить» /ru/buy/: «К оплате» — цена «Стандарта» ядра, «Мои заказы», пустые заказы словами", await page.waitFor(`
+        const box = document.querySelector("[data-to-pay]");
+        const mine = document.getElementById("orders");
+        const empty = mine?.querySelector("[data-empty]");
+        return box && !box.hidden && box.querySelector("[data-to-pay-value]").textContent.replace(/\\D/g, "") === "${PRICE}"
+          && box.querySelector("[data-to-pay-what]").hidden
+          && !mine.hidden && !empty.hidden && empty.textContent === ${JSON.stringify(t("BuyMineEmpty", "ru"))}
+          && !document.querySelector("[data-orders-link]").hidden ? true : null;`));
       checks.check("«Купить» /ru/buy/: форма — без прокрутки вбок на 360, «Pro» показывает выбор мест", await page.eval(`
         document.querySelector('input[name="plan"][value="pro"]').click();
         const d = document.documentElement;
@@ -1695,6 +1708,12 @@ async function landing(browser) {
         tin.value = "07654321"; tin.dispatchEvent(new Event("input", { bubbles: true }));
         document.querySelector('button[form="order"]').click(); return true;`);
       await page.waitFor(asked("07654321"));
+      checks.check("«Купить» /ru/buy/: «К оплате» — сумма ядра за 25 мест «Pro» и ИНН заказа", await page.eval(`
+        const box = document.querySelector("[data-to-pay]");
+        const what = box.querySelector("[data-to-pay-what]");
+        const sum = box.querySelector("[data-to-pay-value]").textContent;
+        return sum.replace(/\\D/g, "") === "${(Number(PRO_PRICE) / Number(PRO_SEATS)) * 25}" && !what.hidden && what.textContent.includes("07654321")
+          ? true : { sum, what: what.textContent };`));
       refuse = null;
       await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
       checks.check("«Купить» /ru/buy/: заказ ушёл телом — ՀՎՀՀ, «Pro» на 25, язык, редакция условий, ключ продления — и страница ушла на шлюз",
@@ -1756,10 +1775,15 @@ async function landing(browser) {
     // делает Kvartik» страницы своего языка, с целью касания не ниже пальца,
     // а `author` JSON-LD страницы — то же имя и та же ссылка. Что якорь
     // `#author` на страницах языков есть, — шаг после руководств.
+    // У руководств (задача 173) между заголовком и ответом — метки шагов
+    // и «Коротко»: ответ — сразу за «Коротко», а «Коротко» — за заголовком
+    // или метками; у страницы о налоге — сразу за заголовком, как прежде.
+    const ANSWER = `document.querySelector("article.guide") ? "h1 + p.short + p.answer, h1 + p.tags + p.short + p.answer" : "h1 + p.answer"`;
     const byline = async (at, lang) => {
       const home = lang === "hy" ? "/" : `/${lang}/`;
       const got = await page.eval(`
-        const a = document.querySelector("h1 + p.answer + p.byline > a");
+        const a = [...document.querySelectorAll(${ANSWER})].map((answer) => answer.nextElementSibling)
+          .find((next) => next?.matches("p.byline"))?.querySelector(":scope > a");
         const blocks = document.querySelectorAll('script[type="application/ld+json"]');
         const author = blocks.length === 1 ? JSON.parse(blocks[0].textContent)["@graph"]?.[0]?.author : null;
         return a?.getAttribute("href") === "${home}#author" && a.textContent === ${JSON.stringify(t("LandingAuthorByline", lang))}
@@ -1868,7 +1892,7 @@ async function landing(browser) {
         const content = await page.waitFor(`
           const article = document.querySelector("article.guide");
           const h1 = article?.querySelector("h1")?.textContent ?? "";
-          const answer = article?.querySelector("h1 + p.answer")?.textContent ?? "";
+          const answer = article?.querySelector("h1 + p.short + p.answer, h1 + p.tags + p.short + p.answer")?.textContent ?? "";
           const rows = [...(article?.querySelectorAll("table.terms > tbody > tr:not(.month)") ?? [])];
           const sections = [...(article?.querySelectorAll("h2[id]") ?? [])];
           const sourced = sections.filter((h2) => {
@@ -1892,7 +1916,8 @@ async function landing(browser) {
           return ok ? true : null;`);
         verdict(`руководство ${at}: свой язык, заголовок с годом, ответ и источники на arlis.am`, content,
           content === true ? null : await page.eval(`const a = document.querySelector("article.guide");
-          return { h1: a?.querySelector("h1")?.textContent, answer: a?.querySelector("h1 + p.answer")?.textContent?.slice(0, 80),
+          return { h1: a?.querySelector("h1")?.textContent,
+            answer: a?.querySelector("h1 + p.short + p.answer, h1 + p.tags + p.short + p.answer")?.textContent?.slice(0, 80),
             rows: a?.querySelectorAll("table.terms > tbody > tr:not(.month)").length,
             unsourced: [...(a?.querySelectorAll("table.terms > tbody > tr:not(.month)") ?? [])]
               .filter((tr) => !tr.querySelector(${JSON.stringify(`td.source ${arlis}`)})).length,
@@ -2068,7 +2093,12 @@ async function landing(browser) {
     // формы и отвечает словами страницы. IT 1 000 000 ֏ — 1 % (НК, ст. 258,
     // ч. 1, строка 8): 10 000 ֏; поля, нужные не всегда, не видны, пока ответ
     // их не попросит, — расходы встают у строки с вычетом.
+    // Гражданство — сегментами (задача 173): значение — нажатием сегмента.
     const field = (name, value) => `const f = document.querySelector('section[data-module] [name="${name}"]');
+      if (f.type === "radio") {
+        const one = document.querySelector('section[data-module] [name="${name}"][value=' + ${JSON.stringify(JSON.stringify(value))} + ']');
+        one.focus(); one.click(); return true;
+      }
       f.focus(); f.value = ${JSON.stringify(value)};
       f.dispatchEvent(new Event(f.tagName === "SELECT" ? "change" : "input", { bubbles: true })); return true;`;
     const shown = (name) => `return document.querySelector('[data-field="${name}"]').getClientRects().length > 0;`;
@@ -2077,6 +2107,17 @@ async function landing(browser) {
     await page.eval(field("turnover", "1 000 000"));
     checks.check("калькулятор: IT 1 000 000 ֏ — налог 10 000 ֏", await page.waitFor(`const s = document
       .querySelector("section[data-module] .result .sum"); return s && s.textContent.replace(/\\D/g, "") === "10000" ? true : null;`));
+    // Годовые платежи — свёрткой «Показать» (задача 173, стр. 7): закрыта,
+    // открывается нажатием и остаётся открытой, когда ответ пересчитан.
+    checks.check("калькулятор: годовые платежи — свёрткой «Показать», раскрытая остаётся после пересчёта", await (async () => {
+      const opened = await page.eval(`const fold = document.querySelector("section[data-module] .result details.fold");
+        if (!fold || fold.open || fold.querySelector(".more")?.textContent !== ${JSON.stringify(t("CalcShow", "ru"))}) return { open: fold?.open };
+        fold.querySelector("summary").click(); return fold.open ? true : { open: false };`);
+      if (opened !== true) return opened;
+      await page.eval(field("turnover", "1 200 000"));
+      return await page.waitFor(`const s = document.querySelector("section[data-module] .result .sum");
+        return s?.textContent.replace(/\\D/g, "") === "12000" && document.querySelector("section[data-module] .result details.fold")?.open ? true : null;`);
+    })());
     checks.check("калькулятор: расходов, пенсии и резидентства не видно",
       !(await page.eval(shown("expenses"))) && !(await page.eval(shown("pension"))) && !(await page.eval(shown("resident"))));
     await page.eval(field("kind", "other"));

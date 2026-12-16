@@ -1225,7 +1225,48 @@ fn stylesheet(tokens: &str, fonts: &str, landing: &str, app: &str) -> Result<Str
         ));
     }
     let fonts = fonts.replace(FONT_URL, &format!("url(\"{app}fonts/"));
-    Ok(format!("{tokens}\n{fonts}\n{landing}"))
+    Ok(uncommented(&format!("{tokens}\n{fonts}\n{landing}")))
+}
+
+/// Стили сайта без комментариев (задача 173): причины правил живут
+/// в исходных `tokens.css` и `landing.css`, а на сайт шли целиком — больше
+/// половины файла, который держит первый текст каждой страницы (замер
+/// задачи 173: 105,8 КБ, 27,6 КБ после brotli, а без комментариев — 51,4
+/// и 9,9). Строки в кавычках — как есть: `/*` в них — не комментарий.
+/// Пустые строки, оставшиеся от комментариев, уходят тоже.
+fn uncommented(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut chars = css.chars().peekable();
+    let mut quote: Option<char> = None;
+    while let Some(c) = chars.next() {
+        if let Some(open) = quote {
+            out.push(c);
+            if c == '\\' {
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                }
+            } else if c == open {
+                quote = None;
+            }
+        } else if c == '"' || c == '\'' {
+            quote = Some(c);
+            out.push(c);
+        } else if c == '/' && chars.peek() == Some(&'*') {
+            chars.next();
+            let mut last = ' ';
+            for inner in chars.by_ref() {
+                if last == '*' && inner == '/' {
+                    break;
+                }
+                last = inner;
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    let mut lines: Vec<&str> = out.lines().filter(|line| !line.trim().is_empty()).collect();
+    lines.push("");
+    lines.join("\n")
 }
 
 /// Калькулятор (задача 34): форма — готовым HTML, а считает её wasm
@@ -1248,14 +1289,17 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
             text(turnover::kind_key(kind))
         ));
     }
-    let mut residencies = choose.clone();
+    // Гражданство — сегментами (задача 173, стр. 7): то же поле `residency`
+    // с теми же значениями, одним касанием вместо списка; не выбрано —
+    // пустое значение, как «Не выбрано» прежнего списка.
+    let mut residencies = String::new();
     for (residency, key) in example::RESIDENCIES.into_iter().zip([
         Key::ResidencyCitizen,
         Key::ResidencyForeignWithStatus,
         Key::ResidencyForeignWithoutStatus,
     ]) {
         residencies.push_str(&format!(
-            "<option value=\"{}\">{}</option>",
+            "              <label><input type=\"radio\" name=\"residency\" value=\"{}\" aria-describedby=\"calc-residency-error\" /><span>{}</span></label>\n",
             escape(&example::residency_id(residency)),
             text(key)
         ));
@@ -1313,11 +1357,10 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
         input("birth", "numeric", " maxlength=\"4\""),
         false,
     ));
-    fields.push_str(&field(
-        "residency",
-        Key::ProfileResidency,
-        select("residency", &residencies),
-        false,
+    fields.push_str(&format!(
+        "          <fieldset class=\"field segments\">\n            <legend>{}</legend>\n            <div class=\"segmented\">\n{residencies}            </div>\n            \
+         <span class=\"error\" id=\"calc-residency-error\" data-error=\"residency\" hidden></span>\n          </fieldset>\n",
+        text(Key::ProfileResidency)
     ));
     fields.push_str(&field(
         "pension",
@@ -1338,7 +1381,7 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
         <div class="fields">
 {fields}        </div>
         <div class="outcome">
-        <div class="result" aria-live="polite">
+        <div class="result" aria-live="polite" data-show="{show}">
           <p class="note">{prompt}</p>
         </div>
         <p class="note" data-state="loading" hidden>{loading}</p>
@@ -1348,6 +1391,7 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
         </div>
       </section>
 "#,
+        show = text(Key::CalcShow),
         module = escape(calc.module),
         wasm = escape(calc.wasm),
         title = text(Key::CalcTitle),
@@ -1355,7 +1399,7 @@ fn calculator(lang: Lang, calc: &Calc, app: &str) -> String {
         prompt = text(Key::CalcPrompt),
         loading = text(Key::PartLoading),
         failed = text(Key::CalcFailed),
-        open = text(Key::LandingOpen),
+        open = text(Key::CalcMove),
         handoff = text(Key::CalcHandoffHint),
         link = app_link(app, lang),
     )
@@ -1382,6 +1426,13 @@ fn app_link(app: &str, lang: Lang) -> String {
 /// долистал. Ближе к концу (задача 134) — доверие и деньги: «Где ваши
 /// данные», ключи с ценами и «Вопросы»; вопросы — ещё и в описании для
 /// поисковиков (`described`), теми же словами.
+///
+/// Первый экран (задача 173, стр. 6 «Kvartik Night»): метка «для кого» над
+/// заголовком — вместо первой фразы под ним, — «Открыть Kvartik» и письмо
+/// о пробном ключе (`trial_mail`, то же, что у «Месяца бесплатно»), а под
+/// кнопками — три обещания значками. Первые документы и пробный ключ — в
+/// «Месяце бесплатно» рядом и под ценами: на первом экране их больше нет.
+/// Под карточками «Месяца бесплатно» — квартал примера (`quarter_look`).
 #[allow(clippy::too_many_arguments)]
 fn page(
     lang: Lang,
@@ -1394,7 +1445,6 @@ fn page(
     marks: &[Picture],
 ) -> String {
     let text = |key: Key| escape(t(lang, key));
-    let trial = trial(lang);
     let own = url(lang);
     let mut features = String::new();
     for (title, about) in FEATURES {
@@ -1416,12 +1466,17 @@ fn page(
         r#"{head}  <body>
 {top}    <main id="main">
       <section class="hero">
+        <p class="kicker">{kicker_icon}<span>{kicker}</span></p>
         <h1>{headline}</h1>
         <p class="lead">{lead}</p>
-        <p class="actions"><a class="button" href="{link}" data-handoff><span class="label">{open}</span></a></p>
-        <p class="trial">{trial} {after_trial}</p>
+        <p class="actions"><a class="button" href="{link}" data-handoff><span class="label">{open}</span></a> <a class="button secondary" href="{mail}"><span class="label">{month}</span></a></p>
+        <ul class="promises">
+          <li>{shield}<span>{local}</span></li>
+          <li>{check}<span>{no_sign_up}</span></li>
+          <li>{offline_icon}<span>{offline}</span></li>
+        </ul>
       </section>
-{offers}{calculator}      <section aria-labelledby="features">
+{offers}{quarter}{calculator}      <section aria-labelledby="features">
         <h2 id="features">{features_title}</h2>
         <ul class="cards">
 {features}        </ul>
@@ -1450,6 +1505,7 @@ fn page(
         top = top(lang, app, checked, url),
         footer = footer(lang, app, checked, marks),
         offers = offers(lang),
+        quarter = quarter_look(lang),
         calculator = calculator(lang, calc, app),
         look = look(lang, media),
         link = app_link(app, lang),
@@ -1460,7 +1516,16 @@ fn page(
         headline = text(Key::WelcomeHeadline),
         lead = text(Key::LandingLead),
         open = text(Key::LandingOpen),
-        after_trial = text(Key::WelcomeWithoutKey),
+        kicker_icon = glyph(ICON_PERCENT, ""),
+        kicker = text(Key::LandingKicker),
+        mail = escape(&trial_mail(lang)),
+        month = text(Key::LandingFreeWrite),
+        shield = glyph(ICON_SHIELD, ""),
+        local = text(Key::LandingPromiseLocal),
+        check = glyph(ICON_CHECK, ""),
+        no_sign_up = text(Key::LandingPromiseNoSignUp),
+        offline_icon = glyph(ICON_OFFLINE, ""),
+        offline = text(Key::LandingPromiseOffline),
         features_title = text(Key::LandingFeaturesTitle),
         calendar_title = text(Key::LandingCalendarTitle),
         calendar_text = text(Key::LandingCalendarText),
@@ -1646,6 +1711,8 @@ fn accountants_mail(lang: Lang) -> String {
 /// и руководство подачи. Числа — из ядра (`TRIAL_KEY_DAYS`, `FREE_DOCUMENTS`,
 /// `PRO_SEATS`), как у первого экрана, и обещано только то, что в условиях
 /// (п. 3): ключ присылает продавец в течение рабочего дня, один раз на ՀՎՀՀ.
+/// С задачи 173 (стр. 6) как получить — галочками, а кнопка — «Написать
+/// продавцу»: «Получить месяц бесплатно» с тем же письмом — у первого экрана.
 fn offers(lang: Lang) -> String {
     let text = |key: Key| escape(t(lang, key));
     let pro = t(lang, Key::PlanPro);
@@ -1654,8 +1721,7 @@ fn offers(lang: Lang) -> String {
       <section class="card" aria-labelledby="free" data-tilt>
         <h2 id="free">{free_title}</h2>
         <p>{free_text}</p>
-        <p>{free_how}</p>
-        <p class="actions"><a class="button" href="{mail}"><span class="label">{write}</span></a></p>
+{checks}        <p class="actions"><a class="button" href="{mail}"><span class="label">{write}</span></a></p>
       </section>
       <section class="card" aria-labelledby="accountants" data-tilt>
         <h2 id="accountants">{accountants_title}</h2>
@@ -1669,9 +1735,13 @@ fn offers(lang: Lang) -> String {
             t(lang, Key::LandingFreeText),
             &[&days(lang, TRIAL_KEY_DAYS), &free_documents(lang)]
         )),
-        free_how = text(Key::LandingFreeHow),
+        checks = checks(&[
+            text(Key::LandingFreeDay),
+            text(Key::LandingFreeOnce),
+            text(Key::LandingFreeNoCard),
+        ]),
         mail = escape(&trial_mail(lang)),
-        write = text(Key::LandingFreeWrite),
+        write = text(Key::LicenseTrialKeyWrite),
         accountants_title = escape(&fill(t(lang, Key::LandingAccountantsTitle), &[pro])),
         accountants_text = escape(&fill(
             t(lang, Key::LandingAccountantsText),
@@ -1679,6 +1749,141 @@ fn offers(lang: Lang) -> String {
         )),
         accountants = accountants_path(lang),
         accountants_open = text(Key::AccountantsLink),
+    )
+}
+
+/// Галочки карточки (задача 173): слова — уже экранированные — пунктами
+/// списка, галочка — значком окна (`ICON_CHECK`), диктору — только слова.
+fn checks(items: &[String]) -> String {
+    let mut out = String::from("        <ul class=\"checks\">\n");
+    for item in items {
+        out.push_str(&format!(
+            "          <li>{}<span>{item}</span></li>\n",
+            glyph(ICON_CHECK, "")
+        ));
+    }
+    out.push_str("        </ul>\n");
+    out
+}
+
+/// «Так выглядит квартал в Kvartik» (задача 173, стр. 6): четыре карточки
+/// с числами примера ядра — того же, что у страницы о налоге (`TAX_EXAMPLE`,
+/// `example::example` в день сверки правил), — налог квартала со ставкой
+/// и строкой налога, доход квартала, ждут оплаты и срок расчёта по записи
+/// `turnover_due` — днём по закону, без года (`deadlines::turnover`).
+/// У «Ждут оплаты» числа нет: счетов в примере нет, а выдуманное сайт не
+/// показывает. Не из дизайна и рост к прошлому кварталу (в примере оборот
+/// каждого квартала тот же), и «дней до срока» (страница — готовый HTML,
+/// счёт устарел бы назавтра), и просроченный счёт (решение человека
+/// 2026-12-13: в образцах — живой квартал). Метка «пример» — Правило 2,
+/// «Образец назван образцом»; ссылка — к снимкам программы (`#look`).
+/// Правил дня или срока нет — нет и блока.
+fn quarter_look(lang: Lang) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let Some(today) = example::today(None) else {
+        return String::new();
+    };
+    let (kind, turnover, residency, born) = TAX_EXAMPLE;
+    let got = example::example(
+        &example::Input {
+            kind,
+            turnover,
+            expenses: 0,
+            birth_year: Some(born),
+            residency: Some(residency),
+            pension_joined: None,
+            resident: None,
+        },
+        today,
+    );
+    let quarter = got.quarter.quarter;
+    let (Some(tax), Some(line), Some(due)) = (
+        got.quarter.known(),
+        got.quarter.lines.first(),
+        deadlines::turnover(quarter),
+    ) else {
+        return String::new();
+    };
+    let money = |drams: i64| escape(&i18n::money(lang, Money::new(drams, Currency::Amd)));
+    let card = |icon: &str, name: String, value: String, note: String| {
+        let note = if note.is_empty() {
+            note
+        } else {
+            format!("            <p class=\"note\">{note}</p>\n")
+        };
+        format!(
+            "          <li>\n            <p class=\"stat-name\">{}<span>{name}</span></p>\n{value}{note}          </li>\n",
+            glyph(icon, "")
+        )
+    };
+    let value = |sum: String, badge: Option<String>| {
+        let badge = badge
+            .map(|badge| format!(" <span class=\"badge\">{badge}</span>"))
+            .unwrap_or_default();
+        format!("            <p class=\"stat\"><span>{sum}</span>{badge}</p>\n")
+    };
+    let cards = [
+        card(
+            ICON_PERCENT,
+            escape(&fill(
+                t(lang, Key::LandingQuarterTax),
+                &[&i18n::quarter_mark(lang, quarter.number())],
+            )),
+            value(
+                money(tax),
+                Some(escape(&i18n::percent(
+                    lang,
+                    i64::from(line.rate.hundredths()),
+                ))),
+            ),
+            text(turnover::kind_key(line.kind)),
+        ),
+        card(
+            ICON_UP,
+            text(Key::LandingQuarterIncome),
+            value(money(line.income), None),
+            text(Key::LandingQuarterIncomeNote),
+        ),
+        // Числа нет — слова стоят на его месте, а не мелко под пустым.
+        card(
+            ICON_CLOCK,
+            text(Key::HomeAwaiting),
+            format!(
+                "            <p class=\"stat words\">{}</p>\n",
+                text(Key::LandingQuarterWaitingNote)
+            ),
+            String::new(),
+        ),
+        card(
+            ICON_CALENDAR,
+            text(Key::LandingQuarterDue),
+            // По-армянски «20-ը» — неразрывным дефисом: в узкой карточке
+            // телефона строка рвалась после дефиса (`pitfalls/css.md`).
+            value(
+                escape(
+                    &i18n::deadline_day(lang, due.by_law.month(), due.by_law.day())
+                        .replace('-', "\u{2011}"),
+                ),
+                None,
+            ),
+            text(Key::LandingQuarterDueNote),
+        ),
+    ]
+    .concat();
+    format!(
+        r##"      <section class="quarter" aria-labelledby="quarter">
+        <div class="head">
+          <h2 id="quarter">{title} <span class="tag">{example}</span></h2>
+          <a href="#look">{look}{forward}</a>
+        </div>
+        <ul class="stats">
+{cards}        </ul>
+      </section>
+"##,
+        title = text(Key::LandingQuarterTitle),
+        example = text(Key::LandingQuarterExample),
+        look = text(Key::LandingLookTitle),
+        forward = glyph(ICON_FORWARD, ""),
     )
 }
 
@@ -1963,6 +2168,32 @@ impl Tariff {
         }
     }
 
+    /// Кому тариф — меткой у названия (задача 173, стр. 7).
+    fn audience(self, lang: Lang) -> &'static str {
+        match self {
+            Tariff::Standard => t(lang, Key::PlanForIe),
+            Tariff::Pro => t(lang, Key::PlanForAccountants),
+        }
+    }
+
+    /// Галочки карточки (задача 173, стр. 7), уже экранированные: у «Pro» —
+    /// сводка конторы, копия всех ИП или одного и пробный месяц «Pro»
+    /// (условия, п. 3).
+    fn checks(self, lang: Lang) -> [String; 3] {
+        match self {
+            Tariff::Standard => [
+                escape(t(lang, Key::PlanStandardAll)),
+                escape(t(lang, Key::PlanStandardDocs)),
+                escape(t(lang, Key::PlanStandardNumbers)),
+            ],
+            Tariff::Pro => [
+                escape(t(lang, Key::PlanProSummary)),
+                escape(t(lang, Key::PlanProBackup)),
+                escape(&fill(t(lang, Key::PlanProMonth), &[self.name(lang)])),
+            ],
+        }
+    }
+
     /// Что даёт ключ: у «Pro» — сколько ИП и почём каждый.
     fn about(self, lang: Lang) -> String {
         match self {
@@ -1987,18 +2218,25 @@ fn per_ip() -> Money {
 
 /// Карточка тарифа `tariff` (задача 35): «Ключ «Стандарт» на год», цена из
 /// ядра крупно и что даёт ключ, а под ними `below` — готовая разметка: на
-/// лендинге — ссылка на страницу «Купить». `id` — якорь заголовка.
+/// лендинге — ссылка на страницу «Купить». `id` — якорь заголовка. С задачи
+/// 173 (стр. 7) у названия — кому тариф, а под словами — галочки: карточка
+/// одна у лендинга, «Купить» и страницы бухгалтеров, и слова не разойдутся.
 fn plan_card(lang: Lang, tariff: Tariff, id: &str, below: &str) -> String {
     format!(
         r#"      <section class="card plan" aria-labelledby="{id}" data-tilt>
-        <h2 id="{id}">{title}</h2>
+        <div class="plan-head">
+          <h2 id="{id}">{title}</h2>
+          <p class="tag">{audience}</p>
+        </div>
         <p class="price">{price}</p>
         <p>{about}</p>
-{below}      </section>
+{checks}{below}      </section>
 "#,
         title = escape(&fill(t(lang, Key::BuyPlan), &[tariff.name(lang)])),
+        audience = escape(tariff.audience(lang)),
         price = escape(&i18n::money(lang, tariff.price())),
         about = escape(&tariff.about(lang)),
+        checks = checks(&tariff.checks(lang)),
     )
 }
 
@@ -2010,6 +2248,7 @@ fn plan_card(lang: Lang, tariff: Tariff, id: &str, below: &str) -> String {
 /// языка, а у «Pro» — к его карточке там (`Tariff::buy_id`). Рядом
 /// карточки стоят с 48rem, уже — одна под другой (`site/landing.css`).
 fn plans(lang: Lang) -> String {
+    let text = |key: Key| escape(t(lang, key));
     let card = |tariff: Tariff, id: &str, href: &str| {
         plan_card(
             lang,
@@ -2021,12 +2260,49 @@ fn plans(lang: Lang) -> String {
             ),
         )
     };
-    // Под карточками — что до покупки (задача 135): первые документы без
-    // ключа и пробный ключ, а с задачи 134 и что данные без ключа не
-    // запираются, — теми же строками, что первый экран и «Купить».
+    // Над карточками (задача 173, стр. 7) — «Цены» и строка о сроке ключа
+    // и данных без него; заголовок держит якорь `#price` меню. Третья
+    // карточка — пробный месяц: письмо продавцу, как у «Месяца бесплатно»
+    // (`trial_mail`), и галочки по условиям, п. 3 — числа из ядра
+    // (`FREE_DOCUMENTS`, `TRIAL_KEY_DAYS`). Под карточками — что до покупки
+    // (задача 135): первые документы без ключа и пробный ключ, а с задачи
+    // 134 и что данные без ключа не запираются, — теми же строками, что
+    // «Купить».
+    let free = format!(
+        r#"      <section class="card free-plan" aria-labelledby="price-free" data-tilt>
+        <div class="plan-head">
+          <h2 id="price-free">{title}</h2>
+        </div>
+        <p class="price">{price}</p>
+        <p>{how}</p>
+{checks}        <p class="actions"><a class="button" href="{mail}"><span class="label">{write}</span></a></p>
+      </section>
+"#,
+        title = text(Key::SiteMenuFree),
+        price = escape(&fill(
+            t(lang, Key::PlanFreePrice),
+            &[
+                &i18n::money(lang, Money::new(0, Currency::Amd)),
+                &days(lang, TRIAL_KEY_DAYS),
+            ]
+        )),
+        how = text(Key::PlanFreeHow),
+        checks = checks(&[
+            escape(&fill(t(lang, Key::PlanFreeDocs), &[&free_documents(lang)])),
+            text(Key::PlanFreeDay),
+            text(Key::LandingFreeOnce),
+        ]),
+        mail = escape(&trial_mail(lang)),
+        write = text(Key::LandingFreeWrite),
+    );
     format!(
-        "      <div class=\"plans\">\n{}{}        <p class=\"trial\">{} {}</p>\n      </div>\n",
-        card(Tariff::Standard, "price", buy_path(lang)),
+        "      <div class=\"plans\">\n        <h2 id=\"price\">{}</h2>\n        <p class=\"lead\">{}</p>\n{}{}{free}        <p class=\"trial\">{} {}</p>\n      </div>\n",
+        text(Key::LandingMenuPrice),
+        escape(&fill(
+            t(lang, Key::LandingPriceLead),
+            &[t(lang, Key::LandingFaqKeyEndsText)]
+        )),
+        card(Tariff::Standard, "price-standard", buy_path(lang)),
         card(
             Tariff::Pro,
             "price-pro",
@@ -2059,6 +2335,15 @@ fn plans(lang: Lang) -> String {
 /// и только при `open` показывает форму и включает кнопку — на kvartik.com до
 /// запуска оплаты картой страница та же, что прежде (`site/landing.js`).
 /// `terms_day` — день действующей редакции условий (`edition_day`).
+///
+/// Вид — стр. 8 «Kvartik Night» (задача 173): под заголовком — срок ключа
+/// словами условий (п. 2.1, 4.1), справа — «Мои заказы» (видна, когда
+/// видны заказы); форма — шагами с номерами (тариф, ИНН, согласие), а рядом,
+/// с 64rem, — «К оплате» (сумма ядра выбранного тарифа и мест, видна
+/// с формой), оплата картой и перевод на счёт ИП с меткой «работает» —
+/// счёт, назначение и как приходит ключ; полные шаги перевода — ниже, как
+/// прежде. Метки «скоро» у оплаты картой нет (слово человека 2026-12-16):
+/// почему кнопка выключена, говорят слова под ней.
 fn buy_page(
     lang: Lang,
     css: &str,
@@ -2117,19 +2402,45 @@ fn buy_page(
     ));
     let holder_note = escape(&fill(t(lang, Key::BuyHolderNote), &[SELLER_TIN]));
     format!(
-        r#"{head}  <body>
+        r##"{head}  <body>
 {top}    <main id="main">
       <article class="legal buy">
-        <h1>{title}</h1>
+        <div class="buy-head">
+          <h1>{title}</h1>
+          <p class="actions" data-orders-link hidden><a class="button secondary" href="#orders"><span class="label">{orders}</span></a></p>
+          <p class="lead">{lead}</p>
+        </div>
 {standard_card}{pro_card}        <p class="hint">{trial} {after_trial}</p>
         <section class="pay" aria-labelledby="pay">
-          <h2 id="pay">{card_title}</h2>
-          <p class="marks">{logos}</p>
-{form}          <p class="actions"><button class="button" type="submit" form="order" disabled aria-describedby="pay-soon"><span class="label">{card}</span></button></p>
-          <p class="hint" id="pay-soon">{card_soon}</p>
-          <p class="hint" id="pay-now">{card_now}</p>
-          <p><a href="{terms}#p{REFUND_SECTION}">{refund}</a></p>
-{mine}        </section>
+          <div class="pay-main">
+{form}{mine}          </div>
+          <div class="pay-side">
+            <div class="box to-pay" data-to-pay hidden>
+              <p class="note">{to_pay}</p>
+              <p class="sum" data-to-pay-value></p>
+              <p class="hint" data-to-pay-what hidden></p>
+            </div>
+            <div class="box card-pay">
+              <h2 id="pay">{card_title}</h2>
+              <p class="marks">{logos}</p>
+              <p class="actions"><button class="button" type="submit" form="order" disabled aria-describedby="pay-soon"><span class="label">{card}</span></button></p>
+              <p class="hint" id="pay-soon">{card_soon}</p>
+              <p class="hint" id="pay-now">{card_now}</p>
+              <p><a href="{terms}#p{REFUND_SECTION}">{refund}</a></p>
+            </div>
+            <div class="box transfer">
+              <h3>{transfer} <span class="tag ok">{works}</span></h3>
+              <dl class="rows">
+                <dt>{account_label}</dt>
+                <dd>{ACCOUNT}</dd>
+                <dt>{purpose_label}</dt>
+                <dd>{purpose}</dd>
+                <dt>{key_label}</dt>
+                <dd>{key_by_mail}</dd>
+              </dl>
+            </div>
+          </div>
+        </section>
         <h2>{how}</h2>
         <ol class="steps">
           <li>
@@ -2162,11 +2473,18 @@ fn buy_page(
     </main>
 {footer}  </body>
 </html>
-"#,
+"##,
         head = head(lang, &text(Key::BuyTitle), buy_path, &meta, css, js, app),
         top = top(lang, app, checked, buy_path),
         footer = footer(lang, app, checked, marks),
         title = text(Key::BuyTitle),
+        orders = text(Key::SiteMenuOrders),
+        lead = text(Key::BuyLead),
+        to_pay = text(Key::BuyToPay),
+        transfer = text(Key::BuyTransferTitle),
+        works = text(Key::BuyTransferWorks),
+        key_label = text(Key::BuyKey),
+        key_by_mail = text(Key::BuyKeyByMail),
         standard_card = plan_card(lang, standard, standard.buy_id(), ""),
         pro_card = plan_card(lang, pro, pro.buy_id(), ""),
         trial = trial(lang),
@@ -2277,7 +2595,8 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
         .map(|seats| {
             let sum = Money::new(per_ip().minor() * i64::from(seats), Currency::Amd);
             format!(
-                "<option value=\"{seats}\">{}</option>",
+                "<option value=\"{seats}\" data-sum=\"{}\">{}</option>",
+                escape(&i18n::money(lang, sum)),
                 escape(&fill(
                     t(lang, Key::BuyFormSeatsOption),
                     &[&seats.to_string(), &i18n::money(lang, sum)]
@@ -2311,23 +2630,36 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
         )
     })
     .collect();
+    // Шаги — номерами (задача 173, стр. 8): тариф, ИНН (ՀՎՀՀ) — с ключом
+    // продления — и согласие. Поля и их имена — прежние; сумма тарифа
+    // и мест — у выбора (`data-sum`, из ядра), и «К оплате» рядом берёт её
+    // оттуда, а скрипт слов не пишет.
     format!(
         r#"          <form class="order" id="order" hidden novalidate data-lang="{code}" data-terms="{terms_day}">
-            <label class="field"><span>{tin}</span>
-              <input name="tin" inputmode="numeric" autocomplete="off" maxlength="8" aria-describedby="order-tin-hint" />
-              <span class="hint" id="order-tin-hint">{tin_hint}</span></label>
-            <fieldset class="field">
-              <legend>{plan}</legend>
-              <label class="choice"><input type="radio" name="plan" value="standard" checked /> <span>{standard}</span></label>
-              <label class="choice"><input type="radio" name="plan" value="pro" /> <span>{pro}</span></label>
-            </fieldset>
-            <label class="field" data-pro hidden><span>{seats}</span>
-              <select name="seats">{options}</select></label>
-            <label class="field"><span>{renew}</span>
-              <textarea name="renew" rows="3" autocomplete="off" spellcheck="false" aria-describedby="order-renew-hint"></textarea>
-              <span class="hint" id="order-renew-hint">{hint}</span></label>
-            <p class="field"><label class="choice"><input type="checkbox" name="accept" /> <span>{accept}</span></label> <a href="{terms}">{terms_label}</a></p>
-            <div class="problems" role="status">
+            <ol class="form-steps">
+              <li>
+                <fieldset class="field">
+                  <legend>{plan}</legend>
+                  <label class="choice"><input type="radio" name="plan" value="standard" data-sum="{standard_sum}" checked /> <span>{standard}</span></label>
+                  <label class="choice"><input type="radio" name="plan" value="pro" /> <span>{pro}</span></label>
+                </fieldset>
+                <label class="field" data-pro hidden><span>{seats}</span>
+                  <select name="seats">{options}</select></label>
+              </li>
+              <li>
+                <label class="field"><span>{tin}</span>
+                  <input name="tin" inputmode="numeric" autocomplete="off" maxlength="8" aria-describedby="order-tin-hint" />
+                  <span class="hint" id="order-tin-hint">{tin_hint}</span></label>
+                <label class="field"><span>{renew}</span>
+                  <textarea name="renew" rows="3" autocomplete="off" spellcheck="false" aria-describedby="order-renew-hint"></textarea>
+                  <span class="hint" id="order-renew-hint">{hint}</span></label>
+              </li>
+              <li>
+                <p class="step-title">{consent}</p>
+                <p class="field"><label class="choice"><input type="checkbox" name="accept" /> <span>{accept}</span></label> <a href="{terms}">{terms_label}</a></p>
+              </li>
+            </ol>
+{sum_templates}            <div class="problems" role="status">
 {problems}            </div>
             <div class="confirm" data-confirm hidden>
               <p id="order-confirm-what">{confirm_what}</p>
@@ -2338,6 +2670,9 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
           </form>
 "#,
         code = lang.code(),
+        standard_sum = escape(&i18n::money(lang, PRICE)),
+        consent = text(Key::BuyFormConsent),
+        sum_templates = what_templates(lang, "sum", ("", "")),
         tin = text(Key::BuyFormTin),
         tin_hint = text(Key::BuyFormTinHint),
         plan = text(Key::BuyFormPlan),
@@ -2356,13 +2691,17 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
 /// Заказы этого браузера (решение человека 2026-12-03: так покупатель
 /// возвращается к ключу без почты): скрипт кладёт номер, ՀՎՀՀ, тариф и места
 /// каждого заказа в `localStorage` сайта (`kvartik.orders`) и показывает их
-/// здесь ссылками на страницу заказа — из шаблонов `what_templates`. Пусто —
-/// раздела не видно.
+/// здесь ссылками на страницу заказа — из шаблонов `what_templates`. Раздел
+/// виден, когда заказы есть или сайт их принимает (`open`), а пустой —
+/// словами, что заказ и ключ появятся здесь после оплаты (задача 173,
+/// стр. 8): пока оплата картой закрыта, перевод сюда заказа не кладёт,
+/// и этих слов нет.
 fn mine(lang: Lang) -> String {
     let link = format!("<li><a href=\"{}\">", order_path(lang));
     format!(
-        "          <div class=\"mine\" id=\"orders\" hidden>\n            <h3>{}</h3>\n            <ul></ul>\n{}          </div>\n",
+        "          <div class=\"mine\" id=\"orders\" hidden>\n            <h3>{}</h3>\n            <ul></ul>\n            <p class=\"empty\" data-empty>{}</p>\n{}          </div>\n",
         escape(t(lang, Key::BuyMineTitle)),
+        escape(t(lang, Key::BuyMineEmpty)),
         what_templates(lang, "mine", (&link, "</a></li>")),
     )
 }
@@ -3104,9 +3443,11 @@ fn tax_example(lang: Lang, day: Date) -> String {
         "        <p>{}</p>\n        <div class=\"result\">\n",
         escape(&about)
     );
-    for block in answer.blocks {
+    // Свёртка калькулятора (задача 173) здесь раскрыта: её заголовок —
+    // заголовком части, как до свёрток, а блоки — следом.
+    for block in answer.flat() {
         let (tag, class) = match block.kind {
-            example::BlockKind::Head => ("h3", "head"),
+            example::BlockKind::Head | example::BlockKind::Fold => ("h3", "head"),
             example::BlockKind::Sum => ("p", "sum"),
             example::BlockKind::Line => ("p", "line"),
             example::BlockKind::Note => ("p", "note"),
@@ -3550,7 +3891,8 @@ fn deadlines_answer(lang: Lang, all: &rules::Rules, year: u16, count: usize) -> 
         )],
     );
     format!(
-        "        <p class=\"answer\">{}</p>\n",
+        "{}        <p class=\"answer\">{}</p>\n",
+        short_mark(lang),
         escape(&fill(
             t(lang, Key::GuideDeadlinesAnswer),
             &[
@@ -3630,7 +3972,8 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
         ],
     ));
     let mut out = format!(
-        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{reading}</p>\n",
+        "{}        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{reading}</p>\n",
+        short_mark(lang),
         escape(&fill(
             t(lang, Key::GuideHealthAnswer),
             &[
@@ -3740,9 +4083,10 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
         text(Key::GuideHealthBill),
         format!("        <p>{}</p>\n", text(Key::GuideHealthBillText)),
     ));
+    // «На этой странице» — как у руководств с шагами (`on_page`, задача 173).
     out.push_str(&format!(
-        "        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
-        text(Key::TaxPageContents)
+        "        <nav class=\"contents\" aria-labelledby=\"on-page\">\n          <p class=\"on-page\" id=\"on-page\">{}</p>\n          <ul>\n",
+        text(Key::GuideOnPage)
     ));
     for (id, heading, _) in &sections {
         out.push_str(&format!(
@@ -3922,7 +4266,15 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
         media
             .cabinet
             .get(index)
-            .map(|(full, phone)| cabinet_figure(full, phone, t(lang, alt), &caption))
+            .map(|(full, phone)| {
+                cabinet_figure(
+                    full,
+                    phone,
+                    t(lang, alt),
+                    &caption,
+                    &shot_day(lang, CABINET_DAY),
+                )
+            })
             .unwrap_or_default()
     };
     let report = format!(
@@ -4026,22 +4378,14 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
     ];
     // Под оговоркой — то же предложение, что на главной (задача 159): у кого
     // Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно» страницы языка.
-    let mut out = format!(
-        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
-        escape(&fill(t(lang, Key::GuideFileAnswer), &[&days])),
-        byline(lang),
-        text(Key::GuideFileNotSrc),
-        url(lang),
-        text(Key::GuideFileFree),
-        text(Key::TaxPageContents),
+    let mut out = guide_head(
+        lang,
+        &escape(&fill(t(lang, Key::GuideFileAnswer), &[&days])),
+        Key::GuideFileNotSrc,
+        &sections,
+        !CABINET.is_empty(),
+        &next_guide(lang, Guide::File, Some(checked)),
     );
-    for (id, heading, _) in &sections {
-        out.push_str(&format!(
-            "            <li><a href=\"#{id}\">{}</a></li>\n",
-            text(*heading)
-        ));
-    }
-    out.push_str("          </ul>\n        </nav>\n");
     out.push_str(&format!(
         "        <p>{}</p>\n",
         escape(&fill(
@@ -4065,16 +4409,136 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
     out
 }
 
+/// Метки руководства под заголовком (задача 173, стр. 9): сколько шагов и,
+/// когда у шагов есть снимки кабинета или банка, — что они есть и что день
+/// съёмки стоит под каждым (`shot_day`).
+fn guide_tags(lang: Lang, steps: usize, shots: bool) -> String {
+    let count = steps as u64;
+    let mut tags = format!(
+        "<span class=\"tag\">{}</span>",
+        escape(&fill(
+            plural(
+                lang,
+                count,
+                Key::GuideStepsOne,
+                Key::GuideStepsFew,
+                Key::GuideStepsMany
+            ),
+            &[&count.to_string()]
+        ))
+    );
+    if shots {
+        tags.push_str(&format!(
+            " <span class=\"tag\">{}</span> <span>{}</span>",
+            escape(t(lang, Key::GuideWithShots)),
+            escape(t(lang, Key::GuideShotDay))
+        ));
+    }
+    format!("        <p class=\"tags\">{tags}</p>\n")
+}
+
+/// «Коротко» над ответом руководства (задача 173, стр. 9): ответ —
+/// по-прежнему `p.answer`, а метка — свой абзац прямо над ним.
+fn short_mark(lang: Lang) -> String {
+    format!(
+        "        <p class=\"short\">{}<span>{}</span></p>\n",
+        glyph(ICON_INFO, ""),
+        escape(t(lang, Key::GuideShort))
+    )
+}
+
+/// Оглавление руководства — «На этой странице» видимым заголовком (задача
+/// 173, стр. 9), а не только для диктора, как «Содержание» у страницы
+/// о налоге; пункты — по якорям разделов `sections`.
+fn on_page(lang: Lang, sections: &[(&str, Key, String)]) -> String {
+    let mut out = format!(
+        "        <nav class=\"contents\" aria-labelledby=\"on-page\">\n          <p class=\"on-page\" id=\"on-page\">{}</p>\n          <ul>\n",
+        escape(t(lang, Key::GuideOnPage))
+    );
+    for (id, heading, _) in sections {
+        out.push_str(&format!(
+            "            <li><a href=\"#{id}\">{}</a></li>\n",
+            escape(t(lang, *heading))
+        ));
+    }
+    out.push_str("          </ul>\n        </nav>\n");
+    out
+}
+
+/// Начало руководства с шагами (задачи 156, 162 и 163; вид — задача 173):
+/// метки, «Коротко» над ответом `answer` (уже экранирован), строка автора,
+/// оговорка `note`, «Месяц бесплатно» и «На этой странице». Шагов — разделов
+/// без «у кого бухгалтер»: так их считает `features/site.md` («семь шагов
+/// и раздел»). `shots` — у шагов есть снимки кабинета или банка, `next` —
+/// карточка следующего руководства (`next_guide`): она стоит рядом
+/// с оглавлением (`.side`), и с 80rem обе — справа от текста (стр. 9).
+fn guide_head(
+    lang: Lang,
+    answer: &str,
+    note: Key,
+    sections: &[(&str, Key, String)],
+    shots: bool,
+    next: &str,
+) -> String {
+    let steps = sections
+        .iter()
+        .filter(|(id, _, _)| *id != "accountant")
+        .count();
+    // Под оговоркой — то же предложение, что на главной (задача 159): у кого
+    // Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно» страницы языка.
+    format!(
+        "{}{}        <p class=\"answer\">{answer}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <div class=\"side\">\n{}{next}        </div>\n",
+        guide_tags(lang, steps, shots),
+        short_mark(lang),
+        byline(lang),
+        escape(t(lang, note)),
+        url(lang),
+        escape(t(lang, Key::GuideFileFree)),
+        on_page(lang, sections),
+    )
+}
+
+/// Следующее руководство (задача 173, стр. 9): подача → уплата → расчётный
+/// документ. Нет следующего или его страницы — нет и карточки.
+fn next_guide(lang: Lang, guide: Guide, checked: Option<Date>) -> String {
+    let next = match guide {
+        Guide::File => Guide::Pay,
+        Guide::Pay => Guide::Settle,
+        Guide::Deadlines | Guide::Health | Guide::Settle => return String::new(),
+    };
+    guide_name(lang, next, checked)
+        .map(|name| {
+            let path = guide_path(lang, next);
+            format!(
+                "        <aside class=\"next\" aria-labelledby=\"next\">\n          <p class=\"on-page\" id=\"next\">{}</p>\n          <p><a href=\"{path}\">{}{}</a></p>\n          <p class=\"note\">{path}</p>\n        </aside>\n",
+                escape(t(lang, Key::GuideNext)),
+                escape(&name.link),
+                glyph(ICON_FORWARD, ""),
+            )
+        })
+        .unwrap_or_default()
+}
+
+/// День съёмки под снимком кабинета или банка (задача 173, стр. 9: «День
+/// съёмки — под каждым снимком», `guide_tags`) — числом в конце подписи, уже
+/// размеченным; `day` — день снимков руководства.
+fn shot_day(lang: Lang, day: Date) -> String {
+    format!(
+        " <span class=\"day\">{}</span>",
+        escape(&i18n::date(lang, day))
+    )
+}
+
 /// Снимок кабинета (задача 156): ссылкой на полный файл — на телефоне его
 /// открывают и увеличивают, — с выбором ширины по плотности экрана
 /// (`srcset`: телефон с плотностью 2 и выше берёт полный, с 1 — 360 точек)
 /// и размером в разметке, по мере прокрутки; не шире своих точек — снимок
 /// не растягивается. Подпись — расшифровка номеров меток.
-fn cabinet_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str) -> String {
+fn cabinet_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str, day: &str) -> String {
     format!(
         r#"        <figure class="cabinet">
           <a href="/{full}"><img src="/{full}" srcset="/{phone} {pw}w, /{full} {fw}w" sizes="(max-width: {fw}px) 100vw, {fw}px" width="{fw}" height="{fh}" alt="{alt}" loading="lazy" decoding="async" /></a>
-          <figcaption>{caption}</figcaption>
+          <figcaption>{caption}{day}</figcaption>
         </figure>
 "#,
         full = full.url,
@@ -4092,11 +4556,11 @@ fn cabinet_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str) -> 
 /// ссылкой на полный файл (его открывают и увеличивают), с выбором ширины по
 /// плотности экрана (`srcset`: 360 точек и полный, 540) и размером
 /// в разметке, по мере прокрутки. Подпись — расшифровка номеров меток.
-fn phone_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str) -> String {
+fn phone_figure(full: &Picture, phone: &Picture, alt: &str, caption: &str, day: &str) -> String {
     format!(
         r#"        <figure class="app">
           <a href="/{full}"><img src="/{full}" srcset="/{phone} {pw}w, /{full} {fw}w" sizes="18rem" width="{fw}" height="{fh}" alt="{alt}" loading="lazy" decoding="async" /></a>
-          <figcaption>{caption}</figcaption>
+          <figcaption>{caption}{day}</figcaption>
         </figure>
 "#,
         full = full.url,
@@ -4193,6 +4657,7 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
     // Налог на снимке поручения и сумма к списанию с комиссией сверху — шаг 4
     // и подпись снимка (решение человека 2026-12-11).
     let (fee_tax, fee_charge) = (money(PAY_FEE_SHOT), money(cabinet_charge(PAY_FEE_SHOT)));
+    let day = shot_day(lang, PAY_SHOTS_DAY);
     let shot = |index: usize| {
         let (_, caption, alt, screen) = PAYING[index];
         let caption = match caption {
@@ -4204,8 +4669,8 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
             .paying
             .get(index)
             .map(|(full, phone)| match screen {
-                Screen::Desktop => cabinet_figure(full, phone, t(lang, alt), &caption),
-                Screen::Phone => phone_figure(full, phone, t(lang, alt), &caption),
+                Screen::Desktop => cabinet_figure(full, phone, t(lang, alt), &caption, &day),
+                Screen::Phone => phone_figure(full, phone, t(lang, alt), &caption, &day),
             })
             .unwrap_or_default()
     };
@@ -4296,25 +4761,17 @@ fn paying_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
     ];
     // Под оговоркой — то же предложение, что у руководства подачи: у кого
     // Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно» страницы языка.
-    let mut out = format!(
-        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
-        escape(&fill(
+    let mut out = guide_head(
+        lang,
+        &escape(&fill(
             t(lang, Key::GuidePayAnswer),
-            &[&days, UNIFIED_ACCOUNT, PAY_BEFORE]
+            &[&days, UNIFIED_ACCOUNT, PAY_BEFORE],
         )),
-        byline(lang),
-        text(Key::GuidePayNotSrc),
-        url(lang),
-        text(Key::GuideFileFree),
-        text(Key::TaxPageContents),
+        Key::GuidePayNotSrc,
+        &sections,
+        !PAYING.is_empty(),
+        &next_guide(lang, Guide::Pay, Some(checked)),
     );
-    for (id, heading, _) in &sections {
-        out.push_str(&format!(
-            "            <li><a href=\"#{id}\">{}</a></li>\n",
-            text(*heading)
-        ));
-    }
-    out.push_str("          </ul>\n        </nav>\n");
     for (id, heading, html) in sections {
         out.push_str(&format!(
             "        <h2 id=\"{id}\">{}</h2>\n{html}",
@@ -4449,7 +4906,7 @@ fn settling_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) 
             .zip(&media.settling)
             .filter(|((_, at, _, _), _)| *at == step)
             .map(|((_, _, caption, alt), (full, phone))| {
-                cabinet_figure(full, phone, t(lang, *alt), t(lang, *caption))
+                cabinet_figure(full, phone, t(lang, *alt), t(lang, *caption), "")
             })
             .collect()
     };
@@ -4530,22 +4987,14 @@ fn settling_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) 
     ];
     // Под оговоркой — то же предложение, что у руководств подачи и уплаты:
     // у кого Kvartik ещё нет, — ссылкой на блок «Месяц бесплатно».
-    let mut out = format!(
-        "        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{}</p>\n        <p class=\"free\"><a href=\"{}#free\">{}</a></p>\n        <nav class=\"contents\" aria-label=\"{}\">\n          <ul>\n",
-        text(Key::GuideSettleAnswer),
-        byline(lang),
-        text(Key::GuideSettleNotSrc),
-        url(lang),
-        text(Key::GuideFileFree),
-        text(Key::TaxPageContents),
+    let mut out = guide_head(
+        lang,
+        &text(Key::GuideSettleAnswer),
+        Key::GuideSettleNotSrc,
+        &sections,
+        !SETTLING.is_empty(),
+        &next_guide(lang, Guide::Settle, Some(checked)),
     );
-    for (id, heading, _) in &sections {
-        out.push_str(&format!(
-            "            <li><a href=\"#{id}\">{}</a></li>\n",
-            text(*heading)
-        ));
-    }
-    out.push_str("          </ul>\n        </nav>\n");
     for (id, heading, html) in sections {
         out.push_str(&format!(
             "        <h2 id=\"{id}\">{}</h2>\n{html}",
@@ -4917,6 +5366,17 @@ const ICON_CLOSE: &str = "<path d=\"M6 6l12 12M18 6 6 18\" />";
 const ICON_CHEVRON: &str = "<path d=\"m6 9 6 6 6-6\" />";
 const ICON_OUT: &str =
     "<path d=\"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5\" />";
+/// Блоки задачи 173 — те же рисунки окна: галочка, щит, рост, часы,
+/// календарь и «вперёд»; сеть — своя, той же манерой (у окна её нет).
+const ICON_CHECK: &str = "<path d=\"M20 6 9 17l-5-5\" />";
+const ICON_SHIELD: &str = "<path d=\"M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6z\" />";
+const ICON_UP: &str = "<path d=\"M7 17 17 7M9 7h8v8\" />";
+const ICON_CLOCK: &str = "<circle cx=\"12\" cy=\"12\" r=\"8\" /><path d=\"M12 8v4l3 2\" />";
+const ICON_CALENDAR: &str = "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\" /><path d=\"M8 3v4M16 3v4M4 10h16\" />";
+const ICON_FORWARD: &str = "<path d=\"m9 18 6-6-6-6\" />";
+const ICON_INFO: &str = "<circle cx=\"12\" cy=\"12\" r=\"9\" /><path d=\"M12 11v5M12 7.5v.01\" />";
+const ICON_OFFLINE: &str =
+    "<path d=\"M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.01\" />";
 
 /// Значок разметкой: только украшает — что делает ссылка, говорит подпись
 /// рядом, — поэтому диктору не читается (`aria-hidden`). `class` — свой
@@ -5984,9 +6444,19 @@ mod tests {
                         &[&days(lang, TRIAL_KEY_DAYS), &free_documents(lang)]
                     ))
                 ),
-                format!("<p>{}</p>", escape(t(lang, Key::LandingFreeHow))),
+                // Как получить — галочками (задача 173), кнопка карточки —
+                // «Написать продавцу», а «Получить месяц бесплатно» с тем же
+                // письмом — у первого экрана и у пробного месяца «Цен».
+                format!("<span>{}</span>", escape(t(lang, Key::LandingFreeDay))),
+                format!("<span>{}</span>", escape(t(lang, Key::LandingFreeOnce))),
+                format!("<span>{}</span>", escape(t(lang, Key::LandingFreeNoCard))),
                 format!(
                     "<a class=\"button\" href=\"{}\"><span class=\"label\">{}</span></a>",
+                    escape(&mail),
+                    escape(t(lang, Key::LicenseTrialKeyWrite))
+                ),
+                format!(
+                    "<a class=\"button secondary\" href=\"{}\"><span class=\"label\">{}</span></a>",
                     escape(&mail),
                     escape(t(lang, Key::LandingFreeWrite))
                 ),
@@ -6289,12 +6759,26 @@ mod tests {
                     escape(t(lang, turnover::kind_key(kind)))
                 ));
             }
-            for residency in example::RESIDENCIES {
+            // Гражданство — сегментами (задача 173): те же значения и подписи
+            // профиля; ответ раскрывает свёртки словом страницы, а кнопка —
+            // «Перенести в Kvartik».
+            for (residency, key) in example::RESIDENCIES.into_iter().zip([
+                Key::ResidencyCitizen,
+                Key::ResidencyForeignWithStatus,
+                Key::ResidencyForeignWithoutStatus,
+            ]) {
                 need.push(format!(
-                    "<option value=\"{}\">",
-                    example::residency_id(residency)
+                    "<input type=\"radio\" name=\"residency\" value=\"{}\" aria-describedby=\"calc-residency-error\" /><span>{}</span>",
+                    example::residency_id(residency),
+                    escape(t(lang, key))
                 ));
             }
+            need.push(format!("data-show=\"{}\"", escape(t(lang, Key::CalcShow))));
+            need.push(format!(
+                "data-handoff><span class=\"label\">{}</span></a></p>\n        <p class=\"hint\">{}</p>",
+                escape(t(lang, Key::CalcMove)),
+                escape(t(lang, Key::CalcHandoffHint))
+            ));
             for name in [
                 "kind",
                 "turnover",
@@ -6315,9 +6799,15 @@ mod tests {
                     wrong.push(format!("{lang:?}: нет {piece}"));
                 }
             }
-            if html.matches("<input name=\"").count() + html.matches("<select name=\"").count() != 7
+            if html.matches("<input name=\"").count() + html.matches("<select name=\"").count() != 6
+                || html
+                    .matches("<input type=\"radio\" name=\"residency\"")
+                    .count()
+                    != 3
             {
-                wrong.push(format!("{lang:?}: полей не семь"));
+                wrong.push(format!(
+                    "{lang:?}: полей не семь — шесть и гражданство тремя сегментами"
+                ));
             }
             // Введённое берёт с собой любая ссылка в программу, а под
             // ссылкой калькулятора сказано, что она возьмёт (задача 34).
@@ -7312,7 +7802,8 @@ mod tests {
                 "<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://kvartik.com/deadlines/\" />".to_owned(),
                 format!("<meta property=\"og:url\" content=\"https://kvartik.com{path}\" />"),
                 format!("<meta property=\"og:title\" content=\"{title}\" />"),
-                format!("<h1>{title}</h1>\n        <p class=\"answer\">"),
+                // Над ответом — «Коротко» (задача 173).
+                format!("<h1>{title}</h1>\n{}        <p class=\"answer\">", short_mark(lang)),
                 format!("href=\"webcal://kvartik.com/calendar/{}.ics\"", lang.code()),
                 format!("<p class=\"address\">https://kvartik.com/calendar/{}.ics</p>", lang.code()),
                 // Абзац кончается днём сверки правил: доли у руководства нет —
@@ -7670,10 +8161,13 @@ mod tests {
                     escape(&fill(t(lang, Key::TaxPageLead), &[&i18n::date(lang, day)]))
                 ),
                 format!("<meta property=\"og:url\" content=\"https://kvartik.com{path}\" />"),
+                // Над ответом — «Коротко», над оглавлением — «На этой странице»
+                // (задача 173).
                 format!(
-                    "<h1>{title}</h1>\n        <p class=\"answer\">{answer}</p>\n{}{reading}        <nav class=\"contents\" aria-label=\"{}\">",
+                    "<h1>{title}</h1>\n{}        <p class=\"answer\">{answer}</p>\n{}{reading}        <nav class=\"contents\" aria-labelledby=\"on-page\">\n          <p class=\"on-page\" id=\"on-page\">{}</p>",
+                    short_mark(lang),
                     byline(lang),
-                    text(Key::TaxPageContents)
+                    text(Key::GuideOnPage)
                 ),
                 text(Key::GuideHealthPayer),
                 escape(&fill(
@@ -8143,17 +8637,63 @@ mod tests {
         for lang in Lang::ALL {
             let html = sample(lang);
             let buy = buy_sample(lang);
-            let Some(plans) = piece(&html, "<div class=\"plans\">", "      </div>\n") else {
+            let Some(plans) = piece(&html, "<div class=\"plans\">", "\n      </div>\n") else {
                 wrong.push(format!("{lang:?}: нет обёртки карточек ключей"));
                 continue;
             };
+            // Над карточками (задача 173) — «Цены» с якорем меню `#price`
+            // и срок ключа словами о данных без ключа; третья — пробный месяц
+            // с числами ядра и письмом пробного ключа.
+            let free = format!(
+                "<p class=\"price\">{}</p>",
+                escape(&fill(
+                    t(lang, Key::PlanFreePrice),
+                    &[
+                        &i18n::money(lang, Money::new(0, Currency::Amd)),
+                        &days(lang, TRIAL_KEY_DAYS)
+                    ]
+                ))
+            );
+            for need in [
+                format!(
+                    "<h2 id=\"price\">{}</h2>",
+                    escape(t(lang, Key::LandingMenuPrice))
+                ),
+                format!(
+                    "<p class=\"lead\">{}</p>",
+                    escape(&fill(
+                        t(lang, Key::LandingPriceLead),
+                        &[t(lang, Key::LandingFaqKeyEndsText)]
+                    ))
+                ),
+                "<section class=\"card free-plan\" aria-labelledby=\"price-free\" data-tilt>"
+                    .to_owned(),
+                free,
+                format!(
+                    "<span>{}</span>",
+                    escape(&fill(t(lang, Key::PlanFreeDocs), &[&free_documents(lang)]))
+                ),
+                format!(
+                    "<a class=\"button\" href=\"{}\"><span class=\"label\">{}</span></a>",
+                    escape(&trial_mail(lang)),
+                    escape(t(lang, Key::LandingFreeWrite))
+                ),
+            ] {
+                if !plans.contains(&need) {
+                    wrong.push(format!("{lang:?}: в «Ценах» нет {need}"));
+                }
+            }
             if plans.matches("<section class=\"card plan\"").count() != 2
                 || html.matches("class=\"card plan\"").count() != 2
             {
                 wrong.push(format!("{lang:?}: карточек ключей не две"));
             }
             for (tariff, id, href) in [
-                (Tariff::Standard, "price", buy_path(lang).to_owned()),
+                (
+                    Tariff::Standard,
+                    "price-standard",
+                    buy_path(lang).to_owned(),
+                ),
                 (
                     Tariff::Pro,
                     "price-pro",
@@ -8179,7 +8719,9 @@ mod tests {
                     "<a class=\"button\" href=\"{href}\"><span class=\"label\">{}</span></a>",
                     escape(t(lang, Key::BuyLink))
                 );
-                for need in [&title, &price, &about, &button] {
+                let audience = format!("<p class=\"tag\">{}</p>", escape(tariff.audience(lang)));
+                let checks = checks(&tariff.checks(lang));
+                for need in [&title, &price, &about, &button, &audience, &checks] {
                     if !card.contains(need.as_str()) {
                         wrong.push(format!("{lang:?} {id}: нет {need}"));
                     }
@@ -8194,11 +8736,16 @@ mod tests {
             if !buy.contains(&format!("<h2 id=\"{}\">", Tariff::Pro.buy_id())) {
                 wrong.push(format!("{lang:?}: на «Купить» нет якоря карточки «Pro»"));
             }
-            // Цены разметки — те же, что видны на карточках, по порядку.
-            let shown: Vec<String> = plans
+            // Цены разметки — те же, что видны на карточках ключей, по
+            // порядку; у пробного месяца цены в разметке нет.
+            let keys = plans
+                .split("<section class=\"card free-plan\"")
+                .next()
+                .unwrap_or(plans);
+            let shown: Vec<String> = keys
                 .match_indices("<p class=\"price\">")
                 .filter_map(|(at, open)| {
-                    let rest = &plans[at + open.len()..];
+                    let rest = &keys[at + open.len()..];
                     rest.find("</p>").map(|end| rest[..end].to_owned())
                 })
                 .collect();
@@ -8880,7 +9427,10 @@ mod tests {
             css.matches("url(\"/app/fonts/").count(),
             FONTS_CSS.matches("url(").count()
         );
-        assert!(css.starts_with(TOKENS_CSS) && css.ends_with(LANDING_CSS));
+        // Те же файлы по порядку, только без комментариев (задача 173).
+        assert!(
+            css.starts_with(&uncommented(TOKENS_CSS)) && css.ends_with(&uncommented(LANDING_CSS))
+        );
         assert!(
             stylesheet(
                 TOKENS_CSS,
@@ -10172,7 +10722,7 @@ mod tests {
             }
             for name in [
                 "<input name=\"tin\"",
-                "<input type=\"radio\" name=\"plan\" value=\"standard\" checked",
+                "<input type=\"radio\" name=\"plan\" value=\"standard\" data-sum=\"",
                 "<input type=\"radio\" name=\"plan\" value=\"pro\"",
                 "<select name=\"seats\">",
                 "<textarea name=\"renew\"",
@@ -10189,10 +10739,20 @@ mod tests {
             if options != usize::from(MAX_SEATS - PRO_SEATS + 1) {
                 wrong.push(format!("{lang:?}: мест на выбор {options}"));
             }
+            // У «Стандарта» и у каждого числа мест — сумма ядра для «К оплате»
+            // (задача 173): та же, что в словах выбора.
+            let standard = format!(
+                "value=\"standard\" data-sum=\"{}\" checked",
+                escape(&i18n::money(lang, PRICE))
+            );
+            if !form.contains(&standard) {
+                wrong.push(format!("{lang:?}: нет {standard}"));
+            }
             for seats in [PRO_SEATS, 25, MAX_SEATS] {
                 let sum = Money::new(per_ip().minor() * i64::from(seats), Currency::Amd);
                 let option = format!(
-                    "<option value=\"{seats}\">{}</option>",
+                    "<option value=\"{seats}\" data-sum=\"{}\">{}</option>",
+                    escape(&i18n::money(lang, sum)),
                     escape(&fill(
                         t(lang, Key::BuyFormSeatsOption),
                         &[&seats.to_string(), &i18n::money(lang, sum)]
@@ -11242,6 +11802,399 @@ mod tests {
                 wrong.push(format!(
                     "{page}: в подвале нет руководства расчётного документа"
                 ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Первый экран (задача 173, стр. 6): метка «для кого» над заголовком,
+    /// а под ним — слова без её повтора; «Открыть Kvartik» и письмо
+    /// о пробном ключе; три обещания под кнопками. Первых документов
+    /// и пробного ключа на первом экране нет — они в «Месяце бесплатно»
+    /// рядом и под ценами.
+    #[test]
+    fn the_first_screen_has_its_mark_buttons_and_promises() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = sample(lang);
+            let Some(hero) = piece(&html, "<section class=\"hero\">", "</section>") else {
+                wrong.push(format!("{lang:?}: нет первого экрана"));
+                continue;
+            };
+            let lead = t(lang, Key::LandingLead);
+            for need in [
+                format!(
+                    "<p class=\"kicker\">{}<span>{}</span></p>\n        <h1>",
+                    glyph(ICON_PERCENT, ""),
+                    escape(t(lang, Key::LandingKicker))
+                ),
+                format!("<p class=\"lead\">{}</p>", escape(lead)),
+                format!(
+                    "data-handoff><span class=\"label\">{}</span></a> <a class=\"button secondary\" href=\"{}\"><span class=\"label\">{}</span></a>",
+                    escape(t(lang, Key::LandingOpen)),
+                    escape(&trial_mail(lang)),
+                    escape(t(lang, Key::LandingFreeWrite))
+                ),
+                format!("<span>{}</span>", escape(t(lang, Key::LandingPromiseLocal))),
+                format!(
+                    "<span>{}</span>",
+                    escape(t(lang, Key::LandingPromiseNoSignUp))
+                ),
+                format!(
+                    "<span>{}</span>",
+                    escape(t(lang, Key::LandingPromiseOffline))
+                ),
+            ] {
+                if !hero.contains(&need) {
+                    wrong.push(format!("{lang:?}: на первом экране нет {need}"));
+                }
+            }
+            // Метка заменила первую фразу слов под заголовком: повтора нет.
+            let kicker = t(lang, Key::LandingKicker);
+            let audience = kicker.split(" · ").next().unwrap_or(kicker);
+            if lead.contains(audience) || !lead.starts_with("Kvartik") {
+                wrong.push(format!(
+                    "{lang:?}: слова под заголовком повторяют метку: {lead}"
+                ));
+            }
+            if hero.contains("class=\"trial\"") {
+                wrong.push(format!("{lang:?}: пробный ключ остался на первом экране"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// «Так выглядит квартал» (задача 173, стр. 6): числа — пример ядра, тот
+    /// же, что у страницы о налоге (`TAX_EXAMPLE` в день сверки правил): IT
+    /// 3 000 000 ֏ в квартал — налог 30 000 ֏ по 1 % (НК, ст. 258, ч. 1,
+    /// строка 8), IV квартал 2026 года и срок его расчёта 20 января —
+    /// числами, выписанными здесь рукой, а не взятыми из кода. Метка
+    /// «пример», ссылка на снимки, а дней до срока, роста и просроченных нет.
+    #[test]
+    fn the_quarter_block_shows_the_core_example() {
+        assert_eq!(
+            rules::armenia().checked().map(|day| day.quarter()),
+            Quarter::new(2026, 4),
+            "день сверки ушёл из IV квартала 2026 года: выпишите числа заново"
+        );
+        let mut wrong = Vec::new();
+        for (lang, tax, rate, income, quarter, due) in [
+            (
+                Lang::Am,
+                "30\u{a0}000\u{a0}֏",
+                "1%",
+                "3\u{a0}000\u{a0}000\u{a0}֏",
+                "IV եռամսյակի հարկ",
+                "հունվարի 20\u{2011}ը",
+            ),
+            (
+                Lang::Ru,
+                "30\u{a0}000\u{a0}֏",
+                "1\u{a0}%",
+                "3\u{a0}000\u{a0}000\u{a0}֏",
+                "Налог IV квартала",
+                "20 января",
+            ),
+            (
+                Lang::En,
+                "AMD\u{a0}30,000",
+                "1%",
+                "AMD\u{a0}3,000,000",
+                "Q4 tax",
+                "January 20",
+            ),
+        ] {
+            let html = sample(lang);
+            let Some(block) = piece(&html, "<section class=\"quarter\"", "</section>") else {
+                wrong.push(format!("{lang:?}: нет квартала примера"));
+                continue;
+            };
+            for need in [
+                format!(
+                    "<h2 id=\"quarter\">{} <span class=\"tag\">{}</span></h2>",
+                    escape(t(lang, Key::LandingQuarterTitle)),
+                    escape(t(lang, Key::LandingQuarterExample))
+                ),
+                format!(
+                    "<a href=\"#look\">{}",
+                    escape(t(lang, Key::LandingLookTitle))
+                ),
+                format!("<span>{}</span>", escape(quarter)),
+                format!("<span>{tax}</span> <span class=\"badge\">{rate}</span>"),
+                format!("<span>{income}</span>"),
+                format!("<span>{}</span>", escape(due)),
+                format!(
+                    "<p class=\"stat words\">{}</p>",
+                    escape(t(lang, Key::LandingQuarterWaitingNote))
+                ),
+                escape(t(lang, turnover::kind_key(IncomeKind::HighTech))),
+                escape(t(lang, Key::HomeAwaiting)),
+                escape(t(lang, Key::LandingQuarterWaitingNote)),
+                escape(t(lang, Key::LandingQuarterDueNote)),
+            ] {
+                if !block.contains(&need) {
+                    wrong.push(format!("{lang:?}: в квартале примера нет {need}"));
+                }
+            }
+            if block.matches("<li>").count() != 4 {
+                wrong.push(format!("{lang:?}: карточек квартала не четыре"));
+            }
+            // Под «Месяцем бесплатно», до калькулятора.
+            let at = |what: &str| html.find(what).unwrap_or(usize::MAX);
+            if !(at("<div class=\"offers\">") < at("<section class=\"quarter\"")
+                && at("<section class=\"quarter\"") < at("data-module="))
+            {
+                wrong.push(format!(
+                    "{lang:?}: квартал примера не между «Месяцем бесплатно» и калькулятором"
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// «Купить» (задача 173, стр. 8): срок ключа словами условий под
+    /// заголовком, «Мои заказы» спрятаны, пока заказов нет и сайт их не
+    /// принимает; форма — тремя шагами (тариф, ИНН, согласие) в этом
+    /// порядке; «К оплате» спрятано с формой; оплата картой — без метки
+    /// «скоро», перевод — с «работает», счётом и назначением из ядра;
+    /// пустые заказы — словами, спрятанными со списком.
+    #[test]
+    fn the_buy_page_has_steps_and_ways_to_pay() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = buy_sample(lang);
+            let text = |key: Key| escape(t(lang, key));
+            for need in [
+                format!("<p class=\"lead\">{}</p>", text(Key::BuyLead)),
+                format!(
+                    "<p class=\"actions\" data-orders-link hidden><a class=\"button secondary\" href=\"#orders\"><span class=\"label\">{}</span></a></p>",
+                    text(Key::SiteMenuOrders)
+                ),
+                "<div class=\"box to-pay\" data-to-pay hidden>".to_owned(),
+                format!("<p class=\"note\">{}</p>", text(Key::BuyToPay)),
+                format!(
+                    "<h3>{} <span class=\"tag ok\">{}</span></h3>",
+                    text(Key::BuyTransferTitle),
+                    text(Key::BuyTransferWorks)
+                ),
+                format!(
+                    "<dt>{}</dt>\n                <dd>{ACCOUNT}</dd>",
+                    text(Key::BuyAccount)
+                ),
+                format!(
+                    "<dt>{}</dt>\n                <dd>{}</dd>",
+                    text(Key::BuyPurpose),
+                    text(Key::BuyPurposeValue)
+                ),
+                format!(
+                    "<dt>{}</dt>\n                <dd>{}</dd>",
+                    text(Key::BuyKey),
+                    text(Key::BuyKeyByMail)
+                ),
+                format!("<p class=\"step-title\">{}</p>", text(Key::BuyFormConsent)),
+                "<div class=\"mine\" id=\"orders\" hidden>".to_owned(),
+                format!(
+                    "<p class=\"empty\" data-empty>{}</p>",
+                    text(Key::BuyMineEmpty)
+                ),
+            ] {
+                if !html.contains(&need) {
+                    wrong.push(format!("{lang:?}: на «Купить» нет {need}"));
+                }
+            }
+            let at = |what: &str| html.find(what).unwrap_or(usize::MAX);
+            if !(at("<ol class=\"form-steps\">") < at("name=\"plan\"")
+                && at("name=\"plan\"") < at("name=\"tin\"")
+                && at("name=\"tin\"") < at("name=\"accept\""))
+            {
+                wrong.push(format!("{lang:?}: шаги формы не «тариф, ИНН, согласие»"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Руководства (задача 173, стр. 9): у подачи, уплаты и расчётного
+    /// документа — метка шагов (семь у каждого: разделы без «у кого
+    /// бухгалтер», `features/site.md`), у подачи и уплаты ещё «со снимками»
+    /// и «день съёмки — под каждым снимком», и день стоит под каждым снимком
+    /// кабинета и банка; «Коротко» над ответом у всех пяти, «На этой
+    /// странице» над оглавлением; «Дальше» — подача → уплата → расчётный
+    /// документ, у последнего его нет.
+    #[test]
+    fn guides_show_steps_short_answers_and_the_next_one() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let steps = escape(&fill(t(lang, Key::GuideStepsMany), &["7"]));
+            for (guide, shots, day, next) in [
+                (
+                    Guide::File,
+                    CABINET.len(),
+                    Some(CABINET_DAY),
+                    Some(Guide::Pay),
+                ),
+                (
+                    Guide::Pay,
+                    PAYING.len(),
+                    Some(PAY_SHOTS_DAY),
+                    Some(Guide::Settle),
+                ),
+                (Guide::Settle, SETTLING.len(), None, None),
+                (Guide::Deadlines, 0, None, None),
+                (Guide::Health, 0, None, None),
+            ] {
+                let html = guide_sample(lang, guide);
+                let with_steps = matches!(guide, Guide::File | Guide::Pay | Guide::Settle);
+                let tags = format!("<p class=\"tags\"><span class=\"tag\">{steps}</span>");
+                if html.contains(&tags) != with_steps {
+                    wrong.push(format!("{lang:?} {guide:?}: метка семи шагов — не там"));
+                }
+                let shot_words = escape(t(lang, Key::GuideShotDay));
+                if html.contains(&shot_words) != (shots > 0) {
+                    wrong.push(format!("{lang:?} {guide:?}: «день съёмки» — не там"));
+                }
+                if let Some(day) = day {
+                    let under = format!(
+                        "<span class=\"day\">{}</span></figcaption>",
+                        i18n::date(lang, day)
+                    );
+                    if html.matches(&under).count() != shots {
+                        wrong.push(format!(
+                            "{lang:?} {guide:?}: день съёмки не под каждым из {shots} снимков"
+                        ));
+                    }
+                }
+                if !html.contains(&format!("{}        <p class=\"answer\">", short_mark(lang))) {
+                    wrong.push(format!("{lang:?} {guide:?}: нет «Коротко» над ответом"));
+                }
+                if html.contains("<nav class=\"contents\"")
+                    && !html.contains(&format!(
+                        "<nav class=\"contents\" aria-labelledby=\"on-page\">\n          <p class=\"on-page\" id=\"on-page\">{}</p>",
+                        escape(t(lang, Key::GuideOnPage))
+                    ))
+                {
+                    wrong.push(format!("{lang:?} {guide:?}: оглавление без «На этой странице»"));
+                }
+                let shown = piece(&html, "<aside class=\"next\"", "</aside>");
+                match (next, shown) {
+                    (Some(next), Some(card)) => {
+                        let path = guide_path(lang, next);
+                        if !card.contains(&format!("<a href=\"{path}\">"))
+                            || !card.contains(&escape(t(lang, Key::GuideNext)))
+                        {
+                            wrong.push(format!("{lang:?} {guide:?}: «Дальше» ведёт не на {path}"));
+                        }
+                    }
+                    (None, None) => {}
+                    (want, _) => wrong.push(format!("{lang:?} {guide:?}: «Дальше» — {want:?}")),
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Стили сайта — без комментариев (задача 173): ни одного `/*` вне строк,
+    /// а строки с `/*` и `*/` в кавычках и правила вокруг — как были.
+    #[test]
+    fn the_site_styles_go_without_comments() {
+        let css = "/* шапка\n   в две строки */\n.a { content: \"/* не комментарий */\"; }\n\n/* ещё */\n.b::after { content: '*/'; color: var(--text); } /* хвост */\n";
+        assert_eq!(
+            uncommented(css),
+            ".a { content: \"/* не комментарий */\"; }\n.b::after { content: '*/'; color: var(--text); } \n"
+        );
+        let site = stylesheet(TOKENS_CSS, FONTS_CSS, LANDING_CSS, "/app/")
+            .expect("стили сайта собираются");
+        assert!(!site.contains("/*"), "в стилях сайта остался комментарий");
+        for rule in [
+            ".hero {",
+            ".kicker {",
+            ".stats {",
+            "@view-transition",
+            ":focus-visible {",
+        ] {
+            assert!(site.contains(rule), "в стилях сайта нет {rule}");
+        }
+    }
+
+    /// В новых словах сайта задачи 173 нет «бета», «тест», «скоро» и «позже»
+    /// (слово человека 2026-12-16): сайт проверяет банк, а «скоро» у оплаты
+    /// картой обещало бы то, чего нет. Строки — на всех трёх языках.
+    #[test]
+    fn the_new_site_words_promise_nothing_later() {
+        const WORDS: [&str; 13] = [
+            "бета",
+            "тест",
+            "скоро",
+            "позже",
+            "beta",
+            "test",
+            "soon",
+            "later",
+            "բետա",
+            "թեստ",
+            "շուտով",
+            "ավելի ուշ",
+            "հետագայում",
+        ];
+        let keys = [
+            Key::LandingKicker,
+            Key::LandingPromiseLocal,
+            Key::LandingPromiseNoSignUp,
+            Key::LandingPromiseOffline,
+            Key::LandingFreeDay,
+            Key::LandingFreeOnce,
+            Key::LandingFreeNoCard,
+            Key::LandingQuarterTitle,
+            Key::LandingQuarterExample,
+            Key::LandingQuarterTax,
+            Key::LandingQuarterIncome,
+            Key::LandingQuarterIncomeNote,
+            Key::LandingQuarterWaitingNote,
+            Key::LandingQuarterDue,
+            Key::LandingQuarterDueNote,
+            Key::CalcLumas,
+            Key::CalcShow,
+            Key::CalcMove,
+            Key::CalcAbout,
+            Key::LandingPriceLead,
+            Key::PlanForIe,
+            Key::PlanForAccountants,
+            Key::PlanStandardAll,
+            Key::PlanStandardDocs,
+            Key::PlanStandardNumbers,
+            Key::PlanProSummary,
+            Key::PlanProBackup,
+            Key::PlanProMonth,
+            Key::PlanFreePrice,
+            Key::PlanFreeHow,
+            Key::PlanFreeDocs,
+            Key::PlanFreeDay,
+            Key::BuyLead,
+            Key::BuyToPay,
+            Key::BuyTransferTitle,
+            Key::BuyTransferWorks,
+            Key::BuyKey,
+            Key::BuyKeyByMail,
+            Key::BuyFormConsent,
+            Key::BuyMineEmpty,
+            Key::GuideStepsOne,
+            Key::GuideStepsFew,
+            Key::GuideStepsMany,
+            Key::GuideWithShots,
+            Key::GuideShotDay,
+            Key::GuideShort,
+            Key::GuideOnPage,
+            Key::GuideNext,
+            Key::LandingLead,
+        ];
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            for key in keys {
+                let words = t(lang, key).to_lowercase();
+                for bad in WORDS {
+                    if words.contains(bad) {
+                        wrong.push(format!("{lang:?}: «{bad}» в «{words}»"));
+                    }
+                }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

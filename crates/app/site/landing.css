@@ -1166,10 +1166,35 @@ main > .plans {
 }
 
 /* Под карточками — первые документы без ключа и пробный ключ (задача 135):
-   во всю ширину, и рядом с 48rem — под обеими; с 80rem — третьей карточкой
-   рядом с ключами (стр. 7), заливкой «Месяца бесплатно». */
-.plans > .trial {
+   во всю ширину, под всеми. Над ними (задача 173, стр. 7) — «Цены» и строка
+   о сроке ключа, тоже во всю ширину, а третья карточка — пробный месяц
+   заливкой «Месяца бесплатно»: с 48rem — под ключами во всю ширину,
+   с 80rem — рядом с ними. */
+.plans > .trial,
+.plans > h2,
+.plans > .lead,
+.plans > .free-plan {
   grid-column: 1 / -1;
+}
+
+.plans > h2 {
+  margin: 0;
+}
+
+.plans > .lead {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md);
+}
+
+.free-plan {
+  border-color: var(--fill-hero);
+  background: var(--fill-hero);
+  color: var(--on-fill-hero);
+}
+
+.free-plan .button {
+  background: var(--on-fill-hero);
+  color: var(--fill-hero);
 }
 
 @media (min-width: 80rem) {
@@ -1177,19 +1202,14 @@ main > .plans {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .plans > .free-plan {
+    grid-column: auto;
+  }
+
   /* В трети колонки цена крупнее 3xl не встаёт: «AMD 120,000» по-английски
      шире карточки (проверка сайта, шаг «лендинг»). */
   .plans > .card .price {
     font-size: var(--font-size-3xl);
-  }
-
-  .plans > .trial {
-    grid-column: auto;
-    box-sizing: border-box;
-    padding: var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--fill-hero);
-    color: var(--on-fill-hero);
   }
 }
 
@@ -1654,19 +1674,22 @@ article.buy:not(.ordered) {
    с диктором и телефон получают его, где получали. Полоса — на 200 строк
    сетки: пустые строки высоты не имеют, а у руководств разделов меньше. */
 @media (min-width: 80rem) {
-  article.tax:has(> nav.contents) {
+  article.tax:has(> nav.contents),
+  article.tax:has(> .side) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 15rem;
     column-gap: var(--space-7);
     max-width: 63rem;
   }
 
-  article.tax:has(> nav.contents) > * {
+  article.tax:has(> nav.contents) > *,
+  article.tax:has(> .side) > * {
     grid-column: 1;
     min-width: 0;
   }
 
-  article.tax > nav.contents {
+  article.tax > nav.contents,
+  article.tax > .side {
     position: sticky;
     top: var(--space-6);
     grid-row: 1 / span 200;
@@ -1741,6 +1764,555 @@ article.buy:not(.ordered) {
   margin-top: var(--space-2);
   color: var(--text-muted);
   font-size: var(--font-size-sm);
+}
+
+/* Блоки задачи 173 («Kvartik Night», стр. 6–9). Метка над заголовком
+   первого экрана и метки карточек — плашкой выбранного (--on-fill-selected
+   на --fill-selected, 13.7), нейтральные — --fill-muted (9.0), «работает» —
+   --fill-done (7.9) и словом, а не цветом. Значки — цветом текста рядом,
+   галочки — --success-text (9.3 на карточке), на заливке «Месяца
+   бесплатно» — её текстом. */
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-self: start;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-tag);
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-strong);
+}
+
+.kicker .icon,
+.promises .icon,
+.stat-name .icon,
+.short .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.stat-name .icon {
+  margin-top: 0.15em;
+}
+
+.hero .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.promises,
+.checks {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.promises {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.checks {
+  margin-block: var(--space-2) var(--space-3);
+}
+
+.promises li,
+.checks li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.legal .checks li + li {
+  margin-top: 0;
+}
+
+.promises .icon,
+.checks .icon {
+  margin-top: 0.15em;
+  color: var(--success-text);
+}
+
+.checks .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.offers > .card:first-child .checks .icon,
+.free-plan .checks .icon {
+  color: var(--on-fill-hero);
+}
+
+.tag {
+  display: inline-block;
+  margin: 0;
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--fill-muted);
+  color: var(--on-fill-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-normal);
+  vertical-align: middle;
+}
+
+.tag.ok {
+  background: var(--fill-done);
+  color: var(--on-fill-done);
+}
+
+.plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.plan-head h2 {
+  margin: 0;
+}
+
+.plan-head .tag {
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+}
+
+/* Квартал примера (стр. 6): четыре карточки чисел — на телефоне по две, как
+   главная окна, с 60rem — в ряд; число — табличными цифрами, ставка —
+   плашкой рядом. */
+.quarter .head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.quarter h2 {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.quarter .head a,
+.next a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.quarter .head .icon,
+.next .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stats li {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.stat-name {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+  font-size: var(--font-size-xs);
+}
+
+.stats .note {
+  margin: 0;
+}
+
+/* «Ждут оплаты» без числа: слова — на месте числа, крупнее подписи. */
+.stat.words {
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-regular);
+}
+
+@media (min-width: 60rem) {
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stat {
+    font-size: var(--font-size-xl);
+  }
+}
+
+/* Гражданство калькулятора — сегментами (стр. 7): кнопка выбора спрятана,
+   а выбранный сегмент — приподнятым фоном и полужирным, как язык
+   переключателя, не одним цветом; кольцо фокуса — у сегмента. Подписи
+   длинные (вид на жительство), поэтому сегменты — один под другим. */
+.segments {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.segments legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.segmented {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-button);
+  background: var(--surface-sunken);
+}
+
+.segmented label {
+  position: relative;
+  display: grid;
+}
+
+.segmented input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.segmented span {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-4);
+  border-radius: calc(var(--radius-button) - var(--space-1));
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-regular);
+  cursor: pointer;
+}
+
+.segmented input:checked + span {
+  background: var(--surface-raised);
+  font-weight: var(--weight-strong);
+}
+
+.segmented input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Свёртки ответа калькулятора (стр. 7): заголовок части и «Показать»
+   строкой не ниже пальца; раскрытая — без слова, со стрелкой вверх. */
+.result .fold {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.result .fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  cursor: pointer;
+  font-weight: var(--weight-strong);
+  list-style: none;
+}
+
+.result .fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.result .fold .more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent-text);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.result .fold .more::after {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  content: "";
+  rotate: 45deg;
+  translate: 0 -0.1rem;
+}
+
+.result .fold[open] .more {
+  font-size: 0;
+}
+
+.result .fold[open] .more::after {
+  rotate: 225deg;
+  translate: 0 0.1rem;
+}
+
+.result .fold > p {
+  margin: 0 0 var(--space-2);
+}
+
+/* «Купить» (стр. 8): заголовок, «Мои заказы» справа и срок ключа под ними;
+   оплата — коробками: «К оплате», оплата картой, перевод. Пока сайт заказов
+   не принимает, формы и заказов нет, и коробки оплаты и перевода стоят
+   рядом с 48rem; с формой они с 64rem — справа от её шагов. */
+.buy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.buy-head h1 {
+  margin: 0;
+}
+
+.buy-head .lead {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--font-size-md);
+}
+
+.buy .pay.pay {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.pay-main,
+.pay-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pay-main:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.box,
+.pay-main .order,
+.pay-main .mine {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.box > h2,
+.box > h3 {
+  margin: 0 0 var(--space-3);
+}
+
+.to-pay .sum {
+  margin: 0;
+  font-size: var(--font-size-3xl);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.rows dt {
+  color: var(--text-muted);
+}
+
+.rows dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.legal .form-steps {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.legal .form-steps > li {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding-inline-start: 2.75rem;
+  counter-increment: step;
+}
+
+.form-steps > li::before {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-round);
+  background: var(--fill-selected);
+  color: var(--on-fill-selected);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-strong);
+  content: counter(step);
+}
+
+.step-title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-strong);
+}
+
+.mine .empty {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+
+@media (min-width: 48rem) {
+  .pay:not(:has(> .pay-main > :not([hidden]))) .pay-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .buy .pay:has(> .pay-main > :not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+}
+
+/* Руководства (стр. 9): метки под заголовком, «Коротко» и ответ — одной
+   заливкой «Месяца бесплатно» (--on-fill-hero на --fill-hero, 11.4),
+   «На этой странице» — подписью над оглавлением, «Дальше» — коробкой рядом
+   с ним; день съёмки — строкой под подписью снимка. */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.short {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4) var(--space-5) var(--space-2);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--fill-hero);
+  color: var(--on-fill-hero);
+  font-weight: var(--weight-strong);
+}
+
+.short + .answer {
+  padding: 0 var(--space-5) var(--space-4);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--fill-hero);
+  color: var(--on-fill-hero);
+}
+
+.on-page {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+.next {
+  box-sizing: border-box;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.next p {
+  margin: 0;
+}
+
+.guide figcaption .day {
+  display: block;
+  margin-top: var(--space-1);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Ставки — таблицей (задача 126): строка налога, ставка, вычет и источник.

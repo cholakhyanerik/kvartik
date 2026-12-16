@@ -42,7 +42,9 @@
 //! словами, блоками: страница кладёт их в разметку текстом и сама ничего не
 //! считает и не пишет (Правило 13: в DOM — только текстом). Часов модуль не
 //! спрашивает: «сегодня» передаёт оболочка (Архитектура, «Время —
-//! параметр»).
+//! параметр»). Годовые платежи и сравнение с микропредпринимательством —
+//! свёртками ([`BlockKind::Fold`], задача 173, стр. 7 дизайна): заголовок
+//! и блоки внутри, а раскрыть их — словом страницы.
 //!
 //! # Программе
 //!
@@ -379,6 +381,10 @@ pub struct Fields {
 pub struct Block {
     pub kind: BlockKind,
     pub text: String,
+    /// Блоки свёртки по порядку — только у [`BlockKind::Fold`]; у остальных
+    /// пусто, и в JSON поля нет.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inside: Vec<Block>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -388,6 +394,10 @@ pub enum BlockKind {
     Sum,
     Line,
     Note,
+    /// Свёртка (задача 173): `text` — её заголовок, `inside` — что под ним.
+    /// Калькулятор показывает её закрытой со словом «Показать», а страница
+    /// о налоге — раскрытой.
+    Fold,
 }
 
 impl Block {
@@ -395,7 +405,32 @@ impl Block {
         Self {
             kind,
             text: text.into(),
+            inside: Vec::new(),
         }
+    }
+
+    fn fold(head: impl Into<String>, inside: Vec<Block>) -> Self {
+        Self {
+            kind: BlockKind::Fold,
+            text: head.into(),
+            inside,
+        }
+    }
+}
+
+impl Answer {
+    /// Все блоки по порядку, а блоки свёртки — сразу за ней: как их читает
+    /// человек, раскрыв все.
+    pub fn flat(&self) -> Vec<&Block> {
+        fn walk<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
+            for block in blocks {
+                out.push(block);
+                walk(&block.inside, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.blocks, &mut out);
+        out
     }
 }
 
@@ -677,10 +712,20 @@ fn render(lang: Lang, example: &Example, today: Date) -> Vec<Block> {
     }
     quarter_lines(lang, quarter, &mut blocks);
     if annual.status == Status::Turnover {
-        annual_lines(lang, annual, today, &mut blocks);
+        let mut inside = Vec::new();
+        annual_lines(lang, annual, today, &mut inside);
+        blocks.push(Block::fold(
+            fill(t(lang, Key::CalcAnnualHead), &[&annual.year.to_string()]),
+            inside,
+        ));
     }
     if let Some(micro) = micro {
-        micro_lines(lang, micro, &mut blocks);
+        let mut inside = Vec::new();
+        micro_lines(lang, micro, &mut inside);
+        blocks.push(Block::fold(
+            fill(t(lang, Key::CalcMicroHead), &[&micro.year.to_string()]),
+            inside,
+        ));
     }
     blocks.push(Block::new(BlockKind::Note, t(lang, Key::CalcAssume)));
     blocks
@@ -706,10 +751,6 @@ fn stamp_words(lang: Lang, stamp: Stamp) -> String {
 /// окна (`MicroRelatedShare`; НК, ст. 267, ч. 5, п. 6): без неё условия
 /// читались бы достаточными (задача 154, решение человека 2026-12-05).
 fn micro_lines(lang: Lang, annual: &Annual, blocks: &mut Vec<Block>) {
-    blocks.push(Block::new(
-        BlockKind::Head,
-        fill(t(lang, Key::CalcMicroHead), &[&annual.year.to_string()]),
-    ));
     blocks.push(Block::new(BlockKind::Line, t(lang, Key::CalcMicroNone)));
     blocks.push(Block::new(
         BlockKind::Line,
@@ -758,17 +799,20 @@ fn quarter_lines(lang: Lang, quarter: &QuarterTax, blocks: &mut Vec<Block>) {
     blocks.push(Block::new(BlockKind::Sum, amd(lang, tax)));
     for line in &quarter.lines {
         let name = t(lang, turnover::kind_key(line.kind));
+        // Налог по ставке — уже в целых драмах, лумы отброшены (НК, ст. 318,
+        // ч. 1; `turnover`): строка это и говорит (задача 173, стр. 7).
+        let times = fill(
+            t(lang, Key::CalcTimes),
+            &[
+                name,
+                &percent(lang, line.rate),
+                &amd(lang, line.income),
+                &amd(lang, line.gross),
+            ],
+        );
         blocks.push(Block::new(
             BlockKind::Line,
-            fill(
-                t(lang, Key::CalcTimes),
-                &[
-                    name,
-                    &percent(lang, line.rate),
-                    &amd(lang, line.income),
-                    &amd(lang, line.gross),
-                ],
-            ),
+            fill(t(lang, Key::CalcLumas), &[&times]),
         ));
         let Some(deduction) = line.deduction else {
             continue;
@@ -812,10 +856,6 @@ fn quarter_lines(lang: Lang, quarter: &QuarterTax, blocks: &mut Vec<Block>) {
 /// Годовые платежи: налог на прибыль, соцплатёж, гербовый сбор и их срок,
 /// сколько откладывать в месяц, взнос медстраховки и чего не хватает.
 fn annual_lines(lang: Lang, annual: &Annual, today: Date, blocks: &mut Vec<Block>) {
-    blocks.push(Block::new(
-        BlockKind::Head,
-        fill(t(lang, Key::CalcAnnualHead), &[&annual.year.to_string()]),
-    ));
     let none = t(lang, Key::CalcValueNone);
     let unknown = t(lang, Key::CalcValueUnknown);
     let profit = match annual.profit {

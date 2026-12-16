@@ -340,6 +340,18 @@ pub fn quarter_short(lang: Lang, number: u8) -> String {
     }
 }
 
+/// Номер квартала в словах вокруг (задача 173, «Налог IV квартала»): римской
+/// цифрой по-армянски и по-русски, как [`quarter`], а по-английски — `Q4`,
+/// как пишут «Q4 tax». Слова вокруг — у шаблона языка (`LandingQuarterTax`).
+pub fn quarter_mark(lang: Lang, number: u8) -> String {
+    const ROMAN: [&str; 4] = ["I", "II", "III", "IV"];
+    let at = usize::from(number.clamp(1, 4) - 1);
+    match lang {
+        Lang::Am | Lang::Ru => ROMAN[at].to_owned(),
+        Lang::En => format!("Q{}", at + 1),
+    }
+}
+
 /// Квартал — заголовком книги (задача 14): «III квартал 2026», по-армянски
 /// «III եռամսյակ 2026»,
 /// по-английски «Q3 2026». Римская цифра квартала — как пишут в русских

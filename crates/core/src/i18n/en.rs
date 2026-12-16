@@ -1417,7 +1417,7 @@ macro_rules! en {
 
     (LandingTitle) => { "Kvartik\u{A0}— invoices, ledger and tax for individual entrepreneurs in Armenia" };
     (LandingDescription) => { "Invoices and acts in three languages, income and expenses, turnover tax and deadlines for individual entrepreneurs in Armenia. Data stays on your device." };
-    (LandingLead) => { "For individual entrepreneurs (IE) on turnover tax. Kvartik issues invoices and acts, keeps your income and expense ledger, works out the quarterly tax and annual payments, and keeps track of deadlines." };
+    (LandingLead) => { "Kvartik issues invoices and acts, keeps your income and expense ledger, works out the quarterly tax and annual payments, and keeps track of deadlines." };
     (LandingOpen) => { "Open Kvartik" };
     (LandingFeaturesTitle) => { "What Kvartik does" };
     (LandingDocsTitle) => { "Invoices and acts in three languages" };
@@ -1760,7 +1760,6 @@ macro_rules! en {
     (FeedbackDescription) => { "Found a bug or know how to make Kvartik better? Please write: the app's author reads every message." };
     (LandingFreeTitle) => { "A month of Kvartik free" };
     (LandingFreeText) => { "Every feature of the app for {}\u{A0}— with a trial key for your IE's TIN (ՀՎՀՀ). And each IE can issue its first {} without a key." };
-    (LandingFreeHow) => { "Send the seller your IE's TIN (ՀՎՀՀ): the key arrives within a business day, later on weekends and holidays. One trial key per TIN." };
     (LandingFreeWrite) => { "Get a free month" };
     (TrialMailSource) => { "How did you hear about Kvartik:" };
     (LandingAccountantsTitle) => { "For bookkeepers: a month of “{}” free" };
@@ -1798,7 +1797,7 @@ macro_rules! en {
     (FeedbackMailBody) => { "App version (“{}”, then “{}”):\nDevice and browser:\nWhat happened, or what you suggest:" };
 
     (CalcTitle) => { "Turnover tax calculator" };
-    (CalcAbout) => { "An example using the same rules as the app: choose your type of activity and enter your turnover for the quarter." };
+    (CalcAbout) => { "The numbers stay on this device; “Move to Kvartik” opens the program with them." };
     (CalcTurnover) => { "Turnover for the quarter, ֏" };
     (CalcExpenses) => { "Expenses for the quarter with the seller's document, ֏" };
     (CalcPrompt) => { "Enter your turnover for the quarter to see an example of the tax and annual payments here." };
@@ -1828,6 +1827,54 @@ macro_rules! en {
     (CalcMicroNone) => { "No turnover tax and no profit tax (Tax Code, Art.\u{A0}269(1)); the social payment isn't mandatory." };
     (CalcMicroAbout) => { "This is a comparison, not advice. The regime is open while last year's and this year's turnover isn't over {} (Tax Code, Art.\u{A0}267(3), 268(1)(2)), and it's closed to trade and many services: consulting, legal, accounting, engineering, advertising, design, translation, software development, catering in Yerevan and similar ones (Art.\u{A0}267(5)). The application for a year is filed by {} (Art.\u{A0}267(1)). Check with your accountant whether it's open to you." };
     (CalcHandoffHint) => { "Open Kvartik from here and it will offer to add your type of activity, year of birth and citizenship to your profile. They stay on this device." };
+
+    (LandingKicker) => { "For IEs on turnover tax · Armenia" };
+    (LandingPromiseLocal) => { "Your data stays on your device" };
+    (LandingPromiseNoSignUp) => { "No sign-up" };
+    (LandingPromiseOffline) => { "Works offline too" };
+    (LandingFreeDay) => { "Key within a business day" };
+    (LandingFreeOnce) => { "Once per TIN" };
+    (LandingFreeNoCard) => { "No card, no sign-up" };
+    (LandingQuarterTitle) => { "A quarter in Kvartik" };
+    (LandingQuarterExample) => { "example" };
+    (LandingQuarterTax) => { "{} tax" };
+    (LandingQuarterIncome) => { "Quarter income" };
+    (LandingQuarterIncomeNote) => { "in drams at the CBA rate" };
+    (LandingQuarterWaitingNote) => { "$ and €\u{A0}— converted" };
+    (LandingQuarterDue) => { "Return due" };
+    (LandingQuarterDueNote) => { "reminds you on opening" };
+    (CalcLumas) => { "{} · rounded down to whole drams" };
+    (CalcShow) => { "Show" };
+    (CalcMove) => { "Move to Kvartik" };
+    (LandingPriceLead) => { "A one-year key. {}" };
+    (PlanForIe) => { "for an IE" };
+    (PlanForAccountants) => { "for accountants" };
+    (PlanStandardAll) => { "Every feature of the app" };
+    (PlanStandardDocs) => { "Unlimited invoices and acts" };
+    (PlanStandardNumbers) => { "Numbers for the SRC (ՊԵԿ) return" };
+    (PlanProSummary) => { "A summary table of all IEs" };
+    (PlanProBackup) => { "A backup of all IEs or of one" };
+    (PlanProMonth) => { "A month of “{}” free" };
+    (PlanFreePrice) => { "{} / {}" };
+    (PlanFreeHow) => { "A trial key for a TIN (ՀՎՀՀ)\u{A0}— email the seller" };
+    (PlanFreeDocs) => { "First {} without a key" };
+    (PlanFreeDay) => { "Key in one business day" };
+    (BuyLead) => { "A one-year key for the TIN (ՀՎՀՀ) of your IE or organization\u{A0}— from the day it is issued; a renewal starts the day after the old key ends" };
+    (BuyToPay) => { "To pay" };
+    (BuyTransferTitle) => { "Transfer to the IE's account" };
+    (BuyTransferWorks) => { "works" };
+    (BuyKey) => { "Key" };
+    (BuyKeyByMail) => { "by email within a business day" };
+    (BuyFormConsent) => { "Consent" };
+    (BuyMineEmpty) => { "No orders yet. After payment the order and the key appear here." };
+    (GuideStepsOne) => { "{}\u{A0}step" };
+    (GuideStepsFew) => { "{}\u{A0}steps" };
+    (GuideStepsMany) => { "{}\u{A0}steps" };
+    (GuideWithShots) => { "with cabinet screenshots" };
+    (GuideShotDay) => { "Date of each screenshot below it" };
+    (GuideShort) => { "In short" };
+    (GuideOnPage) => { "On this page" };
+    (GuideNext) => { "Next" };
 
     (AiTitle) => { "AI assistant" };
     (AiEntryAbout) => { "Questions about taxes, with your own Claude, ChatGPT, Gemini or Grok key" };
