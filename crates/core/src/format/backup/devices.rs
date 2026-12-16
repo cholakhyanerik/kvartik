@@ -1378,6 +1378,127 @@ fn an_act_issued_on_two_devices_stays_two_acts() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Итог восстановления называет каждую запись копии один раз (ревью refuter
+/// 0.0.294; двойной счёт — с 0.0.285): выпуск копии, лёгший развилкой, —
+/// «новый», а не ещё и «уже был здесь», и запись книги, из которой слияние
+/// убрало файл, убранный в копии, — «заменена», а не ещё и «уже была здесь».
+/// Окно говорит «Уже было здесь, без изменений: N» этим числом.
+#[test]
+fn every_record_of_a_copy_is_counted_once() {
+    let start = start();
+    let draft =
+        Document::create(invoice_data(&start.client, 100_000), at(1_000)).expect("черновик");
+    let mut laptop = start.base.clone();
+    laptop.insert(&draft);
+    let mut phone = laptop.clone();
+    let laptop_issue = issue(&mut laptop, &start, &draft, 2_000);
+    let edited = draft
+        .edit(invoice_data(&start.client, 200_000), at(2_500))
+        .expect("правится")
+        .expect("изменён");
+    phone.update(&edited);
+    let phone_issue = issue(&mut phone, &start, &edited, 2_600);
+    let (loser, winner) = if laptop_issue.issue_print() > phone_issue.issue_print() {
+        (laptop, phone)
+    } else {
+        (phone, laptop)
+    };
+    let (added, updated, unchanged, sent) = winner.counts(&loser.backup());
+    assert_eq!(
+        (added, updated, unchanged),
+        (1, 0, sent - 1),
+        "выпуск копии лёг развилкой: новых {added}, заменённых {updated}, \
+         без изменений {unchanged} из {sent}"
+    );
+
+    let operation = Operation::create(expense("Хостинг"), at(1_000)).expect("годна");
+    let mut base = start.base.clone();
+    base.insert(&operation);
+    attach(&mut base, operation.id(), "чек.pdf", 1_500);
+    // Метка «убран» пришла сюда раньше записи книги, которая файл ещё
+    // называет: так копия несёт и то, и другое.
+    let mut other = base.clone();
+    let listed: Operation = other.get(operation.id());
+    let file: Attachment = other.get(listed.data().attachments[0].id);
+    other.update(&file.remove(at(2_000)).expect("убран"));
+    let copy = other.backup();
+    let (added, updated, unchanged, sent) = base.counts(&copy);
+    assert_eq!(
+        (added, updated, unchanged),
+        (0, 2, sent - 2),
+        "файл убран из записи книги: новых {added}, заменённых {updated}, \
+         без изменений {unchanged} из {sent}"
+    );
+    base.restore(&copy);
+    let pruned: Operation = base.get(operation.id());
+    assert!(
+        pruned.data().attachments.is_empty(),
+        "убранный файл остался в записи"
+    );
+
+    // Акт, выпущенный на обоих устройствах: выпуск счёта и выпуск акта копии
+    // ложатся развилками, а акт базы переносится на развилку счёта — две
+    // «новых», одна «заменена», а «без изменений» — только клиент. Чей
+    // выпуск проигрывает, решают случайные идентификаторы: ждём случая, где
+    // проигрывают оба выпуска копии.
+    for _ in 0..400 {
+        let start = self::start();
+        let draft =
+            Document::create(invoice_data(&start.client, 100_000), at(1_000)).expect("черновик");
+        let mut laptop = start.base.clone();
+        laptop.insert(&draft);
+        let mut phone = laptop.clone();
+        let laptop_issue = issue(&mut laptop, &start, &draft, 2_000);
+        let edited = draft
+            .edit(invoice_data(&start.client, 200_000), at(2_500))
+            .expect("правится")
+            .expect("изменён");
+        phone.update(&edited);
+        let phone_issue = issue(&mut phone, &start, &edited, 2_600);
+        if laptop_issue.issue_print() < phone_issue.issue_print() {
+            continue;
+        }
+        let act_draft = Document::create(
+            laptop_issue.act_data(day(11, 25)).expect("акт по счёту"),
+            at(3_000),
+        )
+        .expect("черновик акта");
+        let mut sent_phone = phone.clone();
+        sent_phone.insert(&act_draft);
+        let laptop_act = {
+            laptop.insert(&act_draft);
+            issue(&mut laptop, &start, &act_draft, 3_100)
+        };
+        // Номер акта на телефоне — другой: до него там свой акт.
+        act(&mut sent_phone, &start, &phone_issue, 10_000, 3_200);
+        let phone_act = act_draft
+            .issue(
+                &sent_phone.all(),
+                0,
+                Some(&start.profile),
+                Some(None),
+                &start.client,
+                at(3_300),
+            )
+            .expect("выпущен");
+        if laptop_act.issue_print() == phone_act.issue_print()
+            || laptop_act.issue_print() < phone_act.issue_print()
+        {
+            continue;
+        }
+        sent_phone.update(&phone_act);
+        let (added, updated, unchanged, sent) = sent_phone.counts(&laptop.backup());
+        assert_eq!(
+            (added, updated, unchanged),
+            (2, 1, sent - 2),
+            "выпуски копии — развилками, акт базы перенесён: новых {added}, \
+             заменённых {updated}, без изменений {unchanged} из {sent}"
+        );
+        return;
+    }
+    panic!("за 400 попыток не вышло, чтобы проиграли оба выпуска копии");
+}
+
 /// Акт, который помнит свой выпуск (задача 177), прежнее правило «по
 /// присутствию» не трогает: акт по выпуску-победителю, сделанный на третьем
 /// устройстве и пришедший к проигравшему кодом без счёта, — со стороны,

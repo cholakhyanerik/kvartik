@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.295",
+      "date": "2026-12-16",
+      "hy": [
+        "Պատճենը վերականգնելուց և փոխանցման կոդն ընդունելուց հետո «Արդեն այստեղ էր, անփոփոխ» թիվն այլևս չի հաշվում այն գրառումները, որոնք իրականում ավելացել են, օրինակ՝ մյուս սարքից հաշվի երկրորդ թողարկումը կամ գրքի գրառումը, որից ֆայլը հեռացվել է։"
+      ],
+      "ru": [
+        "После восстановления копии и приёма кода передачи число «Уже было здесь, без изменений» больше не считает записи, которые на самом деле легли: например, второй выпуск счёта с другого устройства или запись книги, из которой убран файл."
+      ],
+      "en": [
+        "After restoring a backup or accepting a transfer code, the “Already here, unchanged” number no longer counts records that actually landed: for example, a second issue of an invoice from another device, or a ledger entry a file was removed from."
+      ]
+    },
+    {
       "version": "0.0.294",
       "date": "2026-12-16",
       "hy": [
@@ -272,25 +285,6 @@
         "In the ledger, income and expenses are tabs with their counts, rows sort by date and by amount, and the export for your accountant is in the “Export” menu above the ledger.",
         "In the office, the IE summary is a table, with those who need attention now at the top.",
         "Invoice and act PDFs use the new design’s colours: an indigo band at the top, number and table header, with the same layout and texts."
-      ]
-    },
-    {
-      "version": "0.0.275",
-      "date": "2026-12-12",
-      "hy": [
-        "Բոլոր էկրանների կոճակները, դաշտերը և քարտերը նոր դիզայնով են՝ փափուկ կլորացված անկյուններով։",
-        "«Հաշիվներ և ակտեր» ցանկում «Բոլորը», «Հաշիվներ», «Ակտեր» և «Սևագրեր» տեսքերն իրենց թվով են, իսկ «Կարգավիճակ», «Ժամանակահատված» և «Դասավորում» ընտրացանկերից ժամանակահատվածն ու դասավորումը ծրագիրը կհիշի։ «Հաշիվներ» և «Ակտեր» տեսքերում հիմա միայն թողարկվածներն են։",
-        "Համակարգչում ցանկն աղյուսակ է՝ դրամով գումարով և ՊԵԿ համակարգում հաշվարկային փաստաթղթի նշումով, իսկ հեռախոսում փաստաթղթի քարտի «Նշել, որ վճարվել է» և «PDF» կոճակները ներքևում են՝ մատի տակ։"
-      ],
-      "ru": [
-        "Кнопки, поля и карточки всех экранов\u00a0— в новом дизайне: мягко скруглённые углы вместо пилюль.",
-        "В списке счетов и актов виды «Все», «Счета», «Акты» и «Черновики»\u00a0— с числом у каждого, а в меню «Статус», «Период» и «Сортировка» период и порядок программа запомнит. «Счета» и «Акты»\u00a0— теперь только выпущенные.",
-        "На компьютере список\u00a0— таблицей с суммой в драмах и отметкой расчётного документа ՊԵԿ, а на телефоне в карточке документа «Отметить, что оплачен» и «PDF»\u00a0— внизу, под пальцем."
-      ],
-      "en": [
-        "Buttons, fields and cards on every screen now follow the new design: softly rounded corners instead of pills.",
-        "In the invoices and acts list, the “All”, “Invoices”, “Acts” and “Drafts” views show their counts, and from the “Status”, “Period” and “Sort” menus the program remembers the period and the order. “Invoices” and “Acts” now list only issued documents.",
-        "On a computer the list is a table with the amount in drams and the SRC (ՊԵԿ) settlement document mark, and on a phone “Mark as paid” and “PDF” sit at the bottom of the document card, under your thumb."
       ]
     }
   ]

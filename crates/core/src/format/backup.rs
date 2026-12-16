@@ -1840,6 +1840,18 @@ impl Merge<'_> {
     pub const fn unchanged(&self) -> usize {
         self.unchanged
     }
+
+    /// Запись, которую слияние всё же меняет после основного прохода
+    /// (перенос акта, уборка файла из записи книги), — одна «заменённая».
+    /// `counted` — запись копии, уже посчитанная «без изменений»: она не
+    /// считается дважды, и итог восстановления не говорит «уже было здесь»
+    /// о том, что легло (ревью refuter 0.0.294).
+    fn recount(&mut self, counted: bool) {
+        if counted {
+            self.unchanged = self.unchanged.saturating_sub(1);
+        }
+        self.updated += 1;
+    }
 }
 
 /// Что принесла копия: все записи базы того устройства или только часть.
@@ -1943,7 +1955,13 @@ pub fn merge<'a, 'b>(
                         theirs_forked: !incoming_stays,
                     });
                     forks.push(fork);
-                    incoming_stays.then_some(Cow::Borrowed(entry))
+                    if !incoming_stays {
+                        // Пришедший выпуск ложится развилкой, и его посчитает
+                        // `lay_fork`, — а не ещё и «без изменений» (ревью
+                        // refuter 0.0.294: с 0.0.285 он считался дважды).
+                        continue;
+                    }
+                    Some(Cow::Borrowed(entry))
                 }
                 Issues::Fields => chosen(kinds, &stored, entry, &files),
             },
@@ -1968,12 +1986,21 @@ pub fn merge<'a, 'b>(
     // без файлов, и объединение списков, легшее раньше, оставило бы убранный
     // файл в записи у одного устройства. Копия несёт и то, и другое, и здесь
     // ей делать нечего.
+    let mut operations: Option<BTreeSet<RecordId>> = None;
     for entry in incoming
         .iter()
         .filter(|entry| entry.kind == Attachment::KIND && entry.meta.is_deleted())
     {
         if let Some(owner) = owner_of(entry) {
-            drop_file(kinds, owner, entry, &existing, &files, &mut merge);
+            let operations = operations.get_or_insert_with(|| {
+                incoming
+                    .iter()
+                    .filter(|entry| entry.kind == Operation::KIND)
+                    .map(|entry| entry.meta.id())
+                    .collect()
+            });
+            let counted = operations.contains(&owner);
+            drop_file(kinds, owner, counted, entry, &existing, &files, &mut merge);
         }
     }
     Ok(merge)
@@ -1994,10 +2021,11 @@ fn owner_of(entry: &Entry) -> Option<RecordId> {
 /// Файл `file` — из списка записи книги `owner` в слиянии `merge`: из уже
 /// записанной слиянием или из базы. Моменты записи не трогаются — так её
 /// записало то устройство, где файл убрали. Нет записи, она не читается или
-/// файла в ней нет — ничего.
+/// файла в ней нет — ничего. `counted` — запись книги пришла и копией.
 fn drop_file(
     kinds: &[Kind],
     owner: RecordId,
+    counted: bool,
     entry: &Entry,
     existing: &BTreeMap<(&str, &str), Raw<'_>>,
     files: &KnownFiles<'_, '_>,
@@ -2029,7 +2057,7 @@ fn drop_file(
     match written {
         Some(at) => merge.writes[at] = Cow::Owned(pruned),
         None => {
-            merge.updated += 1;
+            merge.recount(counted);
             merge.writes.push(Cow::Owned(pruned));
         }
     }
@@ -2240,9 +2268,14 @@ fn place_acts(
             .map(|entry| entry.meta.id())
             .collect()
     };
-    // Записи, которые слияние уже посчитало: пришедшие и развилки. Такая,
-    // если её нет среди записей слияния, посчитана «без изменений».
+    // Записи, которые слияние уже посчитало: пришедшие — кроме выпусков,
+    // лёгших развилкой (их считает `lay_fork` под идентификатором развилки), —
+    // и развилки. Такая, если её нет среди записей слияния, посчитана «без
+    // изменений».
     let mut counted = documents_in(incoming);
+    for twin in twins.iter().filter(|twin| twin.theirs_forked) {
+        counted.remove(&twin.draft);
+    }
     counted.extend(twins.iter().map(|twin| twin.fork));
     // Черновики, у которых этим слиянием есть развилка.
     let mut drafts: BTreeSet<RecordId> = twins.iter().map(|twin| twin.draft).collect();
@@ -2338,10 +2371,7 @@ fn place_acts(
         match in_writes(merge, id) {
             Some(at) => merge.writes[at] = Cow::Owned(rebased),
             None => {
-                if counted.contains(&id) {
-                    merge.unchanged = merge.unchanged.saturating_sub(1);
-                }
-                merge.updated += 1;
+                merge.recount(counted.contains(&id));
                 merge.writes.push(Cow::Owned(rebased));
             }
         }
