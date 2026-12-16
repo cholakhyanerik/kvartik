@@ -1438,6 +1438,7 @@ async fn closing_goes_by_steps_and_ends_in_a_summary() {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     };
     // Выпущен без отметки ՊԵԿ — и черновик того же квартала.
     let issued = Document::create(invoice(previous.first_day()), now)
@@ -1722,6 +1723,7 @@ async fn the_tax_payment_is_marked_and_unmarked() {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     };
     let issue = |service: Date| {
         Document::create(invoice(service), now)
@@ -2014,6 +2016,7 @@ async fn a_quarter_closed_before_marks_is_reminded_calmly() {
                 rate: None,
                 activity: None,
                 income_kind: None,
+                basis_issue: None,
             },
             now,
         )

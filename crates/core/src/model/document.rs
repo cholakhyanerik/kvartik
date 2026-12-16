@@ -249,6 +249,64 @@ pub struct DocumentData {
     /// Строка налога дохода, если она не та, что у кода
     /// ([`IncomeKind::OF_INCOME`]); `None` — по коду. В PDF её нет.
     pub income_kind: Option<IncomeKind>,
+    /// Выпуск счёта, по которому сделан акт (задача 177, решение человека
+    /// 2026-12-15): отпечаток счёта-основания ([`Document::issue_print`]) на
+    /// час, когда делали акт ([`Document::act_data`]). Черновик, выпущенный
+    /// на двух устройствах, — два выпуска под одним идентификатором, и по
+    /// отпечатку слияние относит акт к своему выпуску, где бы ни лежала
+    /// развилка и кто бы ни начал обмен (`backup::place_acts`), а не угадывает
+    /// по присутствию. У счёта и у акта, сделанного до 0.0.294, — `None`,
+    /// и ключа в данных нет: байты и отпечаток таких документов прежние.
+    /// Правки у поля нет — оно входит в отпечаток самого акта, и правка
+    /// раздвоила бы его (`pitfalls/core.md`); основание у такого акта в
+    /// отпечаток не входит — его переносит слияние.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basis_issue: Option<IssuePrint>,
+}
+
+/// Отпечаток выпуска документа ([`Document::issue_print`]) — в данных
+/// строкой из 64 шестнадцатеричных цифр строчными буквами (задача 177):
+/// массив из 32 чисел читался бы в копии хуже, а другой записи того же
+/// отпечатка разбор не примет.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct IssuePrint(pub [u8; 32]);
+
+impl Serialize for IssuePrint {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut text = String::with_capacity(64);
+        for byte in self.0 {
+            text.push_str(&format!("{byte:02x}"));
+        }
+        serializer.serialize_str(&text)
+    }
+}
+
+impl<'de> Deserialize<'de> for IssuePrint {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::parse(&text)
+            .ok_or_else(|| de::Error::custom("отпечаток выпуска — не 64 шестнадцатеричные цифры"))
+    }
+}
+
+impl IssuePrint {
+    /// Отпечаток из 64 шестнадцатеричных цифр строчными буквами; иначе — `None`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let bytes = text.as_bytes();
+        if bytes.len() != 64 {
+            return None;
+        }
+        let digit = |c: u8| match c {
+            b'0'..=b'9' => Some(c - b'0'),
+            b'a'..=b'f' => Some(c - b'a' + 10),
+            _ => None,
+        };
+        let mut print = [0_u8; 32];
+        for (at, [high, low]) in bytes.as_chunks::<2>().0.iter().enumerate() {
+            print[at] = digit(*high)? << 4 | digit(*low)?;
+        }
+        Some(Self(print))
+    }
 }
 
 /// Поля документа, как они лежат в данных, — до проверки.
@@ -276,6 +334,10 @@ struct DocumentDataFields {
     /// по коду.
     #[serde(default)]
     income_kind: Option<IncomeKind>,
+    /// С версии формата 35 (задача 177): у акта прошлых версий выпуска
+    /// основания нет — слияние относит его по присутствию, как раньше.
+    #[serde(default)]
+    basis_issue: Option<IssuePrint>,
 }
 
 /// Почему документ или команда над ним не приняты.
@@ -375,7 +437,13 @@ impl DocumentData {
             }
         }
         match self.kind {
-            DocKind::Invoice if self.basis.is_some() => return Err(DocError::WrongKind),
+            DocKind::Invoice if self.basis.is_some() || self.basis_issue.is_some() => {
+                return Err(DocError::WrongKind);
+            }
+            // Выпуск основания — только вместе с основанием (задача 177).
+            DocKind::Act if self.basis_issue.is_some() && self.basis.is_none() => {
+                return Err(DocError::WrongKind);
+            }
             DocKind::Invoice if self.due.is_some_and(|due| due < self.date) => {
                 return Err(DocError::DueBeforeDate);
             }
@@ -453,6 +521,7 @@ impl<'de> Deserialize<'de> for DocumentData {
             rate,
             activity,
             income_kind,
+            basis_issue,
         } = DocumentDataFields::deserialize(deserializer)?;
         let data = Self {
             kind,
@@ -468,6 +537,7 @@ impl<'de> Deserialize<'de> for DocumentData {
             rate,
             activity,
             income_kind,
+            basis_issue,
         };
         data.check()
             .map_err(|error| de::Error::custom(format!("документ не годится: {error:?}")))?;
@@ -1022,16 +1092,29 @@ impl Document {
         if unreadable > 0 {
             return Err(DocError::NumbersUnknown);
         }
-        let basis = self
-            .data
-            .basis
-            .and_then(|basis| documents.iter().find(|known| known.id() == basis));
+        // Акт, который помнит свой выпуск (задача 177), — к нему, даже если
+        // форма открыта до того, как выпуск лёг развилкой: слияние переносит
+        // акты, которые уже есть, а этот появится после него (ревью
+        // reviewer-data 0.0.294).
+        let basis_id = self.data.basis.map(|basis| match self.data.basis_issue {
+            Some(print) => {
+                let fork = Self::twin_id(basis, &print.0);
+                if documents.iter().any(|known| known.id() == fork) {
+                    fork
+                } else {
+                    basis
+                }
+            }
+            None => basis,
+        });
+        let basis = basis_id.and_then(|basis| documents.iter().find(|known| known.id() == basis));
         if let Some(invoice) = basis {
             self.fits(invoice, documents)?;
         }
         let number = Self::next_number(documents, self.data.kind, self.data.date.year())
             .ok_or(DocError::NumbersExhausted)?;
         let mut document = self.clone();
+        document.data.basis = basis_id;
         document.meta.touch(now);
         document.issued = Some(Issued {
             number,
@@ -1135,12 +1218,21 @@ impl Document {
     /// документ, и сливается по полям; с разными — два документа
     /// ([`Self::forked`]). `None` — черновик. Договор между версиями, как
     /// [`Received::legacy_id`]: держит тест `the_twin_id_is_pinned`.
+    ///
+    /// У акта, который помнит свой выпуск (`basis_issue`, задача 177), нет
+    /// в отпечатке и основания: слияние переносит его на развилку
+    /// (`backup::place_acts`) после того, как решило, сколько у акта
+    /// выпусков, — и с основанием в отпечатке развилка акта, сделанная до
+    /// переноса, на другом устройстве вышла бы третьим документом (ревью
+    /// reviewer-data 0.0.294). Какой выпуск — записано в `basis_issue`, а он
+    /// в отпечатке есть. У актов до 0.0.294 основание в отпечатке — как было.
     pub fn issue_print(&self) -> Option<[u8; 32]> {
         let issued = self.issued.as_ref()?;
         let data = DocumentData {
             rate: None,
             activity: None,
             income_kind: None,
+            basis: self.data.basis.filter(|_| self.data.basis_issue.is_none()),
             ..self.data.clone()
         };
         let text = serde_json::to_string(&(issued, &data))
@@ -1215,6 +1307,21 @@ impl Document {
             && self.data.basis != other.data.basis
             && without_basis(self).is_some()
             && without_basis(self) == without_basis(other)
+    }
+
+    /// Лежит ли этот акт на том выпуске счёта, по которому его сделали
+    /// (задача 177): основание среди `documents`, и его отпечаток — тот, что
+    /// акт помнит (`basis_issue`). Тогда карточке не о чем предупреждать.
+    /// Нет — акт до 0.0.294, без записи о выпуске, или его выпуск сюда ещё
+    /// не пришёл, а под основанием другой (ревью reviewer-data 0.0.294).
+    pub fn basis_known(&self, documents: &[Document]) -> bool {
+        let (Some(basis), Some(print)) = (self.data.basis, self.data.basis_issue) else {
+            return false;
+        };
+        documents
+            .iter()
+            .find(|known| known.id() == basis)
+            .is_some_and(|invoice| invoice.issue_print() == Some(print.0))
     }
 
     /// Выпуски одного черновика — документ `id` и его развилки
@@ -1560,7 +1667,9 @@ impl Document {
 
     /// Данные акта по этому счёту — «акт из счёта одним нажатием»: тот же
     /// клиент, язык, валюта, строки, дата оказания услуги и курс для неё,
-    /// дата акта — `today`, основание — этот счёт.
+    /// дата акта — `today`, основание — этот счёт, а выпуск основания — его
+    /// отпечаток (задача 177): по нему слияние двух выпусков счёта отнесёт
+    /// акт к тому, по которому его сделали.
     pub fn act_data(&self, today: Date) -> Result<DocumentData, DocError> {
         self.must_be_invoice()?;
         if self.annulled.is_some() {
@@ -1572,6 +1681,7 @@ impl Document {
             due: None,
             basis: Some(self.id()),
             recurring: None,
+            basis_issue: self.issue_print().map(IssuePrint),
             ..self.data.clone()
         })
     }

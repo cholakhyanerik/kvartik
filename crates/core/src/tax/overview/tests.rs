@@ -404,6 +404,7 @@ fn invoice(client: &Client, currency: Currency, price: i64, due: Date) -> Docume
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     };
     Document::create(data, at(2_000))
         .expect("черновик")

@@ -44,6 +44,7 @@ fn invoice(client: &Client, price: i64) -> DocumentData {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 

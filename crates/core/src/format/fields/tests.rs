@@ -67,6 +67,7 @@ fn data(client: &Client, text: &str) -> DocumentData {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 

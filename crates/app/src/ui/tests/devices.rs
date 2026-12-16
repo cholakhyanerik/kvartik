@@ -11,7 +11,7 @@ use kvartik_core::model::activity::ActivityCode;
 use kvartik_core::model::attachment::FileKind;
 use kvartik_core::model::client::Client;
 use kvartik_core::model::date::Date;
-use kvartik_core::model::document::{DocKind, Document, DocumentData, Item};
+use kvartik_core::model::document::{DocKind, Document, DocumentData, IssuePrint, Item};
 use kvartik_core::model::ledger::{Cost, Flow, Nature, Operation, OperationData, Proof};
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::profile::Profile;
@@ -35,6 +35,17 @@ fn text(host: &HtmlElement, selector: &str) -> String {
         .ok()
         .flatten()
         .and_then(|found| found.text_content())
+        .unwrap_or_default()
+}
+
+/// Текст открытой карточки документа: шапка `.doc-card` и слова рядом
+/// с ней — у них один родитель.
+fn card_text(host: &HtmlElement) -> String {
+    host.query_selector(".doc-card")
+        .ok()
+        .flatten()
+        .and_then(|card| card.parent_element())
+        .and_then(|pane| pane.text_content())
         .unwrap_or_default()
 }
 
@@ -65,6 +76,7 @@ fn invoice_data(client: &Client, date: Date, price: i64) -> DocumentData {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 
@@ -108,8 +120,10 @@ fn named(lang: Lang, document: &Document) -> String {
 /// списком — «выпущен дважды» со ссылками на оба выпуска; в карточке
 /// каждого — слова и ссылка на другой; в карточке акта по такому счёту —
 /// что счёт-основание выпущен дважды, со ссылками на оба (решение человека
-/// 2026-12-14: основание не переносится, а называется). Лишний аннулирован —
-/// слов нет.
+/// 2026-12-14: основание не переносится, а называется). Это — у актов
+/// прежних версий, без записи о выпуске; акт, который помнит свой выпуск
+/// (задача 177), на нём — без слов, а не на нём (его выпуск сюда ещё не
+/// пришёл) — с теми же словами. Лишний аннулирован — слов нет.
 #[wasm_bindgen_test]
 async fn two_issues_of_one_draft_are_named_with_their_cards() {
     let client = fresh_base_with_client().await;
@@ -121,16 +135,41 @@ async fn two_issues_of_one_draft_are_named_with_their_cards() {
         &issued(invoice_data(&client, today, 200_000), &[], &client),
         &first,
     );
+    // Акты прежних версий — без записи о выпуске (до 0.0.294).
     let mut act_data = first.act_data(today).expect("акт по счёту");
-    act_data.items[0].price = 100_000;
+    act_data.items[0].price = 40_000;
+    act_data.basis_issue = None;
     let act = issued(act_data, &[first.clone(), second.clone()], &client);
     // Акт по развилке — так его кладёт слияние, перенося акт, пришедший
     // только со стороны второго выпуска (решение человека 2026-12-15).
     let mut fork_act_data = second.act_data(today).expect("акт по развилке");
     fork_act_data.items[0].price = 50_000;
+    fork_act_data.basis_issue = None;
     let fork_act = issued(
         fork_act_data,
         &[first.clone(), second.clone(), act.clone()],
+        &client,
+    );
+    // Акты, которые помнят свой выпуск: на нём и не на нём.
+    let mut exact_data = first.act_data(today).expect("акт по счёту");
+    exact_data.items[0].price = 30_000;
+    let exact = issued(
+        exact_data,
+        &[first.clone(), second.clone(), act.clone(), fork_act.clone()],
+        &client,
+    );
+    let mut astray_data = first.act_data(today).expect("акт по счёту");
+    astray_data.items[0].price = 20_000;
+    astray_data.basis_issue = Some(IssuePrint([7; 32]));
+    let astray = issued(
+        astray_data,
+        &[
+            first.clone(),
+            second.clone(),
+            act.clone(),
+            fork_act.clone(),
+            exact.clone(),
+        ],
         &client,
     );
     let mut writes = Writes::default();
@@ -138,6 +177,8 @@ async fn two_issues_of_one_draft_are_named_with_their_cards() {
     writes.insert(&second);
     writes.insert(&act);
     writes.insert(&fork_act);
+    writes.insert(&exact);
+    writes.insert(&astray);
     commit(writes).await;
 
     let mut wrong = Vec::new();
@@ -169,6 +210,38 @@ async fn two_issues_of_one_draft_are_named_with_their_cards() {
     .await;
     if !twice_gone {
         wrong.push("в карточке акта по развилке — «мог быть сделан по другому»".to_owned());
+    }
+    // Акт на своём выпуске (задача 177) — без осторожных слов, а не на своём —
+    // с ними: карточка сверяет отпечаток выпуска под основанием.
+    let act_title = |act: &Document| {
+        let number = act.number().map(|n| n.to_string()).unwrap_or_default();
+        fill(t(lang, Key::DocNumbered), &[t(lang, Key::KindAct), &number])
+    };
+    set_hash(&Screen::Document(exact.id()).href());
+    let quiet = super::documents::wait_until(|| {
+        let card = card_text(&host);
+        card.contains(&act_title(&exact))
+            && !card.contains(t(lang, Key::DocBasisTwice))
+            && !card.contains(t(lang, Key::DocBasisFork))
+    })
+    .await;
+    if !quiet {
+        wrong.push(format!(
+            "акт на своём выпуске — с осторожными словами: «{}»",
+            card_text(&host)
+        ));
+    }
+    set_hash(&Screen::Document(astray.id()).href());
+    let warned = super::documents::wait_until(|| {
+        let card = card_text(&host);
+        card.contains(&act_title(&astray)) && card.contains(t(lang, Key::DocBasisTwice))
+    })
+    .await;
+    if !warned {
+        wrong.push(format!(
+            "акт не на своём выпуске — без слов: «{}»",
+            card_text(&host)
+        ));
     }
     // И на экране налога квартала выпусков — там, где виден доход: квартал
     // «Дальше», пока не встанут слова (экран открывается кварталом к уплате).

@@ -116,9 +116,17 @@ pub(super) fn DocCard(
         })
     });
     let basis_id = data.basis;
+    // Акт, который помнит свой выпуск (задача 177) и лежит на нём, связан
+    // с ним точно: осторожных слов «мог быть сделан по другому» у него нет,
+    // а о двух выпусках счёта говорят карточки самих выпусков и список
+    // документов. Его выпуск сюда ещё не пришёл — слова прежние.
+    let linked = document.clone();
     let basis_twins = Memo::new(move |_| {
         basis_id.map_or_else(Vec::new, |basis| {
             documents.with(|list, _, _| {
+                if linked.basis_known(list) {
+                    return Vec::new();
+                }
                 Document::twins_of(list, basis)
                     .into_iter()
                     .cloned()

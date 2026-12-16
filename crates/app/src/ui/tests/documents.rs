@@ -355,6 +355,24 @@ async fn invoice_flow(host: &HtmlElement, client: &Client, lang: Lang, today: Da
     if !wait_for(host, &basis).await {
         wrong.push("у акта не названо основание".to_owned());
     }
+    // Акт помнит выпуск счёта, по которому сделан (задача 177): форма акта
+    // донесла отпечаток счёта-основания до выпуска.
+    let (documents, _) = stored().await;
+    let made = documents
+        .iter()
+        .find(|document| document.data().kind == DocKind::Act && document.issued().is_some());
+    let from = made.and_then(|act| {
+        documents
+            .iter()
+            .find(|document| Some(document.id()) == act.data().basis)
+    });
+    match (made, from.and_then(Document::issue_print)) {
+        (Some(act), Some(print)) if act.data().basis_issue.map(|issue| issue.0) == Some(print) => {}
+        (act, print) => wrong.push(format!(
+            "акт не помнит выпуск счёта: {:?} против {print:?}",
+            act.map(|act| act.data().basis_issue)
+        )),
+    }
     sign_flow(host, lang, today, &mut wrong).await;
     close(&mut wrong);
     sleep(100).await;
@@ -784,6 +802,7 @@ async fn a_repeating_invoice_appears_when_the_app_opens() {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     };
     let source = Document::create(data, now)
         .expect("черновик")
@@ -881,6 +900,7 @@ async fn a_device_without_issuing_keeps_drafts_and_names_repeated_numbers() {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     };
     // Каждое устройство выпустило свой первый счёт: номера одинаковые.
     let issue = || {
@@ -1136,6 +1156,7 @@ async fn documents_are_found_opened_and_marked_paid() {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     };
     let issue = |kind: DocKind, price: i64, before: &[Document]| {
         Document::create(data(kind, price), now)
@@ -1731,6 +1752,7 @@ pub(super) fn invoice_data(client: &Client) -> DocumentData {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 
@@ -3082,6 +3104,7 @@ async fn settlement_file_is_given_for_services() {
             rate: None,
             activity: Some(activity),
             income_kind: None,
+            basis_issue: None,
         };
         Document::create(data_of, now)
             .expect("черновик")

@@ -70,6 +70,7 @@ fn invoice(client: &Client, currency: Currency, service: Date) -> DocumentData {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 

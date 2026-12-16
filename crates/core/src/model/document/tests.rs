@@ -696,6 +696,7 @@ fn data(kind: DocKind, client: &Client, date: Date) -> DocumentData {
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 
@@ -1526,6 +1527,8 @@ fn act_from_an_invoice() {
         (client.id(), Lang::Am, Currency::Amd)
     );
     assert_eq!(act.items, invoice.data().items);
+    // Выпуск основания — отпечаток этого счёта (задача 177).
+    assert_eq!(act.basis_issue.map(|print| print.0), invoice.issue_print());
     assert!(act.check().is_ok());
 
     let draft =
@@ -1536,6 +1539,104 @@ fn act_from_an_invoice() {
         .expect("выпущен")
         .expect("аннулирован");
     assert_eq!(annulled.act_data(today), Err(DocError::Annulled));
+}
+
+/// Выпуск основания акта (задача 177) — в данных 64 шестнадцатеричными
+/// цифрами строчными, без ключа у документа без него: байты счёта и акта
+/// прежних версий те же (`data_shape_is_pinned`). Другая запись отпечатка
+/// и поле не у того документа — порча, а не значение: у счёта выпуска
+/// основания нет, у акта — только вместе с основанием.
+#[test]
+fn the_basis_issue_is_written_and_checked() {
+    let client = client();
+    let invoice = issued(DocKind::Invoice, &client, day(2026, 10, 1), &[]);
+    let act = invoice.act_data(day(2026, 10, 13)).expect("акт");
+    let print = act.basis_issue.expect("выпуск основания");
+    let text = serde_json::to_string(&act).expect("пишется");
+    let hex: String = print.0.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert!(
+        text.ends_with(&format!(r#","basis_issue":"{hex}"}}"#)),
+        "{text}"
+    );
+    assert_eq!(
+        serde_json::from_str::<DocumentData>(&text).ok(),
+        Some(act.clone())
+    );
+    let invoice_text = serde_json::to_string(invoice.data()).expect("пишется");
+    assert!(!invoice_text.contains("basis_issue"), "{invoice_text}");
+    for spoiled in [
+        hex.to_uppercase(),
+        hex[..62].to_owned(),
+        format!("{hex}00"),
+        hex.replacen(&hex[..1], "g", 1),
+    ] {
+        let bad = text.replace(&hex, &spoiled);
+        assert!(
+            serde_json::from_str::<DocumentData>(&bad).is_err(),
+            "принят отпечаток {spoiled}"
+        );
+    }
+    let mut on_invoice = invoice.data().clone();
+    on_invoice.basis_issue = Some(print);
+    assert_eq!(on_invoice.check(), Err(DocError::WrongKind));
+    let mut without_basis = act.clone();
+    without_basis.basis = None;
+    assert_eq!(without_basis.check(), Err(DocError::WrongKind));
+    without_basis.basis_issue = None;
+    assert_eq!(without_basis.check(), Ok(()));
+}
+
+/// Акт, который помнит свой выпуск (задача 177), выпускается к нему, даже
+/// если форма открыта до того, как выпуск лёг развилкой, а под черновиком
+/// теперь другой (ревью reviewer-data 0.0.294, находка 2в): слияние относит
+/// акты, которые уже есть, а этот появляется после него. Отпечаток такого
+/// акта не берёт основания — перенос не делает его другим выпуском, — а у
+/// акта без записи о выпуске берёт, как до 0.0.294 (находка 1). Лежит ли
+/// акт на своём выпуске, знает `basis_known`: на нём карточке не о чем
+/// предупреждать.
+#[test]
+fn a_printed_act_goes_to_its_issue() {
+    let client = client();
+    let invoice = issued(DocKind::Invoice, &client, day(2026, 10, 1), &[]);
+    let draft = Document::create(invoice.act_data(day(2026, 10, 13)).expect("акт"), at(5_000))
+        .expect("черновик акта");
+    // Под черновиком счёта — выпуск другого устройства, а этот — развилкой.
+    let mut other = invoice.clone();
+    other.data.items[0].price += 1;
+    let fork = invoice.forked(invoice.id()).expect("развилка");
+    let issue = |documents: &[Document]| {
+        draft
+            .issue(
+                documents,
+                0,
+                Some(&profile()),
+                Some(None),
+                &client,
+                at(6_000),
+            )
+            .expect("выпускается")
+    };
+    let both = [other.clone(), fork.clone()];
+    let act = issue(&both);
+    assert_eq!(act.data().basis, Some(fork.id()), "акт не у своего выпуска");
+    assert!(act.basis_known(&both));
+    // Развилки здесь ещё нет — акт под черновиком, и карточка предупреждает.
+    let alone = [other.clone()];
+    let waiting = issue(&alone);
+    assert_eq!(waiting.data().basis, Some(invoice.id()));
+    assert!(!waiting.basis_known(&alone));
+    assert!(waiting.basis_known(std::slice::from_ref(&invoice)));
+    // Отпечаток — без основания у акта с выпуском и с ним у прежнего.
+    assert_eq!(act.issue_print(), waiting.issue_print());
+    let mut old = waiting.clone();
+    old.data.basis_issue = None;
+    let mut old_moved = old.clone();
+    old_moved.data.basis = Some(fork.id());
+    assert_ne!(old.issue_print(), old_moved.issue_print());
+    assert!(
+        !old.basis_known(std::slice::from_ref(&invoice)),
+        "у прежнего акта выпуск неизвестен"
+    );
 }
 
 /// Акты-этапы (задача 84): по счёту выпускаются акты на его части, пока

@@ -1213,6 +1213,7 @@ fn issued_documents_are_counted_by_their_numbers() {
                 rate: None,
                 activity: None,
                 income_kind: None,
+                basis_issue: None,
             },
             at(1_000),
         )

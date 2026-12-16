@@ -44,6 +44,9 @@ pub(super) struct Form {
     income_kind: RwSignal<Option<IncomeKind>>,
     items: RwSignal<Vec<ItemRow>>,
     basis: Option<RecordId>,
+    /// Выпуск основания акта (задача 177) — из данных, как основание:
+    /// форма его не правит, а сохранённый черновик несёт его к выпуску.
+    basis_issue: Option<kvartik_core::model::document::IssuePrint>,
     recurring: Option<RecordId>,
     /// Ключ следующей строки: у строки он свой до конца формы, и `For` не
     /// путает строки после удаления соседней.
@@ -84,6 +87,7 @@ impl Form {
             income_kind: RwSignal::new(data.and_then(|d| d.income_kind)),
             items: RwSignal::new(Vec::new()),
             basis: data.and_then(|d| d.basis),
+            basis_issue: data.and_then(|d| d.basis_issue),
             recurring: data.and_then(|d| d.recurring),
             next_row: StoredValue::new(0),
             tried: RwSignal::new(false),
@@ -183,6 +187,7 @@ impl Form {
             rate: None,
             activity: self.activity.get_untracked(),
             income_kind: self.income_kind.get_untracked(),
+            basis_issue: self.basis_issue,
         };
         // Доходу со своей строкой код не нужен (`tax::turnover`).
         if needed && data.activity.is_none() && data.income_kind.is_none() {

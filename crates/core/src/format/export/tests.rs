@@ -343,6 +343,7 @@ fn invoice_data(client: &Client, date: Date, service: Date) -> DocumentData {
         ),
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 

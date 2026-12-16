@@ -127,7 +127,7 @@ use crate::license::{License, OfficeLicense};
 use crate::model::attachment::Attachment;
 use crate::model::client::Client;
 use crate::model::date::Date;
-use crate::model::document::Document;
+use crate::model::document::{DocKind, Document};
 use crate::model::ledger::{Operation, OperationData};
 use crate::model::logo::{IssuedLogo, Logo};
 use crate::model::office::Ip;
@@ -1962,6 +1962,7 @@ pub fn merge<'a, 'b>(
         lay_fork(kinds, fork, &existing, &files, &mut merge)?;
     }
     rebase_acts(kinds, incoming, &existing, &twins, scope, &mut merge)?;
+    place_acts(kinds, incoming, &existing, &twins, &mut merge)?;
     // Убранный файл — и из списка своей записи книги (задача 174): код файлов
     // несёт метку удаления файла без записи книги, а код изменений — запись
     // без файлов, и объединение списков, легшее раньше, оставило бы убранный
@@ -2118,7 +2119,9 @@ struct Twin {
 /// `fields::APART`). Наверняка «по присутствию» происхождения не узнать:
 /// акт, пересланный третьим устройством кодом «с дня» без счёта, или
 /// старая копия без акта дают ложный перенос — поэтому карточка говорит
-/// осторожно (`Key::DocBasisFork`; ревью reviewer-data 0.0.286).
+/// осторожно (`Key::DocBasisFork`; ревью reviewer-data 0.0.286). Акт,
+/// который помнит свой выпуск (`basis_issue`, с 0.0.294), этим правилом не
+/// трогается — его относит [`place_acts`] точно.
 fn rebase_acts(
     kinds: &[Kind],
     incoming: &[Entry],
@@ -2140,10 +2143,11 @@ fn rebase_acts(
         // идёт внутри транзакции записи, где паузы быть не может (Правило 6).
         let marker = format!(r#""basis":"{}""#, twin.draft);
         if twin.theirs_forked {
-            for entry in incoming
-                .iter()
-                .filter(|entry| entry.kind == Document::KIND && entry.record().contains(&marker))
-            {
+            for entry in incoming.iter().filter(|entry| {
+                entry.kind == Document::KIND
+                    && entry.record().contains(&marker)
+                    && !entry.record().contains(PRINTED)
+            }) {
                 let id = entry.meta.id().to_string();
                 if existing.contains_key(&(Document::KIND, id.as_str())) {
                     continue;
@@ -2163,7 +2167,10 @@ fn rebase_acts(
             }
         } else if scope == Scope::Whole {
             for raw in existing.values().filter(|raw| {
-                raw.kind == Document::KIND && raw.text.is_some_and(|text| text.contains(&marker))
+                raw.kind == Document::KIND
+                    && raw
+                        .text
+                        .is_some_and(|text| text.contains(&marker) && !text.contains(PRINTED))
             }) {
                 if RecordId::parse(raw.id).is_some_and(|id| incoming_documents.contains(&id)) {
                     continue;
@@ -2177,6 +2184,165 @@ fn rebase_acts(
                     merge.updated += 1;
                     merge.writes.push(Cow::Owned(rebased));
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Ключ выпуска основания в данных акта (задача 177): по нему акты
+/// с записанным выпуском узнаются строкой, без разбора (`rebase_acts`,
+/// [`place_acts`]).
+const PRINTED: &str = r#""basis_issue":""#;
+
+/// Ключ развилки в записи документа (задача 174): по нему развилка,
+/// пришедшая готовой записью, узнаётся строкой ([`place_acts`]).
+const FORKED: &str = r#""twin":""#;
+
+/// Акты, которые помнят свой выпуск (`DocumentData::basis_issue`, задача
+/// 177, решение человека 2026-12-15), — к нему: у акта с основанием `B`
+/// и отпечатком `p` выпуск — развилка `Document::twin_id(B, p)`, когда она
+/// есть в базе или легла этим слиянием (её идентификатор выведен из тех же
+/// `B` и `p`, и каждое устройство придёт к ней само); нет её — под `B`
+/// тот самый выпуск или другой сюда ещё не пришёл, и акт остаётся. Ни
+/// присутствие, ни охват копии или кода тут не нужны: какой выпуск, записано
+/// в самом акте.
+///
+/// Смотрит каждый акт с отпечатком, который может стоять не на месте после
+/// этого слияния: слитые им — и развилки актов, уложенные `lay_fork`, — акты
+/// копии, в том числе пришедшие без своего счёта к развилке, лёгшей раньше,
+/// и акты базы по черновикам, у которых развилка появилась сейчас: сделанная
+/// этим слиянием (`twins`) или пришедшая готовой записью (код «с дня» от
+/// устройства, которое сделало её само). Остальные акты базы отнесены, когда
+/// ложилась их развилка, а новый акт к развилке, которая уже здесь, относит
+/// выпуск (`Document::issue`; ревью reviewer-data 0.0.294). Перенос — тот же,
+/// что у прежнего правила ([`Document::rebased`], `rebased_act`): каждое
+/// устройство делает ту же запись байт в байт; отпечаток акта с выпуском
+/// основания не берёт (`Document::issue_print`), и перенос не делает из акта
+/// второй выпуск.
+fn place_acts(
+    kinds: &[Kind],
+    incoming: &[Entry],
+    existing: &BTreeMap<(&str, &str), Raw<'_>>,
+    twins: &[Twin],
+    merge: &mut Merge<'_>,
+) -> Result<(), FormatError> {
+    let in_writes = |merge: &Merge<'_>, id: RecordId| {
+        merge
+            .writes
+            .iter()
+            .position(|write| write.kind == Document::KIND && write.meta.id() == id)
+    };
+    let documents_in = |entries: &[Entry]| -> BTreeSet<RecordId> {
+        entries
+            .iter()
+            .filter(|entry| entry.kind == Document::KIND)
+            .map(|entry| entry.meta.id())
+            .collect()
+    };
+    // Записи, которые слияние уже посчитало: пришедшие и развилки. Такая,
+    // если её нет среди записей слияния, посчитана «без изменений».
+    let mut counted = documents_in(incoming);
+    counted.extend(twins.iter().map(|twin| twin.fork));
+    // Черновики, у которых этим слиянием есть развилка.
+    let mut drafts: BTreeSet<RecordId> = twins.iter().map(|twin| twin.draft).collect();
+    for entry in incoming
+        .iter()
+        .filter(|entry| entry.kind == Document::KIND && entry.record().contains(FORKED))
+    {
+        if let Some(draft) = decode_record::<Document>(FORMAT_VERSION, entry.record())
+            .ok()
+            .and_then(|document| document.twin())
+        {
+            drafts.insert(draft);
+        }
+    }
+    // Нынешний вид каждого акта: слитый этим слиянием, иначе из базы, иначе
+    // пришедший.
+    let mut acts: Vec<Entry> = Vec::new();
+    let mut seen: BTreeSet<RecordId> = BTreeSet::new();
+    for write in merge
+        .writes
+        .iter()
+        .filter(|write| write.kind == Document::KIND && write.record().contains(PRINTED))
+    {
+        if seen.insert(write.meta.id()) {
+            acts.push(write.clone().into_owned());
+        }
+    }
+    for entry in incoming
+        .iter()
+        .filter(|entry| entry.kind == Document::KIND && entry.record().contains(PRINTED))
+    {
+        let id = entry.meta.id();
+        if !seen.insert(id) {
+            continue;
+        }
+        let text = id.to_string();
+        match existing.get(&(Document::KIND, text.as_str())) {
+            Some(&raw) => match read_stored(kinds, raw) {
+                Ok(stored) => acts.push(stored),
+                Err(FormatError::Newer { found }) => return Err(FormatError::Newer { found }),
+                Err(FormatError::Damaged(_)) => {}
+            },
+            None => acts.push(entry.clone()),
+        }
+    }
+    for draft in &drafts {
+        // Строкой, а не разбором, как у `rebase_acts`.
+        let marker = format!(r#""basis":"{draft}""#);
+        for raw in existing.values().filter(|raw| {
+            raw.kind == Document::KIND
+                && raw
+                    .text
+                    .is_some_and(|text| text.contains(&marker) && text.contains(PRINTED))
+        }) {
+            let Some(id) = RecordId::parse(raw.id) else {
+                continue;
+            };
+            if !seen.insert(id) {
+                continue;
+            }
+            match read_stored(kinds, *raw) {
+                Ok(stored) => acts.push(stored),
+                Err(FormatError::Newer { found }) => return Err(FormatError::Newer { found }),
+                Err(FormatError::Damaged(_)) => {}
+            }
+        }
+    }
+    for act in acts {
+        let Ok(document) = decode_record::<Document>(FORMAT_VERSION, act.record()) else {
+            continue;
+        };
+        let data = document.data();
+        let (DocKind::Act, Some(basis), Some(print)) = (data.kind, data.basis, data.basis_issue)
+        else {
+            continue;
+        };
+        let fork = Document::twin_id(basis, &print.0);
+        let fork_text = fork.to_string();
+        let present = in_writes(merge, fork).is_some()
+            || existing.contains_key(&(Document::KIND, fork_text.as_str()));
+        if !present {
+            continue;
+        }
+        let twin = Twin {
+            draft: basis,
+            fork,
+            theirs_forked: false,
+        };
+        let Some(rebased) = rebased_act(kinds, &act, &twin) else {
+            continue;
+        };
+        let id = act.meta.id();
+        match in_writes(merge, id) {
+            Some(at) => merge.writes[at] = Cow::Owned(rebased),
+            None => {
+                if counted.contains(&id) {
+                    merge.unchanged = merge.unchanged.saturating_sub(1);
+                }
+                merge.updated += 1;
+                merge.writes.push(Cow::Owned(rebased));
             }
         }
     }

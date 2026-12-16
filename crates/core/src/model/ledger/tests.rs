@@ -611,6 +611,7 @@ fn document_data(
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 

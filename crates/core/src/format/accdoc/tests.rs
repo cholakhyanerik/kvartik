@@ -103,6 +103,7 @@ fn data(client: &Client, kind: DocKind, currency: Currency, items: Vec<Item>) ->
         rate: None,
         activity: None,
         income_kind: None,
+        basis_issue: None,
     }
 }
 

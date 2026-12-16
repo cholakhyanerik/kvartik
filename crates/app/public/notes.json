@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.294",
+      "date": "2026-12-16",
+      "hy": [
+        "Հաշվից կազմված ակտը հիշում է, թե հաշվի որ թողարկումով է կազմվել։ Եթե նույն հաշիվը թողարկվել է երկու սարքում, սարքերի միջև փոխանակումից հետո ակտը մնում է իր թողարկման մոտ։ Նոր տարբերակի պատճենը նախորդ տարբերակները չեն բացի։"
+      ],
+      "ru": [
+        "Акт по счёту помнит, по какому выпуску счёта он сделан: если счёт выпустили на двух устройствах, после обмена акт остаётся у своего выпуска. Копию этой версии прежние версии не откроют."
+      ],
+      "en": [
+        "An act made from an invoice now remembers which issue of the invoice it was made from: if the invoice was issued on two devices, after an exchange the act stays with its own issue. Earlier versions will not open a backup made by this one."
+      ]
+    },
+    {
       "version": "0.0.293",
       "date": "2026-12-16",
       "hy": [
@@ -278,19 +291,6 @@
         "Buttons, fields and cards on every screen now follow the new design: softly rounded corners instead of pills.",
         "In the invoices and acts list, the “All”, “Invoices”, “Acts” and “Drafts” views show their counts, and from the “Status”, “Period” and “Sort” menus the program remembers the period and the order. “Invoices” and “Acts” now list only issued documents.",
         "On a computer the list is a table with the amount in drams and the SRC (ՊԵԿ) settlement document mark, and on a phone “Mark as paid” and “PDF” sit at the bottom of the document card, under your thumb."
-      ]
-    },
-    {
-      "version": "0.0.274",
-      "date": "2026-12-12",
-      "hy": [
-        "Ընտրացանկում «Հաշիվներ և ակտեր»-ի կողքին վճարման սպասող հաշիվների թիվը հիմա երևում է առաջին իսկ հաշվից հետո՝ նաև ծրագիրն առաջին անգամ բացելիս, և ոչ միայն էջը վերաբեռնելուց հետո։"
-      ],
-      "ru": [
-        "Число счетов, которые ждут оплаты, у «Счетов и актов» в меню появляется сразу после первого счёта\u00a0— и когда программу открыли впервые, а не только после перезагрузки страницы."
-      ],
-      "en": [
-        "The number of invoices awaiting payment beside “Invoices and acts” in the menu now appears right after the very first invoice\u00a0— also when the program is opened for the first time, not only after reloading the page."
       ]
     }
   ]
