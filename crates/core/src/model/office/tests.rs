@@ -525,3 +525,72 @@ fn a_spoiled_exception_is_skipped() {
 fn at_ms(n: usize) -> Timestamp {
     at(i64::try_from(n).expect("малое число") + 10_000)
 }
+
+/// Запись о копиях по ИП (задача 172) читается тем, что записано, а
+/// испорченные слова — не база, не число, момент, которого не бывает, —
+/// пропускаются, не теряя остальных. Вид записи — договор между версиями.
+#[test]
+fn copied_round_trips_and_skips_the_broken() {
+    let second = "kvartik-ip-5d0c2f7e-8a41-4e3b-9c6d-2b7a1f0e9d34";
+    let mut copied = Copied::default();
+    copied.set(FIRST_BASE, at(1_000));
+    copied.set(second, at(2_000));
+    copied.set(FIRST_BASE, at(3_000));
+    copied.set("чужая", at(4_000));
+    let text = copied.text();
+    assert_eq!(text, format!("kvartik=3000 {second}=2000"));
+    assert_eq!(Copied::read(&text), copied);
+    let broken = Copied::read(&format!(
+        "мусор kvartik=вчера kvartik=9223372036854775807 чужая=5  {second}=2000"
+    ));
+    assert_eq!(broken.of(FIRST_BASE), None);
+    assert_eq!(broken.of(second), Some(at(2_000)));
+    assert_eq!(Copied::read(""), Copied::default());
+}
+
+/// Устройство, чья последняя копия сделана до 0.0.296, знает о ней одно —
+/// когда (задача 172): вошли в неё первый ИП и добавленные здесь до неё,
+/// а добавленный после, пришедший с другого устройства и добавленный в тот
+/// же день без момента — «копии нет»: сказать, что она есть, было бы
+/// неправдой. Что уже записано — не трогается.
+#[test]
+fn an_old_backup_is_adopted_only_for_who_was_surely_in_it() {
+    let today = day(2026, 12, 1);
+    let first = Ip::first(None, today, at(9_000));
+    let before = Ip::new(today, at(1_000));
+    let after = Ip::new(today, at(6_000));
+    let arrived = Ip::new(today, at(1_000));
+    let known = Ip::new(today, at(1_000));
+    let dated = |added: Date| Ip {
+        added_at: None,
+        ..Ip::new(added, at(1_000))
+    };
+    let same_day = dated(today);
+    let day_before = dated(day(2026, 11, 30));
+    let ips = [
+        &first,
+        &before,
+        &after,
+        &arrived,
+        &known,
+        &same_day,
+        &day_before,
+    ]
+    .map(Clone::clone);
+    let mut copied = Copied::default();
+    copied.set(known.base(), at(7_000));
+    copied.adopt(&ips, at(5_000), Some(today), |base| base == arrived.base());
+    let got: Vec<_> = ips.iter().map(|ip| copied.of(ip.base())).collect();
+    assert_eq!(
+        got,
+        [
+            Some(at(5_000)),
+            Some(at(5_000)),
+            None,
+            None,
+            Some(at(7_000)),
+            None,
+            Some(at(5_000)),
+        ]
+    );
+}

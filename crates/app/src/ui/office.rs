@@ -5,7 +5,8 @@
 //! называет тех, кому места не хватило. Введённый ключ «Pro» заводит контору,
 //! если её ещё не было ([`Office::enter_pro`]). На том же экране — сводка
 //! конторы (этап 5, [`Summary`]): у каждого ИП ближайший срок, прошлый квартал
-//! и годовые платежи.
+//! и годовые платежи, а с 0.0.296 (задача 172) — ещё доход этого квартала,
+//! режим и сколько дней он без копии.
 //!
 //! Другой ИП открывается перезагрузкой страницы, а не заменой данных на
 //! месте: `Base::replacements` не сбрасывает состояние экранов и запущенные
@@ -27,9 +28,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use kvartik_core::format::backup::reminder_due;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::license::{self, Access, License, MAX_KEYS, OfficeLicense, PUBLIC_KEY_BYTES};
-use kvartik_core::model::date::Date;
+use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::document::Document;
 use kvartik_core::model::ledger::Operation;
 use kvartik_core::model::office::{self, Ip, MAX_IPS};
@@ -42,7 +44,7 @@ use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::deadlines::{self, When};
 use kvartik_core::tax::opening::Opening;
 use kvartik_core::tax::paid::Paid;
-use kvartik_core::tax::summary::{self, Next, Previous, Yearly};
+use kvartik_core::tax::summary::{self, Income, Next, Previous, Standing, Yearly};
 use kvartik_core::tax::turnover::Books;
 use leptos::ev;
 use leptos::prelude::*;
@@ -60,7 +62,7 @@ use super::profile::{Profiles, name_for};
 use super::route::{Router, Screen};
 use super::split::{Task, screen, split};
 use super::storage::error_key;
-use super::tax::drams;
+use super::tax::{drams, percent};
 use super::{Base, tr};
 
 /// Что окно знает о конторе.
@@ -158,6 +160,7 @@ impl Office {
                     office::choose(ips, &[tab.as_deref(), last.as_deref()]).to_owned()
                 });
                 self.list_open(&store, &name).await;
+                self.adopt_copied(&device);
                 name
             }
             Err(_) => DB_NAME.to_owned(),
@@ -166,6 +169,23 @@ impl Office {
         device.set_base(&name);
         self.current.set(name.clone());
         name
+    }
+
+    /// Последняя копия всех ИП сделана до 0.0.296, когда устройство ещё не
+    /// помнило, кто в неё вошёл (задача 172): отметить, кто вошёл точно
+    /// (`office::Copied::adopt`). Один раз и при открытии окна — раньше, чем
+    /// код передачи или копия принесут новых ИП.
+    fn adopt_copied(self, device: &Device) {
+        let Some(last) = device.last_backup().filter(|_| !device.copied_known()) else {
+            return;
+        };
+        let mut copied = device.copied();
+        self.ips.with_untracked(|ips| {
+            copied.adopt(ips, last, clock::local_date(last), |base| {
+                device.sync_arrived(base).is_some()
+            });
+        });
+        device.set_copied(&copied);
     }
 
     /// Открытая база — в списке, если список есть, а её в нём нет: так
@@ -676,7 +696,7 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
         profiles,
         forms,
         base,
-        ..
+        backups,
     } = ctx;
     // Места ключей «Pro» конторы (задача 38) — свои, с подписью, проверенной
     // здесь, в части книги: `Licenses` в `Ctx` экрана стоили главному wasm
@@ -945,15 +965,16 @@ fn OfficePage(ctx: Ctx) -> impl IntoView {
             }
             words.join(" ")
         }}</p>
-        <Summary lang office base today open=summary_open />
+        <Summary lang office base backups today open=summary_open />
         {removed}
     }
 }
 
-/// Сводка конторы (этап 5): у каждого живого ИП — ближайший срок, прошлый
-/// квартал и годовые платежи года ближайшего срока строкой ядра
-/// (`tax::summary`), то есть теми же расчётами, что карточки главного экрана,
-/// а итога по всем нет: каждый ИП платит своё. Только когда ИП больше одного
+/// Сводка конторы (этап 5): у каждого живого ИП — режим, доход этого
+/// квартала, ближайший срок, прошлый квартал и годовые платежи года
+/// ближайшего срока строкой ядра (`tax::summary`), то есть теми же расчётами,
+/// что карточки главного экрана, и сколько дней он без копии
+/// (`Device::copied`, задача 172), а итога по всем нет: каждый ИП платит своё. Только когда ИП больше одного
 /// (одному всё это говорят карточки), в пробный период устройства и пока идёт
 /// ключ «Pro» (`open`; решение человека 2026-11-05).
 ///
@@ -968,6 +989,7 @@ fn Summary(
     lang: ReadSignal<Lang>,
     office: Office,
     base: Base,
+    backups: Backups,
     today: Option<Date>,
     open: Signal<bool>,
 ) -> impl IntoView {
@@ -1044,13 +1066,29 @@ fn Summary(
                     Ok(Some(row)) => 1 + row.urgency(),
                     Ok(None) => u8::MAX,
                 });
+                // Дни без копии — из записи устройства при каждой отрисовке:
+                // экран показали снова — строки перечитаны, а автокопию,
+                // сделанную, пока он открыт, говорит день последней копии.
+                backups.track();
+                let copied = Device::new().copied();
                 let items = found
                     .into_iter()
                     .map(|(id, row)| {
-                        let named = office
+                        let (named, base) = office
                             .ips
-                            .with(|ips| ips.iter().find(|ip| ip.id() == id).map(|ip| name(ip, lang)))
+                            .with(|ips| {
+                                ips.iter()
+                                    .find(|ip| ip.id() == id)
+                                    .map(|ip| (name(ip, lang), ip.base().to_owned()))
+                            })
                             .unwrap_or_default();
+                        let regime = match &row {
+                            Ok(Some(row)) => row.regime.as_ref().map(|regime| standing(lang, regime)),
+                            _ => None,
+                        };
+                        // Пустой базе напоминать о копии не о чем: терять в ней
+                        // нечего (`backup::reminder_due`).
+                        let copy = without_copy(lang, copied.of(&base), today, !matches!(row, Ok(None)));
                         let row = match row {
                             Ok(Some(row)) => lines(lang, row).into_any(),
                             Ok(None) => view! { <span class="entry-meta office-wide">{t(lang, Key::OfficeSummaryEmpty)}</span> }.into_any(),
@@ -1059,8 +1097,12 @@ fn Summary(
                         view! {
                             <li class="entry">
                                 <span class="entry-main office-row">
-                                    <span class="entry-title">{named}</span>
+                                    <span class="office-who">
+                                        <span class="entry-title">{named}</span>
+                                        {regime.map(|words| view! { <span class="entry-meta">{words}</span> })}
+                                    </span>
                                     {row}
+                                    {copy}
                                 </span>
                             </li>
                         }
@@ -1071,9 +1113,11 @@ fn Summary(
                 view! {
                     <div class="office-columns" aria-hidden="true">
                         <span>{t(lang, Key::OfficeColName)}</span>
+                        <span>{today.map(|today| income_of(lang, today.quarter()))}</span>
                         <span>{t(lang, Key::OfficeColNext)}</span>
                         <span>{t(lang, Key::OfficeColQuarter)}</span>
                         <span>{t(lang, Key::AnnualTitle)}</span>
+                        <span>{t(lang, Key::OfficeColCopy)}</span>
                     </div>
                     <ul class="list office-summary">{items}</ul>
                 }
@@ -1084,7 +1128,10 @@ fn Summary(
             view! {
                 <h2>{t(lang, Key::OfficeSummaryTitle)}</h2>
                 <p class="hint">{t(lang, Key::OfficeSummaryAbout)}</p>
-                {open.get().then(|| view! { <p class="hint">{t(lang, Key::OfficeSummaryOrder)}</p> })}
+                {open.get().then(|| view! {
+                    <p class="hint">{t(lang, Key::OfficeSummaryOrder)}</p>
+                    <p class="hint">{t(lang, Key::OfficeSummaryCopies)}</p>
+                })}
                 {body}
             }
         })
@@ -1136,11 +1183,82 @@ async fn row_of(name: &str, current: &str, base: Base, today: Date) -> Summed {
     Ok(Some(summary::row(books, today)))
 }
 
-/// Строки сводки одного ИП — словами карточек главного экрана: ближайший срок
+/// Режим ИП — строкой под именем: словами профиля, у налога с оборота —
+/// со ставками строк его кодов (стр. 16 «Kvartik Night»).
+fn standing(lang: Lang, regime: &Standing) -> String {
+    match regime {
+        Standing::Turnover(rates) => std::iter::once(t(lang, Key::RegimeTurnover).to_owned())
+            .chain(rates.iter().map(|rate| percent(lang, *rate)))
+            .collect::<Vec<_>>()
+            .join(" · "),
+        Standing::Micro => t(lang, Key::RegimeMicro).to_owned(),
+        Standing::Left { from, micro } => {
+            let key = if *micro {
+                Key::OfficeLeftMicro
+            } else {
+                Key::OfficeGeneral
+            };
+            fill(t(lang, key), &[&i18n::date(lang, *from)])
+        }
+    }
+}
+
+/// «Доход, IV квартал 2026» — столбец сводки и подпись в строке телефона.
+fn income_of(lang: Lang, quarter: Quarter) -> String {
+    fill(
+        t(lang, Key::OfficeColIncome),
+        &[&i18n::quarter(lang, quarter)],
+    )
+}
+
+/// Сколько дней ИП без копии: с дня последней, в которую он вошёл (`copied`),
+/// — а не входил ни в одну, так и сказано. Пора сделать копию — тем же
+/// порогом, что у напоминания (`backup::reminder_due`), — цветом и жирнее.
+/// Подпись `.office-label` на телефоне стоит словами, а на широком её говорит
+/// шапка, и подпись остаётся диктору.
+fn without_copy(
+    lang: Lang,
+    copied: Option<Timestamp>,
+    today: Option<Date>,
+    has_data: bool,
+) -> impl IntoView {
+    let last = copied.and_then(clock::local_date);
+    let due = today.is_some_and(|today| reminder_due(last, today, has_data));
+    let days = last.zip(today).map(|(last, today)| {
+        let days = i64::from(today.days_since(last).max(0));
+        fill(t(lang, Key::NavDays), &[&i18n::integer(lang, days)])
+    });
+    view! {
+        <span class="office-cell">
+            <span class="entry-meta" class:due=due>
+                {days.is_some().then(|| view! { <span class="office-label">{t(lang, Key::OfficeColCopy)}</span> })}
+                <span>{days.unwrap_or_else(|| t(lang, Key::BackupChipNone).to_owned())}</span>
+            </span>
+        </span>
+    }
+}
+
+/// Строки сводки одного ИП — словами карточек главного экрана: доход квартала
+/// — суммой его карточки, ближайший срок
 /// — как напоминание о сроках, прошлый квартал — как карточка налога, годовые
 /// платежи — как их карточка. Чего нет, той строки нет, а на широком —
 /// пустая ячейка таблицы (`office-cell`), чтобы столбцы не съезжали.
 fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
+    let income = row.income.map(
+        |Income {
+             quarter,
+             totals,
+             complete,
+         }| {
+            view! {
+                <span class="entry-meta">
+                    <span class="office-label">{income_of(lang, quarter)}</span>
+                    <span class="office-sum">{i18n::lumas(lang, totals.income)}</span>
+                    {(!complete).then(|| view! { <span>{t(lang, Key::AnnualPartialShort)}</span> })}
+                </span>
+            }
+        },
+    );
     let next = row.next.map(
         |Next {
              deadline,
@@ -1241,6 +1359,7 @@ fn lines(lang: Lang, row: summary::Row) -> impl IntoView {
         view! { <span class=class>{inner}</span> }
     };
     (
+        cell("office-cell", income.map(IntoAny::into_any)),
         cell("office-cell", next.map(IntoAny::into_any)),
         cell("office-cell", previous.map(IntoAny::into_any)),
         cell("office-cell", annual.map(IntoAny::into_any)),

@@ -129,6 +129,7 @@ pub(super) async fn restore_full(
     for (base, oldest) in &done.landed {
         arrived(base, Some(*oldest));
     }
+    in_copy(&done.merged, sealed);
     // Список уже записан — и тогда, когда база не легла: перечитать его
     // и тронутое (ревью 2026-11-06).
     office.several_now();
@@ -184,6 +185,7 @@ pub(super) async fn restore_as_new(
     let (new, restored) =
         stored::restore_new(&office_store, &asked.entries, first, today, clock::now()).await?;
     arrived(new.base(), restored.oldest);
+    in_copy(&[new.base().to_owned()], &asked.sealed);
     office.several_now();
     office.refresh(&office_store).await;
     let landed = Landed {
@@ -193,7 +195,6 @@ pub(super) async fn restore_as_new(
         adopt: false,
     };
     restored_from(backups, (&asked.sealed, &asked.key), restored, landed, None).await;
-    let _ = new;
     Ok(Recovered::AsNew)
 }
 
@@ -265,6 +266,21 @@ pub(super) async fn restored_from(
         backups.has_data.set(true);
     }
     restored
+}
+
+/// Записи ИП баз `bases` лежат в восстановленной копии `sealed`: копия на
+/// момент, когда её сделали, у этих ИП есть, — тем же правилом, что день
+/// последней копии (`backup::last_after_restore`; задача 172).
+pub(super) fn in_copy(bases: &[String], sealed: &Sealed) {
+    let device = Device::new();
+    let mut copied = device.copied();
+    let (created, now) = (sealed.header().created(), clock::now());
+    for base in bases {
+        if let Some(at) = backup::last_after_restore(copied.of(base), created, now) {
+            copied.set(base, at);
+        }
+    }
+    device.set_copied(&copied);
 }
 
 /// Пароль копий устройства из пароля `typed` — со своей случайной солью

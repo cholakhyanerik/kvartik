@@ -452,6 +452,132 @@ fn a_general_year_says_so_and_has_no_annual_row() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Доход этого квартала и режим (задача 172). Квартал 14 октября 2026 года —
+/// IV: записи 1 и 14 октября в нём, 30 сентября — нет, 700 000 + 300 000 =
+/// 1 000 000 ֏; доход в долларах без курса в сумму не входит, и она названа
+/// неполной. Ставки — по кодам профиля: 74.10 — прочая деятельность, 10 %,
+/// 62.01 — список 142-Ն, 1 % (НК, ст. 258, ч. 4).
+#[test]
+fn a_row_has_the_income_and_the_regime_of_the_quarter() {
+    let profile = citizen();
+    let both = ProfileData {
+        activities: ["74.10.0", "62.01.0", "73.11.0"]
+            .map(|code| ActivityCode::parse(code).expect("код"))
+            .to_vec(),
+        ..citizen()
+    };
+    let micro = ProfileData {
+        micro: [2026].into(),
+        ..citizen()
+    };
+    let later = ProfileData {
+        person: Person {
+            registered: Some(day(2027, 1, 5)),
+            ..citizen().person
+        },
+        ..citizen()
+    };
+    let today = day(2026, 10, 14);
+    let operations = [
+        income(day(2026, 9, 30), 5_000_000),
+        income(day(2026, 10, 1), 700_000),
+        income(day(2026, 10, 14), 300_000),
+    ];
+    let dollars = Operation::create(
+        OperationData {
+            amount: Money::new(10_000, Currency::Usd),
+            ..income(day(2026, 10, 2), 1).data().clone()
+        },
+        Timestamp::from_unix_millis(1_760_000_000_000),
+    )
+    .expect("доход без курса записывается");
+    let with_dollars = [operations[1].clone(), dollars];
+    let percent =
+        |whole: u16| Percent::from_hundredths(whole * 100).expect("в тесте — годный процент");
+    let mut wrong = Vec::new();
+    for (name, got, sum, complete) in [
+        (
+            "драмы",
+            row(books(&profile, &operations, &[]), today).income,
+            1_000_000,
+            true,
+        ),
+        (
+            "доллары без курса",
+            row(books(&profile, &with_dollars, &[]), today).income,
+            700_000,
+            false,
+        ),
+        (
+            "нечитаемая запись",
+            row(
+                Books {
+                    unreadable: 1,
+                    ..books(&profile, &operations, &[])
+                },
+                today,
+            )
+            .income,
+            1_000_000,
+            false,
+        ),
+    ] {
+        match got {
+            Some(income)
+                if income.quarter == quarter(2026, 4)
+                    && income.totals.income.drams() == sum
+                    && income.complete == complete => {}
+            other => wrong.push(format!("{name}: доход {other:?}")),
+        }
+    }
+    let over = [income(day(2025, 6, 10), 120_000_000)];
+    let regime =
+        |profile, operations: &[Operation]| row(books(profile, operations, &[]), today).regime;
+    for (name, got, expected) in [
+        (
+            "один код",
+            regime(&profile, &operations),
+            Some(Standing::Turnover(vec![percent(10)])),
+        ),
+        (
+            "три кода, две ставки",
+            regime(&both, &operations),
+            Some(Standing::Turnover(vec![percent(1), percent(10)])),
+        ),
+        (
+            "микропредпринимательство",
+            regime(&micro, &[]),
+            Some(Standing::Micro),
+        ),
+        (
+            "оборот 2025 года больше порога",
+            regime(&profile, &over),
+            Some(Standing::Left {
+                from: day(2026, 1, 1),
+                micro: false,
+            }),
+        ),
+        ("ещё не зарегистрирован", regime(&later, &[]), None),
+        (
+            "без профиля",
+            row(
+                Books {
+                    profile: None,
+                    ..books(&profile, &operations, &[])
+                },
+                today,
+            )
+            .regime,
+            None,
+        ),
+    ] {
+        if got != expected {
+            wrong.push(format!("{name}: {got:?}, а не {expected:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Замер (Правило 1), а не проверка: строка сводки занятого ИП — пять лет
 /// книги по 1 600 записей дохода в год, как у замера годовых платежей
 /// (`annual_timing`). Сводка 30 ИП — 30 таких строк, по одной между паузами.

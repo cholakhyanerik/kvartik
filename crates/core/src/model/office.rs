@@ -501,5 +501,95 @@ fn tokens(at: Option<&str>) -> impl Iterator<Item = (&str, bool)> {
         .take(MAX_IPS)
 }
 
+/// Когда каждый ИП программы в последний раз вошёл в копию на этом
+/// устройстве (задача 172, решение человека 2026-12-16): копия всех ИП
+/// отмечает всех, кто в ней есть, а копия одного ИП — только его. По ней
+/// сводка конторы говорит, сколько дней каждый без копии. День последней
+/// копии программы (`Device::last_backup`) для этого не годится: копия одного
+/// ИП его не двигает, а ИП, добавленного после копии всех, в ней нет.
+///
+/// Запись устройства, а не базы, как и день последней копии: копия лежит
+/// файлом у этого устройства, и в копию запись не идёт. Одной записью:
+/// `<база>=<миллисекунды>` через пробел. Испорченное слово пропускается —
+/// у такого ИП копии «нет», и человек сделает её: осторожная сторона.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Copied {
+    at: Vec<(String, Timestamp)>,
+}
+
+impl Copied {
+    /// Запись устройства, как она лежит.
+    pub fn read(text: &str) -> Self {
+        let mut copied = Self::default();
+        for word in text.split(' ') {
+            let Some((base, millis)) = word.split_once('=') else {
+                continue;
+            };
+            if let Some(at) = millis.parse().ok().and_then(moment) {
+                copied.set(base, at);
+            }
+        }
+        copied
+    }
+
+    /// Запись для устройства.
+    pub fn text(&self) -> String {
+        self.at
+            .iter()
+            .map(|(base, at)| format!("{base}={}", at.unix_millis()))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Когда ИП базы `base` вошёл в копию; `None` — не входил.
+    pub fn of(&self, base: &str) -> Option<Timestamp> {
+        self.at
+            .iter()
+            .find(|(known, _)| known == base)
+            .map(|&(_, at)| at)
+    }
+
+    /// ИП базы `base` вошёл в копию в `at`. Не имя базы ИП — ничего; больше
+    /// [`MAX_IPS`] баз не помнится: накопители ограничены (Правило 1).
+    pub fn set(&mut self, base: &str, at: Timestamp) {
+        if let Some(known) = self.at.iter_mut().find(|(known, _)| known == base) {
+            known.1 = at;
+        } else if is_base_name(base) && self.at.len() < MAX_IPS {
+            self.at.push((base.to_owned(), at));
+        }
+    }
+
+    /// Устройство, чья последняя копия `last` (его день — `day`) сделана до
+    /// 0.0.296: записи по ИП тогда не было, а копия всех ИП была. Отмечены те,
+    /// кто в неё точно вошёл: первый ИП — он жил в программе до конторы, — и
+    /// ИП, добавленные здесь раньше неё. Пришедший с другого устройства
+    /// (`arrived`) несёт день добавления того устройства, и был ли он в копии,
+    /// не узнать: «копии нет» — осторожнее, чем «копия есть».
+    pub fn adopt(
+        &mut self,
+        ips: &[Ip],
+        last: Timestamp,
+        day: Option<Date>,
+        arrived: impl Fn(&str) -> bool,
+    ) {
+        for ip in ips {
+            let base = ip.base();
+            let before = match ip.added_at {
+                Some(added) => added <= last,
+                None => day.is_some_and(|day| ip.added < day),
+            };
+            if self.of(base).is_none() && (base == FIRST_BASE || (before && !arrived(base))) {
+                self.set(base, last);
+            }
+        }
+    }
+}
+
+/// Момент из миллисекунд записи устройства; `None` — таких не бывает.
+fn moment(millis: i64) -> Option<Timestamp> {
+    (millis.unsigned_abs() <= Timestamp::MAX_MILLIS.unsigned_abs())
+        .then(|| Timestamp::from_unix_millis(millis))
+}
+
 #[cfg(test)]
 mod tests;

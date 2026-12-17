@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.296",
+      "date": "2026-12-17",
+      "hy": [
+        "«ԱՁ-ները ծրագրում» էջի ամփոփումը յուրաքանչյուր ԱՁ-ի համար ցույց է տալիս նաև հարկման համակարգը, այս եռամսյակի եկամուտը և քանի օր է նա առանց պատճենի։",
+        "Առանց պատճենի օրերը հաշվվում են այս սարքում արված վերջին պատճենից, որում եղել է ԱՁ-ն. բոլոր ԱՁ-ների պատճենից հետո 0 է բոլորի մոտ, մեկի պատճենից հետո՝ միայն նրա մոտ։"
+      ],
+      "ru": [
+        "Сводка на экране «ИП в программе» показывает у каждого ИП ещё режим, доход этого квартала и сколько дней он без копии.",
+        "Дни без копии считаются от последней копии на этом устройстве, в которую вошёл ИП: после копии всех ИП — 0 у всех, после копии одного — только у него."
+      ],
+      "en": [
+        "The summary on the “Entrepreneurs in the app” screen now also shows each entrepreneur's tax regime, this quarter's income and how many days they've been without a backup.",
+        "Days without a backup are counted from the last backup on this device that included the entrepreneur: after a backup of everyone it's 0 for all, after a backup of one it's 0 for that one only."
+      ]
+    },
+    {
       "version": "0.0.295",
       "date": "2026-12-16",
       "hy": [
@@ -263,28 +279,6 @@
       "en": [
         "The kvartik.com site has the new design: every page and section is in the menu on the left, and on a phone the button in the top bar opens it.",
         "Page addresses and texts stay the same, and nothing changed in the program itself."
-      ]
-    },
-    {
-      "version": "0.0.276",
-      "date": "2026-12-12",
-      "hy": [
-        "Հարկի էկրանի վերևում քարտեր են՝ հարկը, եռամսյակի եկամուտը և «Տարվա շեմը»՝ սանդղակով, իսկ համակարգչում աջ կողմում՝ «Ինչպես ենք հաշվել»։",
-        "Մատյանում եկամուտներն ու ծախսերը ներդիրներ են՝ տողերի թվով, տողերը դասավորվում են ըստ ամսաթվի և գումարի, իսկ արտահանումը հաշվապահի համար «Արտահանում» ընտրացանկում է՝ մատյանի վերևում։",
-        "Գրասենյակում ԱՁ-ների ամփոփումն աղյուսակ է, իսկ վերևում են նրանք, ում հիմա ուշադրություն է պետք։",
-        "Հաշվի և ակտի PDF-ը նոր դիզայնի գույներով է՝ վերևի շերտը, համարը և աղյուսակի գլխագիրն ինդիգո են, իսկ դասավորությունն ու տեքստերը՝ նույնը։"
-      ],
-      "ru": [
-        "На экране налога сверху\u00a0— карточки: налог, доход квартала и «Порог года» со шкалой, а на компьютере справа\u00a0— «Как посчитали».",
-        "В книге доходы и расходы\u00a0— вкладками с числом строк, строки сортируются по дате и по сумме, а выгрузка для бухгалтера\u00a0— в меню «Выгрузка» над книгой.",
-        "В конторе сводка ИП\u00a0— таблицей, а сверху\u00a0— кому сейчас нужно внимание.",
-        "PDF счёта и акта\u00a0— в цветах нового дизайна: полоса сверху, номер и шапка таблицы индиго, а раскладка и тексты прежние."
-      ],
-      "en": [
-        "The tax screen opens with cards: the tax, the quarter’s income and “Annual threshold” with a scale, and on a computer “How it's calculated” sits on the right.",
-        "In the ledger, income and expenses are tabs with their counts, rows sort by date and by amount, and the export for your accountant is in the “Export” menu above the ledger.",
-        "In the office, the IE summary is a table, with those who need attention now at the top.",
-        "Invoice and act PDFs use the new design’s colours: an indigo band at the top, number and table header, with the same layout and texts."
       ]
     }
   ]

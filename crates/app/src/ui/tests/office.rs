@@ -12,6 +12,7 @@ use kvartik_core::model::ledger::{Flow, Operation, OperationData};
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::office::{FIRST_BASE, Ip};
 use kvartik_core::model::profile::{Profile, ProfileData};
+use kvartik_core::model::record::Timestamp;
 use kvartik_core::model::text::Line;
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::turnover::{self, Books};
@@ -29,7 +30,12 @@ use crate::store::{DB_NAME, Store, Writes, delete_database};
 pub(super) fn forget_office() {
     let window = web_sys::window().expect("окно есть");
     if let Ok(Some(storage)) = window.local_storage() {
-        for name in ["kvartik.office", "kvartik.base", "kvartik.lang"] {
+        for name in [
+            "kvartik.office",
+            "kvartik.base",
+            "kvartik.lang",
+            "kvartik.copied",
+        ] {
             let _ = storage.remove_item(name);
         }
     }
@@ -629,4 +635,226 @@ async fn the_summary_names_what_each_ie_owes() {
     forget_office();
     super::license::forget_trial();
     assert!(wrong.is_empty(), "сводка конторы: {wrong:#?}");
+}
+
+/// Строки сводки — имя ИП и весь текст строки.
+fn summary_rows(host: &HtmlElement) -> Vec<String> {
+    let Ok(rows) = host.query_selector_all("ul.office-summary > li") else {
+        return Vec::new();
+    };
+    (0..rows.length())
+        .filter_map(|at| rows.item(at))
+        .filter_map(|row| row.text_content())
+        .collect()
+}
+
+/// Подождать строку сводки ИП `name`, в которой есть `words`.
+async fn wait_summary(host: &HtmlElement, name: &str, words: &str, wrong: &mut Vec<String>) {
+    let found = || {
+        summary_rows(host)
+            .iter()
+            .any(|row| row.contains(name) && row.contains(words))
+    };
+    if !wait_until(found).await {
+        wrong.push(format!(
+            "у «{name}» нет «{words}»: {:#?}",
+            summary_rows(host)
+        ));
+    }
+}
+
+/// Ссылки на готовые файлы копии.
+fn copy_links(host: &HtmlElement) -> Vec<HtmlElement> {
+    let Ok(found) = host.query_selector_all("a[download]") else {
+        return Vec::new();
+    };
+    (0..found.length())
+        .filter_map(|at| found.item(at))
+        .map(wasm_bindgen::JsCast::unchecked_into)
+        .collect()
+}
+
+/// Новый пароль — в поля формы с кнопкой `make`, собрать копию и нажать
+/// ссылку на её файл.
+async fn make_copy(host: &HtmlElement, make: &str, wrong: &mut Vec<String>) {
+    if !wait_until(|| button(host, &[make]).is_some()).await {
+        wrong.push(format!("нет «{make}»"));
+        return;
+    }
+    let Some(button) = button(host, &[make]) else {
+        return;
+    };
+    let fields = button
+        .closest("form")
+        .ok()
+        .flatten()
+        .and_then(|form| {
+            form.query_selector_all(r#"input[autocomplete="new-password"]"#)
+                .ok()
+        })
+        .map(|found| {
+            (0..found.length())
+                .filter_map(|at| found.item(at))
+                .map(wasm_bindgen::JsCast::unchecked_into::<web_sys::HtmlInputElement>)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if fields.len() != 2 {
+        wrong.push(format!("«{make}»: полей пароля {}", fields.len()));
+    }
+    for field in &fields {
+        super::type_into(field, "Пароль копии задачи 172");
+    }
+    let before: Vec<_> = copy_links(host)
+        .iter()
+        .filter_map(|link| link.get_attribute("href"))
+        .collect();
+    let fresh = || {
+        copy_links(host)
+            .into_iter()
+            .filter(|link| {
+                link.get_attribute("href")
+                    .is_some_and(|href| !before.contains(&href))
+            })
+            .collect::<Vec<_>>()
+    };
+    button.click();
+    if !wait_until(|| !fresh().is_empty()).await {
+        wrong.push(format!("«{make}»: файла нет"));
+        return;
+    }
+    for link in fresh() {
+        link.click();
+    }
+}
+
+/// Дни без копии, доход квартала и режим в сводке конторы (задача 172,
+/// решение человека 2026-12-16). Последняя копия всех ИП сделана до 0.0.296,
+/// 12 дней назад: первый ИП в ней был — «12 дн.», — а добавленный после неё —
+/// «копии ещё нет». Копия всех ИП — 0 у обоих; через три дня копия только
+/// открытого ИП — 0 у него и 3 у другого, а день последней копии программы
+/// она не двигает.
+#[wasm_bindgen_test]
+async fn the_summary_counts_days_without_a_copy() {
+    delete_database(DB_NAME).await;
+    delete_database(OFFICE_DB).await;
+    forget_office();
+    super::license::forget_trial();
+    let forget = || {
+        if let Some(storage) =
+            web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        {
+            for name in ["last_backup", "last_size", "backup_key", "password_entered"] {
+                let _ = storage.remove_item(&format!("kvartik.{name}"));
+            }
+        }
+    };
+    forget();
+    let today = clock::today().expect("сегодня");
+    let aram = with_code("ИП Арам Петросян");
+    let anna = with_code("ИП Анна Акопян");
+    let mut first = Ip::first(Some(&aram), today, clock::now());
+    first.copy_profile(&aram, clock::now());
+    let mut second = Ip::new(today, clock::now());
+    second.copy_profile(&anna, clock::now());
+    let income = income_in(today.quarter());
+    for (base, profile) in [(DB_NAME, &aram), (second.base(), &anna)] {
+        let mut writes = Writes::default();
+        writes.insert(profile);
+        writes.insert(&income);
+        put(base, writes).await;
+    }
+    seed_office(&[&first, &second]).await;
+    let device = Device::new();
+    device.set_office();
+    crate::store::office::set_tab_base(DB_NAME);
+    let lang = Lang::Ru;
+    device.set_ui_lang(lang);
+    let ago = |days: i64| {
+        Timestamp::from_unix_millis(clock::now().unix_millis() - days * 24 * 60 * 60 * 1000)
+    };
+    device.set_last_backup(ago(12));
+    let days = |days: i64| fill(t(lang, Key::NavDays), &[&i18n::integer(lang, days)]);
+    let (aram_name, anna_name) = ("ИП Арам Петросян", "ИП Анна Акопян");
+    let mut wrong = Vec::new();
+
+    let (host, mounted) = mount_at("#/office");
+    let prevent =
+        wasm_bindgen::closure::Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| {
+            let link = event
+                .target()
+                .and_then(|target| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(target).ok())
+                .and_then(|element| element.closest("a[download]").ok().flatten());
+            if link.is_some() {
+                event.prevent_default();
+            }
+        });
+    host.add_event_listener_with_callback_and_bool(
+        "click",
+        wasm_bindgen::JsCast::unchecked_ref(prevent.as_ref()),
+        true,
+    )
+    .expect("слушатель поставлен");
+    wait_summary(&host, aram_name, &days(12), &mut wrong).await;
+    wait_summary(&host, anna_name, t(lang, Key::BackupChipNone), &mut wrong).await;
+    // Доход квартала и режим — у каждого: 1 000 000 ֏ и 10 % по коду.
+    let sum = i18n::money(lang, Money::new(1_000_000, Currency::Amd));
+    for name in [aram_name, anna_name] {
+        for words in [
+            sum.as_str(),
+            t(lang, Key::RegimeTurnover),
+            i18n::percent(lang, 1000).as_str(),
+        ] {
+            wait_summary(&host, name, words, &mut wrong).await;
+        }
+    }
+
+    // Копия всех ИП.
+    crate::platform::set_hash("#/backup");
+    make_copy(&host, t(lang, Key::BackupMake), &mut wrong).await;
+    if !wait_for(&host, t(lang, Key::BackupSaved)).await {
+        wrong.push("копия всех ИП не засчитана".to_owned());
+    }
+    crate::platform::set_hash("#/office");
+    for name in [aram_name, anna_name] {
+        wait_summary(
+            &host,
+            name,
+            &format!("{}{}", t(lang, Key::OfficeColCopy), days(0)),
+            &mut wrong,
+        )
+        .await;
+    }
+
+    // Прошло три дня, и копия — только открытого ИП.
+    let old = ago(3);
+    device.set_last_backup(old);
+    device.note_copied(&[DB_NAME.to_owned(), second.base().to_owned()], old);
+    crate::platform::set_hash("#/backup");
+    make_copy(&host, t(lang, Key::BackupClientMake), &mut wrong).await;
+    if device.last_backup() != Some(old) {
+        wrong.push(format!("день последней копии: {:?}", device.last_backup()));
+    }
+    crate::platform::set_hash("#/office");
+    // Первым — другой ИП: у открытого и в прежней отрисовке 0, и только «3»
+    // говорит, что строки уже новые.
+    for (name, count) in [(anna_name, 3), (aram_name, 0)] {
+        wait_summary(
+            &host,
+            name,
+            &format!("{}{}", t(lang, Key::OfficeColCopy), days(count)),
+            &mut wrong,
+        )
+        .await;
+    }
+    drop(mounted);
+    host.remove();
+    crate::platform::set_hash("");
+    delete_database(second.base()).await;
+    delete_database(OFFICE_DB).await;
+    delete_database(DB_NAME).await;
+    forget_office();
+    forget();
+    super::license::forget_trial();
+    assert!(wrong.is_empty(), "дни без копии в сводке: {wrong:#?}");
 }

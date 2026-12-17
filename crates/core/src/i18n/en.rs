@@ -1167,10 +1167,15 @@ macro_rules! en {
     (OfficeNoSeat) => { "no seat in the “Pro” key" };
     (OfficeOwnKey) => { "own key" };
     (OfficeSummaryTitle) => { "Summary" };
-    (OfficeSummaryAbout) => { "For each entrepreneur: the nearest deadline, the last quarter and the annual payments. There's no grand total: each entrepreneur pays their own." };
+    (OfficeSummaryAbout) => { "For each entrepreneur: the tax regime, the quarter's income, the nearest deadline, the last quarter, the annual payments and how many days they've been without a backup. There's no grand total: each entrepreneur pays their own." };
     (OfficeColName) => { "IE" };
     (OfficeColNext) => { "Next deadline" };
     (OfficeColQuarter) => { "Previous quarter" };
+    (OfficeColIncome) => { "Income, {}" };
+    (OfficeColCopy) => { "Without a backup" };
+    (OfficeGeneral) => { "General regime from {}" };
+    (OfficeLeftMicro) => { "Not micro-entrepreneurship from {}" };
+    (OfficeSummaryCopies) => { "Days without a backup are counted from the last backup on this device that included the entrepreneur: of all entrepreneurs or of this one only." };
     (OfficeSummaryOrder) => { "At the top\u{A0}— those who need attention now: a deadline has passed, a return is not filed or a payment is not marked." };
     (OfficeSummaryLocked) => { "The summary is open with a “Pro” key, a trial one included." };
     (OfficeSummaryEmpty) => { "There's no data for this entrepreneur yet." };

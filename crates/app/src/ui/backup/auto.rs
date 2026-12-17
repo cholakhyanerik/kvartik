@@ -553,6 +553,7 @@ pub(super) async fn write_file(backups: Backups) -> Result<Option<Wrote>, Hitch>
     device.set_last_auto(at);
     device.set_last_backup(at);
     device.set_last_size(size, made.files, parts);
+    device.note_copied(&made.bases, at);
     Ok(Some(Wrote {
         at,
         unreadable: made.unreadable,

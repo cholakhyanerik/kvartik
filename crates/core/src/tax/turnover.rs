@@ -325,6 +325,24 @@ pub fn rate(kind: IncomeKind, on: Date) -> Option<&'static Rate> {
         .find(|rate| rate.kind == kind && rate.period().contains(on))
 }
 
+/// Ставки строк, к которым ведут коды профиля в день `on`, — без повторов,
+/// по возрастанию: режим ИП в сводке конторы («Налог с оборота · 1 %», задача
+/// 172). Код, который закрывает налог с оборота ([`excluded`]), ставки не
+/// даёт; строки «аренда» и «продажа имущества» у самого дохода — не про код,
+/// и здесь их нет. Пусто — кодов нет или ставок на этот день нет.
+pub fn code_rates(profile: Option<&ProfileData>, on: Date) -> Vec<Percent> {
+    let mut rates: Vec<Percent> = profile
+        .into_iter()
+        .flat_map(|data| &data.activities)
+        .filter(|code| excluded(code, on).is_none())
+        .filter_map(|code| rate(kind_of(profile, code, on), on))
+        .map(|rate| rate.rate)
+        .collect();
+    rates.sort_unstable();
+    rates.dedup();
+    rates
+}
+
 /// Ставка строки на весь квартал: одна запись в первый и в последний день.
 /// `None` — правила нет или оно сменилось посреди квартала: форма ՊԵԿ
 /// знает одну ставку строки на квартал, и такой квартал — к бухгалтеру.

@@ -1,13 +1,15 @@
 //! Сводка конторы (задача 38, этап 5): «кто что должен и когда» — у каждого
 //! ИП ближайший срок, прошлый квартал — к уплате или «расчёт подан», с уплатой
 //! или без её отметки (задача 140), — и
-//! годовые платежи года ближайшего срока. Итога по всем ИП нет: каждый ИП
+//! годовые платежи года ближайшего срока, а с 0.0.296 (задача 172) — доход
+//! этого квартала и режим. Итога по всем ИП нет: каждый ИП
 //! платит своё (решение человека 2026-11-05).
 //!
 //! Строка собирает то, что считают карточки главного экрана одного ИП:
 //! просроченный квартал — [`deadlines::overdue`], сроки —
 //! [`deadlines::between`], квартал — [`turnover::quarter`] и снимок
-//! [`Closing`], годовые платежи — [`annual::year`] и [`Total`]. Второй расчёт
+//! [`Closing`], годовые платежи — [`annual::year`] и [`Total`], доход
+//! квартала — [`overview::quarter`]. Второй расчёт
 //! «для сводки» однажды разошёлся бы с первым (Архитектура: калькулятор
 //! лендинга зовёт тот же `tax` по той же причине), поэтому здесь своего
 //! расчёта нет. Окно считает строку каждого ИП по книгам его базы
@@ -16,13 +18,23 @@
 use super::annual::{self, Status, Total};
 use super::closing::Closing;
 use super::deadlines::{self, AHEAD_DAYS, Deadline, When};
+use super::overview;
 use super::paid::Payment;
+use super::rules::Percent;
 use super::turnover::{self, Books, Regime};
 use crate::model::date::{Date, Quarter};
+use crate::model::ledger::Totals;
 
 /// Строка сводки одного ИП.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Row {
+    /// Режим этого квартала — тот, по которому считает его карточка налога;
+    /// `None` — сказать нечего: профиля нет, или в этом квартале ИП ещё не был
+    /// зарегистрирован (Правило 6: «нет значения», а не «налог с оборота»).
+    pub regime: Option<Standing>,
+    /// Доход этого квартала по книге — как на карточке главного экрана;
+    /// `None` — сумма не помещается (`MoneyError`).
+    pub income: Option<Income>,
     /// Ближайший срок: прошлый квартал, срок которого прошёл, а расчёт не
     /// подан или уплата не отмечена (`deadlines::overdue`), — первым, иначе
     /// первый несделанный срок на год вперёд
@@ -39,6 +51,28 @@ pub struct Row {
     /// был или это ՍՊԸ — у него годовых платежей «за себя» нет
     /// (`annual::Annual::own`, задача 148, этап 2).
     pub annual: Option<Yearly>,
+}
+
+/// Режим ИП в квартале сводки.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Standing {
+    /// Налог с оборота — и ставки строк, к которым ведут коды профиля
+    /// (`turnover::code_rates`); пусто — кодов нет.
+    Turnover(Vec<Percent>),
+    /// Микропредпринимательство.
+    Micro,
+    /// С дня `from` — не этот режим: налог считает бухгалтер; `micro` — был
+    /// микропредпринимателем, иначе — общий режим (`turnover::Regime::Left`).
+    Left { from: Date, micro: bool },
+}
+
+/// Доход квартала.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Income {
+    pub quarter: Quarter,
+    pub totals: Totals,
+    /// Вошёл ли весь: нет строк в валюте без курса и нечитаемых записей.
+    pub complete: bool,
 }
 
 /// Ближайший срок.
@@ -151,7 +185,16 @@ pub fn row(books: Books<'_>, today: Date) -> Row {
         .and_then(|quarter| previous(books, quarter));
     let year = annual::due_year(today, books.profile.map(|profile| &profile.person));
     let annual = annual::year(books, year);
+    let income = overview::quarter(books.documents, books.operations, today.quarter())
+        .ok()
+        .map(|totals| Income {
+            quarter: today.quarter(),
+            totals,
+            complete: totals.unrated == 0 && books.unreadable == 0,
+        });
     Row {
+        regime: standing(books, today),
+        income,
         next,
         previous,
         // Год микропредпринимательства — тоже: к сроку — гербовый сбор
@@ -163,6 +206,24 @@ pub fn row(books: Books<'_>, today: Date) -> Row {
             },
         ),
     }
+}
+
+/// Режим ИП в квартале дня `today` — режим расчёта этого квартала
+/// (`turnover::quarter`), как у карточки налога.
+fn standing(books: Books<'_>, today: Date) -> Option<Standing> {
+    books.profile?;
+    let tax = turnover::quarter(books, today.quarter());
+    if tax.not_yet.is_some() {
+        return None;
+    }
+    Some(match tax.regime {
+        Regime::Turnover => Standing::Turnover(turnover::code_rates(books.profile, today)),
+        Regime::Micro => Standing::Micro,
+        Regime::Left { from, why } => Standing::Left {
+            from,
+            micro: why.micro(),
+        },
+    })
 }
 
 /// Прошлый квартал `quarter`: подан ли за него расчёт, что к уплате и не

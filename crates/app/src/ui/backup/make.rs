@@ -200,7 +200,9 @@ fn parts_words(lang: Lang, count: usize) -> String {
 /// Копия открытого ИП для клиента (задача 38, решение человека 2026-11-05):
 /// только его база — без других ИП и без списка, — под новым паролем: его
 /// вводят дважды и не запоминают. Ни пароль копий устройства, ни день
-/// последней копии она не трогает: копией программы она не считается.
+/// последней копии она не трогает: копией программы она не считается, —
+/// а копией этого ИП — да: сводка конторы считает дни без копии и от неё
+/// (решение человека 2026-12-16, задача 172), когда отданы все её файлы.
 /// Имя файла — по ՀՎՀՀ (`backup::client_file_name`).
 #[component]
 pub(super) fn ClientCopy(lang: ReadSignal<Lang>, backups: Backups, forms: Forms) -> impl IntoView {
@@ -208,6 +210,20 @@ pub(super) fn ClientCopy(lang: ReadSignal<Lang>, backups: Backups, forms: Forms)
     let repeat = RwSignal::new(String::new());
     let shown = RwSignal::new(false);
     let making = RwSignal::new_local(Making::Idle);
+    // Какие её файлы уже отданы: копия ИП — когда отданы все.
+    let handed = RwSignal::new(Vec::<bool>::new());
+    let hand = move |index: usize| {
+        handed.update(|parts| {
+            if let Some(part) = parts.get_mut(index) {
+                *part = true;
+            }
+        });
+        if let Making::Ready(ready) = making.get_untracked()
+            && handed.with_untracked(|parts| parts.iter().all(|&done| done))
+        {
+            Device::new().note_copied(&ready.bases, clock::now());
+        }
+    };
     let busy = move || matches!(making.get(), Making::Busy);
     forms.hold_while(move || {
         password.with(|text| !text.is_empty())
@@ -233,9 +249,10 @@ pub(super) fn ClientCopy(lang: ReadSignal<Lang>, backups: Backups, forms: Forms)
                 }),
                 Err(_) => Err(Problem::Say(Key::PartFailed)),
             };
-            if outcome.is_ok() {
+            if let Ok(ready) = &outcome {
                 password.set(String::new());
                 repeat.set(String::new());
+                handed.set(vec![false; ready.downloads.len()]);
             }
             making.set(match outcome {
                 Ok(ready) => Making::Ready(Rc::new(ready)),
@@ -269,11 +286,17 @@ pub(super) fn ClientCopy(lang: ReadSignal<Lang>, backups: Backups, forms: Forms)
                 let links = ready
                     .downloads
                     .iter()
-                    .map(|download| {
+                    .enumerate()
+                    .map(|(index, download)| {
                         let name = download.name();
                         view! {
                             <div class="actions backup-file">
-                                <a class="button" href=download.url().to_owned() download=download.name()>
+                                <a
+                                    class="button"
+                                    href=download.url().to_owned()
+                                    download=download.name()
+                                    on:click=move |_: MouseEvent| hand(index)
+                                >
                                     <span class="label">{move || fill(t(lang.get(), Key::BackupSaveFile), &[&name])}</span>
                                 </a>
                             </div>
@@ -459,6 +482,8 @@ pub(super) fn MakeBackup(
         // меткой последней копии и перечитывает по её сигналу.
         if let Making::Ready(ready) = making.get_untracked() {
             device.set_last_size(ready.size, ready.files, ready.downloads.len());
+            // И каждый ИП в ней — с копией сегодня (задача 172).
+            device.note_copied(&ready.bases, now);
         }
         backups.last.set(clock::local_date(now));
         // Частей несколько — и слова о частях, а не об одном файле.
@@ -752,6 +777,7 @@ async fn sealed_copy(
         unreadable: made.unreadable,
         size: made.size,
         files: made.files,
+        bases: made.bases,
     })
 }
 
@@ -799,6 +825,7 @@ pub(super) async fn make_client(
         unreadable: made.unreadable,
         size: made.size,
         files: made.files,
+        bases: made.bases,
     })
 }
 

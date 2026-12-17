@@ -1033,22 +1033,26 @@ async fn opened(
         )
         .await?
         {
-            Merged::Done(restored) => Recovered::Done(
-                restored_from(
-                    backups,
-                    (&sealed, &key),
-                    restored,
-                    Landed::single(&restored, &entries, own),
-                    typed,
+            Merged::Done(restored) => {
+                // Копия этого же ИП: его данные — в ней, и при нескольких ИП.
+                in_copy(&[store.name().to_owned()], &sealed);
+                Recovered::Done(
+                    restored_from(
+                        backups,
+                        (&sealed, &key),
+                        restored,
+                        Landed::single(&restored, &entries, own),
+                        typed,
+                    )
+                    .await,
+                    After {
+                        fresh,
+                        ahead,
+                        part: sealed.header().part(),
+                    },
+                    Some(key),
                 )
-                .await,
-                After {
-                    fresh,
-                    ahead,
-                    part: sealed.header().part(),
-                },
-                Some(key),
-            ),
+            }
             Merged::Other { ours, theirs } => Recovered::Other(Rc::new(Asked {
                 sealed,
                 entries,

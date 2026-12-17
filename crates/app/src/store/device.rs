@@ -51,7 +51,7 @@ use kvartik_core::format::sync::{Peers, Received};
 use kvartik_core::i18n::Lang;
 use kvartik_core::license::{self, Paid};
 use kvartik_core::model::date::{Date, Quarter};
-use kvartik_core::model::office::Issuing;
+use kvartik_core::model::office::{Copied, Issuing};
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::release::Version;
 use kvartik_core::theme::Scheme;
@@ -95,6 +95,9 @@ const ISSUE_AT: &str = "issue_at";
 /// Имя записи размера последней копии (задача 64).
 const LAST_SIZE: &str = "last_size";
 
+/// Имя записи о том, когда каждый ИП вошёл в копию (задача 172).
+const COPIED: &str = "copied";
+
 /// Имя записи легших частей последней копии частями (задача 123).
 const PARTS_LAID: &str = "parts_laid";
 
@@ -119,6 +122,39 @@ impl Device {
     /// Запомнить момент копии. `false` — `localStorage` отказал.
     pub fn set_last_backup(&self, at: Timestamp) -> bool {
         self.set("last_backup", &at.unix_millis().to_string())
+    }
+
+    /// Когда каждый ИП программы вошёл в копию на этом устройстве (задача
+    /// 172). Записи ещё нет — её не было до 0.0.296 — первый ИП вошёл
+    /// в последнюю копию: он в программе с начала.
+    pub fn copied(&self) -> Copied {
+        if let Some(text) = self.get(COPIED) {
+            return Copied::read(&text);
+        }
+        let mut copied = Copied::default();
+        if let Some(at) = self.last_backup() {
+            copied.set(super::DB_NAME, at);
+        }
+        copied
+    }
+
+    /// Есть ли уже запись о копиях по ИП.
+    pub fn copied_known(&self) -> bool {
+        self.get(COPIED).is_some()
+    }
+
+    /// Запомнить, когда ИП вошли в копию. `false` — `localStorage` отказал.
+    pub fn set_copied(&self, copied: &Copied) -> bool {
+        self.set(COPIED, &copied.text())
+    }
+
+    /// ИП баз `bases` вошли в копию, сделанную в `at`.
+    pub fn note_copied(&self, bases: &[String], at: Timestamp) -> bool {
+        let mut copied = self.copied();
+        for base in bases {
+            copied.set(base, at);
+        }
+        self.set_copied(&copied)
     }
 
     /// Сколько весила последняя копия программы — ручная или автокопия — и
@@ -876,6 +912,7 @@ impl Device {
                 ISSUE_ALL,
                 ISSUE_AT,
                 LAST_SIZE,
+                COPIED,
                 PARTS_LAID,
             ] {
                 let _ = storage.remove_item(&format!("{}{name}", self.prefix));

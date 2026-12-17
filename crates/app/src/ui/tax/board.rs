@@ -80,13 +80,7 @@ pub(super) fn IncomeStat(ctx: Ctx) -> impl IntoView {
         sources
             .with_books(|books| {
                 let (documents, operations) = (books.documents, books.operations);
-                let now = overview::between(
-                    documents,
-                    operations,
-                    quarter.first_day(),
-                    quarter.last_day(),
-                )
-                .ok()?;
+                let now = overview::quarter(documents, operations, quarter).ok()?;
                 let last = overview::month(documents, operations, year, month).ok()?;
                 let before =
                     overview::month(documents, operations, before_year, before_month).ok()?;

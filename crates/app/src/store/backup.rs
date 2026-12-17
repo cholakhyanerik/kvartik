@@ -120,6 +120,9 @@ pub struct Made {
     pub size: u64,
     /// В скольких она файлах.
     pub sheets: usize,
+    /// Базы ИП, чьи записи в копии, — и убранных из списка: по ним устройство
+    /// помнит, сколько дней каждый ИП без копии (задача 172).
+    pub bases: Vec<String>,
 }
 
 /// Отдача файла приёмнику.
@@ -179,6 +182,7 @@ pub async fn make(
         files: backup::files(&entries),
         size: 0,
         sheets: 0,
+        bases: vec![store.name().to_owned()],
     };
     for (header, part) in &parts {
         let packed = backup::pack_sliced(header, part.iter().copied(), &mut breathe).await;
@@ -324,6 +328,7 @@ async fn make_all_once(
         files: Files::default(),
         size: 0,
         sheets: 0,
+        bases: ips.iter().map(|ip| ip.base().to_owned()).collect(),
     };
     let mut stream = Stream::new(sealing.header, shared, planned, sealing.limit);
     for entry in &keys {
@@ -716,6 +721,9 @@ pub struct RestoredAll {
     /// Базы, в которые легли записи, — с самым ранним моментом легших
     /// ([`Restored::oldest`]).
     pub landed: Vec<(String, Timestamp)>,
+    /// Базы ИП копии, с которыми она слита, — и те, где писать было нечего:
+    /// их данные лежат в этом файле (задача 172).
+    pub merged: Vec<String>,
 }
 
 /// Восстановить копию всех ИП (задача 38). Куда ложится каждый ИП копии,
@@ -796,6 +804,7 @@ pub async fn restore_all(
             .map(|at| (office::OFFICE_DB.to_owned(), at))
             .into_iter()
             .collect(),
+        merged: Vec::new(),
     };
     for landing in &route.bases {
         let landed = if landing.base == open_name {
@@ -814,6 +823,7 @@ pub async fn restore_all(
                 done.restored.updated += restored.updated;
                 done.restored.unchanged += restored.unchanged;
                 done.restored.landed = done.restored.landed.plus(restored.landed);
+                done.merged.push(landing.base.clone());
                 if let Some(at) = restored.oldest {
                     done.landed.push((landing.base.clone(), at));
                 }

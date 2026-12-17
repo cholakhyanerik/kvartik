@@ -35,6 +35,21 @@ pub fn between(
     ledger::totals(&ledger::between(documents, operations, from, until))
 }
 
+/// Доход и расход книги за квартал — карточка «Доход квартала» главной
+/// и столбец сводки конторы (`tax::summary`, задача 172).
+pub fn quarter(
+    documents: &[Document],
+    operations: &[Operation],
+    quarter: Quarter,
+) -> Result<Totals, MoneyError> {
+    between(
+        documents,
+        operations,
+        quarter.first_day(),
+        quarter.last_day(),
+    )
+}
+
 /// Доход и расход книги за месяц `month` года `year`. Месяца нет (0 или 13)
 /// — пустой итог.
 pub fn month(
