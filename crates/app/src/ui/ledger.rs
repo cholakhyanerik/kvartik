@@ -1959,6 +1959,7 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
                     </select>
                 </label>
                 <p class="hint">{tr(lang, Key::NatureHint)}</p>
+                <p class="hint">{tr(lang, Key::NatureUpkeepHint)}</p>
                 {move || non_culinary.get().then(|| view! {
                     <p class="hint">{tr(lang, Key::NatureNonCulinaryHint)}</p>
                 })}

@@ -812,6 +812,7 @@ macro_rules! en {
     (NatureHospitality) => { "Representation expenses" };
     (NatureNonCulinary) => { "Catering: goods that aren't culinary products" };
     (NatureHint) => { "Not deductible: fixed and intangible assets, secondment and representation expenses, interest on loans (Tax Code, Art.\u{A0}258, part\u{A0}6; Art.\u{A0}121, part\u{A0}7). As the law reads, neither are fines, taxes and duties unless they're part of the price of goods (Art.\u{A0}121, part\u{A0}8)\u{A0}— check with your accountant." };
+    (NatureUpkeepHint) => { "Repairs and upkeep of fixed assets don't reduce turnover tax either (Tax Code, Art.\u{A0}258, part\u{A0}6, point\u{A0}2)." };
     (NatureNonCulinaryHint) => { "Mark goods you sell in your catering business without cooking them\u{A0}— bottled drinks, cigarettes, packaged sweets\u{A0}— as “Catering: goods that aren't culinary products”: their cost isn't deductible (Tax Code, Art.\u{A0}258(6)(2)). Food for your dishes is an ordinary expense. Goods for a separate trade business, if you also have one, are a disputed case: the law speaks of a taxpayer engaged in catering\u{A0}— check with your accountant." };
     (OpCost) => { "Direct, or selling and administrative" };
     (CostDirect) => { "Direct" };

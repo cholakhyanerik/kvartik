@@ -528,6 +528,7 @@ async fn choosing_a_language_translates_the_whole_window() {
             Key::RateHint,
             Key::ProofHint,
             Key::NatureHint,
+            Key::NatureUpkeepHint,
             Key::ActivityKindHint,
             Key::TaxTurnover,
             Key::TaxByMonth,

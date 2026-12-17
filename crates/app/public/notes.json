@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.297",
+      "date": "2026-12-17",
+      "hy": [
+        "Ծախսի ձևն այժմ ասում է նաև, որ հիմնական միջոցների նորոգման և պահպանման ծախսերը նույնպես չեն նվազեցնում շրջանառության հարկը։ Հաշվարկը նույնն է։"
+      ],
+      "ru": [
+        "Форма расхода теперь говорит и о том, что ремонт и содержание основных средств тоже не уменьшают налог с оборота. Расчёт тот же."
+      ],
+      "en": [
+        "The expense form now also says that repairs and upkeep of fixed assets don't reduce turnover tax either. The calculation is the same."
+      ]
+    },
+    {
       "version": "0.0.296",
       "date": "2026-12-17",
       "hy": [
@@ -263,22 +276,6 @@
       ],
       "en": [
         "On iPhones with iOS 16 and older, the menu button on kvartik.com now opens the menu. Nothing changed in the program itself."
-      ]
-    },
-    {
-      "version": "0.0.277",
-      "date": "2026-12-13",
-      "hy": [
-        "kvartik.com կայքը նոր դիզայնով է. բոլոր էջերն ու բաժինները ձախ կողմի ընտրացանկում են, իսկ հեռախոսում ընտրացանկը բացվում է վերևի տողի կոճակով։",
-        "Էջերի հասցեներն ու տեքստերը նույնն են, իսկ ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "Сайт kvartik.com\u00a0— в новом дизайне: все страницы и разделы\u00a0— в меню слева, а на телефоне меню открывает кнопка в строке сверху.",
-        "Адреса и тексты страниц прежние, а в самой программе ничего не изменилось."
-      ],
-      "en": [
-        "The kvartik.com site has the new design: every page and section is in the menu on the left, and on a phone the button in the top bar opens it.",
-        "Page addresses and texts stay the same, and nothing changed in the program itself."
       ]
     }
   ]
