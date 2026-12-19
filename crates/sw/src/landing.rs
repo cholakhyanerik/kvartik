@@ -91,6 +91,7 @@ use std::path::Path;
 use kvartik_core::format::accdoc::FILE_PREFIX;
 use kvartik_core::format::autobackup::CHECK_AFTER_DAYS;
 use kvartik_core::format::backup::REMIND_AFTER_DAYS;
+use kvartik_core::format::form286;
 use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
 use kvartik_core::license::{FREE_DOCUMENTS, MAX_SEATS, TRIAL_KEY_DAYS};
 use kvartik_core::model::activity::IncomeKind;
@@ -4304,6 +4305,20 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
         t(lang, Key::GuideFileFieldsText),
         &[filing.high_tech, &filing.form.total, &filing.form.turnover],
     );
+    // Файл для формы 286 (задача 157): кнопка — словами окна, начало имени
+    // файла и день сверки окна загрузки — из ядра; следом — сверить числа
+    // и только потом «Գրանցել» (решение человека 2026-12-17).
+    let xml = format!(
+        "        <p>{}</p>\n",
+        escape(&fill(
+            t(lang, Key::GuideFileXmlText),
+            &[
+                t(lang, Key::ReportFile),
+                form286::FILE_PREFIX,
+                &i18n::date(lang, form286::CHECKED),
+            ],
+        ))
+    );
     let sections = [
         (
             "before",
@@ -4337,11 +4352,12 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
             "fields",
             Key::GuideFileFields,
             format!(
-                "{}{}{}{}",
+                "{}{}{}{}{xml}{}",
                 sourced(&fields, &filing.form.source),
                 shot(5),
                 paragraph(Key::GuideFileCodeText),
                 shot(6),
+                paragraph(Key::GuideFileXmlCheck),
             ),
         ),
         (
@@ -11107,6 +11123,40 @@ mod tests {
                 .any(|word| lower.contains(word))
             {
                 wrong.push(format!("{lang:?}: минуты подачи до замера"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Шаг 5 руководства подачи говорит о файле для формы 286 и о сверке
+    /// (задача 157, решение человека 2026-12-17): кнопка — словами окна,
+    /// начало имени файла и день сверки окна загрузки — из ядра, а после
+    /// слов о файле — сверить числа и только потом «Գրանցել».
+    #[test]
+    fn the_filing_guide_offers_the_file_and_the_check() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::File);
+            let fields = filing_section(&html, "fields");
+            let button = escape(t(lang, Key::ReportFile));
+            let check = escape(t(lang, Key::GuideFileXmlCheck));
+            for (want, what) in [
+                (button.clone(), "кнопка словами окна"),
+                (escape(form286::FILE_PREFIX), "начало имени файла"),
+                (
+                    escape(&i18n::date(lang, form286::CHECKED)),
+                    "день сверки окна загрузки",
+                ),
+                (check.clone(), "сверка до «Գրանցել»"),
+            ] {
+                if !fields.contains(&want) {
+                    wrong.push(format!("{lang:?}: в шаге 5 нет — {what}"));
+                }
+            }
+            if let (Some(file), Some(after)) = (fields.find(&button), fields.find(&check))
+                && file > after
+            {
+                wrong.push(format!("{lang:?}: сверка стоит раньше слов о файле"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

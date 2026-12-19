@@ -4512,6 +4512,12 @@ ul.deadlines {
   margin-bottom: var(--space-2);
 }
 
+/* Файл для формы 286 (задача 157): слова о сверке перед «Գրանցել» — своим
+   абзацем, а не вплотную к подсказке над ними. */
+.report-file > p + p {
+  margin-top: var(--space-2);
+}
+
 .report-section h3 {
   margin: var(--space-5) 0 0;
   font-size: var(--font-size-md);

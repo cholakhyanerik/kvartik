@@ -15,7 +15,12 @@
 //! вписывают в форму: цифрами, без пробелов и знака драма
 //! (`report::Value::plain`). Ставки форма ставит сама — у них «скопировать»
 //! нет, как и у клеток «X».
+//!
+//! Рядом со «Скопировать всё» — те же числа файлом для формы 286
+//! (`format::form286`, задача 157): человек загружает его в форму сам,
+//! а чего файл не скажет — словами, что вписать руками.
 
+use kvartik_core::format::form286::{self, Form286Error};
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::Date;
@@ -26,6 +31,8 @@ use kvartik_core::tax::report::{
 };
 use kvartik_core::tax::rules;
 use kvartik_core::tax::turnover::kind_key;
+use leptos::ev::MouseEvent;
+use leptos::html::A;
 use leptos::prelude::*;
 
 use super::backup::BackupChip;
@@ -38,6 +45,7 @@ use super::storage::error_key;
 use super::tax::{self, Part, QuarterBar, alerts, drams, percent, shown};
 use super::{Base, tr};
 use crate::platform::clipboard;
+use crate::platform::file::Download;
 use crate::store::device::Device;
 
 /// Экран чисел для расчёта на языке окна: «назад» к налогу и заголовок —
@@ -315,6 +323,7 @@ fn Form(
             <Status lang last spot=None />
             <p class="hint">{tr(lang, Key::ReportCopyHint)}</p>
         </div>
+        <FileLink lang ready=all shares today base />
         {numbers
             .sections
             .into_iter()
@@ -354,6 +363,90 @@ fn Form(
                 <p class="hint">{tr(lang, Key::ReportActivitiesClosed)}</p>
             </section>
         })}
+    }
+}
+
+/// Файл для формы 286 (задача 157): ссылка, файл которой собирается в самом
+/// нажатии (`format::form286`), как файл расчётного документа
+/// (`documents::marks::SettlementFile`) и выгрузка книги: адрес — ещё
+/// в обработчике, и скачивание идёт от того же нажатия. Под ней — где его
+/// загрузить и что после загрузки сверить числа в форме и только потом
+/// нажать «Գրանցել» (решение человека 2026-12-17). Чего файл не скажет
+/// (`Form286Error`) — вместо ссылки словами, что вписать руками.
+///
+/// Скачанный файл — тоже шаг 2 закрытия квартала, как «Скопировать всё»
+/// (задача 136): числа квартала у человека. Имя базы — в самом нажатии:
+/// базу могут сменить. У квартала, который ещё идёт, под ссылкой — что
+/// в файле числа на сегодня: файл лежит в загрузках и без этого экрана
+/// (ревью налога задачи 157).
+#[component]
+fn FileLink(
+    lang: ReadSignal<Lang>,
+    ready: StoredValue<Ready>,
+    shares: Memo<Option<Activities>>,
+    today: Option<Date>,
+    base: Base,
+) -> impl IntoView {
+    let checked = Memo::new(move |_| {
+        shares
+            .with(|shares| ready.with_value(|ready| form286::form286(ready, shares.as_ref()).err()))
+    });
+    let quarter = ready.with_value(|ready| ready.quarter);
+    let ongoing = today.is_some_and(|today| quarter.last_day() >= today);
+    let name = form286::file_name(quarter);
+    // Файл держит адрес `blob:`, пока его не сменит следующий
+    // (`platform::file::Download`).
+    let file = StoredValue::new_local(None::<Download>);
+    let node = NodeRef::<A>::new();
+    let click = move |event: MouseEvent| {
+        let made = untrack(|| {
+            shares.with(|shares| {
+                ready.with_value(|ready| {
+                    let text = form286::form286(ready, shares.as_ref()).ok()?;
+                    Download::text(&text, &form286::file_name(ready.quarter))
+                })
+            })
+        });
+        match (made, node.get_untracked()) {
+            (Some(download), Some(node)) if node.set_attribute("href", download.url()).is_ok() => {
+                file.set_value(Some(download));
+                if let Some(store) = base.get() {
+                    Device::new().set_numbers_handed(store.name(), quarter, true);
+                }
+            }
+            _ => event.prevent_default(),
+        }
+    };
+    move || {
+        let key = match checked.get() {
+            None => {
+                return view! {
+                    <div class="report-all report-file">
+                        <a
+                            class="button secondary"
+                            node_ref=node
+                            href=Screen::Report.href()
+                            download=name.clone()
+                            on:click=click
+                        >
+                            {icon(Icon::Download)}
+                            <span class="label">{tr(lang, Key::ReportFile)}</span>
+                        </a>
+                        <p class="hint">{tr(lang, Key::ReportFileAbout)}</p>
+                        {ongoing.then(|| view! { <p class="hint">{tr(lang, Key::ReportFileOngoing)}</p> })}
+                        <p>{tr(lang, Key::ReportFileCheck)}</p>
+                    </div>
+                }
+                .into_any();
+            }
+            Some(Form286Error::Closed) => Key::ReportFileClosed,
+            Some(Form286Error::Split) => Key::ReportFileSplit,
+            Some(Form286Error::TooLong) => Key::ReportFileLong,
+            Some(Form286Error::NoShares) => Key::ReportFileNoShares,
+            Some(Form286Error::Fractional) => Key::ReportFileShares,
+            Some(Form286Error::Form) => Key::ReportFileForm,
+        };
+        view! { <p class="hint">{tr(lang, key)}</p> }.into_any()
     }
 }
 

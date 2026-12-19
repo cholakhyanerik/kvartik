@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.298",
+      "date": "2026-12-19",
+      "hy": [
+        "«Թվեր հաշվարկի համար» էկրանին նոր կոճակ կա՝ «Ֆայլ 286 ձևի համար (XML)». նույն թվերն ու գործունեության տեսակների աղյուսակը ֆայլով, որը բեռնում են 286 ձևում՝ տողերը ձեռքով լրացնելու փոխարեն։",
+        "Բեռնելուց հետո ձևի թվերը համեմատեք էկրանի հետ և միայն դրանից հետո սեղմեք «Գրանցել»։ Երբ ֆայլ չկա, էկրանն ասում է՝ ինչու և ինչ լրացնել ձեռքով։"
+      ],
+      "ru": [
+        "На экране «Числа для расчёта» новая кнопка — «Файл для формы 286 (XML)»: те же числа и таблица видов деятельности файлом, который загружают в форму 286 вместо того, чтобы вписывать строки руками.",
+        "После загрузки сверьте числа в форме с экраном и только потом нажимайте «Գրանցել». Когда файла нет, экран говорит почему и что вписать руками."
+      ],
+      "en": [
+        "The “Numbers for the return” screen has a new button — “File for form 286 (XML)”: the same numbers and the table of activities as a file you load into form 286 instead of typing the rows by hand.",
+        "After loading it, check the numbers in the form against the screen, and only then press “Գրանցել”. When there's no file, the screen says why and what to enter by hand."
+      ]
+    },
+    {
       "version": "0.0.297",
       "date": "2026-12-17",
       "hy": [
@@ -263,19 +279,6 @@
       ],
       "en": [
         "The program screenshots and video on the site are refreshed: the sample quarter on them is current, with no missed deadlines. Nothing changed in the program itself."
-      ]
-    },
-    {
-      "version": "0.0.278",
-      "date": "2026-12-13",
-      "hy": [
-        "iOS 16 և ավելի հին տարբերակով iPhone-ում kvartik.com կայքում ընտրացանկի կոճակն այժմ բացում է ընտրացանկը։ Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "На iPhone с iOS 16 и старше кнопка меню на сайте kvartik.com теперь его открывает. В самой программе ничего не изменилось."
-      ],
-      "en": [
-        "On iPhones with iOS 16 and older, the menu button on kvartik.com now opens the menu. Nothing changed in the program itself."
       ]
     }
   ]

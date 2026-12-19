@@ -36,6 +36,7 @@ pub mod backup;
 pub(crate) mod base64;
 pub mod export;
 pub mod fields;
+pub mod form286;
 pub mod office;
 pub mod qr;
 pub mod sync;

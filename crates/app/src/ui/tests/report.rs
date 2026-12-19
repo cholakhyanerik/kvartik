@@ -8,6 +8,7 @@
 //! заглушка запоминает, что окно в него положило.
 
 use js_sys::{Function, Object, Reflect};
+use kvartik_core::format::form286;
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::activity::ActivityCode;
 use kvartik_core::model::date::Date;
@@ -16,10 +17,11 @@ use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::profile::Profile;
 use kvartik_core::model::text::Line;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::HtmlElement;
 
-use super::documents::{commit, forget_device, profile, wait_until};
+use super::documents::{blob_text, commit, forget_device, profile, wait_until};
 use super::{mount_at, sleep, wait_for};
 use crate::platform::{clock, set_hash};
 use crate::store::Writes;
@@ -321,6 +323,17 @@ async fn the_numbers_follow_the_form() {
     if !text_of(&host, "#report .report-all").contains(t(lang, Key::ReportCopied)) {
         wrong.push("у «Скопировать всё» не сказано «скопировано»".to_owned());
     }
+    // Файла для формы 286 нет: 9.4.1 и 9.4.2 не разделены (задача 157), —
+    // вместо ссылки слова, что вписать руками.
+    if !text_of(&host, "#report").contains(t(lang, Key::ReportFileSplit))
+        || host
+            .query_selector("#report a[download]")
+            .ok()
+            .flatten()
+            .is_some()
+    {
+        wrong.push("у неразделённых расходов не сказано, что файла нет".to_owned());
+    }
     // «Скопировать всё» — шаг 2 закрытия квартала (задача 136): устройство
     // помнит, что числа этого квартала скопированы.
     if !Device::new()
@@ -347,4 +360,103 @@ async fn the_numbers_follow_the_form() {
     set_hash("");
     forget_device();
     assert!(wrong.is_empty(), "числа для расчёта: {wrong:#?}");
+}
+
+/// Файл для формы 286 (задача 157): IT по списку высоких технологий
+/// (62.01.0) в прошлом квартале, доход 1 234 567 ֏ — рядом со «Скопировать
+/// всё» ссылка на файл с именем года и квартала, под ней — где его загрузить
+/// и что после загрузки сверить числа и только потом «Գրանցել». Нажатие
+/// собирает файл: год, код квартала, строка 19 цифрами и таблица из кода
+/// профиля (раскладку проверяют тесты ядра, `format/form286/tests.rs`), —
+/// и отмечает шаг 2 закрытия квартала, как «Скопировать всё».
+#[wasm_bindgen_test]
+async fn the_file_for_form_286_has_the_numbers() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let previous = today.quarter().previous().expect("прошлый квартал есть");
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("62.01.0").expect("код")];
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&entry(Flow::Income, previous.first_day(), 1_234_567));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    let open = || {
+        host.query_selector("#tax a.report-open")
+            .ok()
+            .flatten()
+            .is_some()
+    };
+    if !wait_until(open).await {
+        wrong.push("на экране налога нет кнопки к числам для расчёта".to_owned());
+    }
+    if let Some(link) = host.query_selector("#tax a.report-open").ok().flatten() {
+        link.unchecked_ref::<HtmlElement>().click();
+    }
+    if !wait_for(&host, t(lang, Key::ReportFile)).await {
+        wrong.push("на экране чисел нет ссылки на файл для формы 286".to_owned());
+    }
+    let screen = text_of(&host, "#report");
+    for key in [Key::ReportFileAbout, Key::ReportFileCheck] {
+        if !screen.contains(t(lang, key)) {
+            wrong.push(format!("у файла нет слов {key:?}"));
+        }
+    }
+    match host.query_selector("#report a[download]").ok().flatten() {
+        Some(link) => {
+            let link: HtmlElement = link.unchecked_into();
+            let name = form286::file_name(previous);
+            if link.get_attribute("download").as_deref() != Some(name.as_str()) {
+                wrong.push(format!("имя файла: {:?}", link.get_attribute("download")));
+            }
+            // Нажатие — без скачивания: свой слушатель отменяет переход,
+            // а обработчик окна выше по дереву всё равно ставит адрес.
+            let stop = Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| {
+                event.prevent_default()
+            });
+            link.add_event_listener_with_callback("click", stop.as_ref().unchecked_ref())
+                .expect("слушатель");
+            link.click();
+            let _ =
+                link.remove_event_listener_with_callback("click", stop.as_ref().unchecked_ref());
+            let href = link.get_attribute("href").unwrap_or_default();
+            if href.starts_with("blob:") {
+                let text = blob_text(&href).await.unwrap_or_default();
+                for part in [
+                    format!("<taxYear>{}</taxYear>", previous.year()),
+                    format!("<quarter>{}</quarter>", 20 + previous.number()),
+                    "<Field_19>1234567</Field_19>".to_owned(),
+                    "<Field_9_1></Field_9_1>".to_owned(),
+                    "<Section>J</Section>".to_owned(),
+                    "<Weight>100</Weight>".to_owned(),
+                ] {
+                    if !text.contains(&part) {
+                        wrong.push(format!("в файле нет {part}"));
+                    }
+                }
+            } else {
+                wrong.push(format!("после нажатия адрес не файла: {href}"));
+            }
+        }
+        None => wrong.push("нет ссылки a[download] на экране чисел".to_owned()),
+    }
+    if !Device::new()
+        .numbers_handed(crate::store::DB_NAME)
+        .contains(&previous)
+    {
+        wrong.push("файл не отметил шаг 2 закрытия квартала".to_owned());
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "файл для формы 286: {wrong:#?}");
 }
