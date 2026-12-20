@@ -2,7 +2,9 @@
 и значки корня сайта для поисковиков (задача 176).
 
 Пишет PNG в crates/app/public/icons/, а favicon.ico и favicon.svg — в
-crates/app/public/root/: их сборка кладёт в корень сайта. Цвета не придуманы, а взяты из
+crates/app/public/root/: их сборка кладёт в корень сайта; там же — их копии
+и копии icon-192.png и apple-touch-icon.png под именами с -2 (с 0.0.300,
+COPIES ниже). Цвета не придуманы, а взяты из
 crates/app/style/tokens.css, тёмная тема — основная («Kvartik Night»,
 задача 168): подложка — --surface, знак — --logo-dim и --logo-lit. Тест
 crates/app/tests/pwa.rs сверяет палитру каждого значка с tokens.css:
@@ -68,6 +70,18 @@ ROOT_OUT = ROOT / "crates" / "app" / "public" / "root"
 FAVICON_SIZES = (16, 32, 48)
 FAVICON_GLYPH = (0.72, 0.10)
 SVG_GLYPH = (0.56, 0.06)
+
+# Копии в корне сайта под именами с -2 (с 0.0.300; заказ человека
+# 2026-12-20): значок сменился в 0.0.272 и 0.0.290, а Google и Яндекс
+# держали старый по прежним адресам. Страницы сайта и /app/ ссылаются на
+# копии, а прежние адреса остаются с теми же байтами. Байт в байт — это
+# сверяет тест crates/app/tests/pwa.rs.
+COPIES = [
+    (ROOT_OUT / "favicon.ico", ROOT_OUT / "favicon-2.ico"),
+    (ROOT_OUT / "favicon.svg", ROOT_OUT / "favicon-2.svg"),
+    (OUT / "icon-192.png", ROOT_OUT / "icon-192-2.png"),
+    (OUT / "apple-touch-icon.png", ROOT_OUT / "apple-touch-icon-2.png"),
+]
 
 # Радиус скругления подложки — доля стороны, скругления квадрата знака —
 # доля его стороны.
@@ -254,6 +268,9 @@ def main():
     images = [(size, bmp(render(size, "rounded", *FAVICON_GLYPH), background, dim, lit)) for size in FAVICON_SIZES]
     print(f"favicon.ico: {', '.join(str(size) for size in FAVICON_SIZES)}, {write_ico(ROOT_OUT / 'favicon.ico', images)} Б")
     print(f"favicon.svg: {write_svg(ROOT_OUT / 'favicon.svg', background, dim, lit)} Б")
+    for source, copy in COPIES:
+        copy.write_bytes(source.read_bytes())
+        print(f"{copy.name}: копия {source.name}")
 
 
 if __name__ == "__main__":

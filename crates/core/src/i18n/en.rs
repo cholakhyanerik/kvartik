@@ -915,6 +915,9 @@ macro_rules! en {
     (TaxCateringPlace) => { "Catering is calculated by the rules for Yerevan. If you worked only outside Yerevan, the previous rules applied in this quarter (ՀՕ-285-Ն, Art.\u{A0}16(6)): the app doesn't have them\u{A0}— calculate such a quarter with your accountant." };
     (TaxCateringDeclared) => { "If you filed a catering declaration (Tax Code, Art.\u{A0}254(6) and\u{A0}(7)), all your non-catering income goes under one row (Art.\u{A0}258(8)), not as shown here. Choose the row “{}” for its code in your profile; if there's no code for it, calculate the quarter with your accountant." };
     (TaxCarryUnknown) => { "If a return filed before you started using the app carried a deduction forward (lines 5.11, 6.11, 7.11 or 9.11), the app doesn't know it\u{A0}— the deduction may be larger. Check with your accountant." };
+    (TaxCarryUnknownEarlier) => { "If a return filed before you started using the app carried a deduction forward, the app doesn't know it\u{A0}— the deduction may be larger. Check with your accountant." };
+    (TaxCarryBeforeClosing) => { "Entered the carry-over in the form? Enter it in Kvartik too with the “{}” button on the Tax screen before closing the quarter: then it's kept in the closed quarter's numbers, and the following quarters carry it over correctly." };
+    (TaxCarryBeforeClosingFrom) => { "Enter the carry-over from before Kvartik here too, with the “{}” button on the Tax screen before closing the quarter: the amounts come from the return for {}, not for the previous quarter. Then the closed quarter keeps the carry-over counted from them, not 0." };
     (TaxOpeningAsk) => { "Enter the carry-over" };
     (TaxOpeningTitle) => { "Carried into the quarter: {}" };
     (TaxOpeningAbout) => { "Take the amounts from the return for {}, from the “Carried to later quarters” field. If there was none, leave the fields empty and save." };

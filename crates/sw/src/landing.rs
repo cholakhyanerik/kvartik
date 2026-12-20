@@ -1502,7 +1502,7 @@ fn page(
 {footer}  </body>
 </html>
 "#,
-        head = head(lang, &title, url, &meta, css, js, app),
+        head = head(lang, &title, url, &meta, css, js),
         top = top(lang, app, checked, url),
         footer = footer(lang, app, checked, marks),
         offers = offers(lang),
@@ -1609,7 +1609,7 @@ fn legal_page(
     };
     format!(
         "{head}  <body>\n{top}    <main id=\"main\">\n      <article class=\"legal\">\n{before}{body}{after}      </article>\n    </main>\n{footer}  </body>\n</html>\n",
-        head = head(lang, &escape(&text.title), path, &meta, css, js, app),
+        head = head(lang, &escape(&text.title), path, &meta, css, js),
         top = top(lang, app, checked, path),
         body = legal::html(text, escape),
         footer = footer(lang, app, checked, marks),
@@ -2475,7 +2475,7 @@ fn buy_page(
 {footer}  </body>
 </html>
 "##,
-        head = head(lang, &text(Key::BuyTitle), buy_path, &meta, css, js, app),
+        head = head(lang, &text(Key::BuyTitle), buy_path, &meta, css, js),
         top = top(lang, app, checked, buy_path),
         footer = footer(lang, app, checked, marks),
         title = text(Key::BuyTitle),
@@ -2789,7 +2789,7 @@ fn order_page(
 {footer}  </body>
 </html>
 "#,
-        head = head(lang, &text(Key::OrderTitle), order_path, meta, css, js, app),
+        head = head(lang, &text(Key::OrderTitle), order_path, meta, css, js),
         top = top(lang, app, checked, order_path),
         footer = footer(lang, app, checked, marks),
         title = text(Key::OrderTitle),
@@ -2881,8 +2881,7 @@ fn feedback_page(
             feedback_path,
             &meta,
             css,
-            js,
-            app
+            js
         ),
         top = top(lang, app, checked, feedback_path),
         footer = footer(lang, app, checked, marks),
@@ -3009,7 +3008,7 @@ fn accountants_page(
 {footer}  </body>
 </html>
 "#,
-        head = head(lang, &title, accountants_path, &meta, css, js, app),
+        head = head(lang, &title, accountants_path, &meta, css, js),
         top = top(lang, app, checked, accountants_path),
         footer = footer_with(lang, app, checked, Key::AccountantsDisclaimer, marks),
         lead = with_pro(Key::AccountantsLead),
@@ -3130,7 +3129,7 @@ fn tax_page(
 {footer}  </body>
 </html>
 "#,
-        head = head(lang, &title, tax_path, &meta, css, js, app),
+        head = head(lang, &title, tax_path, &meta, css, js),
         top = top(lang, app, checked, tax_path),
         footer = footer(lang, app, checked, marks),
         link = app_link(app, lang),
@@ -3699,7 +3698,7 @@ fn guide_page(
 {footer}  </body>
 </html>
 "#,
-        head = head(lang, &title, path, &meta, css, js, app),
+        head = head(lang, &title, path, &meta, css, js),
         top = top(lang, app, checked, path),
         body = guide_body(lang, guide, day, media),
         footer = footer(lang, app, checked, marks),
@@ -5298,9 +5297,14 @@ fn linked(template: &str, link: &str) -> String {
 /// языке (`path`) — своя каноническая, армянская «по умолчанию», — `meta` —
 /// описание страницы, если оно есть, значки, оформление и скрипт. `title`
 /// уже экранирован. Значок вкладки — файлами корня сайта (задача 176):
-/// `/favicon.ico` (16, 32 и 48 точек; `sizes`, чтобы Chrome не брал его
-/// вместо SVG) и `/favicon.svg` (`tools/icons.py`) — Яндекс ищет значок
-/// в корне, — а для экрана «Домой» и крупных мест — значки программы.
+/// `/favicon-2.ico` (16, 32 и 48 точек; `sizes`, чтобы Chrome не брал его
+/// вместо SVG) и `/favicon-2.svg` (`tools/icons.py`) — Яндекс ищет значок
+/// в корне, — а для экрана «Домой» и крупных мест — `/icon-192-2.png`
+/// и `/apple-touch-icon-2.png`, копии значков программы. Имена с `-2`
+/// (с 0.0.300; заказ человека 2026-12-20): значок сменился в 0.0.272
+/// и 0.0.290, а Google и Яндекс держали старый по прежним адресам и после
+/// переобхода; новый адрес они скачают заново. Прежние адреса — те же
+/// байты и остаются: `/favicon.ico` браузеры и Яндекс просят сами.
 fn head<P: std::fmt::Display>(
     lang: Lang,
     title: &str,
@@ -5308,7 +5312,6 @@ fn head<P: std::fmt::Display>(
     meta: &str,
     css: &str,
     js: &str,
-    app: &str,
 ) -> String {
     let own = path(lang);
     let mut alternates = String::new();
@@ -5332,10 +5335,10 @@ fn head<P: std::fmt::Display>(
     <meta name="color-scheme" content="light dark" />
     <title>{title}</title>
     <link rel="canonical" href="{SITE}{own}" />
-{alternates}{meta}    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="{app}icons/icon-192.png" sizes="192x192" type="image/png" />
-    <link rel="apple-touch-icon" href="{app}icons/apple-touch-icon.png" />
+{alternates}{meta}    <link rel="icon" href="/favicon-2.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon-2.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192-2.png" sizes="192x192" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-2.png" />
     <link rel="stylesheet" href="/{css}" />
     <script src="/{js}" defer></script>
   </head>
@@ -8912,12 +8915,21 @@ mod tests {
     #[test]
     fn every_page_links_the_root_icons() {
         // Задача 176: значок вкладки и поисковиков — файлами корня сайта
-        // на каждой странице, а значки программы — рядом, как были.
+        // на каждой странице, а значки программы — рядом. С 0.0.300 — по
+        // новым именам с `-2` (заказ человека 2026-12-20: поисковики держали
+        // старый значок по прежним адресам), `sizes` и `type` — как были,
+        // а прежних адресов в `<head>` нет.
         let links = [
-            r#"<link rel="icon" href="/favicon.ico" sizes="32x32" />"#,
-            r#"<link rel="icon" href="/favicon.svg" type="image/svg+xml" />"#,
-            r#"<link rel="icon" href="/app/icons/icon-192.png" sizes="192x192" type="image/png" />"#,
-            r#"<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon.png" />"#,
+            r#"<link rel="icon" href="/favicon-2.ico" sizes="32x32" />"#,
+            r#"<link rel="icon" href="/favicon-2.svg" type="image/svg+xml" />"#,
+            r#"<link rel="icon" href="/icon-192-2.png" sizes="192x192" type="image/png" />"#,
+            r#"<link rel="apple-touch-icon" href="/apple-touch-icon-2.png" />"#,
+        ];
+        let old = [
+            "/favicon.ico\"",
+            "/favicon.svg\"",
+            "icons/icon-192.png",
+            "icons/apple-touch-icon.png",
         ];
         let mut wrong = Vec::new();
         for lang in Lang::ALL {
@@ -8946,6 +8958,11 @@ mod tests {
                         "{lang:?}, {name}: ссылка на icon-32.png вместо /favicon.ico"
                     ));
                 }
+                for old in old {
+                    if head.contains(old) {
+                        wrong.push(format!("{lang:?}, {name}: прежний адрес {old}"));
+                    }
+                }
             }
         }
         let missing = fs::read_to_string(
@@ -8955,6 +8972,11 @@ mod tests {
         for link in &links[..2] {
             if !missing.contains(link) {
                 wrong.push(format!("404.html: нет {link}"));
+            }
+        }
+        for old in &old[..2] {
+            if missing.contains(old) {
+                wrong.push(format!("404.html: прежний адрес {old}"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

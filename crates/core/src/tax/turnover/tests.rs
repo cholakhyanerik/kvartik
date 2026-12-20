@@ -633,6 +633,86 @@ fn a_carry_given_after_closing_is_a_drift() {
     assert_eq!((found.tax, closing.data().tax), (88_000, 100_000));
 }
 
+/// Задача 178, вариант (а): перенос с кварталов до программы неизвестен,
+/// человек вписал его в форму и указал «Указать перенос» до закрытия —
+/// снимок и следующий квартал берут указанное. Дизайнер (74.10.0) без дня
+/// регистрации, по 1 000 000 ֏ в III и IV квартале 2026 года, указано
+/// 60 000. III: 10 % — 100 000, предел 4,5 % — 45 000; 100 000 − 60 000 =
+/// 40 000 меньше предела — налог 45 000, в вычет пошло 100 000 − 45 000 =
+/// 55 000, дальше идут 60 000 − 55 000 = 5 000. IV: 100 000 − 5 000 =
+/// 95 000 — не меньше предела, налог 95 000, переноса нет.
+#[test]
+fn a_carry_stated_before_closing_goes_into_the_snapshot_and_on() {
+    let profile = profile(&["74.10.0"]);
+    let (third, fourth) = (quarter(2026, 3), quarter(2026, 4));
+    let books = [
+        income(day(2026, 7, 15), 1_000_000, None),
+        income(day(2026, 10, 15), 1_000_000, None),
+    ];
+    assert_eq!(
+        tax(Some(&profile), &books, &[], third).carry_unknown,
+        Some(third),
+        "до ответа перенос неизвестен"
+    );
+    let opening = carried(third, 60_000);
+    let before = tax_from(&profile, &books, &[], &opening, third);
+    assert_eq!(before.carry_unknown, None);
+    let closings = [
+        Closing::close(&before, day(2026, 10, 20), at(1_770_000_000_001))
+            .expect("квартал кончился и посчитан"),
+    ];
+    assert_eq!(
+        closings[0].data().lines,
+        [other(
+            1_000_000, 100_000, 0, 0, 60_000, 45_000, 45_000, 5_000
+        )]
+    );
+    assert_eq!(closings[0].data().tax, 45_000);
+    assert_eq!(
+        closings[0].carry_out(),
+        BTreeMap::from([(IncomeKind::Other, 5_000)])
+    );
+    let next = tax_from(&profile, &books, &closings, &opening, fourth);
+    assert_eq!(
+        next.lines,
+        [other(1_000_000, 100_000, 0, 0, 5_000, 45_000, 95_000, 0)]
+    );
+    assert_eq!((next.tax, next.carry_unknown), (95_000, None));
+}
+
+/// Задача 178: квартал закрыли, не указав перенос, — как в 0.0.299, ничего
+/// нового: снимок хранит перенос 0, и следующий квартал берёт его из снимка
+/// как известный, без слов о переносе. Те же числа, что в
+/// [`a_carry_stated_before_closing_goes_into_the_snapshot_and_on`], без
+/// ответа: III — 100 000 без вычета, налог 100 000, переноса нет; IV —
+/// тоже 100 000.
+#[test]
+fn a_quarter_closed_without_the_carry_hands_on_zero_as_before() {
+    let profile = profile(&["74.10.0"]);
+    let (third, fourth) = (quarter(2026, 3), quarter(2026, 4));
+    let books = [
+        income(day(2026, 7, 15), 1_000_000, None),
+        income(day(2026, 10, 15), 1_000_000, None),
+    ];
+    let unknown = tax(Some(&profile), &books, &[], third);
+    assert_eq!(unknown.carry_unknown, Some(third));
+    let closings = [
+        Closing::close(&unknown, day(2026, 10, 20), at(1_770_000_000_001))
+            .expect("квартал кончился и посчитан"),
+    ];
+    assert_eq!(
+        closings[0].data().lines,
+        [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)]
+    );
+    assert_eq!(closings[0].data().tax, 100_000);
+    let next = tax(Some(&profile), &books, &closings, fourth);
+    assert_eq!(
+        next.lines,
+        [other(1_000_000, 100_000, 0, 0, 0, 45_000, 100_000, 0)]
+    );
+    assert_eq!((next.tax, next.carry_unknown), (100_000, None));
+}
+
 /// Квартал без дохода: вычет за расходы целиком переносится (ст. 258,
 /// ч. 7: «в том числе при отсутствии базы»), налог — ноль.
 ///

@@ -150,3 +150,43 @@ fn the_latest_live_record_of_the_quarter_wins() {
     );
     assert_eq!(Opening::current(&[], q), None);
 }
+
+/// Слова у «Закрыть квартал» и под кнопкой файла для формы 286, пока перенос
+/// неизвестен (задача 178, вариант (а)): на квартале начала цепочки вписанный
+/// в форму x.7 — тот перенос, что просит «Указать перенос», — «укажите его»;
+/// позже начала форма открывается на начале цепочки, и слова называют
+/// расчёт, из которого брать суммы, — за квартал перед началом (решение
+/// агента по ревью налога 0.0.300). Строки выписаны руками, с названием
+/// кнопки и кварталом, а не собраны из таблицы строк.
+#[test]
+fn the_words_before_closing_name_the_return_to_take_from() {
+    let (third, fourth) = (quarter(2026, 3), quarter(2026, 4));
+    let mut wrong = Vec::new();
+    for (lang, on_start, later) in [
+        (
+            Lang::Ru,
+            "Вписали перенос в форму\u{A0}— укажите его и в Kvartik кнопкой «Указать перенос» на экране налога до закрытия квартала: тогда он сохранится в числах закрытого квартала, и следующие кварталы посчитают перенос верно.",
+            "Перенос с кварталов до Kvartik укажите и здесь кнопкой «Указать перенос» на экране налога до закрытия квартала: суммы\u{A0}— из расчёта за II\u{A0}квартал 2026, а не за прошлый квартал. Тогда закрытый квартал сохранит перенос, посчитанный от них, а не 0.",
+        ),
+        (
+            Lang::En,
+            "Entered the carry-over in the form? Enter it in Kvartik too with the “Enter the carry-over” button on the Tax screen before closing the quarter: then it's kept in the closed quarter's numbers, and the following quarters carry it over correctly.",
+            "Enter the carry-over from before Kvartik here too, with the “Enter the carry-over” button on the Tax screen before closing the quarter: the amounts come from the return for Q2\u{A0}2026, not for the previous quarter. Then the closed quarter keeps the carry-over counted from them, not 0.",
+        ),
+        (
+            Lang::Am,
+            "Լրացրե՞լ եք փոխանցումը ձևում. նշեք այն նաև Kvartik-ում՝ «Նշել փոխանցումը» կոճակով հարկի էկրանին, մինչև եռամսյակը փակելը։ Այդ դեպքում այն կպահպանվի փակված եռամսյակի թվերում, և հաջորդ եռամսյակները փոխանցումը ճիշտ կհաշվեն։",
+            "Kvartik-ից առաջվա եռամսյակներից փոխանցումը նշեք նաև այստեղ՝ «Նշել փոխանցումը» կոճակով հարկի էկրանին, մինչև եռամսյակը փակելը. գումարները վերցրեք հաշվարկից՝ II\u{A0}եռամսյակ 2026, ոչ թե նախորդ եռամսյակի հաշվարկից։ Այդ դեպքում փակված եռամսյակը կպահպանի դրանցից հաշվարկված փոխանցումը, ոչ թե 0։",
+        ),
+    ] {
+        let got = before_closing(lang, third, third);
+        if got != on_start {
+            wrong.push(format!("{lang:?}, на начале цепочки: {got}"));
+        }
+        let got = before_closing(lang, fourth, third);
+        if got != later {
+            wrong.push(format!("{lang:?}, позже начала: {got}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

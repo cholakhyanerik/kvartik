@@ -768,17 +768,41 @@ paths:
   вектором, без скрипта и ссылок), оба — новый знак «Kvartik Night» цветами
   `tokens.css`, пишет их `tools/icons.py` в `crates/app/public/root/`;
   `.ico` отдаётся типом `image/x-icon` (`_headers`; без правила Pages
-  ставит `image/vnd.microsoft.icon`). В `<head>` каждой страницы сайта на
-  трёх языках и у `404.html` — `<link rel="icon" href="/favicon.ico"
-  sizes="32x32">` и `<link rel="icon" href="/favicon.svg"
-  type="image/svg+xml">`, а значки программы — 192 точки и `apple-touch-icon`
-  — рядом, как были (`landing::head`); `og:image` и логотип JSON-LD —
-  `icon-512.png` того же знака. Программа `/app/`, её манифест и значки
-  установки не меняются. Держат это тесты
-  `landing::every_page_links_the_root_icons`, `site_root_icons_are_painted_with_tokens`
-  (`crates/app/tests/pwa.rs`), а собранный сайт — шаг «значок корня»
-  `tools/browser/check.mjs` (200, тип, байты сборки, ссылки на каждой
-  странице) и тип `.ico` на выкладке — `tools/deploy/check.sh`.
+  ставит `image/vnd.microsoft.icon`). С 0.0.300 (заказ человека
+  2026-12-20) страницы ссылаются на копии под новыми именами: значок
+  сменился в 0.0.272 и 0.0.290, а Google и Яндекс на 20.12 показывали
+  в выдаче старый — переобход 16.12 по прежним адресам его не сменил:
+  поисковики держат свои копии по адресу. Новый адрес они скачают заново.
+  В корне сайта — `/favicon-2.ico`, `/favicon-2.svg`, `/icon-192-2.png`
+  и `/apple-touch-icon-2.png`, байт в байт `favicon.ico`, `favicon.svg`,
+  `icon-192.png` и `apple-touch-icon.png` (их пишет `tools/icons.py` вместе
+  с оригиналами; рисунок тот же), `.ico` — своим правилом `_headers` того же
+  типа. В `<head>` каждой страницы сайта на трёх языках — `<link rel="icon"
+  href="/favicon-2.ico" sizes="32x32">`, `<link rel="icon"
+  href="/favicon-2.svg" type="image/svg+xml">`, `<link rel="icon"
+  href="/icon-192-2.png" sizes="192x192" type="image/png">`
+  и `<link rel="apple-touch-icon" href="/apple-touch-icon-2.png">`
+  (`landing::head`; `sizes` и `type` — как были), у `404.html` — первые
+  две, у страницы программы `/app/` — значки в 192 точки и iPhone по новым
+  именам (`icon-32.png` вкладки — прежний: новой копии у него нет), а её
+  service worker кладёт эти два файла корня в кэш вместе с файлами
+  программы (`kvartik-sw`, `root_linked`): без сети вкладка программы — со
+  значком, как прежде. Прежние адреса не удалены и не переадресованы —
+  `/favicon.ico`, `/favicon.svg` и `/app/icons/…` отдают тот же значок
+  с кодом 200: `/favicon.ico` браузеры и Яндекс просят сами, а значки
+  установленной программы — манифест (он не менялся). `og:image` и логотип
+  JSON-LD — `icon-512.png` того же знака. В `favicon.ico` — картинки 16, 32
+  и 48 точек (Google берёт значок кратный 48 px). Держат это тесты
+  `landing::every_page_links_the_root_icons` (новые имена на каждой
+  странице и у `404.html`, прежних нет), `site_root_icons_are_painted_with_tokens`,
+  `root_icon_copies_are_the_same_bytes` и `page_links_the_manifest_and_icons`
+  (`crates/app/tests/pwa.rs`), `root_icons_the_page_links_are_cached`
+  (`crates/sw`), а собранный сайт — шаг «значок корня»
+  `tools/browser/check.mjs` (новые и прежние адреса — 200, тип, байты
+  сборки, копия — те же байты; ссылки на новые имена и ни одной на прежние
+  на каждой странице и у `/app/`; список кэша service worker) и шаг «без
+  сети» (значки `/app/` из кэша), а тип `.ico` на выкладке —
+  `tools/deploy/check.sh`.
 - **Блоки «Kvartik Night» стр. 6–9** (с 0.0.293, задача 173; тексты —
   «да» человека 2026-12-13, без «бета», «тест», «скоро» и «позже» — слово
   человека 2026-12-16, тест `landing::the_new_site_words_promise_nothing_later`).

@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{rules, turnover};
 use crate::format::Stored;
+use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::activity::IncomeKind;
 use crate::model::date::Quarter;
 use crate::model::record::{RecordId, RecordMeta, Timestamp};
@@ -39,6 +40,36 @@ use crate::model::record::{RecordId, RecordMeta, Timestamp};
 pub fn kinds(quarter: Quarter) -> &'static [IncomeKind] {
     rules::on(rules::armenia().turnover_carry(), quarter.first_day())
         .map_or(&[], |rule| rule.kinds.as_slice())
+}
+
+/// Пока перенос неизвестен (`QuarterTax::carry_unknown`): вписанный в форму
+/// перенос указывают и здесь, кнопкой «Указать перенос», до закрытия
+/// квартала. Закрытый без него квартал сохранит перенос 0, и следующий
+/// возьмёт его из снимка как известный (`turnover::chain_start`), а с ним
+/// снимок и цепочка — указанное (задача 178, вариант (а), решение человека
+/// 2026-12-20; закрытие ничего нового не спрашивает). Название кнопки — из
+/// таблицы строк (`TaxOpeningAsk`), а не перепечатанное: переименуют кнопку —
+/// слова назовут новую. Под кнопкой файла для формы 286
+/// (`format::form286::carry_note`) и у «Закрыть квартал» на экране налога.
+///
+/// `quarter` — квартал на экране, `start` — начало цепочки
+/// (`QuarterTax::carry_unknown`). На нём вписанный в форму x.7 — тот самый
+/// перенос, что просит «Указать перенос», и слова — «укажите его». Позже
+/// начала — нет: в форму квартала вписывают x.11 прошлого расчёта, а форма
+/// «Указать перенос» открывается на начале цепочки и просит суммы из
+/// расчёта за квартал перед ним (`ui/opening.rs`, `TaxOpeningAbout`); «его»
+/// там вело бы к чужому числу, и слова называют тот расчёт
+/// (`TaxCarryBeforeClosingFrom`; решение агента 2026-12-20 по ревью налога
+/// 0.0.300).
+pub fn before_closing(lang: Lang, quarter: Quarter, start: Quarter) -> String {
+    let ask = t(lang, Key::TaxOpeningAsk);
+    match start.previous() {
+        Some(before) if quarter > start => fill(
+            t(lang, Key::TaxCarryBeforeClosingFrom),
+            &[ask, &i18n::quarter(lang, before)],
+        ),
+        _ => fill(t(lang, Key::TaxCarryBeforeClosing), &[ask]),
+    }
 }
 
 /// Перенос на начало квартала, как его записали.

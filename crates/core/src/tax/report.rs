@@ -355,6 +355,38 @@ pub fn form(quarter: Quarter) -> Option<&'static TurnoverForm> {
     rules::on(rules::armenia().turnover_form(), quarter.first_day())
 }
 
+/// Расчёт за квартал перед `quarter` подан по той же форме, что и за
+/// `quarter` (одна запись `turnover_form`): только тогда его поля — те же
+/// номера, и слова могут их назвать. Расчёт за IV квартал 2024 года подавали
+/// по форме до приказа 1430-Ն, а её номеров у программы нет (ревью налога
+/// 0.0.299). Одно правило на строку под кнопкой файла для формы 286
+/// (`format::form286::carry_note`) и слова о неизвестном переносе
+/// ([`carry_unknown_words`]).
+pub fn same_form_as_before(quarter: Quarter) -> bool {
+    match (quarter.previous().and_then(form), form(quarter)) {
+        (Some(before), Some(now)) => before.from == now.from,
+        _ => false,
+    }
+}
+
+/// Слова о переносе из расчётов до программы, которого она не знает, у
+/// цепочки от квартала `start` (`QuarterTax::carry_unknown`) — на экране
+/// налога, у x.7 чисел для расчёта и в «Скопировать всё». Перенос — в
+/// расчёте за квартал перед `start`, последнем поданном до программы,
+/// и `TaxCarryUnknown` называет его поля x.11 (5.11, 6.11, 7.11, 9.11),
+/// только когда тот расчёт — той же формы ([`same_form_as_before`]): у I
+/// квартала 2025 года — слова без номеров (`TaxCarryUnknownEarlier`;
+/// задача 178, решение человека 2026-12-20). Квартал — начало цепочки,
+/// а не квартал на экране: у II квартала 2025 года с цепочкой от I прошлый
+/// расчёт до программы — всё тот же IV квартал 2024 года.
+pub fn carry_unknown_words(start: Quarter) -> Key {
+    if same_form_as_before(start) {
+        Key::TaxCarryUnknown
+    } else {
+        Key::TaxCarryUnknownEarlier
+    }
+}
+
 /// Откуда числа.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Origin {
@@ -433,8 +465,8 @@ impl Ready {
                 if today.is_some_and(|today| self.quarter.last_day() >= today) {
                     notes.push(Key::ReportOngoing);
                 }
-                if carry_unknown.is_some() {
-                    notes.push(Key::TaxCarryUnknown);
+                if let Some(start) = carry_unknown {
+                    notes.push(carry_unknown_words(start));
                 }
                 if place_unknown {
                     notes.push(Key::TaxCateringPlace);

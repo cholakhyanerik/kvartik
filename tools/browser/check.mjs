@@ -3001,21 +3001,50 @@ async function indexNow() {
 }
 
 /// Значки корня сайта (задача 176): Яндекс ищет значок файлом в корне,
-/// а Google — по ссылке страницы. `/favicon.ico` и `/favicon.svg` отдаются
-/// с кодом 200, своим типом и байтами сборки, а в `<head>` каждой страницы
-/// сайта — HTML вне `/app/`, и у `404.html` на неизвестный адрес — обе
-/// ссылки. Программу `/app/` задача не трогает.
+/// а Google — по ссылке страницы. С 0.0.300 страницы ссылаются на копии под
+/// именами с `-2` (заказ человека 2026-12-20: поисковики держали старый
+/// значок по прежним адресам), а прежние адреса остаются. Каждый — с кодом
+/// 200, своим типом и байтами сборки, а копия — те же байты, что прежний
+/// файл. В `<head>` каждой страницы сайта — HTML вне `/app/`, и у `404.html`
+/// на неизвестный адрес — обе ссылки на новые имена, а у страниц сайта ещё
+/// значки в 192 точки и iPhone; прежних адресов в `<head>` нет. Страница
+/// программы `/app/` — значки в 192 точки и iPhone по новым именам, а её
+/// service worker кладёт их в кэш.
 async function siteIcons() {
-  for (const [name, type] of [["favicon.ico", "image/x-icon"], ["favicon.svg", "image/svg+xml"]]) {
+  const served = [
+    ["favicon.ico", "image/x-icon"], ["favicon.svg", "image/svg+xml"],
+    ["favicon-2.ico", "image/x-icon", "favicon.ico"], ["favicon-2.svg", "image/svg+xml", "favicon.svg"],
+    ["icon-192-2.png", "image/png", "app/icons/icon-192.png"],
+    ["apple-touch-icon-2.png", "image/png", "app/icons/apple-touch-icon.png"],
+    ["app/icons/icon-192.png", "image/png"], ["app/icons/apple-touch-icon.png", "image/png"],
+  ];
+  for (const [name, type, same] of served) {
     const response = await fetch(`${ORIGIN}/${name}`);
     const got = response.headers.get("content-type") ?? "";
     const bytes = Buffer.from(await response.arrayBuffer());
-    checks.check(`значок корня: /${name} — 200, ${type}, байты сборки`,
-      response.status === 200 && got === type && bytes.equals(fs.readFileSync(path.join(DIST, name))),
-      `${response.status} ${got} ${bytes.length} Б`);
+    const built = fs.readFileSync(path.join(DIST, name));
+    const copy = !same || built.equals(fs.readFileSync(path.join(DIST, same)));
+    checks.check(`значок корня: /${name} — 200, ${type}, байты сборки${same ? `, те же, что /${same}` : ""}`,
+      response.status === 200 && got === type && bytes.equals(built) && copy,
+      `${response.status} ${got} ${bytes.length} Б${copy ? "" : `, не копия /${same}`}`);
   }
-  const links = ['<link rel="icon" href="/favicon.ico" sizes="32x32" />',
-    '<link rel="icon" href="/favicon.svg" type="image/svg+xml" />'];
+  const app = await (await fetch(`${ORIGIN}/app/`)).text();
+  // Выпускная сборка сжимает разметку: кавычки у атрибутов уходят.
+  const appLinks = [/\bhref="?\/icon-192-2\.png"?[\s>]/, /\bhref="?\/apple-touch-icon-2\.png"?[\s>]/];
+  const appHead = app.split("</head>")[0];
+  checks.check("значок корня: страница /app/ ссылается на /icon-192-2.png и /apple-touch-icon-2.png, а не на прежние",
+    appLinks.every((link) => link.test(appHead)) && !/icons\/(icon-192|apple-touch-icon)\.png/.test(appHead),
+    appHead.match(/<link[^>]*icon[^>]*>/g)?.join(" "));
+  const sw = fs.readFileSync(path.join(DIST, "app/sw.js"), "utf8");
+  const listed = sw.match(/const FILES = \[([^\]]*)\]/)?.[1] ?? "";
+  checks.check("значок корня: service worker программы кладёт в кэш /icon-192-2.png и /apple-touch-icon-2.png и прежние icons/",
+    ['"/icon-192-2.png"', '"/apple-touch-icon-2.png"', '"icons/icon-192.png"', '"icons/apple-touch-icon.png"']
+      .every((name) => listed.includes(name)), listed.slice(0, 300));
+  const links = ['<link rel="icon" href="/favicon-2.ico" sizes="32x32" />',
+    '<link rel="icon" href="/favicon-2.svg" type="image/svg+xml" />'];
+  const siteLinks = ['<link rel="icon" href="/icon-192-2.png" sizes="192x192" type="image/png" />',
+    '<link rel="apple-touch-icon" href="/apple-touch-icon-2.png" />'];
+  const old = ['href="/favicon.ico"', 'href="/favicon.svg"', "icons/icon-192.png", "icons/apple-touch-icon.png"];
   const pages = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -3029,9 +3058,10 @@ async function siteIcons() {
   for (const rel of pages) {
     const url = rel === "404.html" ? "/no-such-page/" : `/${rel.replace(/index\.html$/, "")}`;
     const head = (await (await fetch(`${ORIGIN}${url}`)).text()).split("</head>")[0];
-    if (!links.every((link) => head.includes(link))) without.push(url);
+    const needed = rel === "404.html" ? links : [...links, ...siteLinks];
+    if (!needed.every((link) => head.includes(link)) || old.some((name) => head.includes(name))) without.push(url);
   }
-  checks.check(`значок корня: обе ссылки в <head> каждой страницы сайта (${pages.length})`,
+  checks.check(`значок корня: ссылки на новые имена и ни одной на прежние в <head> каждой страницы сайта (${pages.length})`,
     pages.length >= 30 && without.length === 0, without.join(" "));
 }
 
@@ -3104,6 +3134,13 @@ async function main() {
     await page.fresh(`${ORIGIN}/app/#/`);
     checks.check("без сети: рабочий экран из кэша",
       (await page.waitFor(WORKING)) && (await page.eval(CONTROLLER)) === `${ORIGIN}/app/sw.js`);
+    // Значки страницы программы лежат в корне сайта (с 0.0.300) — и без сети
+    // их отдаёт service worker из кэша, как файлы программы.
+    const icons = await page.eval(`const got = await Promise.all(["/icon-192-2.png", "/apple-touch-icon-2.png"]
+      .map(async (u) => { const r = await fetch(u); return r.status + " " + (r.headers.get("content-type") || ""); }));
+      return got.join(", ");`);
+    checks.check("без сети: значки страницы программы из кэша — /icon-192-2.png и /apple-touch-icon-2.png",
+      icons === "200 image/png, 200 image/png", icons);
     await forms(page, "без сети");
     await screens(page, "без сети");
     await card(page, "без сети");

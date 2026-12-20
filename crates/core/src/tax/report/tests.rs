@@ -663,6 +663,86 @@ fn an_ongoing_quarter_says_so() {
     assert_eq!(got.notes(Some(day(2026, 10, 1))), [Key::TaxCarryUnknown]);
 }
 
+/// Слова о неизвестном переносе называют x.11 прошлого расчёта, только когда
+/// тот расчёт — той же формы (задача 178; то же правило, что у строки под
+/// кнопкой файла для формы 286). Торговля (47.91.0, раздел 5; из расчётов до
+/// 2025 года перенос мог быть только у неё) с книгой с I квартала 2025 года:
+/// прошлый расчёт до программы — за IV квартал 2024 года, по форме до
+/// приказа 1430-Ն, — слова без номеров и у I, и у II квартала: цепочка
+/// у обоих от I. С книгой со II квартала прошлый расчёт — за I квартал 2025
+/// года, той же формы, — слова с номерами.
+#[test]
+fn the_carry_words_name_x_11_only_after_the_same_form() {
+    let trader = ProfileData {
+        kinds: BTreeMap::from([(code("47.91.0"), IncomeKind::Trade)]),
+        ..profile(&["47.91.0"])
+    };
+    let (first, second) = (quarter(2025, 1), quarter(2025, 2));
+    let books = [
+        income(day(2025, 2, 10), 2_000_000, None),
+        income(day(2025, 5, 10), 2_000_000, None),
+    ];
+    let mut wrong = Vec::new();
+    for (operations, q, start, words) in [
+        (&books[..], first, first, Key::TaxCarryUnknownEarlier),
+        (&books[..], second, first, Key::TaxCarryUnknownEarlier),
+        (&books[1..], second, second, Key::TaxCarryUnknown),
+    ] {
+        let got = tax(&trader, operations, &[], q);
+        if got.carry_unknown != Some(start) {
+            wrong.push(format!("{q:?}: цепочка от {:?}", got.carry_unknown));
+        }
+        let notes = ready(&got, None).notes(Some(day(2026, 12, 20)));
+        if notes != [words] {
+            wrong.push(format!("{q:?} от {start:?}: {notes:?}, а ждали {words:?}"));
+        }
+    }
+    for (q, same) in [
+        (quarter(2024, 4), false),
+        (first, false),
+        (second, true),
+        (quarter(2026, 1), true),
+    ] {
+        if same_form_as_before(q) != same {
+            wrong.push(format!("{q:?}: та же форма, что у прошлого — не {same}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `TaxCarryUnknown` называет x.11 разделов формы теми номерами, что
+/// у записи `turnover_form` с 2025 года (приказ 299-Ն в редакции 1430-Ն):
+/// 5.11, 6.11, 7.11 и 9.11 — на каждом языке. Номера этой записи сменились —
+/// красный тест; новую запись формы ловит
+/// `format::form286::tests::every_form_record_is_the_checked_one`, и слова
+/// правятся вместе с ней. А `TaxCarryUnknownEarlier` (задача 178) номеров
+/// x.11 не называет вовсе.
+#[test]
+fn the_carry_words_name_the_x_11_of_the_form() {
+    let form = form(quarter(2025, 2)).expect("форма с 2025 года");
+    let numbers: Vec<String> = form
+        .lines
+        .iter()
+        .filter_map(|line| line.section.as_ref())
+        .map(|section| format!("{section}.{}", form.fields.carry_out))
+        .collect();
+    assert_eq!(numbers, ["5.11", "6.11", "7.11", "9.11"]);
+    let mut wrong = Vec::new();
+    for lang in Lang::ALL {
+        let named = t(lang, Key::TaxCarryUnknown);
+        for number in &numbers {
+            if !named.contains(number.as_str()) {
+                wrong.push(format!("{lang:?}: в TaxCarryUnknown нет {number}"));
+            }
+        }
+        let earlier = t(lang, Key::TaxCarryUnknownEarlier);
+        if earlier.contains(".11") {
+            wrong.push(format!("{lang:?}: TaxCarryUnknownEarlier называет x.11"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Доли по кодам — сотыми процента, по убыванию и ровно 100 % в сумме:
 /// 2 : 1 — 66,67 и 33,33; три равных — 33,34 первому по коду и по 33,33
 /// остальным. Код без буквы раздела — с ней. Доход без кода при нескольких

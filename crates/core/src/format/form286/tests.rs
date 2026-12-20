@@ -833,10 +833,30 @@ fn two_codes_are_the_file_the_form_took() {
     assert_eq!(ready.numbers.turnover.income, 1_000_000);
 }
 
+/// Вторая фраза строки под кнопкой при неизвестном переносе (задача 178,
+/// вариант (а)): вписанный в форму перенос указать и в программе до закрытия
+/// квартала. Выписана руками, с названием кнопки «Указать перенос», а не
+/// собрана из таблицы строк — иначе тест проверял бы сам себя.
+fn before_closing(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ru => {
+            "Вписали перенос в форму\u{A0}— укажите его и в Kvartik кнопкой «Указать перенос» на экране налога до закрытия квартала: тогда он сохранится в числах закрытого квартала, и следующие кварталы посчитают перенос верно."
+        }
+        Lang::En => {
+            "Entered the carry-over in the form? Enter it in Kvartik too with the “Enter the carry-over” button on the Tax screen before closing the quarter: then it's kept in the closed quarter's numbers, and the following quarters carry it over correctly."
+        }
+        Lang::Am => {
+            "Լրացրե՞լ եք փոխանցումը ձևում. նշեք այն նաև Kvartik-ում՝ «Նշել փոխանցումը» կոճակով հարկի էկրանին, մինչև եռամսյակը փակելը։ Այդ դեպքում այն կպահպանվի փակված եռամսյակի թվերում, և հաջորդ եռամսյակները փոխանցումը ճիշտ կհաշվեն։"
+        }
+    }
+}
+
 /// Перенос из расчётов до программы неизвестен: файл оставляет x.7 пустым,
 /// а не 0 — неизвестное не ноль (Правило 6; решение человека 2026-12-20), —
 /// остальные поля — числа экрана, а строка под кнопкой называет поле
-/// и где оно в прошлом расчёте (x.11). Дизайнер (74.10.0) в III квартале
+/// и где оно в прошлом расчёте (x.11) и — с 0.0.300, задача 178, — что
+/// вписанный перенос указывают и в программе кнопкой «Указать перенос» до
+/// закрытия квартала ([`before_closing`]). Дизайнер (74.10.0) в III квартале
 /// 2026 года: доход 1 000 000 ֏, расходов нет.
 #[test]
 fn an_unknown_carry_is_blank_in_the_file() {
@@ -879,7 +899,8 @@ fn an_unknown_carry_is_blank_in_the_file() {
         ),
     ] {
         let got = carry_note(lang, &ready);
-        if got.as_deref() != Some(note) {
+        let note = format!("{note} {}", before_closing(lang));
+        if got.as_deref() != Some(note.as_str()) {
             wrong.push(format!("{lang:?}: {got:?}"));
         }
     }
@@ -976,6 +997,92 @@ fn a_stated_carry_is_in_the_file() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Задача 178, вариант (а): перенос с кварталов до программы неизвестен,
+/// человек указал его «Указать перенос» (60 000) и закрыл III квартал —
+/// в файле IV квартала 9.7 — перенос из снимка, 5 000 (III: 10 % от
+/// 1 000 000 — 100 000, предел 4,5 % — 45 000, в вычет пошло 55 000,
+/// дальше 60 000 − 55 000), и пустых x.7 и строки под кнопкой нет. Закрыли
+/// без ответа — как в 0.0.299: 9.7 — 0 из снимка, и тоже не пусто.
+/// Дизайнер (74.10.0) без дня регистрации, по 1 000 000 ֏ в III и IV
+/// квартале 2026 года.
+#[test]
+fn the_next_file_takes_the_carry_of_the_closing() {
+    let designer = profile(&["74.10.0"]);
+    let operations = [
+        income(day(2026, 7, 15), 1_000_000, None),
+        income(day(2026, 10, 15), 1_000_000, None),
+    ];
+    let (third, fourth) = (quarter(2026, 3), quarter(2026, 4));
+    let opening = Opening::save(
+        None,
+        third,
+        BTreeMap::from([(IncomeKind::Other, 60_000)]),
+        at(1_760_000_000_000),
+    )
+    .expect("годный перенос")
+    .expect("новая запись");
+    let mut wrong = Vec::new();
+    for (openings, x_7) in [(std::slice::from_ref(&opening), "5000"), (&[][..], "0")] {
+        let before = Books {
+            openings,
+            ..books(&designer, &operations, &[])
+        };
+        let closing = Closing::close(
+            &turnover::quarter(before, third),
+            day(2026, 10, 20),
+            at(1_760_000_000_001),
+        )
+        .expect("квартал закрывается");
+        let after = Books {
+            openings,
+            ..books(&designer, &operations, std::slice::from_ref(&closing))
+        };
+        let tax = turnover::quarter(after, fourth);
+        let ready = report(&tax, None).unwrap_or_else(|missing| panic!("чисел нет: {missing:?}"));
+        if !blanks(&ready).is_empty() || carry_note(Lang::Ru, &ready).is_some() {
+            wrong.push(format!("{x_7}: пустые x.7 после закрытого квартала"));
+        }
+        let field = format!("<Field_9_7>{x_7}</Field_9_7>");
+        match form286(&ready, Some(&report::activities(after, fourth))) {
+            Ok(got) if got.contains(&field) => {}
+            got => wrong.push(format!("{x_7}: нет {field} — {got:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Перенос неизвестен в квартале позже начала цепочки: дизайнер (74.10.0)
+/// без дня регистрации, по 1 000 000 ֏ в III и IV квартале 2026 года, ничего
+/// не закрыто. В файле IV квартала 9.7 пустой, строка под кнопкой велит
+/// вписать 9.7 из прошлого расчёта (за III квартал, в нём это 9.11), а в
+/// «Указать перенос» — суммы из расчёта за II квартал 2026 года: форма
+/// открывается на начале цепочки, III квартале, а не на IV (решение агента
+/// по ревью налога 0.0.300).
+#[test]
+fn a_later_quarter_names_the_return_before_the_chain() {
+    let designer = profile(&["74.10.0"]);
+    let operations = [
+        income(day(2026, 7, 15), 1_000_000, None),
+        income(day(2026, 10, 15), 1_000_000, None),
+    ];
+    let (ready, shares) = screen(&designer, &operations, &[], quarter(2026, 4));
+    assert_eq!(
+        ready.origin,
+        report::Origin::Calculated {
+            carry_unknown: Some(quarter(2026, 3)),
+            place_unknown: false
+        }
+    );
+    let got = form286(&ready, Some(&shares)).expect("файл есть");
+    assert!(got.contains("<Field_9_7></Field_9_7>"), "{got}");
+    assert_eq!(
+        carry_note(Lang::Ru, &ready).as_deref(),
+        Some(
+            "Перенос с кварталов до Kvartik программе неизвестен\u{A0}— впишите 9.7 из прошлого расчёта (в нём это 9.11): в файле\u{A0}— пусто, а не 0. Перенос с кварталов до Kvartik укажите и здесь кнопкой «Указать перенос» на экране налога до закрытия квартала: суммы\u{A0}— из расчёта за II\u{A0}квартал 2026, а не за прошлый квартал. Тогда закрытый квартал сохранит перенос, посчитанный от них, а не 0."
+        )
+    );
+}
+
 /// Перенос неизвестен в I квартале 2025 года — первом по форме, с которой
 /// сверена схема: прошлый расчёт (IV квартал 2024 года) подавали по форме до
 /// приказа 1430-Ն, её номеров у программы нет, и строка под кнопкой x.11 не
@@ -1008,7 +1115,8 @@ fn an_unknown_carry_after_an_older_form_names_no_x_11() {
         ),
     ] {
         let got = carry_note(lang, &ready);
-        if got.as_deref() != Some(note) {
+        let note = format!("{note} {}", before_closing(lang));
+        if got.as_deref() != Some(note.as_str()) {
             wrong.push(format!("{lang:?}: {got:?}"));
         }
     }

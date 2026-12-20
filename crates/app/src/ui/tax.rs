@@ -43,7 +43,7 @@ use kvartik_core::release;
 use kvartik_core::tax::annual::{self, Annual};
 use kvartik_core::tax::closing::Closing;
 use kvartik_core::tax::deadlines::{self, Kind, Reminder, When};
-use kvartik_core::tax::opening::Opening;
+use kvartik_core::tax::opening::{self, Opening};
 use kvartik_core::tax::paid::{Paid, PaidError, Payment};
 use kvartik_core::tax::report;
 use kvartik_core::tax::rules::{self, Percent};
@@ -1387,6 +1387,20 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                     .is_some_and(|(tax, today)| tax.closable(today))
             })
     };
+    // Перенос с кварталов до программы неизвестен (задача 178, вариант (а)):
+    // у «Закрыть квартал» — что вписанный в форму перенос указывают и здесь,
+    // «Указать перенос», до закрытия, иначе закрытый квартал сохранит 0
+    // (`opening::before_closing`; позже начала цепочки — из расчёта за
+    // квартал перед ней). Само закрытие ничего не спрашивает.
+    let carry_unknown =
+        Memo::new(move |_| tax.with(|tax| tax.as_ref().and_then(|tax| tax.carry_unknown)));
+    let before_closing = move || {
+        carry_unknown.get().map(|start| {
+            view! {
+                <p class="hint">{move || opening::before_closing(lang.get(), quarter.get(), start)}</p>
+            }
+        })
+    };
 
     view! {
         <QuarterBar ctx quarter />
@@ -1646,6 +1660,7 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                                                     <span class="label">{tr(lang, Key::TaxClose)}</span>
                                                 </button>
                                                 <p class="hint">{tr(lang, Key::TaxCloseHint)}</p>
+                                                {before_closing}
                                             }
                                             .into_any()
                                         } else {
@@ -1681,6 +1696,7 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                                 <span class="label">{tr(lang, Key::TaxClose)}</span>
                             </button>
                             <p class="hint">{tr(lang, Key::TaxCloseHint)}</p>
+                            {before_closing}
                         }
                         .into_any()
                     } else {
@@ -2684,7 +2700,10 @@ pub(super) fn alerts(tax: &QuarterTax, link_ended: Option<Date>) -> Vec<Alert> {
 /// до программы, оборот года.
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum Hint {
-    CarryUnknown,
+    /// Перенос из расчётов до программы неизвестен у цепочки от квартала:
+    /// слова называют x.11 прошлого расчёта, только когда он той же формы
+    /// (`report::carry_unknown_words`, задача 178).
+    CarryUnknown(Quarter),
     /// Перенос вычета через год микропредпринимательства цепочка не несёт
     /// (`QuarterTax::carry_dropped`, задача 139).
     CarryThroughMicro(u16),
@@ -2713,7 +2732,7 @@ impl Hint {
     fn text(&self, lang: Lang) -> String {
         let count = |count: usize| i18n::integer(lang, count as i64);
         match self {
-            Self::CarryUnknown => t(lang, Key::TaxCarryUnknown).to_owned(),
+            Self::CarryUnknown(start) => t(lang, report::carry_unknown_words(*start)).to_owned(),
             Self::CarryThroughMicro(year) => {
                 fill(t(lang, Key::TaxCarryThroughMicro), &[&year.to_string()])
             }
@@ -2793,8 +2812,8 @@ fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
             applied: joined.applied,
         });
     }
-    if tax.carry_unknown.is_some() {
-        hints.push(Hint::CarryUnknown);
+    if let Some(start) = tax.carry_unknown {
+        hints.push(Hint::CarryUnknown(start));
     }
     if let Some(year) = tax.carry_dropped {
         hints.push(Hint::CarryThroughMicro(year));

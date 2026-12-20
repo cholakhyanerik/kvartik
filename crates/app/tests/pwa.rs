@@ -35,9 +35,14 @@ struct Png {
 }
 
 impl Png {
-    /// Значок из `public/` по пути из манифеста или страницы.
+    /// Значок из `public/` по пути из манифеста или страницы; путь от корня
+    /// сайта (`/icon-192-2.png`, с 0.0.300) — из `public/root/`: файлы корня
+    /// сборка кладёт туда.
     fn open(path: &str) -> Self {
-        let file = app_dir().join("public").join(path);
+        let file = match path.strip_prefix('/') {
+            Some(root) => app_dir().join("public/root").join(root),
+            None => app_dir().join("public").join(path),
+        };
         let bytes = fs::read(&file).unwrap_or_else(|_| panic!("{path}: файла нет"));
         assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "{path}: не PNG");
         let be = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("4 байта"));
@@ -398,6 +403,63 @@ fn page_links_the_manifest_and_icons() {
         linked.contains(&("apple-touch-icon", 180)),
         "нет значка iPhone 180×180: {linked:?}"
     );
+    // С 0.0.300 значки в 192 точки и iPhone — копиями в корне сайта под
+    // именами с `-2` (`root_icon_copies_are_the_same_bytes`), а манифест
+    // и значки установки — прежние.
+    for needed in [
+        r#"<link rel="icon" href="/icon-192-2.png" sizes="192x192" type="image/png" />"#,
+        r#"<link rel="apple-touch-icon" href="/apple-touch-icon-2.png" />"#,
+    ] {
+        assert!(page.contains(needed), "в index.html нет {needed}");
+    }
+    for old in ["icons/icon-192.png", "icons/apple-touch-icon.png"] {
+        assert!(
+            !page.contains(&format!("href=\"{old}\"")),
+            "index.html ссылается на прежний {old}"
+        );
+    }
+}
+
+/// Значок сайта под новыми адресами (с 0.0.300; заказ человека 2026-12-20):
+/// значок сменился в 0.0.272 и 0.0.290, а Google и Яндекс показывали старый,
+/// держа копии прежних адресов. Копии под именами с `-2` в корне сайта —
+/// байт в байт нынешние файлы: рисунок тот же, меняется только адрес. Прежние
+/// файлы остаются на месте — `/favicon.ico` браузеры и Яндекс просят сами,
+/// а манифест ссылается на значки установки. Копии пишет `tools/icons.py`
+/// вместе с оригиналами.
+#[test]
+fn root_icon_copies_are_the_same_bytes() {
+    let public = app_dir().join("public");
+    let mut wrong = Vec::new();
+    for (original, copy) in [
+        ("root/favicon.ico", "root/favicon-2.ico"),
+        ("root/favicon.svg", "root/favicon-2.svg"),
+        ("icons/icon-192.png", "root/icon-192-2.png"),
+        ("icons/apple-touch-icon.png", "root/apple-touch-icon-2.png"),
+    ] {
+        match (fs::read(public.join(original)), fs::read(public.join(copy))) {
+            (Ok(original_bytes), Ok(copy_bytes)) if original_bytes == copy_bytes => {}
+            (Ok(_), Ok(_)) => wrong.push(format!("{copy}: не те байты, что {original}")),
+            (original_read, copy_read) => wrong.push(format!(
+                "{original}: {:?}, {copy}: {:?}",
+                original_read.err(),
+                copy_read.err()
+            )),
+        }
+    }
+    let script = fs::read_to_string(app_dir().join("../../tools/icons.py"))
+        .expect("tools/icons.py читается");
+    for name in [
+        "favicon-2.ico",
+        "favicon-2.svg",
+        "icon-192-2.png",
+        "apple-touch-icon-2.png",
+    ] {
+        if !script.contains(&format!("\"{name}\"")) {
+            wrong.push(format!("tools/icons.py не пишет копию {name}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Раскладку сайта, лендинг, wasm окна, `sw.js` и рядом сайт рамки

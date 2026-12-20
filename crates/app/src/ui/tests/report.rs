@@ -508,7 +508,9 @@ async fn file_text(host: &HtmlElement) -> Option<String> {
 /// регистрации, доход 1 000 000 ֏ в прошлом квартале): экран, как прежде,
 /// пишет у 9.7 ноль со словами `TaxCarryUnknown`, а файл оставляет 9.7
 /// пустым, и строка под кнопкой говорит вписать его из прошлого расчёта,
-/// где он — 9.11 (решение человека 2026-12-20).
+/// где он — 9.11 (решение человека 2026-12-20), а следом — что вписанный
+/// перенос указывают и в программе кнопкой «Указать перенос» до закрытия
+/// квартала (задача 178).
 #[wasm_bindgen_test]
 async fn the_file_for_form_286_leaves_an_unknown_carry_blank() {
     crate::store::delete_database(crate::store::DB_NAME).await;
@@ -532,10 +534,19 @@ async fn the_file_for_form_286_leaves_an_unknown_carry_blank() {
     if !wait_for(&host, t(lang, Key::ReportFile)).await {
         wrong.push("на экране чисел нет ссылки на файл для формы 286".to_owned());
     }
-    let note = fill(t(lang, Key::ReportFileCarry), &["9.7", "9.11"]);
+    let note = format!(
+        "{} {}",
+        fill(t(lang, Key::ReportFileCarry), &["9.7", "9.11"]),
+        fill(
+            t(lang, Key::TaxCarryBeforeClosing),
+            &[t(lang, Key::TaxOpeningAsk)]
+        )
+    );
     let screen = text_of(&host, "#report");
     if !screen.contains(&note) {
-        wrong.push("под кнопкой файла нет строки о пустом 9.7".to_owned());
+        wrong.push(format!(
+            "под кнопкой файла нет строки о пустом 9.7 и «Указать перенос»: «{screen}»"
+        ));
     }
     if !field(&host, "9.7").is_some_and(|text| {
         text.contains(&drams(lang, 0)) && text.contains(t(lang, Key::TaxCarryUnknown))
@@ -599,6 +610,9 @@ async fn the_file_for_form_286_of_a_quarter_without_income() {
                 .unwrap_or_default();
             if !carry.is_empty() && text_of(&host, "#report").contains(carry) {
                 wrong.push("один код: строка о переносе без строк с вычетом".to_owned());
+            }
+            if text_of(&host, "#report").contains(t(lang, Key::TaxOpeningAsk)) {
+                wrong.push("один код: «Указать перенос» без строк с вычетом".to_owned());
             }
             match file_text(&host).await {
                 Some(text) => {

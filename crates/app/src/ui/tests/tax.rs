@@ -979,6 +979,230 @@ async fn the_carry_from_before_the_program_is_entered() {
     assert!(wrong.is_empty(), "перенос до программы: {wrong:#?}");
 }
 
+/// Поле суммы переноса в открытой форме «Указать перенос» (последнее).
+fn opening_field(host: &HtmlElement) -> Option<HtmlInputElement> {
+    let inputs = host
+        .query_selector_all("#tax .tax-opening label input")
+        .ok()?;
+    (0..inputs.length())
+        .filter_map(|at| inputs.item(at))
+        .map(|node| node.unchecked_into::<HtmlInputElement>())
+        .next_back()
+}
+
+/// Задача 178, вариант (а): пока перенос с кварталов до программы
+/// неизвестен, у «Закрыть квартал» — слова, что вписанный в форму перенос
+/// указывают и здесь кнопкой «Указать перенос» до закрытия. Указали
+/// 12 000 — слов больше нет, а «Закрыть квартал» закрывает одним нажатием,
+/// ничего нового не спрашивая, и снимок — с указанным переносом: 1 000 000 ×
+/// 10 % = 100 000, минус 12 000 — 88 000. В 2026 году прошлый расчёт —
+/// той же формы, и слова о переносе называют x.11.
+#[wasm_bindgen_test]
+async fn closing_names_the_carry_until_it_is_entered() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let quarter = today.quarter().previous().expect("прошлый квартал есть");
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&operation(Flow::Income, quarter.first_day(), 1_000_000));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    let words = fill(
+        t(lang, Key::TaxCarryBeforeClosing),
+        &[t(lang, Key::TaxOpeningAsk)],
+    );
+    if !wait_for(&host, t(lang, Key::TaxOpeningAsk)).await {
+        wrong.push("окно не спросило о переносе".to_owned());
+    }
+    let close = text(&host, "#tax .tax-close");
+    if !close.contains(t(lang, Key::TaxClose)) || !close.contains(&words) {
+        wrong.push(format!(
+            "у «Закрыть квартал» нет слов о переносе: «{close}»"
+        ));
+    }
+    let screen = text(&host, "#tax");
+    if !screen.contains(t(lang, Key::TaxCarryUnknown))
+        || screen.contains(t(lang, Key::TaxCarryUnknownEarlier))
+    {
+        wrong.push(format!("слова о переносе без x.11 в 2026 году: «{screen}»"));
+    }
+    match button(&host, &[t(lang, Key::TaxOpeningAsk)]) {
+        Some(ask) => ask.click(),
+        None => wrong.push("нет «Указать перенос»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::TaxOpeningSave)).await {
+        wrong.push("форма не открылась".to_owned());
+    }
+    match opening_field(&host) {
+        Some(input) => type_into(
+            &input,
+            &i18n::amount(lang, Money::new(12_000, Currency::Amd)),
+        ),
+        None => wrong.push("нет поля переноса".to_owned()),
+    }
+    match button(&host, &[t(lang, Key::TaxOpeningSave)]) {
+        Some(save) => save.click(),
+        None => wrong.push("нет «Сохранить перенос»".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::TaxOpeningSaved)).await {
+        wrong.push("перенос не сохранился".to_owned());
+    }
+    if !wait_until(|| !text(&host, "#tax").contains(&words)).await {
+        wrong.push("слова о переносе у «Закрыть квартал» остались после ответа".to_owned());
+    }
+    match button(&host, &[t(lang, Key::TaxClose)]) {
+        Some(close) => close.click(),
+        None => wrong.push("нет «Закрыть квартал»".to_owned()),
+    }
+    let done = fill(t(lang, Key::TaxDoneTitle), &[&i18n::quarter(lang, quarter)]);
+    if !wait_for(&host, &done).await {
+        wrong.push("квартал не закрылся одним нажатием".to_owned());
+    }
+    match closings().await.as_slice() {
+        [closing] if closing.quarter() == quarter && closing.data().tax == 88_000 => {}
+        other => wrong.push(format!("снимки: {other:?}")),
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(
+        wrong.is_empty(),
+        "закрытие при неизвестном переносе: {wrong:#?}"
+    );
+}
+
+/// Задача 178: цепочка от I квартала 2025 года — прошлый расчёт до
+/// программы (за IV квартал 2024 года) подан по форме до приказа 1430-Ն,
+/// её номеров у программы нет, и экран о неизвестном переносе x.11 не
+/// называет — ни в I квартале, ни во II. Торговля (47.91.0; перенос из
+/// расчётов до 2025 года мог быть только у неё), по 2 000 000 ֏ в I и II
+/// квартале; кварталы — стрелками, как их листает человек. У «Закрыть
+/// квартал» в I квартале, начале цепочки, — «укажите его», а во II — что
+/// суммы для «Указать перенос» из расчёта за IV квартал 2024 года, а не за
+/// прошлый квартал: форма открывается на начале цепочки (решение агента по
+/// ревью налога 0.0.300).
+#[wasm_bindgen_test]
+async fn the_first_quarter_of_2025_names_no_x_11() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let first = Quarter::new(2025, 1).expect("квартал есть");
+    let second = Quarter::new(2025, 2).expect("квартал есть");
+    let trade = ActivityCode::parse("47.91.0").expect("код");
+    let mut data = profile();
+    data.activities = vec![trade];
+    data.kinds.insert(trade, IncomeKind::Trade);
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    for day in [(2025, 2, 10), (2025, 5, 10)] {
+        writes.insert(&operation(
+            Flow::Income,
+            Date::new(day.0, day.1, day.2).expect("день есть"),
+            2_000_000,
+        ));
+    }
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    let label = |host: &HtmlElement| text(host, "#tax .quarter-name");
+    if !wait_until(|| !label(&host).is_empty()).await {
+        wrong.push("нет квартала на экране".to_owned());
+    }
+    let ask = t(lang, Key::TaxOpeningAsk);
+    let words = [
+        (
+            second,
+            fill(
+                t(lang, Key::TaxCarryBeforeClosingFrom),
+                &[
+                    ask,
+                    &i18n::quarter(lang, Quarter::new(2024, 4).expect("квартал есть")),
+                ],
+            ),
+        ),
+        (first, fill(t(lang, Key::TaxCarryBeforeClosing), &[ask])),
+    ];
+    for (quarter, close) in words {
+        let wanted = i18n::quarter(lang, quarter);
+        for _ in 0..12 {
+            let shown = label(&host);
+            if shown == wanted {
+                break;
+            }
+            match host
+                .query_selector(&format!(
+                    "#tax .quarter-bar button[aria-label=\"{}\"]",
+                    t(lang, Key::LedgerPrevQuarter)
+                ))
+                .ok()
+                .flatten()
+            {
+                Some(back) => back.unchecked_into::<HtmlElement>().click(),
+                None => {
+                    wrong.push("нет кнопки прошлого квартала".to_owned());
+                    break;
+                }
+            }
+            if !wait_until(|| label(&host) != shown).await {
+                wrong.push(format!("квартал не сменился с «{shown}»"));
+                break;
+            }
+        }
+        if !wait_for(&host, t(lang, Key::TaxCarryUnknownEarlier)).await {
+            wrong.push(format!("{wanted}: нет слов о переносе без x.11"));
+        }
+        let screen = text(&host, "#tax");
+        if screen.contains("5.11") || screen.contains(t(lang, Key::TaxCarryUnknown)) {
+            wrong.push(format!("{wanted} называет x.11: «{screen}»"));
+        }
+        if !wait_until(|| text(&host, "#tax .tax-close").contains(&close)).await {
+            wrong.push(format!(
+                "{wanted}: у «Закрыть квартал» не те слова о переносе: «{}»",
+                text(&host, "#tax .tax-close")
+            ));
+        }
+    }
+    // Числа того же квартала (I 2025): у 5.7 — те же слова без x.11, и только
+    // там: над числами они не повторяются.
+    match host.query_selector("#tax a.report-open").ok().flatten() {
+        Some(link) => link.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("нет кнопки к числам для расчёта".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::ReportCopyAll)).await {
+        wrong.push("экран чисел не открылся".to_owned());
+    }
+    let numbers = text(&host, "#report");
+    let said = numbers
+        .matches(t(lang, Key::TaxCarryUnknownEarlier))
+        .count();
+    if said != 1 || numbers.contains(t(lang, Key::TaxCarryUnknown)) {
+        wrong.push(format!(
+            "числа I квартала 2025 года: слова о переносе без x.11 — {said} раз"
+        ));
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "кварталы 2025 года: {wrong:#?}");
+}
+
 /// Общепит и аренда в одном квартале: экран налога спрашивает о заявлении об
 /// общепите, называя строку 7, а квартал 2025 года с общепитом говорит, что
 /// посчитан по правилам Еревана. Числа те же: это слова, а не другой расчёт.

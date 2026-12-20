@@ -227,7 +227,7 @@ fn run() -> Result<String, String> {
     fs::write(&output, sw).map_err(|error| format!("{}: {error}", output.display()))?;
     Ok(format!(
         "kvartik-sw: сборка {build}, программа в {public_url}, файлов в кэше {}{wasm}{site}{frame}",
-        precached(&files, app).count() + 1
+        precached(&files, app).count() + root_linked(&files, app)?.len() + 1
     ))
 }
 
@@ -427,7 +427,8 @@ fn digest<'a>(entries: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> String 
 /// pages-shared/asset-server, 2026-10-15), а ответ с переадресацией
 /// установка не принимает. Страница программы лежит в кэше под адресом
 /// папки — шапка шаблона. Файлы корня сайта — не программы: их service
-/// worker не трогает (задача 65). И сжатые копии wasm (`*.wasm.br`, задача
+/// worker не трогает (задача 65), кроме тех, на которые ссылается страница
+/// программы ([`root_linked`]). И сжатые копии wasm (`*.wasm.br`, задача
 /// 109): это тело ответа функции сайта на адрес самого wasm, а не файл
 /// программы, и в кэше они лежали бы вторым экземпляром каждого wasm.
 fn precached<'a>(files: &'a [File], app: &str) -> impl Iterator<Item = &'a str> {
@@ -438,6 +439,46 @@ fn precached<'a>(files: &'a [File], app: &str) -> impl Iterator<Item = &'a str> 
         .filter(|path| {
             !path.ends_with(".html") && !path.ends_with(precompress::SUFFIX) && !hosting(path)
         })
+}
+
+/// Файлы корня сайта, на которые ссылается страница программы, — путями от
+/// корня, с `/` впереди: значок в 192 точки и значок iPhone под именами
+/// с `-2` (с 0.0.300; `index.html` программы). Без сети страница из кэша
+/// просила бы их у сервера, и у вкладки не было бы значка, а он был, пока
+/// значки лежали в папке программы. Поэтому service worker кладёт их в кэш
+/// вместе с файлами программы, а отдаёт тем же `cache.match`. Ссылка — `href`
+/// в кавычках или без (выпускная сборка сжимает разметку, и кавычки уходят),
+/// путь — до конца значения; страницы HTML и настройки хостинга — нет, как
+/// в [`precached`].
+fn root_linked(files: &[File], app: &str) -> Result<Vec<String>, String> {
+    let path = format!("{app}/{PAGE}");
+    let page = files
+        .iter()
+        .find(|file| file.path == path)
+        .ok_or(format!("в сборке нет {path}"))?;
+    let page = String::from_utf8_lossy(&page.bytes);
+    let prefix = format!("{app}/");
+    Ok(files
+        .iter()
+        .filter(|file| !file.path.starts_with(prefix.as_str()))
+        .filter(|file| !file.path.ends_with(".html") && !hosting(&file.path))
+        .map(|file| format!("/{}", file.path))
+        .filter(|path| links_to(&page, path))
+        .collect())
+}
+
+/// Ссылается ли разметка `page` на адрес `path` атрибутом `href` — в кавычках
+/// или без, и ровно на него, а не на адрес, который им начинается.
+fn links_to(page: &str, path: &str) -> bool {
+    ["href=\"", "href='", "href="].iter().any(|open| {
+        let needle = format!("{open}{path}");
+        page.match_indices(needle.as_str()).any(|(at, _)| {
+            matches!(
+                page[at + needle.len()..].chars().next(),
+                None | Some('"' | '\'' | '>' | ' ' | '\t' | '\n' | '\r')
+            )
+        })
+    })
 }
 
 /// Настройка хостинга: имя файла начинается с `_`.
@@ -472,6 +513,7 @@ fn render(template: &str, build: &str, files: &[File], app: &str) -> Result<Stri
         out
     }
     let linked = linked(files, app)?;
+    let root = root_linked(files, app)?;
     let mut out = String::with_capacity(template.len() + files.len() * 96);
     let mut seen = [0; 3];
     for line in template.split_inclusive('\n') {
@@ -482,7 +524,10 @@ fn render(template: &str, build: &str, files: &[File], app: &str) -> Result<Stri
             }
             FILES_LINE => {
                 seen[1] += 1;
-                out.push_str(&list("FILES", precached(files, app)));
+                out.push_str(&list(
+                    "FILES",
+                    precached(files, app).chain(root.iter().map(String::as_str)),
+                ));
             }
             LINKED_LINE => {
                 seen[2] += 1;
@@ -782,6 +827,43 @@ mod tests {
         ));
         assert!(!sw.contains(BUILD_LINE) && !sw.contains(FILES_LINE) && !sw.contains(LINKED_LINE));
         assert!(!sw.contains("index.html\"") && !sw.contains("\"sw.js\""));
+    }
+
+    /// Значки корня, на которые ссылается страница программы (с 0.0.300:
+    /// `/icon-192-2.png`, `/apple-touch-icon-2.png`), — в кэше вместе
+    /// с файлами программы, путём от корня: без сети вкладка программы без
+    /// них осталась бы без значка. Ссылка в кавычках и без (сжатая разметка)
+    /// — обе; файлы корня, на которые она не ссылается, адрес, который лишь
+    /// начинается так же, страницы и настройки хостинга — нет. В `LINKED`
+    /// они не идут: это список файлов именно этой сборки.
+    #[test]
+    fn root_icons_the_page_links_are_cached() {
+        let files = [
+            file("404.html", b"<link href=/favicon-2.ico>"),
+            file("_headers", b""),
+            file(
+                "app/index.html",
+                br#"<link href=/app/kvartik-app-1a2b.js><link href=/icon-192-2.png rel=icon><link href="/apple-touch-icon-2.png" rel="apple-touch-icon"><link href=/favicon-2.svg.old><a href="/404.html">"#,
+            ),
+            file("app/kvartik-app-1a2b.js", b"js"),
+            file("apple-touch-icon-2.png", b"png"),
+            file("favicon-2.ico", b"ico"),
+            file("favicon-2.svg", b"svg"),
+            file("icon-192-2.png", b"png"),
+            file("sw.js", b"root sw"),
+        ];
+        assert_eq!(
+            root_linked(&files, "app").expect("страница есть"),
+            ["/apple-touch-icon-2.png", "/icon-192-2.png"]
+        );
+        let sw = render(TEMPLATE, "0123456789abcdef", &files, "app").expect("шаблон узнан");
+        assert!(sw.contains(
+            "const FILES = [\n  \"kvartik-app-1a2b.js\",\n  \"/apple-touch-icon-2.png\",\n  \"/icon-192-2.png\",\n];\n"
+        ), "{sw}");
+        assert!(
+            sw.contains("const LINKED = [\n  \"kvartik-app-1a2b.js\",\n];\n"),
+            "{sw}"
+        );
     }
 
     /// Сборка без страницы программы — ошибка: проверять сборку страницы

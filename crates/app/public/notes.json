@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.300",
+      "date": "2026-12-20",
+      "hy": [
+        "Երբ Kvartik-ից առաջվա եռամսյակներից փոխանցումը հայտնի չէ, 286 ձևի ֆայլի կոճակի տակ և «Փակել եռամսյակը» կոճակի մոտ ասված է. լրացրե՞լ եք փոխանցումը ձևում, նշեք այն նաև այստեղ՝ «Նշել փոխանցումը» կոճակով, մինչև եռամսյակը փակելը, և հաջորդ եռամսյակներն այն ճիշտ կհաշվեն։",
+        "Երբ փոխանցումը հայտնի չէ 2025 թվականի I եռամսյակից, դրա մասին բառերն այլևս չեն նշում x.11 տողերը. նախորդ հաշվարկը ներկայացվել է նախկին ձևով։"
+      ],
+      "ru": [
+        "Когда перенос с кварталов до Kvartik неизвестен, под кнопкой файла для формы 286 и у «Закрыть квартал» сказано: вписали перенос в форму — укажите его и здесь кнопкой «Указать перенос» до закрытия квартала, и следующие кварталы посчитают его верно.",
+        "Когда перенос неизвестен с I квартала 2025 года, слова о нём больше не называют строки x.11: прошлый расчёт подавали по прежней форме."
+      ],
+      "en": [
+        "When the carry-over from before Kvartik is unknown, the line under the form 286 file button and the words at “Close the quarter” now say: entered the carry-over in the form? Enter it here too with “Enter the carry-over” before closing the quarter, and the following quarters will carry it over correctly.",
+        "When the carry-over is unknown from Q1 2025, the words about it no longer name the x.11 lines: the previous return was filed on the earlier form."
+      ]
+    },
+    {
       "version": "0.0.299",
       "date": "2026-12-20",
       "hy": [
@@ -269,19 +285,6 @@
       ],
       "en": [
         "On the first visit the program shows its logo sooner: the styles of screens that are not needed right away now load together with those screens. The program looks the same."
-      ]
-    },
-    {
-      "version": "0.0.280",
-      "date": "2026-12-13",
-      "hy": [
-        "kvartik.com կայքում ուղղված է էջերի միջև անցման հազվադեպ սխալ։ Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "На сайте kvartik.com исправлена редкая ошибка перехода между страницами. В самой программе ничего не изменилось."
-      ],
-      "en": [
-        "A rare error when switching between kvartik.com pages is fixed. Nothing changed in the program itself."
       ]
     }
   ]

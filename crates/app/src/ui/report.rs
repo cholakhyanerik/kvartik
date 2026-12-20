@@ -248,23 +248,25 @@ fn Form(
     last: RwSignal<Option<Copied>>,
     base: Base,
 ) -> impl IntoView {
-    // Строки, у которых перенос до программы мог быть: у их x.7 это и сказано.
-    let unknown: &'static [IncomeKind] = match ready.origin {
+    // Строки, у которых перенос до программы мог быть: у их x.7 это и сказано
+    // — словами с x.11 прошлого расчёта или без (задача 178).
+    let (unknown, carry_words): (&'static [IncomeKind], Key) = match ready.origin {
         Origin::Calculated {
             carry_unknown: Some(start),
             ..
-        } => opening::kinds(start),
+        } => (opening::kinds(start), report::carry_unknown_words(start)),
         Origin::Calculated {
             carry_unknown: None,
             ..
         }
-        | Origin::Closed { .. } => &[],
+        | Origin::Closed { .. } => (&[], Key::TaxCarryUnknown),
     };
-    // Перенос до программы неизвестен — это сказано у самого x.7.
+    // Перенос до программы неизвестен — это сказано у самого x.7 (с x.11
+    // прошлого расчёта или без, `report::carry_unknown_words`).
     let notes = ready
         .notes(today)
         .into_iter()
-        .filter(|key| *key != Key::TaxCarryUnknown)
+        .filter(|key| *key != Key::TaxCarryUnknown && *key != Key::TaxCarryUnknownEarlier)
         .map(|key| {
             let role = (key == Key::ReportClosedChanged).then_some("alert");
             view! { <p class:hint=role.is_none() role=role>{tr(lang, key)}</p> }
@@ -329,7 +331,7 @@ fn Form(
         {numbers
             .sections
             .into_iter()
-            .map(|section| view! { <SectionCard lang section unknown closed last /> })
+            .map(|section| view! { <SectionCard lang section unknown carry_words closed last /> })
             .collect_view()}
         <section class="report-section">
             <h2>{tr(lang, Key::ReportRows)}</h2>
@@ -381,8 +383,9 @@ fn Form(
 /// базу могут сменить. У квартала, который ещё идёт, под ссылкой — что
 /// в файле числа на сегодня: файл лежит в загрузках и без этого экрана
 /// (ревью налога задачи 157). Перенос до программы неизвестен — под ссылкой
-/// и какие x.7 в файле пустые и откуда их вписать (`form286::carry_note`;
-/// решение человека 2026-12-20).
+/// и какие x.7 в файле пустые и откуда их вписать, и что вписанный перенос
+/// указывают и здесь, «Указать перенос», до закрытия квартала
+/// (`form286::carry_note`; решения человека 2026-12-20, задача 178).
 #[component]
 fn FileLink(
     lang: ReadSignal<Lang>,
@@ -471,6 +474,8 @@ fn SectionCard(
     lang: ReadSignal<Lang>,
     section: Section,
     unknown: &'static [IncomeKind],
+    /// Слова у x.7 этих строк (`report::carry_unknown_words`).
+    carry_words: Key,
     /// Числа — из снимка закрытого квартала.
     closed: bool,
     last: RwSignal<Option<Copied>>,
@@ -507,7 +512,7 @@ fn SectionCard(
                     .fields
                     .into_iter()
                     .map(|field| {
-                        let note = (field.what == What::CarryIn && unknown.contains(&kind)).then_some(Key::TaxCarryUnknown);
+                        let note = (field.what == What::CarryIn && unknown.contains(&kind)).then_some(carry_words);
                         view! {
                             <FieldRow
                                 lang
