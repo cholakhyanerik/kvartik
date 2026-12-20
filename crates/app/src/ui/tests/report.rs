@@ -460,3 +460,178 @@ async fn the_file_for_form_286_has_the_numbers() {
     forget_device();
     assert!(wrong.is_empty(), "файл для формы 286: {wrong:#?}");
 }
+
+/// Открыть экран чисел с экрана налога, как человек: дождаться кнопки к ним
+/// и нажать. Чего не нашлось — в `wrong`.
+async fn open_report(host: &HtmlElement, lang: Lang, wrong: &mut Vec<String>) {
+    let open = || {
+        host.query_selector("#tax a.report-open")
+            .ok()
+            .flatten()
+            .is_some()
+    };
+    if !wait_until(open).await {
+        wrong.push("на экране налога нет кнопки к числам для расчёта".to_owned());
+    }
+    if let Some(link) = host.query_selector("#tax a.report-open").ok().flatten() {
+        link.unchecked_ref::<HtmlElement>().click();
+    }
+    if !wait_for(host, t(lang, Key::ReportCopyAll)).await {
+        wrong.push("экран чисел не открылся".to_owned());
+    }
+}
+
+/// Нажать ссылку файла для формы 286 без скачивания и прочесть файл; ссылки
+/// нет или адрес не файла — `None`.
+async fn file_text(host: &HtmlElement) -> Option<String> {
+    let link: HtmlElement = host
+        .query_selector("#report a[download]")
+        .ok()
+        .flatten()?
+        .unchecked_into();
+    // Свой слушатель отменяет переход, а обработчик окна выше по дереву всё
+    // равно ставит адрес.
+    let stop =
+        Closure::<dyn Fn(web_sys::Event)>::new(|event: web_sys::Event| event.prevent_default());
+    link.add_event_listener_with_callback("click", stop.as_ref().unchecked_ref())
+        .expect("слушатель");
+    link.click();
+    let _ = link.remove_event_listener_with_callback("click", stop.as_ref().unchecked_ref());
+    let href = link.get_attribute("href").unwrap_or_default();
+    if !href.starts_with("blob:") {
+        return None;
+    }
+    blob_text(&href).await
+}
+
+/// Перенос из расчётов до программы неизвестен (дизайнер 74.10.0 без дня
+/// регистрации, доход 1 000 000 ֏ в прошлом квартале): экран, как прежде,
+/// пишет у 9.7 ноль со словами `TaxCarryUnknown`, а файл оставляет 9.7
+/// пустым, и строка под кнопкой говорит вписать его из прошлого расчёта,
+/// где он — 9.11 (решение человека 2026-12-20).
+#[wasm_bindgen_test]
+async fn the_file_for_form_286_leaves_an_unknown_carry_blank() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let today = clock::today().expect("часы с датой");
+    let previous = today.quarter().previous().expect("прошлый квартал есть");
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data, clock::now())
+        .expect("годный профиль")
+        .expect("новый");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&entry(Flow::Income, previous.first_day(), 1_000_000));
+    commit(writes).await;
+
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/tax");
+    let mut wrong = Vec::new();
+    open_report(&host, lang, &mut wrong).await;
+    if !wait_for(&host, t(lang, Key::ReportFile)).await {
+        wrong.push("на экране чисел нет ссылки на файл для формы 286".to_owned());
+    }
+    let note = fill(t(lang, Key::ReportFileCarry), &["9.7", "9.11"]);
+    let screen = text_of(&host, "#report");
+    if !screen.contains(&note) {
+        wrong.push("под кнопкой файла нет строки о пустом 9.7".to_owned());
+    }
+    if !field(&host, "9.7").is_some_and(|text| {
+        text.contains(&drams(lang, 0)) && text.contains(t(lang, Key::TaxCarryUnknown))
+    }) {
+        wrong.push("у 9.7 на экране — не 0 со словами о переносе".to_owned());
+    }
+    match file_text(&host).await {
+        Some(text) => {
+            for part in [
+                "<Field_9_7></Field_9_7>",
+                "<Field_9_1>1000000</Field_9_1>",
+                "<Section>M</Section>",
+            ] {
+                if !text.contains(part) {
+                    wrong.push(format!("в файле нет {part}"));
+                }
+            }
+        }
+        None => wrong.push("файла нет".to_owned()),
+    }
+
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "неизвестный перенос в файле: {wrong:#?}");
+}
+
+/// Квартал без дохода (решение человека 2026-12-20): при одном коде профиля
+/// (62.01.0) файл есть — поля пустые, в таблице этот код с долей 100, а под
+/// кнопкой строки о переносе нет; при двух кодах файла нет, а слова говорят,
+/// что код выбирает человек.
+#[wasm_bindgen_test]
+async fn the_file_for_form_286_of_a_quarter_without_income() {
+    let lang = Lang::Ru;
+    let mut wrong = Vec::new();
+    for codes in [&["62.01.0"][..], &["62.01.0", "74.10.0"][..]] {
+        crate::store::delete_database(crate::store::DB_NAME).await;
+        let mut data = profile();
+        data.activities = codes
+            .iter()
+            .map(|code| ActivityCode::parse(code).expect("код"))
+            .collect();
+        let saved = Profile::save(None, data, clock::now())
+            .expect("годный профиль")
+            .expect("новый");
+        let mut writes = Writes::default();
+        writes.insert(&saved);
+        commit(writes).await;
+        Device::new().set_ui_lang(lang);
+        let (host, mounted) = mount_at("#/tax");
+        open_report(&host, lang, &mut wrong).await;
+        if codes.len() == 1 {
+            if !wait_for(&host, t(lang, Key::ReportFile)).await {
+                wrong.push("один код: нет ссылки на файл".to_owned());
+            }
+            // Начало строки о переносе — до первого места подстановки.
+            let carry = t(lang, Key::ReportFileCarry)
+                .split("{}")
+                .next()
+                .unwrap_or_default();
+            if !carry.is_empty() && text_of(&host, "#report").contains(carry) {
+                wrong.push("один код: строка о переносе без строк с вычетом".to_owned());
+            }
+            match file_text(&host).await {
+                Some(text) => {
+                    for part in [
+                        "<Field_19></Field_19>",
+                        "<Field_9_1></Field_9_1>",
+                        "<Section>J</Section>",
+                        "<Weight>100</Weight>",
+                    ] {
+                        if !text.contains(part) {
+                            wrong.push(format!("один код: в файле нет {part}"));
+                        }
+                    }
+                }
+                None => wrong.push("один код: файла нет".to_owned()),
+            }
+        } else {
+            if !wait_for(&host, t(lang, Key::ReportFileNoIncome)).await {
+                wrong.push("два кода: нет слов, что код выбирает человек".to_owned());
+            }
+            if host
+                .query_selector("#report a[download]")
+                .ok()
+                .flatten()
+                .is_some()
+            {
+                wrong.push("два кода: есть ссылка на файл".to_owned());
+            }
+        }
+        drop(mounted);
+        host.remove();
+        set_hash("");
+        forget_device();
+    }
+    assert!(wrong.is_empty(), "квартал без дохода: {wrong:#?}");
+}

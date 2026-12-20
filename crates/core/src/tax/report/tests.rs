@@ -359,7 +359,8 @@ fn income_rows_fill_rows_15_and_20() {
         activities(books(&two, &operations, &[]), q),
         Activities {
             shares: Vec::new(),
-            unknown: 1
+            unknown: 1,
+            codes: Vec::new()
         }
     );
     assert!(tax(&two, &operations, &[], q).complete());
@@ -737,7 +738,8 @@ fn shares_add_up_to_a_hundred() {
         got,
         Activities {
             shares: Vec::new(),
-            unknown: 1
+            unknown: 1,
+            codes: Vec::new()
         }
     );
     // Налогу код не нужен: оба кода — строка 8.
@@ -748,9 +750,15 @@ fn shares_add_up_to_a_hundred() {
             .len()
             == 1
     );
+    // Дохода нет — долей нет, а единственный код профиля — для таблицы
+    // файла формы 286 (решение человека 2026-12-20).
     assert_eq!(
         activities(books(&single, &[], &[]), q),
-        Activities::default()
+        Activities {
+            shares: Vec::new(),
+            unknown: 0,
+            codes: vec![code("74.10.0")]
+        }
     );
 }
 

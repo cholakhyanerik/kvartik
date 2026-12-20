@@ -16,6 +16,7 @@ use crate::model::profile::ProfileData;
 use crate::model::record::Timestamp;
 use crate::model::text::Line as Text;
 use crate::tax::closing::Closing;
+use crate::tax::opening::Opening;
 use crate::tax::report::{Share, report};
 use crate::tax::rules::{self, Percent};
 use crate::tax::turnover::{self, Books, QuarterTax};
@@ -373,9 +374,9 @@ fn the_carry_from_the_closed_quarter_goes_to_x_7() {
 
 /// Перенос из расчётов до программы неизвестен (ИП зарегистрирован раньше,
 /// а «Указать перенос» не нажимали): экран и «Скопировать всё» дают x.7 —
-/// 0 со словами `TaxCarryUnknown` у поля, и файл — тот же 0: числа файла —
-/// те же, что «Скопировать всё» (решение человека 2026-12-17; слова — на том
-/// же экране, а `ReportFileCheck` велит сверить форму с ним).
+/// 0 со словами `TaxCarryUnknown` у поля, как прежде (решение человека
+/// 2026-12-20: их в 0.0.299 не трогать), а файл оставляет его пустым
+/// (`an_unknown_carry_is_blank_in_the_file`).
 #[test]
 fn an_unknown_carry_is_the_screen_s_number() {
     let designer = profile(&["74.10.0"]);
@@ -389,8 +390,12 @@ fn an_unknown_carry_is_the_screen_s_number() {
             place_unknown: false
         }
     );
-    let got = form286(&ready, Some(&shares)).expect("файл есть");
-    assert!(got.contains("<Field_9_7>0</Field_9_7>"), "{got}");
+    let carry_in = ready.numbers.sections[0]
+        .fields
+        .iter()
+        .find(|field| field.number == "9.7")
+        .map(|field| field.value);
+    assert_eq!(carry_in, Some(Value::Drams(0)));
     let copied = report::text(Lang::Ru, &ready, Some(&shares), None);
     assert!(
         copied
@@ -567,13 +572,13 @@ fn fractional_shares_give_words() {
     );
 }
 
-/// Долей нет — файла нет: дохода в квартале нет; у дохода со своей строкой
-/// при двух кодах код неизвестен; таблицы не дали вовсе.
+/// Долей нет — файла нет: у дохода со своей строкой при двух кодах код
+/// неизвестен; таблицы не дали вовсе. (Квартал без дохода — с 0.0.299 свои
+/// случаи: `a_quarter_without_income_has_its_only_code`,
+/// `a_quarter_without_income_and_codes_to_choose_gives_words`.)
 #[test]
 fn no_shares_give_words() {
-    let it = profile(&["62.01.0"]);
     let q = quarter(2026, 3);
-    assert_eq!(file(&it, &[], &[], q), Err(Form286Error::NoShares));
     let two = profile(&["62.01.0", "74.10.0"]);
     let operations = [
         income(day(2026, 7, 10), 1_000_000, Some("62.01.0")),
@@ -666,6 +671,345 @@ fn every_form_record_is_the_checked_one() {
                     wrong.push(format!("{:?}: поля {number} в схеме нет", line.kind));
                 }
             }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Проба человека 2026-12-19: файл без дохода — все поля пустые, таблица
+/// J 6 2 0 1 0 / 100 — форма приняла, 22 и 27 у неё — 0. У IT (62.01.0)
+/// в квартале без дохода строк налога нет, поля пустые, а единственный код
+/// профиля — в таблице с долей 100 % (решение человека 2026-12-20). Файл
+/// выписан руками целиком.
+#[test]
+fn a_quarter_without_income_has_its_only_code() {
+    let it = profile(&["62.01.0"]);
+    let got = file(&it, &[], &[], quarter(2026, 4)).expect("файл есть");
+    let expected = "\
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<SignedData Version=\"1.0\">
+  <Data>
+    <Declaration Version=\"1.0\" Id=\"wc\">
+      <Body>
+        <Fields>
+          <taxYear>2026</taxYear>
+          <quarter>24</quarter>
+          <Field_5_1></Field_5_1>
+          <Field_5_4_1></Field_5_4_1>
+          <Field_5_4_2></Field_5_4_2>
+          <Field_5_7></Field_5_7>
+          <Field_6_1></Field_6_1>
+          <Field_6_4_1></Field_6_4_1>
+          <Field_6_4_2></Field_6_4_2>
+          <Field_6_7></Field_6_7>
+          <Field_7_1></Field_7_1>
+          <Field_7_4_1></Field_7_4_1>
+          <Field_7_4_2></Field_7_4_2>
+          <Field_7_7></Field_7_7>
+          <Field_8_1></Field_8_1>
+          <Field_8_4></Field_8_4>
+          <Field_9_1></Field_9_1>
+          <Field_9_4_1></Field_9_4_1>
+          <Field_9_4_2></Field_9_4_2>
+          <Field_9_7></Field_9_7>
+          <Field_12></Field_12>
+          <Field_13></Field_13>
+          <Field_15></Field_15>
+          <Field_18></Field_18>
+          <Field_19></Field_19>
+          <Field_20></Field_20>
+          <Field_23></Field_23>
+          <Field_24></Field_24>
+          <Field_25></Field_25>
+          <Field_26></Field_26>
+        </Fields>
+        <ActivityTable>
+          <ActivityRow Index=\"1\">
+            <Section>J</Section>
+            <Segment1>6</Segment1>
+            <Segment2>2</Segment2>
+            <Group>0</Group>
+            <Class>1</Class>
+            <Subclass>0</Subclass>
+            <Weight>100</Weight>
+          </ActivityRow>
+        </ActivityTable>
+      </Body>
+    </Declaration>
+  </Data>
+</SignedData>
+";
+    assert_eq!(got, expected);
+    // Экран и «Скопировать всё» таблицы не показывают: дохода по коду нет.
+    let (ready, shares) = screen(&it, &[], &[], quarter(2026, 4));
+    assert!(shares.shares.is_empty());
+    let copied = report::text(Lang::Ru, &ready, Some(&shares), None);
+    assert!(!copied.contains("J62.01.0"), "{copied}");
+}
+
+/// Квартал без дохода, а кодов в профиле не один — файла нет: какой код
+/// вписать в таблицу, решает человек (решение человека 2026-12-20). Кодов
+/// нет вовсе — тоже.
+#[test]
+fn a_quarter_without_income_and_codes_to_choose_gives_words() {
+    let q = quarter(2026, 4);
+    let two = profile(&["62.01.0", "74.10.0"]);
+    assert_eq!(file(&two, &[], &[], q), Err(Form286Error::NoIncome));
+    let none = profile(&[]);
+    assert_eq!(file(&none, &[], &[], q), Err(Form286Error::NoIncome));
+}
+
+/// Проба человека 2026-12-19: файл 0.0.298 с двумя кодами — J 62.01.0 75 %
+/// и M 74.10.0 25 %, раздел 9 — 250 000 / 100 000 / 50 000 / 0, строка 19 —
+/// 750 000 — форма приняла, а посчитала то же, что Kvartik: 9.3 — 25 000,
+/// 9.4 — 150 000, 9.6 — 9 000, 9.8 — 9 000, 9.9 — 11 250, 9.10 — 16 000,
+/// 9.11 — 0; 19 [Գ] — 7 500; 22 — 1 000 000 / 23 500; 27 — 1 000 000.
+/// Числа формы — из кабинета, а не из этого кода. ИП зарегистрирован в этом
+/// квартале — перенос 0; оба расхода — с видом 74.10.0: при кодах разных
+/// строк прямой без вида расчёт не пишет (`Gaps::undirected`).
+#[test]
+fn two_codes_are_the_file_the_form_took() {
+    let mut two = profile(&["62.01.0", "74.10.0"]);
+    two.person.registered = Some(day(2026, 10, 1));
+    let design = |drams: i64, cost: Cost| {
+        operation(OperationData {
+            activity: Some(code("74.10.0")),
+            ..expense(day(2026, 11, 5), drams, Some(cost)).data().clone()
+        })
+    };
+    let operations = [
+        income(day(2026, 10, 10), 750_000, Some("62.01.0")),
+        income(day(2026, 11, 10), 250_000, Some("74.10.0")),
+        design(100_000, Cost::Direct),
+        design(50_000, Cost::Overhead),
+    ];
+    let q = quarter(2026, 4);
+    let got = file(&two, &operations, &[], q).expect("файл есть");
+    let expected = [
+        ("Field_9_1", "250000"),
+        ("Field_9_4_1", "100000"),
+        ("Field_9_4_2", "50000"),
+        ("Field_9_7", "0"),
+        ("Field_19", "750000"),
+    ];
+    let expected: Vec<(String, String)> = expected
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    assert_eq!(filled(&got), expected);
+    assert_eq!(table(&got), ["J 6 2 0 1 0 75%", "M 7 4 1 0 0 25%"]);
+    // Что форма посчитала сама, — то же у Kvartik.
+    let (ready, _) = screen(&two, &operations, &[], q);
+    let nine: Vec<(String, Value)> = ready.numbers.sections[0]
+        .fields
+        .iter()
+        .map(|field| (field.number.clone(), field.value))
+        .collect();
+    for (number, drams) in [
+        ("9.3", 25_000),
+        ("9.4", 150_000),
+        ("9.6", 9_000),
+        ("9.8", 9_000),
+        ("9.9", 11_250),
+        ("9.10", 16_000),
+        ("9.11", 0),
+    ] {
+        assert!(
+            nine.contains(&(number.to_owned(), Value::Drams(drams))),
+            "{number} не {drams}: {nine:?}"
+        );
+    }
+    let it = ready
+        .numbers
+        .rows
+        .iter()
+        .find(|row| row.number == "19")
+        .expect("строка 19");
+    assert_eq!((it.income, it.tax), (750_000, 7_500));
+    assert_eq!(
+        (ready.numbers.total.income, ready.numbers.total.tax),
+        (1_000_000, 23_500)
+    );
+    assert_eq!(ready.numbers.turnover.income, 1_000_000);
+}
+
+/// Перенос из расчётов до программы неизвестен: файл оставляет x.7 пустым,
+/// а не 0 — неизвестное не ноль (Правило 6; решение человека 2026-12-20), —
+/// остальные поля — числа экрана, а строка под кнопкой называет поле
+/// и где оно в прошлом расчёте (x.11). Дизайнер (74.10.0) в III квартале
+/// 2026 года: доход 1 000 000 ֏, расходов нет.
+#[test]
+fn an_unknown_carry_is_blank_in_the_file() {
+    let designer = profile(&["74.10.0"]);
+    let operations = [income(day(2026, 7, 15), 1_000_000, None)];
+    let q = quarter(2026, 3);
+    let (ready, shares) = screen(&designer, &operations, &[], q);
+    let got = form286(&ready, Some(&shares)).expect("файл есть");
+    assert!(got.contains("<Field_9_7></Field_9_7>"), "{got}");
+    let expected = [
+        ("Field_9_1", "1000000"),
+        ("Field_9_4_1", "0"),
+        ("Field_9_4_2", "0"),
+    ];
+    let expected: Vec<(String, String)> = expected
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    assert_eq!(filled(&got), expected);
+    assert_eq!(
+        blanks(&ready),
+        [Blank {
+            carry_in: "9.7".to_owned(),
+            carry_out: "9.11".to_owned()
+        }]
+    );
+    let mut wrong = Vec::new();
+    for (lang, note) in [
+        (
+            Lang::Ru,
+            "Перенос с кварталов до Kvartik программе неизвестен\u{A0}— впишите 9.7 из прошлого расчёта (в нём это 9.11): в файле\u{A0}— пусто, а не 0.",
+        ),
+        (
+            Lang::En,
+            "The app doesn't know the carry-over from the quarters before Kvartik\u{A0}— enter 9.7 from your previous return (there it's 9.11). The file leaves a blank, not 0.",
+        ),
+        (
+            Lang::Am,
+            "Kvartik-ից առաջվա եռամսյակներից փոխանցումը ծրագրին հայտնի չէ. 9.7-ը լրացրեք նախորդ հաշվարկից (այնտեղ դա 9.11-ն է)։ Ֆայլում դա դատարկ է, ոչ թե 0։",
+        ),
+    ] {
+        let got = carry_note(lang, &ready);
+        if got.as_deref() != Some(note) {
+            wrong.push(format!("{lang:?}: {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Перенос известен — x.7 в файле числом, и строки под кнопкой нет: ИП
+/// зарегистрирован в квартале (перенос 0); строк с вычетом нет вовсе (IT).
+/// Квартал после закрытого (перенос из снимка) держит
+/// `the_carry_from_the_closed_quarter_goes_to_x_7`, указанный человеком
+/// перенос — `a_stated_carry_is_in_the_file`.
+#[test]
+fn a_known_carry_leaves_nothing_blank() {
+    let mut designer = profile(&["74.10.0"]);
+    designer.person.registered = Some(day(2026, 7, 1));
+    let operations = [income(day(2026, 7, 15), 1_000_000, None)];
+    let (ready, shares) = screen(&designer, &operations, &[], quarter(2026, 3));
+    assert_eq!(blanks(&ready), []);
+    assert_eq!(carry_note(Lang::Ru, &ready), None);
+    let got = form286(&ready, Some(&shares)).expect("файл есть");
+    assert!(got.contains("<Field_9_7>0</Field_9_7>"), "{got}");
+    let it = profile(&["62.01.0"]);
+    let operations = [income(day(2026, 7, 15), 1_000_000, None)];
+    let (ready, _) = screen(&it, &operations, &[], quarter(2026, 3));
+    assert_eq!(blanks(&ready), []);
+    assert_eq!(carry_note(Lang::En, &ready), None);
+}
+
+/// Две строки с вычетом при неизвестном переносе — оба x.7 пустые, а строка
+/// под кнопкой называет оба перечнем языка: торговля (47.91.0, раздел 5)
+/// и дизайн (74.10.0, раздел 9) в III квартале 2026 года.
+#[test]
+fn two_unknown_carries_are_named_together() {
+    let both = ProfileData {
+        kinds: BTreeMap::from([(code("47.91.0"), IncomeKind::Trade)]),
+        ..profile(&["47.91.0", "74.10.0"])
+    };
+    let operations = [
+        income(day(2026, 7, 10), 800_000, Some("47.91.0")),
+        income(day(2026, 8, 10), 200_000, Some("74.10.0")),
+    ];
+    let (ready, shares) = screen(&both, &operations, &[], quarter(2026, 3));
+    let got = form286(&ready, Some(&shares)).expect("файл есть");
+    for empty in ["Field_5_7", "Field_9_7"] {
+        assert!(
+            got.contains(&format!("<{empty}></{empty}>")),
+            "{empty}: {got}"
+        );
+    }
+    let note = carry_note(Lang::Ru, &ready).expect("строка под кнопкой");
+    assert!(
+        note.contains("впишите 5.7 и 9.7 из прошлого расчёта (в нём это 5.11 и 9.11)"),
+        "{note}"
+    );
+}
+
+/// Перенос с кварталов до программы указал человек («Указать перенос»,
+/// `tax::opening`) — он известен: 9.7 в файле — его число, а «переноса не
+/// было» — 0, и пустых x.7 и строки под кнопкой нет. Дизайнер (74.10.0) без
+/// дня регистрации в III квартале 2026 года: доход 1 000 000 ֏, расходов нет.
+#[test]
+fn a_stated_carry_is_in_the_file() {
+    let designer = profile(&["74.10.0"]);
+    let operations = [income(day(2026, 7, 15), 1_000_000, None)];
+    let q = quarter(2026, 3);
+    let mut wrong = Vec::new();
+    for (stated, field) in [
+        (30_000, "<Field_9_7>30000</Field_9_7>"),
+        (0, "<Field_9_7>0</Field_9_7>"),
+    ] {
+        let carry = if stated > 0 {
+            BTreeMap::from([(IncomeKind::Other, stated)])
+        } else {
+            BTreeMap::new()
+        };
+        let opening = Opening::save(None, q, carry, at(1_760_000_000_000))
+            .expect("годный перенос")
+            .expect("новая запись");
+        let books = Books {
+            openings: std::slice::from_ref(&opening),
+            ..books(&designer, &operations, &[])
+        };
+        let tax = turnover::quarter(books, q);
+        let ready = report(&tax, None).unwrap_or_else(|missing| panic!("чисел нет: {missing:?}"));
+        let shares = report::activities(books, q);
+        if !blanks(&ready).is_empty() || carry_note(Lang::Ru, &ready).is_some() {
+            wrong.push(format!("{stated}: пустые x.7 при указанном переносе"));
+        }
+        match form286(&ready, Some(&shares)) {
+            Ok(got) if got.contains(field) => {}
+            got => wrong.push(format!("{stated}: нет {field} — {got:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Перенос неизвестен в I квартале 2025 года — первом по форме, с которой
+/// сверена схема: прошлый расчёт (IV квартал 2024 года) подавали по форме до
+/// приказа 1430-Ն, её номеров у программы нет, и строка под кнопкой x.11 не
+/// называет, а x.7 в файле — пусто, как всегда при неизвестном переносе.
+/// Торговля (47.91.0, раздел 5; перенос до 2025 года — только у неё,
+/// `turnover_carry`), доход 2 000 000 ֏.
+#[test]
+fn an_unknown_carry_after_an_older_form_names_no_x_11() {
+    let trader = ProfileData {
+        kinds: BTreeMap::from([(code("47.91.0"), IncomeKind::Trade)]),
+        ..profile(&["47.91.0"])
+    };
+    let operations = [income(day(2025, 2, 10), 2_000_000, None)];
+    let (ready, shares) = screen(&trader, &operations, &[], quarter(2025, 1));
+    let got = form286(&ready, Some(&shares)).expect("файл есть");
+    assert!(got.contains("<Field_5_7></Field_5_7>"), "{got}");
+    let mut wrong = Vec::new();
+    for (lang, note) in [
+        (
+            Lang::Ru,
+            "Перенос с кварталов до Kvartik программе неизвестен\u{A0}— впишите 5.7 из прошлого расчёта: в файле\u{A0}— пусто, а не 0.",
+        ),
+        (
+            Lang::En,
+            "The app doesn't know the carry-over from the quarters before Kvartik\u{A0}— enter 5.7 from your previous return. The file leaves a blank, not 0.",
+        ),
+        (
+            Lang::Am,
+            "Kvartik-ից առաջվա եռամսյակներից փոխանցումը ծրագրին հայտնի չէ. 5.7-ը լրացրեք նախորդ հաշվարկից։ Ֆայլում դա դատարկ է, ոչ թե 0։",
+        ),
+    ] {
+        let got = carry_note(lang, &ready);
+        if got.as_deref() != Some(note) {
+            wrong.push(format!("{lang:?}: {got:?}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

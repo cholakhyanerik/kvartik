@@ -3202,7 +3202,7 @@ fn tax_answer(lang: Lang, all: &rules::Rules, day: Date) -> String {
             &[
                 &i18n::money(lang, Money::new(threshold.amount, Currency::Amd)),
                 &i18n::date(lang, excluded.from),
-                &and_list(lang, &codes),
+                &i18n::and_list(lang, &codes),
                 t(lang, Key::TaxPageShare),
                 &percent(lowest),
                 &percent(highest),
@@ -3210,16 +3210,6 @@ fn tax_answer(lang: Lang, all: &rules::Rules, day: Date) -> String {
             ],
         ))
     )
-}
-
-/// Перечень словами языка: «69, 70, 78.2 и 78.3», «… և 78.3», «… and 78.3»
-/// (`Key::ListAnd` между двумя последними). Один — он сам, пусто — пусто.
-fn and_list(lang: Lang, items: &[&str]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [head @ .., last] => fill(t(lang, Key::ListAnd), &[&head.join(", "), last]),
-    }
 }
 
 /// Ссылки на тексты записи правил: акт и статья ссылкой — у записи и у
@@ -3496,7 +3486,7 @@ fn turnover_days(lang: Lang, all: &rules::Rules, day: Date) -> Option<String> {
             .into_iter()
             .map(|month| i18n::deadline_day(lang, month, rule.day))
             .collect();
-        and_list(lang, &days.iter().map(String::as_str).collect::<Vec<_>>())
+        i18n::and_list(lang, &days.iter().map(String::as_str).collect::<Vec<_>>())
     })
 }
 
@@ -4389,7 +4379,16 @@ fn filing_guide(lang: Lang, all: &rules::Rules, checked: Date, media: &Media) ->
         (
             "accountant",
             Key::GuideFileAccountant,
-            paragraph(Key::GuideFileAccountantText),
+            // Бухгалтеру — и текст, и файл для формы 286: кнопки словами окна
+            // (решение человека 2026-12-20).
+            format!(
+                "{}        <p>{}</p>\n",
+                paragraph(Key::GuideFileAccountantText),
+                escape(&fill(
+                    t(lang, Key::GuideFileAccountantFile),
+                    &[t(lang, Key::ReportCopyAll), t(lang, Key::ReportFile)],
+                ))
+            ),
         ),
     ];
     // Под оговоркой — то же предложение, что на главной (задача 159): у кого
@@ -7201,11 +7200,11 @@ mod tests {
                 &[
                     &amount,
                     &i18n::date(lang, excluded.from),
-                    &and_list(lang, &codes),
+                    &i18n::and_list(lang, &codes),
                     t(lang, Key::TaxPageShare),
                     &percent(by_rate[0].rate),
                     &percent(by_rate[by_rate.len() - 1].rate),
-                    &and_list(lang, &days.iter().map(String::as_str).collect::<Vec<_>>()),
+                    &i18n::and_list(lang, &days.iter().map(String::as_str).collect::<Vec<_>>()),
                 ],
             ));
             // Под ответом — кто подготовил страницу (задача 158).
@@ -11157,6 +11156,43 @@ mod tests {
                 && file > after
             {
                 wrong.push(format!("{lang:?}: сверка стоит раньше слов о файле"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Раздел «Если расчёт подаёт бухгалтер» руководства подачи говорит, что
+    /// бухгалтеру можно отправить и текст «Скопировать всё», и файл для
+    /// формы 286 (решение человека 2026-12-20): обе кнопки — словами окна,
+    /// на каждом языке. Провалы — списком в конце.
+    #[test]
+    fn the_filing_guide_sends_the_file_to_the_accountant() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = guide_sample(lang, Guide::File);
+            let accountant = filing_section(&html, "accountant");
+            let line = escape(&fill(
+                t(lang, Key::GuideFileAccountantFile),
+                &[t(lang, Key::ReportCopyAll), t(lang, Key::ReportFile)],
+            ));
+            // Абзацем страницы, а не текстом где-то в разметке.
+            for (want, what) in [
+                (format!("<p>{line}</p>"), "строка о тексте и файле абзацем"),
+                (
+                    escape(t(lang, Key::ReportCopyAll)),
+                    "«Скопировать всё» словами окна",
+                ),
+                (
+                    escape(t(lang, Key::ReportFile)),
+                    "кнопка файла словами окна",
+                ),
+            ] {
+                if !accountant.contains(&want) {
+                    wrong.push(format!("{lang:?}: в разделе бухгалтера нет — {what}"));
+                }
+            }
+            if filing_section(&html, "fields").contains(&line) {
+                wrong.push(format!("{lang:?}: строка бухгалтера — в шаге 5"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

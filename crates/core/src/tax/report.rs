@@ -513,6 +513,13 @@ pub struct Activities {
     /// а у дохода вид не указан — форма его не спросила или у дохода своя
     /// строка налога. Тогда долей нет вовсе: без них доли были бы неверны все.
     pub unknown: usize,
+    /// Коды профиля — только когда дохода в квартале нет (долей и дохода
+    /// без кода нет): таблицу формы без строк схема не примет, и при одном
+    /// коде файл для формы 286 ставит его с долей 100 % — такой файл форма
+    /// приняла (проба человека 2026-12-19), — а при нескольких какой вписать,
+    /// решает человек (решение человека 2026-12-20; `format::form286`). Экран
+    /// и «Скопировать всё» этих кодов не показывают: дохода по ним нет.
+    pub codes: Vec<ActivityCode>,
 }
 
 /// Доход квартала по кодам деятельности — по книге. Доход в валюте без
@@ -545,11 +552,22 @@ pub fn activities(books: Books<'_>, quarter: Quarter) -> Activities {
         return Activities {
             shares: Vec::new(),
             unknown,
+            codes: Vec::new(),
         };
     }
+    let shares = shares(&by_code);
+    let codes = if shares.is_empty() {
+        books
+            .profile
+            .map(|profile| profile.activities.clone())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     Activities {
-        shares: shares(&by_code),
+        shares,
         unknown: 0,
+        codes,
     }
 }
 

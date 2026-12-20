@@ -1,7 +1,10 @@
 //! Файл расчёта налога с оборота для формы 286 в file-online (задача 157):
 //! числа экрана «Числа для расчёта» — XML, который человек сам загружает
-//! в форму значком «Հաշվետվության XML ֆայլի բեռնում» над ней, вместо того
-//! чтобы вписывать строки руками.
+//! в форму, вместо того чтобы вписывать строки руками. Справа над формой —
+//! маленький значок без подписи и всплывающей подсказки (под значком «?»);
+//! он открывает окно «Հաշվետվության ՛XML՛ ֆայլի բեռնում» — так, со знаками
+//! ՛ ՛ (сверил человек в file-online 2026-12-19; в 0.0.298 окно и руководство
+//! звали значок этим именем без них, а подписи у него нет).
 //!
 //! # Откуда схема
 //!
@@ -32,13 +35,20 @@
 //! 1234567, остальными полями пустыми и строкой J 6 2 0 1 0 / 100 форма
 //! приняла («Բեռնումն ավարտված է») и заполнила год, квартал, 19 [Ա]
 //! 1 234 567 и [Գ] 12 345 (лумы отброшены, как у ядра), строки 22 и 27
-//! и таблицу; пустые поля приняла. Что скажет «Գրանցել» на настоящей
-//! подаче, не проверено (задача 78).
+//! и таблицу; пустые поля приняла. Пробы 2026-12-19 (числа выдуманные,
+//! черновик не сохраняли): файл 0.0.298 с двумя кодами — J 62.01.0 75 %
+//! и M 74.10.0 25 %, раздел 9 — 250000 / 100000 / 50000 / 0, строка 19 —
+//! 750000 — форма приняла и посчитала то же, что Kvartik (9.10 — 16 000,
+//! 19 [Գ] — 7 500, 22 — 1 000 000 / 23 500, 27 — 1 000 000; тест
+//! `two_codes_are_the_file_the_form_took`), а файл без дохода — все поля
+//! пустые, таблица J 6 2 0 1 0 / 100 — приняла с 22 и 27 по нулю. Что
+//! скажет «Գրանցել» на настоящей подаче, не проверено (задача 78).
 //!
 //! # Что в нём
 //!
 //! Те же числа, что «Скопировать всё» (`tax::report::text`; решение человека
-//! 2026-12-17): у раздела строки с вычетом — x.1, x.4.1, x.4.2 и x.7, у
+//! 2026-12-17), кроме неизвестного переноса (ниже): у раздела строки
+//! с вычетом — x.1, x.4.1, x.4.2 и x.7, у
 //! строки без раздела — её доход [Ա]; номера — из записи `turnover_form`
 //! файла правил: `Field_<раздел>_1`, `Field_<раздел>_4_1`… и
 //! `Field_<строка>`. Строк налога, которых в квартале нет, нет и в файле — их
@@ -48,14 +58,25 @@
 //! общепит (приказ 299-Ն, прил. 1, п. 65–68; по закону, сверено по тексту
 //! arlis 205434 2026-12-19, редакция с 10.04.2025): их программа не знает,
 //! и строка 27 у неё — итог строки 22. Таблица видов деятельности — доли
-//! дохода по кодам (`tax::report::activities`), по убыванию, как на экране.
+//! дохода по кодам (`tax::report::activities`), по убыванию, как на экране;
+//! у квартала без дохода — единственный код профиля с долей 100 % (такой
+//! файл форма приняла 2026-12-19; решение человека 2026-12-20).
+//!
+//! Перенос из расчётов до программы, которого она не знает
+//! (`Origin::Calculated::carry_unknown`), экран и «Скопировать всё» пишут 0
+//! со словами `TaxCarryUnknown`, а файл оставляет эти x.7 пустыми
+//! ([`blanks`]): цифра в файле ушла бы в форму как известная, а неизвестное —
+//! не ноль (Правило 6; решение человека 2026-12-20). Под кнопкой —
+//! [`carry_note`]: какие x.7 вписать из прошлого расчёта и где они в нём.
 //!
 //! # Чего файл не скажет
 //!
 //! Тогда файла нет, а окно говорит словами, что вписать руками
 //! ([`Form286Error`]; решение человека 2026-12-17): у x.4.1 и x.4.2
 //! «разделите сами», долей видов деятельности нет (квартал закрыт — снимок
-//! их не хранит; дохода нет; у части дохода код неизвестен) или они не
+//! их не хранит, и доли по нынешней книге могли бы разойтись с поданными —
+//! решение человека 2026-12-20; дохода нет, а кодов в профиле не один — какой
+//! вписать, решает человек; у части дохода код неизвестен) или они не
 //! целые (`Weight` — только целое, хотя поле формы при вводе руками
 //! принимает и `62.50`, задача 78), число длиннее 12 цифр, форма квартала не
 //! та, что сверена. Неполного расчёта здесь нет вовсе: у него нет и чисел
@@ -69,8 +90,11 @@
 
 use std::fmt::Write as _;
 
+use crate::i18n::{self, Key, Lang, fill, t};
+use crate::model::activity::ActivityCode;
 use crate::model::date::{Date, Quarter};
-use crate::tax::report::{self, Activities, Ready, Value, What};
+use crate::tax::opening;
+use crate::tax::report::{self, Activities, Origin, Ready, Value, What};
 
 /// Поля `Fields` после `taxYear` и `quarter` — номерами формы, по порядку
 /// схемы (`xs:sequence`; кабинет, 2026-12-17). Имя элемента — `Field_`
@@ -92,11 +116,13 @@ pub const CHECKED_FORM: Date = match Date::new(2025, 1, 1) {
     None => panic!("2025-01-01 — существующий день"),
 };
 
-/// День, когда схему и окно загрузки сверил человек в кабинете (шапка
-/// модуля): у схемы своей даты нет. Его называет руководство подачи.
-pub const CHECKED: Date = match Date::new(2026, 12, 17) {
+/// Последний день, когда файл, его схему, значок и окно загрузки сверил
+/// человек в кабинете (шапка модуля): схему — 2026-12-17, значок, окно
+/// и файлы с двумя кодами и без дохода — 2026-12-19. У схемы своей даты нет.
+/// Его называет руководство подачи.
+pub const CHECKED: Date = match Date::new(2026, 12, 19) {
     Some(day) => day,
-    None => panic!("2026-12-17 — существующий день"),
+    None => panic!("2026-12-19 — существующий день"),
 };
 
 /// Самое большое число поля: 12 цифр.
@@ -120,9 +146,12 @@ pub enum Form286Error {
     Split,
     /// Число длиннее 12 цифр или меньше нуля — схема его не примет.
     TooLong,
-    /// Долей по видам деятельности нет: дохода нет или у части дохода код
-    /// неизвестен.
+    /// Долей по видам деятельности нет: у части дохода код неизвестен (или
+    /// таблицы не дали вовсе).
     NoShares,
+    /// Дохода в квартале нет, а кодов деятельности в профиле не один: какой
+    /// вписать в таблицу, решает человек (решение человека 2026-12-20).
+    NoIncome,
     /// Доля не целая или меньше 1 %: `Weight` — целое от 1 до 100.
     Fractional,
 }
@@ -141,6 +170,84 @@ pub fn element(number: &str) -> String {
 /// Код квартала в схеме: 21–24.
 fn quarter_code(quarter: Quarter) -> u8 {
     20 + quarter.number()
+}
+
+/// Поле x.7 раздела, которое файл оставляет пустым ([`blanks`]), и поле x.11
+/// раздела: в расчёте прошлого квартала перенос на этот стоит там.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Blank {
+    /// x.7 — перенос с прошлых кварталов.
+    pub carry_in: String,
+    /// x.11 — перенос на следующие кварталы.
+    pub carry_out: String,
+}
+
+/// Поля x.7, которые файл оставляет пустыми: перенос из расчётов до
+/// программы ей неизвестен (`Origin::Calculated::carry_unknown`), и у строк,
+/// у которых он мог быть (`tax::opening::kinds` — те же, у чьих x.7 экран
+/// говорит `TaxCarryUnknown`), в файле — пусто, а не 0 (шапка модуля).
+pub fn blanks(ready: &Ready) -> Vec<Blank> {
+    let Origin::Calculated {
+        carry_unknown: Some(start),
+        ..
+    } = ready.origin
+    else {
+        return Vec::new();
+    };
+    let kinds = opening::kinds(start);
+    ready
+        .numbers
+        .sections
+        .iter()
+        .filter(|section| kinds.contains(&section.kind))
+        .filter_map(|section| {
+            let number = |what: What| {
+                section
+                    .fields
+                    .iter()
+                    .find(|field| field.what == what)
+                    .map(|field| field.number.clone())
+            };
+            Some(Blank {
+                carry_in: number(What::CarryIn)?,
+                carry_out: number(What::CarryOut)?,
+            })
+        })
+        .collect()
+}
+
+/// Строка под кнопкой файла, когда в нём есть пустые x.7 ([`blanks`]): какие
+/// поля вписать из прошлого расчёта и где они в нём (решение человека
+/// 2026-12-20). x.11 прошлого расчёта называется, только когда прошлый
+/// квартал — той же формы (та же запись `turnover_form`): расчёт за IV квартал
+/// 2024 года подавали по форме до приказа 1430-Ն, а её номеров у программы
+/// нет (ревью налога 0.0.299). `None` — пустых x.7 в файле нет.
+pub fn carry_note(lang: Lang, ready: &Ready) -> Option<String> {
+    let blanks = blanks(ready);
+    if blanks.is_empty() {
+        return None;
+    }
+    let same_form = match (
+        ready.quarter.previous().and_then(report::form),
+        report::form(ready.quarter),
+    ) {
+        (Some(before), Some(now)) => before.from == now.from,
+        _ => false,
+    };
+    let carry_in: Vec<&str> = blanks.iter().map(|blank| blank.carry_in.as_str()).collect();
+    let carry_out: Vec<&str> = blanks
+        .iter()
+        .map(|blank| blank.carry_out.as_str())
+        .collect();
+    let carry_in = i18n::and_list(lang, &carry_in);
+    Some(if same_form {
+        fill(
+            t(lang, Key::ReportFileCarry),
+            &[&carry_in, &i18n::and_list(lang, &carry_out)],
+        )
+    } else {
+        fill(t(lang, Key::ReportFileCarryEarlier), &[&carry_in])
+    })
 }
 
 /// Число поля, как его берёт схема. Ошибка — меньше нуля или длиннее 12 цифр.
@@ -163,6 +270,7 @@ pub fn form286(ready: &Ready, activities: Option<&Activities>) -> Result<String,
         return Err(Form286Error::Closed);
     }
     let numbers = &ready.numbers;
+    let blanks = blanks(ready);
     // Поле формы — число; номер, которого нет в схеме, — не та форма.
     let mut values: Vec<(&str, i64)> = Vec::new();
     let mut put = |number: &str, drams: i64| -> Result<(), Form286Error> {
@@ -176,6 +284,12 @@ pub fn form286(ready: &Ready, activities: Option<&Activities>) -> Result<String,
     for section in &numbers.sections {
         for field in &section.fields {
             if !ENTERED.contains(&field.what) {
+                continue;
+            }
+            // Перенос до программы неизвестен — x.7 пусто, а не 0.
+            if field.what == What::CarryIn
+                && blanks.iter().any(|blank| blank.carry_in == field.number)
+            {
                 continue;
             }
             match field.value {
@@ -193,19 +307,29 @@ pub fn form286(ready: &Ready, activities: Option<&Activities>) -> Result<String,
     for (_, drams) in &values {
         number(*drams)?;
     }
-    let shares = activities
-        .map(|activities| activities.shares.as_slice())
-        .unwrap_or_default();
-    if shares.is_empty() || activities.is_some_and(|activities| activities.unknown > 0) {
-        return Err(Form286Error::NoShares);
-    }
     let whole = |hundredths: u16| {
         (hundredths.is_multiple_of(100) && hundredths >= 100).then_some(hundredths / 100)
     };
-    let weights = shares
-        .iter()
-        .map(|share| whole(share.percent.hundredths()).ok_or(Form286Error::Fractional))
-        .collect::<Result<Vec<u16>, _>>()?;
+    // Строки таблицы: код и доля целым процентом.
+    let table: Vec<(ActivityCode, u16)> = match activities {
+        None => return Err(Form286Error::NoShares),
+        Some(activities) if activities.unknown > 0 => return Err(Form286Error::NoShares),
+        // Дохода нет: один код профиля — он с долей 100 %, иначе решает
+        // человек.
+        Some(activities) if activities.shares.is_empty() => match activities.codes.as_slice() {
+            [only] => vec![(*only, 100)],
+            _ => return Err(Form286Error::NoIncome),
+        },
+        Some(activities) => activities
+            .shares
+            .iter()
+            .map(|share| {
+                whole(share.percent.hundredths())
+                    .map(|weight| (share.code, weight))
+                    .ok_or(Form286Error::Fractional)
+            })
+            .collect::<Result<_, _>>()?,
+    };
 
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     out.push_str("<SignedData Version=\"1.0\">\n");
@@ -230,14 +354,10 @@ pub fn form286(ready: &Ready, activities: Option<&Activities>) -> Result<String,
     }
     out.push_str("        </Fields>\n");
     out.push_str("        <ActivityTable>\n");
-    for (index, (share, weight)) in shares.iter().zip(weights).enumerate() {
-        let [segment1, segment2, group, class, subclass] = share.code.digits();
+    for (index, (code, weight)) in table.iter().enumerate() {
+        let [segment1, segment2, group, class, subclass] = code.digits();
         let _ = writeln!(out, "          <ActivityRow Index=\"{}\">", index + 1);
-        let _ = writeln!(
-            out,
-            "            <Section>{}</Section>",
-            share.code.section()
-        );
+        let _ = writeln!(out, "            <Section>{}</Section>", code.section());
         let _ = writeln!(out, "            <Segment1>{segment1}</Segment1>");
         let _ = writeln!(out, "            <Segment2>{segment2}</Segment2>");
         let _ = writeln!(out, "            <Group>{group}</Group>");

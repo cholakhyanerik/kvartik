@@ -18,7 +18,9 @@
 //!
 //! Рядом со «Скопировать всё» — те же числа файлом для формы 286
 //! (`format::form286`, задача 157): человек загружает его в форму сам,
-//! а чего файл не скажет — словами, что вписать руками.
+//! а чего файл не скажет — словами, что вписать руками. Неизвестный перенос
+//! до программы экран показывает, как прежде, нулём со словами у x.7, а файл
+//! оставляет x.7 пустым, и строка под кнопкой говорит, что вписать.
 
 use kvartik_core::format::form286::{self, Form286Error};
 use kvartik_core::i18n::{self, Key, Lang, fill, t};
@@ -378,7 +380,9 @@ fn Form(
 /// (задача 136): числа квартала у человека. Имя базы — в самом нажатии:
 /// базу могут сменить. У квартала, который ещё идёт, под ссылкой — что
 /// в файле числа на сегодня: файл лежит в загрузках и без этого экрана
-/// (ревью налога задачи 157).
+/// (ревью налога задачи 157). Перенос до программы неизвестен — под ссылкой
+/// и какие x.7 в файле пустые и откуда их вписать (`form286::carry_note`;
+/// решение человека 2026-12-20).
 #[component]
 fn FileLink(
     lang: ReadSignal<Lang>,
@@ -393,6 +397,9 @@ fn FileLink(
     });
     let quarter = ready.with_value(|ready| ready.quarter);
     let ongoing = today.is_some_and(|today| quarter.last_day() >= today);
+    // Числа экрана не меняются, пока он открыт: какие x.7 файл оставит
+    // пустыми, известно сразу, а слова — на языке окна.
+    let blank = ready.with_value(|ready| !form286::blanks(ready).is_empty());
     let name = form286::file_name(quarter);
     // Файл держит адрес `blob:`, пока его не сменит следующий
     // (`platform::file::Download`).
@@ -434,6 +441,9 @@ fn FileLink(
                         </a>
                         <p class="hint">{tr(lang, Key::ReportFileAbout)}</p>
                         {ongoing.then(|| view! { <p class="hint">{tr(lang, Key::ReportFileOngoing)}</p> })}
+                        {blank.then(|| view! {
+                            <p>{move || ready.with_value(|ready| form286::carry_note(lang.get(), ready)).unwrap_or_default()}</p>
+                        })}
                         <p>{tr(lang, Key::ReportFileCheck)}</p>
                     </div>
                 }
@@ -443,6 +453,7 @@ fn FileLink(
             Some(Form286Error::Split) => Key::ReportFileSplit,
             Some(Form286Error::TooLong) => Key::ReportFileLong,
             Some(Form286Error::NoShares) => Key::ReportFileNoShares,
+            Some(Form286Error::NoIncome) => Key::ReportFileNoIncome,
             Some(Form286Error::Fractional) => Key::ReportFileShares,
             Some(Form286Error::Form) => Key::ReportFileForm,
         };
@@ -607,7 +618,10 @@ fn ActivityTable(
     activities: Activities,
     last: RwSignal<Option<Copied>>,
 ) -> impl IntoView {
-    let Activities { shares, unknown } = activities;
+    // Коды профиля квартала без дохода — для файла, не для таблицы экрана.
+    let Activities {
+        shares, unknown, ..
+    } = activities;
     (unknown > 0 || !shares.is_empty()).then(|| {
         view! {
             <section class="report-section">

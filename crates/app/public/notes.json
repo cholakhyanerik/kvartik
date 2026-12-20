@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.299",
+      "date": "2026-12-20",
+      "hy": [
+        "286 ձևի ֆայլ. Kvartik-ից առաջվա եռամսյակներից փոխանցումը, որը ծրագիրը չգիտի, այժմ դատարկ է, ոչ թե 0. կոճակի տակ ասված է՝ որ դաշտը լրացնել նախորդ հաշվարկից։",
+        "Առանց եկամտի եռամսյակը մեկ գործունեության կոդի դեպքում նույնպես ֆայլ ունի. աղյուսակում այդ կոդն է՝ 100 կշռով։ Կոճակի տակ բեռնման պատկերակն ավելի ճշգրիտ է նկարագրված՝ ձևի վերևում՝ աջից, առանց մակագրության, «?» պատկերակի տակ։"
+      ],
+      "ru": [
+        "Файл для формы 286: перенос с кварталов до Kvartik, которого программа не знает, теперь пустой, а не 0, — под кнопкой сказано, какое поле вписать из прошлого расчёта.",
+        "Квартал без дохода при одном коде деятельности тоже получает файл: в таблице — этот код с долей 100. Значок загрузки описан точнее: справа над формой, без подписи, под значком «?»."
+      ],
+      "en": [
+        "File for form 286: a carry-over from before Kvartik that the app doesn't know is now left blank, not 0 — the line under the button says which field to fill in from your previous return.",
+        "A quarter with no income gets a file too when your profile has one activity code: the table has that code at 100. The upload icon is described more precisely: on the right above the form, with no label, below the “?” icon."
+      ]
+    },
+    {
       "version": "0.0.298",
       "date": "2026-12-19",
       "hy": [
@@ -266,19 +282,6 @@
       ],
       "en": [
         "A rare error when switching between kvartik.com pages is fixed. Nothing changed in the program itself."
-      ]
-    },
-    {
-      "version": "0.0.279",
-      "date": "2026-12-13",
-      "hy": [
-        "Կայքում ծրագրի նկարներն ու տեսանյութը թարմացված են. օրինակի եռամսյակում ժամկետները դեռ չեն անցել։ Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "На сайте обновлены снимки и ролик программы: квартал примера на них живой, без прошедших сроков. В самой программе ничего не изменилось."
-      ],
-      "en": [
-        "The program screenshots and video on the site are refreshed: the sample quarter on them is current, with no missed deadlines. Nothing changed in the program itself."
       ]
     }
   ]
