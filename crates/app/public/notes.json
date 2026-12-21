@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.301",
+      "date": "2026-12-21",
+      "hy": [
+        "2025 թվականի I եռամսյակից սկսվող շղթայի «Նշել փոխանցումը» ձևն այլևս չի մեջբերում նոր ձևի դաշտի անվանումը. գումարը վերցվում է 2024 թվականի IV եռամսյակի հաշվարկից, որը ներկայացվել է նախկին ձևով, և այնտեղ այդ տողն ունի իր համարը և անվանումը։"
+      ],
+      "ru": [
+        "Форма «Указать перенос» у цепочки с I квартала 2025 года больше не цитирует подпись поля новой формы: сумма берётся из расчёта за IV квартал 2024 года, поданного по прежней форме, а там у этой строки свои номер и название."
+      ],
+      "en": [
+        "The “Enter the carry-over” form for a chain starting in Q1 2025 no longer quotes the field name of the new form: the amount comes from the Q4 2024 return, filed on the earlier form, where this line has its own number and name."
+      ]
+    },
+    {
       "version": "0.0.300",
       "date": "2026-12-20",
       "hy": [
@@ -272,19 +285,6 @@
       "en": [
         "If you open Kvartik from a link in Instagram, Facebook, TikTok or Telegram, the app will tell you that your data will stay only in that app and show how to open it in a regular browser.",
         "The CBA rate hint next to the rate field now works in apps' built-in browsers too: before, it said there was no rate there."
-      ]
-    },
-    {
-      "version": "0.0.281",
-      "date": "2026-12-13",
-      "hy": [
-        "Առաջին անգամ բացելիս ծրագիրն իր նշանն ավելի շուտ է ցույց տալիս. այն էկրանների ոճերը, որոնք անմիջապես պետք չեն, բեռնվում են հենց այդ էկրանների հետ։ Ծրագրի տեսքը չի փոխվել։"
-      ],
-      "ru": [
-        "При первом заходе программа раньше показывает свой знак: стили экранов, которые не нужны сразу, грузятся вместе с этими экранами. Вид программы не изменился."
-      ],
-      "en": [
-        "On the first visit the program shows its logo sooner: the styles of screens that are not needed right away now load together with those screens. The program looks the same."
       ]
     }
   ]

@@ -190,3 +190,78 @@ fn the_words_before_closing_name_the_return_to_take_from() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// Слова над полями «Указать перенос» (0.0.301, решение человека 2026-12-21):
+/// у цепочки от I квартала 2025 года суммы — из расчёта за IV квартал 2024
+/// года, поданного по форме до приказа 1430-Ն, и слова — по смыслу, без
+/// подписи поля новой формы и без номеров. Со II квартала 2025 года прошлый
+/// расчёт — за I квартал 2025, той же формы (`report::same_form_as_before`),
+/// и с III — подпись поля, как в 0.0.300. Строки выписаны руками.
+#[test]
+fn the_form_quotes_the_field_only_after_the_same_form() {
+    let mut wrong = Vec::new();
+    for (lang, from_first, from_second, from_third) in [
+        (
+            Lang::Ru,
+            "Возьмите сумму переноса вычета на следующие кварталы из расчёта за IV\u{A0}квартал 2024; в форме того времени у этой строки свои номер и название. Переноса не было\u{A0}— оставьте поле пустым и сохраните.",
+            "Возьмите суммы из расчёта за I\u{A0}квартал 2025, из поля «Перенос на следующие кварталы». Переноса не было\u{A0}— оставьте поля пустыми и сохраните.",
+            "Возьмите суммы из расчёта за II\u{A0}квартал 2025, из поля «Перенос на следующие кварталы». Переноса не было\u{A0}— оставьте поля пустыми и сохраните.",
+        ),
+        (
+            Lang::En,
+            "Take the amount of the deduction carried to later quarters from the return for Q4\u{A0}2024; the form of that time has its own number and name for this line. If there was none, leave the field empty and save.",
+            "Take the amounts from the return for Q1\u{A0}2025, from the “Carried to later quarters” field. If there was none, leave the fields empty and save.",
+            "Take the amounts from the return for Q2\u{A0}2025, from the “Carried to later quarters” field. If there was none, leave the fields empty and save.",
+        ),
+        (
+            Lang::Am,
+            "Հաջորդ եռամսյակներ փոխանցվող նվազեցման գումարը վերցրեք հաշվարկից՝ IV\u{A0}եռամսյակ 2024. այն ժամանակվա ձևում այդ տողն ունի իր համարը և անվանումը։ Եթե փոխանցում չի եղել, դաշտը թողեք դատարկ և պահպանեք։",
+            "Գումարները վերցրեք հաշվարկից՝ I\u{A0}եռամսյակ 2025, «Հաջորդ եռամսյակներ փոխանցվող գումարը» դաշտից։ Եթե փոխանցում չի եղել, դաշտերը թողեք դատարկ և պահպանեք։",
+            "Գումարները վերցրեք հաշվարկից՝ II\u{A0}եռամսյակ 2025, «Հաջորդ եռամսյակներ փոխանցվող գումարը» դաշտից։ Եթե փոխանցում չի եղել, դաշտերը թողեք դատարկ և պահպանեք։",
+        ),
+    ] {
+        for (start, wanted) in [
+            (quarter(2025, 1), from_first),
+            (quarter(2025, 2), from_second),
+            (quarter(2025, 3), from_third),
+        ] {
+            let got = about(lang, start);
+            if got != wanted {
+                wrong.push(format!("{lang:?}, цепочка от {start:?}: {got}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Слова по смыслу (`TaxOpeningAboutEarlier`) — в единственном числе
+/// («сумму», «поле», «этой строки»): у квартала, чей прошлый расчёт другой
+/// формы, поле одно — торговля (`kinds`). Новая запись `turnover_form` или
+/// `turnover_carry`, после которой таких полей станет больше, — красный тест,
+/// и слова правятся вместе с ней. И подписей в кавычках и номеров полей в
+/// них нет ни на одном языке.
+#[test]
+fn an_older_form_asks_for_one_line() {
+    let mut wrong = Vec::new();
+    let mut older = Vec::new();
+    let mut at = turnover::first_quarter();
+    while let Some(q) = at.filter(|q| q.year() <= 2040) {
+        if !report::same_form_as_before(q) && !kinds(q).is_empty() {
+            older.push(q);
+            if kinds(q).len() != 1 {
+                wrong.push(format!("{q:?}: полей {}", kinds(q).len()));
+            }
+        }
+        at = q.next();
+    }
+    if older.first() != Some(&quarter(2025, 1)) {
+        wrong.push(format!("кварталы прежней формы: {older:?}"));
+    }
+    for lang in Lang::ALL {
+        let words = t(lang, Key::TaxOpeningAboutEarlier);
+        if words.contains(['«', '»', '“', '”', '"']) || words.contains(".11") {
+            wrong.push(format!("{lang:?}: {words}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

@@ -260,10 +260,7 @@ fn OpeningForm(
     view! {
         <fieldset class="tax-opening">
             <legend>{move || fill(t(lang.get(), Key::TaxOpeningTitle), &[&i18n::quarter(lang.get(), start)])}</legend>
-            <p class="hint">{move || {
-                let lang = lang.get();
-                fill(t(lang, Key::TaxOpeningAbout), &[&i18n::quarter(lang, start.previous().unwrap_or(start))])
-            }}</p>
+            <p class="hint">{move || opening::about(lang.get(), start)}</p>
             {rows.into_iter().map(|(kind, value)| view! {
                 <TextField
                     lang

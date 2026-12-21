@@ -979,6 +979,27 @@ async fn the_carry_from_before_the_program_is_entered() {
     assert!(wrong.is_empty(), "перенос до программы: {wrong:#?}");
 }
 
+/// Слова над полями открытой формы «Указать перенос».
+const OPENING_HINT: &str = "#tax fieldset.tax-opening > p.hint";
+
+/// Открыть форму «Указать перенос», прочитать слова над полями и закрыть её
+/// «Отменой» формы. `None` — форма не открылась или не закрылась.
+async fn opening_hint(host: &HtmlElement, lang: Lang) -> Option<String> {
+    const FORM: &str = "#tax fieldset.tax-opening";
+    let open = || host.query_selector(FORM).ok().flatten().is_some();
+    button(host, &[t(lang, Key::TaxOpeningAsk)])?.click();
+    if !wait_until(open).await {
+        return None;
+    }
+    let hint = text(host, OPENING_HINT);
+    host.query_selector(&format!("{FORM} .actions button.secondary"))
+        .ok()
+        .flatten()?
+        .unchecked_into::<HtmlElement>()
+        .click();
+    wait_until(|| !open()).await.then_some(hint)
+}
+
 /// Поле суммы переноса в открытой форме «Указать перенос» (последнее).
 fn opening_field(host: &HtmlElement) -> Option<HtmlInputElement> {
     let inputs = host
@@ -1042,6 +1063,19 @@ async fn closing_names_the_carry_until_it_is_entered() {
     if !wait_for(&host, t(lang, Key::TaxOpeningSave)).await {
         wrong.push("форма не открылась".to_owned());
     }
+    // Расчёт перед началом цепочки — той же формы: над полями — подпись поля,
+    // как в 0.0.300.
+    let about = fill(
+        t(lang, Key::TaxOpeningAbout),
+        &[&i18n::quarter(
+            lang,
+            quarter.previous().expect("квартал перед прошлым есть"),
+        )],
+    );
+    let hint = text(&host, OPENING_HINT);
+    if hint != about || !hint.contains(t(lang, Key::ReportCarryOut)) {
+        wrong.push(format!("над полями переноса в 2026 году: «{hint}»"));
+    }
     match opening_field(&host) {
         Some(input) => type_into(
             &input,
@@ -1091,7 +1125,9 @@ async fn closing_names_the_carry_until_it_is_entered() {
 /// квартал» в I квартале, начале цепочки, — «укажите его», а во II — что
 /// суммы для «Указать перенос» из расчёта за IV квартал 2024 года, а не за
 /// прошлый квартал: форма открывается на начале цепочки (решение агента по
-/// ревью налога 0.0.300).
+/// ревью налога 0.0.300). И сама форма «Указать перенос» — с обоих кварталов
+/// — над полями не цитирует подписи поля новой формы и не называет номеров
+/// (0.0.301).
 #[wasm_bindgen_test]
 async fn the_first_quarter_of_2025_names_no_x_11() {
     crate::store::delete_database(crate::store::DB_NAME).await;
@@ -1124,6 +1160,13 @@ async fn the_first_quarter_of_2025_names_no_x_11() {
         wrong.push("нет квартала на экране".to_owned());
     }
     let ask = t(lang, Key::TaxOpeningAsk);
+    let earlier = fill(
+        t(lang, Key::TaxOpeningAboutEarlier),
+        &[&i18n::quarter(
+            lang,
+            Quarter::new(2024, 4).expect("квартал есть"),
+        )],
+    );
     let words = [
         (
             second,
@@ -1175,6 +1218,14 @@ async fn the_first_quarter_of_2025_names_no_x_11() {
                 "{wanted}: у «Закрыть квартал» не те слова о переносе: «{}»",
                 text(&host, "#tax .tax-close")
             ));
+        }
+        // Форма «Указать перенос» — на начале цепочки, I квартале, и с экрана
+        // II тоже: суммы — из расчёта за IV квартал 2024 года прежней формы,
+        // и слова над полями — по смыслу, без подписи поля новой формы
+        // и номеров (0.0.301, решение человека 2026-12-21).
+        match opening_hint(&host, lang).await {
+            Some(hint) if hint == earlier && !hint.contains(t(lang, Key::ReportCarryOut)) => {}
+            other => wrong.push(format!("{wanted}: над полями переноса — {other:?}")),
         }
     }
     // Числа того же квартала (I 2025): у 5.7 — те же слова без x.11, и только

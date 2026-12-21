@@ -921,6 +921,7 @@ macro_rules! en {
     (TaxOpeningAsk) => { "Enter the carry-over" };
     (TaxOpeningTitle) => { "Carried into the quarter: {}" };
     (TaxOpeningAbout) => { "Take the amounts from the return for {}, from the “Carried to later quarters” field. If there was none, leave the fields empty and save." };
+    (TaxOpeningAboutEarlier) => { "Take the amount of the deduction carried to later quarters from the return for {}; the form of that time has its own number and name for this line. If there was none, leave the field empty and save." };
     (TaxOpeningChange) => { "Change the carry-over" };
     (TaxOpeningSave) => { "Save the carry-over" };
     (TaxOpeningSaved) => { "Carry-over saved." };

@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
 
-use super::{rules, turnover};
+use super::{report, rules, turnover};
 use crate::format::Stored;
 use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::activity::IncomeKind;
@@ -57,7 +57,7 @@ pub fn kinds(quarter: Quarter) -> &'static [IncomeKind] {
 /// перенос, что просит «Указать перенос», и слова — «укажите его». Позже
 /// начала — нет: в форму квартала вписывают x.11 прошлого расчёта, а форма
 /// «Указать перенос» открывается на начале цепочки и просит суммы из
-/// расчёта за квартал перед ним (`ui/opening.rs`, `TaxOpeningAbout`); «его»
+/// расчёта за квартал перед ним ([`about`]); «его»
 /// там вело бы к чужому числу, и слова называют тот расчёт
 /// (`TaxCarryBeforeClosingFrom`; решение агента 2026-12-20 по ревью налога
 /// 0.0.300).
@@ -70,6 +70,29 @@ pub fn before_closing(lang: Lang, quarter: Quarter, start: Quarter) -> String {
         ),
         _ => fill(t(lang, Key::TaxCarryBeforeClosing), &[ask]),
     }
+}
+
+/// Слова над полями формы «Указать перенос» на начало цепочки `start`: суммы
+/// — из расчёта за квартал перед ним (`ui/opening.rs`). Подпись поля
+/// «Перенос на следующие кварталы» (`TaxOpeningAbout`, слова `ReportCarryOut`)
+/// — только когда тот расчёт той же формы ([`report::same_form_as_before`],
+/// то же правило, что у слов о неизвестном переносе и строки под кнопкой
+/// файла для формы 286). У цепочки от I квартала 2025 года он — за IV квартал
+/// 2024 года, по форме до приказа 1430-Ն, есть ли там такое поле, программа
+/// не знает, и слова — по смыслу, без подписи и номеров
+/// (`TaxOpeningAboutEarlier`; решение человека 2026-12-21, 0.0.301). У цепочки
+/// от II квартала 2025 года прошлый расчёт — за I квартал 2025, уже новой
+/// формы, и подпись остаётся.
+pub fn about(lang: Lang, start: Quarter) -> String {
+    let key = if report::same_form_as_before(start) {
+        Key::TaxOpeningAbout
+    } else {
+        Key::TaxOpeningAboutEarlier
+    };
+    fill(
+        t(lang, key),
+        &[&i18n::quarter(lang, start.previous().unwrap_or(start))],
+    )
 }
 
 /// Перенос на начало квартала, как его записали.
