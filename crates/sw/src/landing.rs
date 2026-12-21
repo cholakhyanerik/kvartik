@@ -1071,6 +1071,10 @@ pub fn write(
             page_file(tax_path(lang)),
             tax_page(lang, &css_name, &js_name, app, checked, &marks),
         ));
+        files.push((
+            missing_file(lang),
+            missing_page(lang, &css_name, &js_name, app, checked, &marks),
+        ));
         let own = media
             .iter()
             .find(|(of, _)| *of == lang)
@@ -1113,7 +1117,8 @@ pub fn write(
         fs::write(&target, bytes).map_err(|error| format!("{}: {error}", target.display()))?;
     }
     Ok(format!(
-        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, для бухгалтеров {}, о налоге {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}",
+        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, для бухгалтеров {}, о налоге {}, «не найдено» {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}",
+        Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
@@ -2901,6 +2906,64 @@ fn feedback_page(
         what = text(Key::FeedbackWhat),
         not = text(Key::FeedbackNot),
         not_text = text(Key::FeedbackNotText),
+    )
+}
+
+/// Файл страницы на неизвестный адрес своего языка: `404.html` в папке
+/// страницы языка — `404.html`, `ru/404.html`, `en/404.html`. Pages отдаёт на
+/// неизвестный адрес ближайший `404.html` вверх по папкам, с кодом 404 и без
+/// кэша (проверено `wrangler pages dev` 4.149.0, 2026-10-16): `/ru/…` —
+/// русскую, а корень и `/app/…` — армянскую.
+pub fn missing_file(lang: Lang) -> String {
+    format!("{}404.html", url(lang).trim_start_matches('/'))
+}
+
+/// Страница на неизвестный адрес на языке `lang` (до 0.0.302 — файл корня
+/// без слов, сразу уводивший на лендинг): меню, «Страница не найдена»,
+/// кнопки «На главную» и «Открыть Kvartik» и подвал с данными продавца, как
+/// у каждой страницы сайта (решение 1976-Ն, приложение 8, п. 2; решение
+/// человека 2026-12-21). Сама не уводит: подвала тогда никто бы не увидел.
+/// Её отдают по любому адресу, поэтому все ссылки — от корня сайта, своего
+/// адреса и `canonical` у неё нет, а поисковикам — `noindex`; в карте сайта
+/// её нет. В кэш service worker она не идёт (`kvartik-sw`, `precached`).
+fn missing_page(
+    lang: Lang,
+    css: &str,
+    js: &str,
+    app: &str,
+    checked: Option<Date>,
+    marks: &[Picture],
+) -> String {
+    let text = |key: Key| escape(t(lang, key));
+    let title = format!("{}\u{a0}— {}", text(Key::NotFoundTitle), text(Key::Brand));
+    format!(
+        r#"{head}  <body>
+{top}    <main id="main">
+      <article class="legal missing">
+        <h1>{heading}</h1>
+        <p>{about}</p>
+        <p class="actions"><a class="button" href="{home}"><span class="label">{home_label}</span></a> <a class="button secondary" href="{open}"><span class="label">{open_label}</span></a></p>
+      </article>
+    </main>
+{footer}  </body>
+</html>
+"#,
+        head = head_with(
+            lang,
+            &title,
+            "",
+            "    <meta name=\"robots\" content=\"noindex\" />\n",
+            css,
+            js
+        ),
+        top = top_at(lang, app, checked, "", url),
+        footer = footer(lang, app, checked, marks),
+        heading = text(Key::NotFoundTitle),
+        about = text(Key::NotFoundAbout),
+        home = url(lang),
+        home_label = text(Key::NotFoundHome),
+        open = app_link(app, lang),
+        open_label = text(Key::LandingOpen),
     )
 }
 
@@ -5326,6 +5389,14 @@ fn head<P: std::fmt::Display>(
         "    <link rel=\"alternate\" hreflang=\"x-default\" href=\"{SITE}{}\" />\n",
         path(Lang::Am)
     ));
+    let addresses = format!("    <link rel=\"canonical\" href=\"{SITE}{own}\" />\n{alternates}");
+    head_with(lang, title, &addresses, meta, css, js)
+}
+
+/// Начало документа (`head`) со своими строками адресов страницы
+/// (`addresses`: каноническая и та же на других языках). У страницы на
+/// неизвестный адрес (`missing_page`) их нет: у неё нет своего адреса.
+fn head_with(lang: Lang, title: &str, addresses: &str, meta: &str, css: &str, js: &str) -> String {
     format!(
         r#"<!doctype html>
 <html lang="{code}">
@@ -5334,8 +5405,7 @@ fn head<P: std::fmt::Display>(
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>{title}</title>
-    <link rel="canonical" href="{SITE}{own}" />
-{alternates}{meta}    <link rel="icon" href="/favicon-2.ico" sizes="32x32" />
+{addresses}{meta}    <link rel="icon" href="/favicon-2.ico" sizes="32x32" />
     <link rel="icon" href="/favicon-2.svg" type="image/svg+xml" />
     <link rel="icon" href="/icon-192-2.png" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-2.png" />
@@ -5600,9 +5670,23 @@ fn top<P: std::fmt::Display>(
     checked: Option<Date>,
     path: impl Fn(Lang) -> P,
 ) -> String {
+    top_at(lang, app, checked, &path(lang).to_string(), path)
+}
+
+/// Начало страницы (`top`) для страницы по адресу `here`: его пункт меню
+/// отмечен, а путь над страницей ведёт к нему; языки — ссылками `path`.
+/// У страницы на неизвестный адрес `here` пуст: ни пункта, ни звена пути,
+/// а языки ведут на главную каждого.
+fn top_at<P: std::fmt::Display>(
+    lang: Lang,
+    app: &str,
+    checked: Option<Date>,
+    here: &str,
+    path: impl Fn(Lang) -> P,
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let home = url(lang);
-    let here = path(lang).to_string();
+    let here = here.to_owned();
     let mut tree = String::new();
     let mut crumbs = format!(
         "<li><a href=\"{home}\">{}</a></li>",
@@ -6112,11 +6196,16 @@ mod tests {
 
     /// Все страницы сайта: три страницы языков, три «Купить», три страницы
     /// отзывов, три о налоге, по три каждого руководства (задача 128), шесть
-    /// юридических и прежние редакции.
+    /// юридических и прежние редакции и три страницы на неизвестный адрес
+    /// (0.0.302) — именем её файла.
     fn every_page() -> Vec<(String, String)> {
         let mut out = Vec::new();
         for lang in Lang::ALL {
             out.push((format!("{lang:?} {}", url(lang)), sample(lang)));
+            out.push((
+                format!("{lang:?} /{}", missing_file(lang)),
+                missing_sample(lang),
+            ));
             out.push((format!("{lang:?} {}", buy_path(lang)), buy_sample(lang)));
             out.push((
                 format!("{lang:?} {}", feedback_path(lang)),
@@ -6417,6 +6506,18 @@ mod tests {
     /// Страница «Отзывы и предложения» (задача 114).
     fn feedback_sample(lang: Lang) -> String {
         feedback_page(
+            lang,
+            "kvartik-site-a.css",
+            "kvartik-site-b.js",
+            "/app/",
+            checked(),
+            &marks_sample(),
+        )
+    }
+
+    /// Страница на неизвестный адрес (0.0.302).
+    fn missing_sample(lang: Lang) -> String {
+        missing_page(
             lang,
             "kvartik-site-a.css",
             "kvartik-site-b.js",
@@ -8965,18 +9066,130 @@ mod tests {
                 }
             }
         }
-        let missing = fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/public/root/404.html"),
-        )
-        .expect("404.html читается");
-        for link in &links[..2] {
-            if !missing.contains(link) {
-                wrong.push(format!("404.html: нет {link}"));
+        // Страница на неизвестный адрес — с 0.0.302 её пишет сборка
+        // (`missing_page`) с той же шапкой, что у остальных страниц.
+        for lang in Lang::ALL {
+            let missing = missing_sample(lang);
+            let head = missing.split("</head>").next().unwrap_or_default();
+            for link in links {
+                if !head.contains(link) {
+                    wrong.push(format!("{lang:?}, 404.html: нет {link}"));
+                }
+            }
+            for old in old {
+                if head.contains(old) {
+                    wrong.push(format!("{lang:?}, 404.html: прежний адрес {old}"));
+                }
             }
         }
-        for old in &old[..2] {
-            if missing.contains(old) {
-                wrong.push(format!("404.html: прежний адрес {old}"));
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Страница на неизвестный адрес (0.0.302; решение человека 2026-12-21):
+    /// на трёх языках, у каждого — своим файлом `404.html` в папке страницы
+    /// языка; тот же подвал с данными продавца, что у всех страниц (решение
+    /// 1976-Ն, приложение 8, п. 2), меню и кнопки на главную своего языка
+    /// и в программу. Сама не уводит (`http-equiv="refresh"` спрятал бы
+    /// подвал), своего адреса и `canonical` у неё нет, поисковикам —
+    /// `noindex`. Её отдают по любому адресу — и `/app/…`, и `/ru/a/b/c`, —
+    /// поэтому ни одной ссылки от папки: только от корня, `https:`,
+    /// `mailto:`, `tel:` и якоря.
+    #[test]
+    fn the_missing_page_shows_the_seller_and_leads_home() {
+        let mut wrong = Vec::new();
+        let files: Vec<String> = Lang::ALL.into_iter().map(missing_file).collect();
+        if files != ["404.html", "ru/404.html", "en/404.html"] {
+            wrong.push(format!("файлы: {files:?}"));
+        }
+        let seller = |lang: Lang| {
+            escape(&fill(
+                t(lang, Key::Seller),
+                &[SELLER_TIN, t(lang, Key::SellerAddress)],
+            ))
+        };
+        for lang in Lang::ALL {
+            let html = missing_sample(lang);
+            let has = |piece: &str, what: &str, wrong: &mut Vec<String>| {
+                if !html.contains(piece) {
+                    wrong.push(format!("{lang:?}: нет {what} — {piece}"));
+                }
+            };
+            has(
+                &format!("<html lang=\"{}\">", lang.code()),
+                "языка",
+                &mut wrong,
+            );
+            has(
+                &format!("<h1>{}</h1>", escape(t(lang, Key::NotFoundTitle))),
+                "заголовка",
+                &mut wrong,
+            );
+            has(&escape(t(lang, Key::NotFoundAbout)), "слов", &mut wrong);
+            has(
+                &format!(
+                    "<a class=\"button\" href=\"{}\"><span class=\"label\">{}</span></a>",
+                    url(lang),
+                    escape(t(lang, Key::NotFoundHome))
+                ),
+                "«На главную»",
+                &mut wrong,
+            );
+            has(
+                &format!("href=\"{}\"", app_link("/app/", lang)),
+                "«Открыть Kvartik»",
+                &mut wrong,
+            );
+            has(&seller(lang), "строки продавца", &mut wrong);
+            has(&format!("href=\"{PHONE_LINK}\""), "телефона", &mut wrong);
+            has(&format!("href=\"mailto:{EMAIL}\""), "почты", &mut wrong);
+            has("<p class=\"marks\">", "логотипов карт", &mut wrong);
+            has(
+                "<meta name=\"robots\" content=\"noindex\" />",
+                "noindex",
+                &mut wrong,
+            );
+            has(
+                "<nav class=\"menu\" id=\"menu\" popover",
+                "меню",
+                &mut wrong,
+            );
+            for banned in ["http-equiv", "rel=\"canonical\"", "rel=\"alternate\""] {
+                if html.contains(banned) {
+                    wrong.push(format!("{lang:?}: лишнее {banned}"));
+                }
+            }
+            // Текущего пункта меню у неё нет: `aria-current` — только у ссылки
+            // своего языка, и та ведёт на главную языка.
+            let current = html.matches("aria-current=\"page\"").count();
+            let own = format!(
+                "<a href=\"{}\" hreflang=\"{c}\" lang=\"{c}\" aria-current=\"page\">",
+                url(lang),
+                c = lang.code()
+            );
+            if current != 1 || !html.contains(&own) {
+                wrong.push(format!(
+                    "{lang:?}: aria-current — {current}, а ждали одну, у своего языка"
+                ));
+            }
+            for rest in html
+                .split("href=\"")
+                .skip(1)
+                .chain(html.split("src=\"").skip(1))
+            {
+                let target = rest.split('"').next().unwrap_or_default();
+                let rooted = ["/", "https://", "mailto:", "tel:", "#"]
+                    .iter()
+                    .any(|start| target.starts_with(start));
+                if !rooted {
+                    wrong.push(format!("{lang:?}: ссылка от папки — {target}"));
+                }
+            }
+        }
+        // Подвал — тот же, что у страницы отзывов того же языка.
+        for lang in Lang::ALL {
+            let footer = |html: String| html.split("<footer>").nth(1).map(str::to_owned);
+            if footer(missing_sample(lang)) != footer(feedback_sample(lang)) {
+                wrong.push(format!("{lang:?}: подвал не тот, что у остальных страниц"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -9897,6 +10110,8 @@ mod tests {
                 .map(|lang| page_file(accountants_path(lang))),
         );
         pages.extend(Lang::ALL.into_iter().map(|lang| page_file(tax_path(lang))));
+        // Страница на неизвестный адрес у каждого языка (0.0.302).
+        pages.extend(Lang::ALL.into_iter().map(missing_file));
         for guide in Guide::ALL {
             pages.extend(
                 Lang::ALL
@@ -10398,8 +10613,11 @@ mod tests {
                     wrong.push(format!("{name}: в меню нет страницы {path}"));
                 }
             }
-            if menu.matches("<details open>").count() != 1 {
-                wrong.push(format!("{name}: раскрытых групп не одна"));
+            // У страницы на неизвестный адрес (0.0.302) своего места в меню
+            // нет: ни одна группа не раскрыта.
+            let open = if here.ends_with("/404.html") { 0 } else { 1 };
+            if menu.matches("<details open>").count() != open {
+                wrong.push(format!("{name}: раскрытых групп не {open}"));
             }
             let current: Vec<&str> = menu
                 .match_indices(" aria-current=\"page\"")
@@ -10717,7 +10935,13 @@ mod tests {
     /// «попробуйте позже».
     #[test]
     fn the_order_form_sends_what_the_server_takes_and_names_every_refusal() {
-        let worker = worker();
+        let whole = worker();
+        // Коды заказов — до раздела учётной записи покупателя (задача 179):
+        // её отказы назовёт страница входа (сессия 2), а не форма «Купить».
+        let worker = whole
+            .split("// --- Учётная запись покупателя")
+            .next()
+            .unwrap_or_default();
         let codes: Vec<String> = worker
             .split("{ error: \"")
             .skip(1)

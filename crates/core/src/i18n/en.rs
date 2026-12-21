@@ -1822,6 +1822,10 @@ macro_rules! en {
     (FeedbackMailSubject) => { "Kvartik feedback" };
     (FeedbackMailBody) => { "App version (“{}”, then “{}”):\nDevice and browser:\nWhat happened, or what you suggest:" };
 
+    (NotFoundTitle) => { "Page not found" };
+    (NotFoundAbout) => { "There is no such page on kvartik.com: the address may have a typo, or the page has moved. Start from the home page or open the program." };
+    (NotFoundHome) => { "Home page" };
+
     (CalcTitle) => { "Turnover tax calculator" };
     (CalcAbout) => { "The numbers stay on this device; “Move to Kvartik” opens the program with them." };
     (CalcTurnover) => { "Turnover for the quarter, ֏" };

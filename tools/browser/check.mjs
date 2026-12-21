@@ -74,7 +74,7 @@ import { REPO, newVersion, own } from "./serve.mjs";
 import { samples, t } from "./strings.mjs";
 import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
-import { orders } from "../deploy/orders/test.mjs";
+import { accounts, orders } from "../deploy/orders/test.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -2852,6 +2852,8 @@ async function siteFunction() {
   checks.check("функция сайта: вопрос о пробном периоде прежней версии — 404, а не день пробного периода",
     trial.status === 404 && text === `{"error":"not found"}`, `${trial.status} ${text}`);
   await orders(checks, path.join(DIST, "_worker.js"));
+  // Учётная запись покупателя (задача 179) — на той же функции сборки.
+  await accounts(checks, path.join(DIST, "_worker.js"));
 }
 
 // Заранее сжатый wasm (задача 109) — та же функция сайта в Node, с хранилищем
@@ -3000,6 +3002,51 @@ async function indexNow() {
       && body.urlList.length === all.length && all.length >= 15, JSON.stringify(body).slice(0, 300));
 }
 
+/// Страница на неизвестный адрес (0.0.302): у каждого языка своя — Pages
+/// и свой сервер проверки отдают ближайший `404.html` вверх по папкам, с кодом
+/// 404, — с меню, подвалом продавца (решение 1976-Ն, приложение 8, п. 2:
+/// название, ՀՎՀՀ, адрес, телефон и почта — на всём сайте), логотипами карт
+/// и кнопками на главную своего языка и в программу. Сама не уводит: адрес
+/// остаётся тем, что набрали. На 360 и 1280 — без прокрутки вбок.
+async function missingPages(browser) {
+  const page = await browser.page({ context: true });
+  try {
+    for (const [lang, at, home] of [["hy", "/no-such-page/", "/"], ["ru", "/ru/no-such-page/", "/ru/"],
+      ["en", "/en/a/b/no-such-page", "/en/"], ["hy", "/app/no-such-page", "/"]]) {
+      const response = await fetch(`${ORIGIN}${at}`);
+      checks.check(`404 ${at}: код 404 и без кэша`, response.status === 404
+        && /no-cache|no-store/.test(response.headers.get("cache-control") ?? ""),
+        `${response.status} ${response.headers.get("cache-control")}`);
+      const seller = t("Seller", lang).split("{}").map((part) => part.trim()).filter((part) => part.length > 1);
+      for (const width of [360, 1280]) {
+        await page.emulate(width);
+        await page.go(`${ORIGIN}${at}`);
+        checks.check(`404 ${at} на ${width}: «${t("NotFoundTitle", lang)}», подвал с продавцом, кнопки, без прокрутки вбок`,
+          await page.waitFor(`const d = document.documentElement;
+            const footer = document.querySelector("footer");
+            const text = footer?.textContent.replace(/\s+/g, " ") ?? "";
+            const home = document.querySelector('main a.button[href="${home}"]');
+            const open = document.querySelector('main a.button[href="/app/?lang=${lang}"]');
+            const ready = ${SCRIPTED} && d.lang === ${JSON.stringify(lang)}
+              && document.querySelector("h1")?.textContent === ${JSON.stringify(t("NotFoundTitle", lang))};
+            if (!ready) return null;
+            const ok = location.pathname === ${JSON.stringify(at)}
+              && ${JSON.stringify(seller)}.every((part) => text.includes(part.replace(/\s+/g, " ")))
+              && text.includes(${JSON.stringify(t("SellerAddress", lang))}.replace(/\s+/g, " "))
+              && footer.querySelector("a.phone[href^='tel:']") && footer.querySelector("a[href^='mailto:']")
+              && footer.querySelectorAll(".marks img").length === 3 && home && open
+              && d.clientWidth === ${width} && d.scrollWidth <= d.clientWidth;
+            return ok ? true : { at: location.pathname, width: d.clientWidth, scroll: d.scrollWidth, home: !!home, open: !!open,
+              footer: text.slice(0, 200) };`));
+      }
+    }
+    const errors = [...new Set(page.errors)].filter((e) => !/^network: .*\(http:\/\/127\.0\.0\.1:\d+\/.*no-such-page\/?\)$/.test(e));
+    checks.check("404: без ошибок в консоли, кроме самого 404", errors.length === 0, errors.slice(0, 5).join(" | "));
+  } finally {
+    await page.close();
+  }
+}
+
 /// Значки корня сайта (задача 176): Яндекс ищет значок файлом в корне,
 /// а Google — по ссылке страницы. С 0.0.300 страницы ссылаются на копии под
 /// именами с `-2` (заказ человека 2026-12-20: поисковики держали старый
@@ -3082,6 +3129,7 @@ async function main() {
     await blocked(browser);
     await trialKeyLinks(browser);
     await landing(browser);
+    await missingPages(browser);
     await withoutPopover(browser);
     await turnedMidway(browser);
     await indexNow();

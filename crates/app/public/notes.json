@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.302",
+      "date": "2026-12-22",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։ kvartik.com կայքում գոյություն չունեցող հասցեի էջն այժմ իր բաժնի լեզվով է՝ ցանկով և վաճառողի տվյալներով։"
+      ],
+      "ru": [
+        "В самой программе ничего не изменилось. На сайте kvartik.com страница несуществующего адреса теперь на языке своего раздела, с меню и данными продавца."
+      ],
+      "en": [
+        "Nothing changed in the program itself. On kvartik.com, the page for an address that does not exist now speaks the language of its section and shows the menu and the seller details."
+      ]
+    },
+    {
       "version": "0.0.301",
       "date": "2026-12-21",
       "hy": [
@@ -269,22 +282,6 @@
       ],
       "en": [
         "Nothing changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.282",
-      "date": "2026-12-14",
-      "hy": [
-        "Եթե Kvartik-ը բացեք Instagram-ի, Facebook-ի, TikTok-ի կամ Telegram-ի հղումով, ծրագիրը կասի, որ տվյալները կմնան միայն այդ հավելվածում, և կհուշի, ինչպես այն բացել սովորական դիտարկիչում։",
-        "ԿԲ փոխարժեքի հուշումը փոխարժեքի դաշտի մոտ այժմ աշխատում է նաև հավելվածների ներկառուցված դիտարկիչներում. նախկինում այնտեղ այն գրում էր, թե փոխարժեք չկա։"
-      ],
-      "ru": [
-        "Если открыть Kvartik по ссылке в Instagram, Facebook, TikTok или Telegram, программа скажет, что данные останутся только в этом приложении, и подскажет, как открыть её в обычном браузере.",
-        "Подсказка курса ЦБ у поля курса теперь работает и во встроенных браузерах приложений: раньше там она писала, что курса нет."
-      ],
-      "en": [
-        "If you open Kvartik from a link in Instagram, Facebook, TikTok or Telegram, the app will tell you that your data will stay only in that app and show how to open it in a regular browser.",
-        "The CBA rate hint next to the rate field now works in apps' built-in browsers too: before, it said there was no rate there."
       ]
     }
   ]

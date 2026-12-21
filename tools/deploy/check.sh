@@ -202,21 +202,28 @@ esac
 
 # Неизвестный адрес — 404.html с кодом 404 и без кэша, а не страница
 # программы с 200: иначе пропавший файл с хэшем лёг бы в кэш браузера
-# страницей с `immutable` на год (шапка 404.html). И в корне, и в папке
-# программы: 404.html один, в корне, и Pages ищет его вверх по папкам.
+# страницей с `immutable` на год (`landing::missing_file`). Pages ищет
+# 404.html вверх по папкам: в корне и в папке программы — армянская
+# страница корня, а у русской и английской — своя (с 0.0.302).
 check_missing() {
-  local code got path
-  for path in "kvartik-no-such-file-0000000000000000.js" "$app/kvartik-no-such-file-0000000000000000.js"; do
+  local code got pair path page
+  for pair in "kvartik-no-such-file-0000000000000000.js 404.html" \
+    "$app/kvartik-no-such-file-0000000000000000.js 404.html" \
+    "ru/kvartik-no-such-file-0000000000000000.js ru/404.html" \
+    "en/kvartik-no-such-file-0000000000000000.js en/404.html"; do
+    path="${pair% *}"
+    page="${pair#* }"
+    [ -f "$dist/$page" ] || fail "в сборке нет $page"
     while :; do
       code="$(curl -sS --compressed -o "$work/missing" -D "$work/missing-head" -w '%{http_code}' \
         "$site/$path" || true)"
-      if [ "$code" = 404 ] && cmp -s "$work/missing" "$dist/404.html"; then
+      if [ "$code" = 404 ] && cmp -s "$work/missing" "$dist/$page"; then
         break
       fi
       settling || break
     done
     [ "$code" = 404 ] || fail "/$path: $code, а ждали 404"
-    cmp -s "$work/missing" "$dist/404.html" || fail "/$path: тело — не 404.html этой сборки"
+    cmp -s "$work/missing" "$dist/$page" || fail "/$path: тело — не $page этой сборки"
     got="$(header cache-control "$work/missing-head")"
     [[ "$got" == *no-store* ]] || fail "/$path: Cache-Control «$got», а ждали no-store"
   done
@@ -304,6 +311,35 @@ check_orders() {
   fi
 }
 check_orders
+
+# Учётная запись покупателя (задача 179): её адреса работают, только когда
+# у выкладки есть секрет `ACCOUNTS` со значением `on` (`accountsOpen`
+# в `_worker.js`). Выключена — `GET /api/account/me` отвечает, как адрес,
+# которого нет: 404 `{"error":"not found"}`; включена — без cookie 401
+# `{"error":"signed out"}`. Другого ответа быть не должно. Включает человек
+# к запуску (`.claude/rules/features/deploy.md`), поэтому годятся оба,
+# а какое — в журнал. Ждёт свежую функцию, как вопросы выше.
+check_accounts() {
+  local code body errors=1 until=$(($(date +%s) + 180))
+  while :; do
+    code="$(curl -sS -o "$work/account" -w '%{http_code}' -H "Origin: $site" -H 'Sec-Fetch-Site: same-origin' \
+      "$site/api/account/me" || true)"
+    body="$(cat "$work/account" 2>/dev/null)"
+    case "$code $body" in
+      '404 {"error":"not found"}' | '401 {"error":"signed out"}') break ;;
+    esac
+    case "$code" in
+      000) [ "$errors" -lt 5 ] || break; errors=$((errors + 1)); sleep 3 ;;
+      *) [ "$(date +%s)" -lt "$until" ] || break; sleep 3 ;;
+    esac
+  done
+  case "$code $body" in
+    '404 {"error":"not found"}') echo "$site: учётная запись покупателя выключена" >&2 ;;
+    '401 {"error":"signed out"}') echo "$site: учётная запись покупателя включена" >&2 ;;
+    *) fail "GET /api/account/me: $code «$(head -c 200 "$work/account" 2>/dev/null)», а ждали 404 {\"error\":\"not found\"} (выключена) или 401 {\"error\":\"signed out\"} (включена)" ;;
+  esac
+}
+check_accounts
 
 # Тип по расширению — как его ждут браузер и service worker.
 expected_type() {

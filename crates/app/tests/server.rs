@@ -117,12 +117,13 @@ fn the_server_refuses_the_gift_tin_and_knows_the_window_languages() {
     );
 }
 
-#[test]
-fn the_server_takes_the_terms_edition_of_the_site() {
-    let worker = root("_worker.js");
-    let terms = text(&worker, "TERMS");
-    let (year, rest) = terms.split_once('-').expect("TERMS — ГГГГ-ММ-ДД");
-    let (month, day) = rest.split_once('-').expect("TERMS — ГГГГ-ММ-ДД");
+/// Строки редакции утверждённых текстов `docs/legal/<name>.<язык>.md`, не
+/// сходящиеся с днём `edition` (`ГГГГ-ММ-ДД`) постоянной `_worker.js`. Строка
+/// редакции на странице сайта — первый абзац жирным (её разбирает программа
+/// сборки, `crates/sw/src/legal.rs`), у каждого языка — своей записью дня.
+fn edition_failures(name: &str, edition: &str) -> Vec<String> {
+    let (year, rest) = edition.split_once('-').expect("редакция — ГГГГ-ММ-ДД");
+    let (month, day) = rest.split_once('-').expect("редакция — ГГГГ-ММ-ДД");
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let month_name = [
         "January",
@@ -139,9 +140,6 @@ fn the_server_takes_the_terms_edition_of_the_site() {
         "December",
     ][month.parse::<usize>().expect("месяц — число") - 1];
     let mut failures = Vec::new();
-    // Строка редакции на странице сайта — первый абзац жирным (её разбирает
-    // программа сборки, `crates/sw/src/legal.rs`), у каждого языка — своей
-    // записью дня.
     let lines = [
         ("hy", format!("**Խմբագրություն՝ {day}.{month}.{year}")),
         ("ru", format!("**Редакция от {day}.{month}.{year}")),
@@ -154,15 +152,33 @@ fn the_server_takes_the_terms_edition_of_the_site() {
         ),
     ];
     for (code, want) in lines {
-        let path = repo.join(format!("docs/legal/terms.{code}.md"));
-        let page = fs::read_to_string(&path).expect("условия читаются");
-        let edition = page.lines().find(|line| line.starts_with("**"));
-        if !edition.is_some_and(|line| line.starts_with(&want)) {
+        let path = repo.join(format!("docs/legal/{name}.{code}.md"));
+        let page = fs::read_to_string(&path).expect("текст читается");
+        let found = page.lines().find(|line| line.starts_with("**"));
+        if !found.is_some_and(|line| line.starts_with(&want)) {
             failures.push(format!(
-                "terms.{code}.md: строка редакции {edition:?}, а ждали «{want}…»"
+                "{name}.{code}.md: строка редакции {found:?}, а ждали «{want}…»"
             ));
         }
     }
+    failures
+}
+
+#[test]
+fn the_server_takes_the_terms_edition_of_the_site() {
+    let worker = root("_worker.js");
+    let failures = edition_failures("terms", text(&worker, "TERMS"));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Учётная запись покупателя (задача 179): регистрация записывает редакцию
+/// политики конфиденциальности, с которой человек согласился, — ту, что на
+/// сайте. Разойдись она — в базе лежало бы согласие с текстом, которого
+/// человек не видел, а страница с прежней получила бы 409 без причины.
+#[test]
+fn the_server_takes_the_privacy_edition_of_the_site() {
+    let worker = root("_worker.js");
+    let failures = edition_failures("privacy", text(&worker, "PRIVACY"));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

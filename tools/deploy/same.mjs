@@ -39,10 +39,14 @@ function files(dir, prefix = "") {
 }
 
 /// Адрес файла на сайте и чего ждать: страница папки — адрес папки,
-/// `404.html` — ответ 404 на неизвестный адрес (на `/404.html` хостинг
-/// отвечает переадресацией).
+/// `404.html` — ответ 404 на неизвестный адрес в её папке (на `/404.html`
+/// хостинг отвечает переадресацией; с 0.0.302 она у каждого языка своя —
+/// `ru/404.html`, `en/404.html`).
 function address(site, rel) {
-  if (rel === "404.html") return { url: `${site}/kvartik-no-such-file-0000000000000000.js`, status: 404, html: true };
+  if (rel === "404.html" || rel.endsWith("/404.html")) {
+    const dir = rel.slice(0, -"404.html".length);
+    return { url: `${site}/${dir}kvartik-no-such-file-0000000000000000.js`, status: 404, html: true };
+  }
   if (rel === "index.html") return { url: `${site}/`, status: 200, html: true };
   if (rel.endsWith("/index.html")) return { url: `${site}/${rel.slice(0, -"index.html".length)}`, status: 200, html: true };
   return { url: `${site}/${rel}`, status: 200, html: rel.endsWith(".html") };

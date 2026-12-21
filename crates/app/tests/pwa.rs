@@ -621,12 +621,14 @@ fn the_site_root_knows_the_app_folder() {
         wrong.push(format!("site/landing.js: нет {forward}"));
     }
 
-    // Неизвестный адрес — на лендинг, а с него — и в программу.
-    let missing = root("404.html");
-    for needed in ["content=\"0; url=/\"", "<a href=\"/\">"] {
-        if !missing.contains(needed) {
-            wrong.push(format!("404.html: нет {needed}"));
-        }
+    // Неизвестный адрес — на лендинг, а с него — и в программу: с 0.0.302 это
+    // страница сборки на языке папки (`landing::missing_page`, её тест —
+    // `the_missing_page_shows_the_seller_and_leads_home` в `kvartik-sw`) —
+    // с меню, подвалом продавца и кнопками на главную и в программу. Своего
+    // файла в корне у неё больше нет: сборка остановилась бы на нём («файл
+    // корня лёг бы на файл лендинга»).
+    if app_dir().join("public/root/404.html").exists() {
+        wrong.push("public/root/404.html: страницу на неизвестный адрес пишет сборка".to_owned());
     }
 
     // Долгий кэш — только файлам с хэшем в имени: программы — правило без
