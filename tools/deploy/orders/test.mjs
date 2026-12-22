@@ -1268,9 +1268,18 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
   };
   const native = globalThis.fetch;
   globalThis.fetch = (url, init) => ([EPG, VCR].some((own) => String(url).startsWith(own)) ? bank.fetch(url, init) : native(url, init));
-  const after = [];
-  const ctx = { waitUntil: (promise) => after.push(promise) };
-  const settled = async () => { while (after.length > 0) await after.shift(); };
+  // Работа после ответа — у всех посетителей общая, а ждут её они порознь:
+  // забери один из списка работу другого, тот счёл бы свою сделанной и читал
+  // бы письмо до отправки (CI 0.0.303, 2026-12-22: языки идут разом). Поэтому
+  // работа уходит из списка, только когда закончилась, и ждут всю.
+  const after = new Set();
+  const ctx = {
+    waitUntil: (promise) => {
+      after.add(promise);
+      promise.finally(() => after.delete(promise));
+    },
+  };
+  const settled = async () => { while (after.size > 0) await Promise.all(after); };
   const visitor = () => {
     let session = null;
     return async (request) => {
