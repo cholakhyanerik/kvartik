@@ -10,7 +10,9 @@
 // тестовая касса VCR (2026-12-03). И учётная запись покупателя (задача 179,
 // `accounts`): выключатель, регистрация, подтверждение почты, вход, выход,
 // пределы и пауза, заказы учётной записи, смена и сброс пароля, удаление
-// и уборка по расписанию — с настоящим хэшем и письмами-заглушками.
+// и уборка по расписанию — с настоящим хэшем и письмами-заглушками. И сами
+// письма (`letters`): слова каждого вида на трёх языках, запрос сервису писем,
+// его отказы и молчание, без секретов — ни одного запроса.
 //
 //   node tools/deploy/orders/test.mjs [путь к _worker.js]
 //
@@ -87,6 +89,10 @@ async function database() {
 const ORIGIN = "https://kvartik.example";
 const EPG = "https://epg.example/payment/rest/";
 const VCR = "https://vcr.am/api/v1/";
+/// Сервис писем (задача 179, сессия 3). Настоящего письма не шлёт ни одна
+/// проверка: секретов у них нет, а `fetch` на этот адрес — подмена (`letters`)
+/// или ошибка.
+const MAIL = "https://api.cloudflare.com/";
 const TIN = "07654321";
 // Редакция условий — из строки редакции русского текста: та же, что сверяет
 // с `_worker.js` тест `crates/app/tests/server.rs`.
@@ -1267,7 +1273,10 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
     ORDERS: db, EPG_URL: EPG, EPG_USER: "test-user", EPG_PASSWORD: "не-настоящий-пароль", ACCOUNTS: "test", OUTBOX: outbox,
   };
   const native = globalThis.fetch;
-  globalThis.fetch = (url, init) => ([EPG, VCR].some((own) => String(url).startsWith(own)) ? bank.fetch(url, init) : native(url, init));
+  globalThis.fetch = (url, init) => {
+    if (String(url).startsWith(MAIL)) throw new Error("проверка послала бы настоящее письмо");
+    return [EPG, VCR].some((own) => String(url).startsWith(own)) ? bank.fetch(url, init) : native(url, init);
+  };
   // Работа после ответа — у всех посетителей общая, а ждут её они порознь:
   // забери один из списка работу другого, тот счёл бы свою сделанной и читал
   // бы письмо до отправки (CI 0.0.303, 2026-12-22: языки идут разом). Поэтому
@@ -1322,6 +1331,14 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
       }
       if (email !== undefined) raw.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)").run(order, other, now);
       return order;
+    },
+    /// Сессии учётной записи кончились — как по сроку или смене пароля
+    /// на другом устройстве. И предел попыток — заново: полный путь на трёх
+    /// языках разом входит чаще, чем он пускает, а сам он проверен ниже.
+    expire: async (email) => {
+      await settled();
+      raw.prepare("DELETE FROM sessions WHERE account = (SELECT id FROM accounts WHERE email = ?1)").run(email);
+      raw.exec("DELETE FROM attempts");
     },
     close: async () => {
       await settled();
@@ -1525,6 +1542,8 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       ["не почта", { body: body({ email: "buyer.example.com" }) }, 400, "email"],
       ["почта длиннее 254", { body: body({ email: `${"a".repeat(250)}@example.com` }) }, 400, "email"],
       ["почта с переводом строки", { body: body({ email: "a@b.c\nBcc: x@y.z" }) }, 400, "email"],
+      ["почта с именем впереди", { body: body({ email: "слово<victim@example.com>" }) }, 400, "email"],
+      ["две почты через запятую", { body: body({ email: "a,victim@example.com" }) }, 400, "email"],
       ["язык", { body: body({ lang: "am" }) }, 400, "lang"],
       ["прежняя редакция политики", { body: body({ privacy: "2026-11-21" }) }, 409, "privacy"],
       ["утёкший пароль (4)", { body: body(), headers: { "Exposed-Credential-Check": "4" } }, 400, "leaked"],
@@ -1725,6 +1744,9 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
 
     // Заказы учётной записи.
     const mine = await (await orderRequest(first.token)).json();
+    checks.check("учётная запись: ответ на заказ говорит «к учётной записи» (`signed`) только вошедшему — по нему браузер забудет заказ с выходом",
+      mine.signed === true && Object.keys(mine).join() === "order,pay,signed" && Object.keys(anonymous).join() === "order,pay" && !("signed" in forgedOrder),
+      JSON.stringify([mine, anonymous, forgedOrder]));
     const attached = await json(await call("attach", { cookie: first.token, body: { order: anonymous.order } }));
     const attachedTwice = await json(await call("attach", { cookie: first.token, body: { order: anonymous.order } }));
     const list = JSON.parse((await json(await call("orders", { method: "GET", cookie: first.token }))).body);
@@ -2179,6 +2201,345 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       live.token !== null && closedMe.status === 404 && closedMe.body === missing.body && typeof closedOrder.order === "string"
         && one("SELECT count(*) AS n FROM account_orders WHERE order_id = ?1", closedOrder.order).n === 0,
       `${closedMe.status} ${closedMe.body} ${JSON.stringify(closedOrder)}`);
+    checks.check("учётная запись: сервису писем не ушло ни одного запроса", !bank.state.asked.some((one) => one.address.startsWith(MAIL)));
+  } finally {
+    globalThis.fetch = native;
+    raw.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// --- Письма учётной записи (задача 179, сессия 3) ---
+//
+// Слова — у `letterWords`, отправка — у `mailer` функции сайта с секретами
+// `EMAIL_ACCOUNT` и `EMAIL_TOKEN`. Сервис — подмена `fetch` с ответами того
+// вида, что описывает Cloudflare (docs Email Service, «REST API»,
+// 2026-12-22): настоящих писем отсюда не уходит. Отказ на чужой токен —
+// `{"result":null,"success":false,"errors":[{"code":10000,…}]}`, 401 — сверен
+// с живым API 2026-12-22.
+
+/// Ответ сервиса писем: кому доставлено, отказано и что в очереди.
+function mailed(result = {}, { status = 200, success = true, code = null } = {}) {
+  return new Response(JSON.stringify({
+    success, errors: code === null ? [] : [{ code, message: `email.sending.error.${code}` }], messages: [],
+    result: result === null ? null : {
+      message_id: "<id@kvartik.com>", delivered: [], permanent_bounces: [], queued: [], suppressed_recipients: [], ...result,
+    },
+  }), { status, headers: { "Content-Type": "application/json" } });
+}
+
+export async function letters(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-letters-"));
+  const copy = path.join(work, "worker.mjs");
+  fs.copyFileSync(workerFile, copy);
+  const site = await import(pathToFileURL(copy).href);
+  const { raw, d1: db } = await database();
+  const ACCOUNT = "0123456789abcdef0123456789abcdef";
+  const TOKEN = "not-a-real-token";
+  const secrets = { EMAIL_ACCOUNT: ACCOUNT, EMAIL_TOKEN: TOKEN };
+  const env = { ORDERS: db, ACCOUNTS: "test", ...secrets };
+  const url = new URL(`${ORIGIN}/api/account/register`);
+  const asked = [];
+  // Ответ сервиса на следующий запрос — функцией от него.
+  let answer = null;
+  const taken = ({ body }) => mailed({ delivered: [body.to] });
+  const native = globalThis.fetch;
+  globalThis.fetch = async (address, init) => {
+    const one = { address: String(address), init, body: JSON.parse(init.body) };
+    asked.push(one);
+    return (answer ?? taken)(one);
+  };
+  // Журнал функции: в нём не должно быть ни почты, ни ссылки, ни токена.
+  const journal = [];
+  const said = { log: console.log, error: console.error };
+  const quiet = async (work) => {
+    console.log = (...words) => journal.push(words.join(" "));
+    console.error = console.log;
+    try {
+      return await work();
+    } finally {
+      Object.assign(console, said);
+    }
+  };
+  const { t } = await import(pathToFileURL(path.join(REPO, "tools/browser/strings.mjs")).href);
+  const PATHS = { hy: "/account/", ru: "/ru/account/", en: "/en/account/" };
+  const LETTERLESS = ["deleted", "removed"];
+  const secret = "S".repeat(43);
+  const linkOf = (kind, lang) => (LETTERLESS.includes(kind) ? null
+    : `https://kvartik.com${PATHS[lang]}${["confirm", "reset"].includes(kind) ? `#${kind}=${secret}` : ""}`);
+  const TO = "buyer.letters@example.com";
+  const every = site.LETTERS.flatMap((kind) => ["hy", "ru", "en"].map((lang) => ({ to: TO, kind, lang, link: linkOf(kind, lang) })));
+  try {
+    // Слова: каждый вид на каждом языке. Провалы — все разом.
+    const wrong = [];
+    const LETTER = { hy: /[\u0531-\u0587]/, ru: /[а-яё]/i, en: /[a-z]/i };
+    for (const letter of every) {
+      const name = `${letter.kind} ${letter.lang}`;
+      const { subject, text, html } = site.letterWords(letter);
+      const need = (what, ok) => { if (!ok) wrong.push(`${name}: ${what}`); };
+      const links = (words) => words.match(/https?:\/\/[^\s"<]+/g) ?? [];
+      const own = letter.link === null ? "" : letter.link;
+      need("тема", subject.startsWith("Kvartik") && subject.length <= 78);
+      need("в тексте не одна своя ссылка", links(text).join() === own);
+      need("в HTML не одна своя ссылка", links(html).join() === own && (html.match(/<a /g) ?? []).length === (own ? 1 : 0));
+      need("картинка, скрипт или чужой файл", !/<(img|script|link|iframe|video|object|svg)\b|\bsrc=|url\(|@import/i.test(html));
+      need("подстановка не заполнена", !`${subject}${text}${html}`.includes("{}") && !text.includes("undefined"));
+      need("язык HTML", html.startsWith("<!DOCTYPE html>") && html.includes(`<html lang="${letter.lang}">`));
+      const words = text.replace(own, "").replaceAll("Kvartik", "");
+      need("слова не на своём языке", LETTER[letter.lang].test(words)
+        && Object.entries(LETTER).every(([lang, sign]) => lang === letter.lang || !sign.test(words)));
+      // Текст и HTML говорят одно и то же, абзац в абзац.
+      const plain = html.slice(html.indexOf("<body")).replace(/<a href="([^"]+)">([^<]+)<\/a>/, "$2\n$1").replace(/<\/p>\n/g, "\n\n")
+        .replace(/<[^>]+>/g, "").replaceAll("&quot;", '"').replaceAll("&amp;", "&").trim();
+      need("текст и HTML — разные слова", plain === text.trim());
+      need("почта в словах", !text.includes("@") && !html.includes("@"));
+      if (["confirm", "already", "warn"].includes(letter.kind)) need("нет слов о «Забыли пароль?»", text.includes(t("AccountForgot", letter.lang)));
+    }
+    checks.check("письма: шесть видов на трёх языках — тема, текст и HTML одними словами, ровно одна своя ссылка (у «удалена» — ни одной), без картинок, скриптов и почты; в «подтвердите», «уже есть» и «удалим» — «Забыли пароль?»",
+      wrong.length === 0 && every.length === 18, wrong.join("; "));
+
+    const thrown = (words) => { try { site.letterWords(words); return false; } catch { return true; } };
+    checks.check("письма: письмо со ссылкой без неё и «удалена» со ссылкой не собираются, а знаки разметки в ссылке — текстом",
+      thrown({ kind: "confirm", lang: "ru", link: null }) && thrown({ kind: "deleted", lang: "ru", link: "https://kvartik.com/" })
+        && !site.letterWords({ kind: "reset", lang: "ru", link: 'https://kvartik.com/"><b>' }).html.includes('"><b>'));
+
+    // Запрос сервису: каждое письмо — одним запросом, своими словами.
+    const badCalls = [];
+    for (const letter of every) {
+      asked.length = 0;
+      const sent = await quiet(() => site.mailer(env, url).send(letter));
+      const [one] = asked;
+      const words = site.letterWords(letter);
+      if (sent !== true || asked.length !== 1 || one.address !== `${MAIL}client/v4/accounts/${ACCOUNT}/email/sending/send`
+        || one.init.method !== "POST" || one.init.headers.Authorization !== `Bearer ${TOKEN}` || one.init.redirect !== "manual"
+        || !(one.init.signal instanceof AbortSignal) || one.body.to !== TO || one.body.from.address !== "no-reply@kvartik.com"
+        || one.body.subject !== words.subject || one.body.text !== words.text || one.body.html !== words.html
+        || one.body.headers["Auto-Submitted"] !== "auto-generated"
+        || Object.keys(one.body).sort().join() !== "from,headers,html,subject,text,to") badCalls.push(`${letter.kind} ${letter.lang}`);
+    }
+    checks.check("письма: каждое — одним запросом сервису: адрес, токен в заголовке, отправитель no-reply@kvartik.com, текст и HTML, без переадресаций",
+      badCalls.length === 0, badCalls.join(", "));
+    checks.check("письма: ушедшее письмо в журнал не пишется", journal.length === 0, journal.join(" | "));
+
+    // Отказы: ни один не «ушло», и в журнале — только вид и числа.
+    const confirmLetter = every.find((one) => one.kind === "confirm" && one.lang === "ru");
+    const refusals = [
+      ["400", () => mailed(null, { status: 400, success: false, code: 10202 }), false],
+      ["401", () => mailed(null, { status: 401, success: false, code: 10101 }), false],
+      ["403, адрес не подтверждён", () => mailed(null, { status: 403, success: false, code: 10208 }), false],
+      ["429", () => mailed(null, { status: 429, success: false, code: 10004 }), null],
+      ["500", () => mailed(null, { status: 500, success: false, code: 10002 }), null],
+      ["500, а тело — об успехе", () => mailed({ delivered: [TO] }, { status: 500 }), null],
+      ["503 страницей с почтой", () => new Response(`<html>${TO} ${confirmLetter.link}</html>`, { status: 503 }), null],
+      ["200, адрес отвергнут", () => mailed({ permanent_bounces: [TO] }), false],
+      ["200, адрес в списке отказов", () => mailed({ suppressed_recipients: [TO] }), false],
+      ["200, адрес и принят, и отвергнут", () => mailed({ delivered: [TO], permanent_bounces: [TO] }), false],
+      ["200, адрес и принят, и в списке отказов", () => mailed({ delivered: [TO], suppressed_recipients: [TO] }), false],
+      ["200 без адресов", () => mailed(), false],
+      ["200, а success — нет", () => mailed({ delivered: [TO] }, { success: false }), false],
+      ["200 не JSON", () => new Response(`письмо ${TO}`, { status: 200 }), false],
+      ["200 длиннее предела", () => new Response(JSON.stringify({ success: true, result: { delivered: [TO] }, pad: "x".repeat(20_000) }), { status: 200 }), false],
+      ["переадресация", () => new Response(null, { status: 307, headers: { Location: "https://evil.example/" } }), false],
+    ];
+    const missed = [];
+    for (const [name, reply, expected] of refusals) {
+      asked.length = 0;
+      answer = reply;
+      const sent = await quiet(() => site.mailer(env, url).send(confirmLetter));
+      if (sent !== expected || asked.length !== 1) missed.push(`${name}: ${sent}`);
+    }
+    answer = () => mailed({ queued: [TO] });
+    if ((await quiet(() => site.mailer(env, url).send(confirmLetter))) !== true) missed.push("в очереди — ушло");
+    checks.check("письма: отказ сервиса — и кодом, и адресу в ответе 200, и не тем телом — не «ушло»; занят или сбой — «сейчас не вышло»; в очереди — ушло",
+      missed.length === 0, missed.join("; "));
+    checks.check("письма: каждый отказ — строкой журнала с видом письма и числом ответа",
+      journal.length === refusals.length && journal.every((line) => /^письмо «confirm» не отправлено: сервис ответил \d{3}(, код \d+)?$/.test(line)),
+      journal.join(" | "));
+
+    // Полный путь с сервисом писем: регистрация → подтверждение → вход →
+    // сброс → смена → удаление, ссылки — из писем, что получил сервис.
+    const after = [];
+    const ctx = { waitUntil: (promise) => after.push(promise) };
+    const settled = async () => { while (after.length > 0) await after.shift(); };
+    const PRIVACY = /const PRIVACY = "([\d-]+)"/.exec(fs.readFileSync(workerFile, "utf8"))[1];
+    const call = async (name, body, cookie = null, to = env, origin = ORIGIN) => {
+      const response = await site.default.fetch(new Request(`${origin}/api/account/${name}`, {
+        method: "POST", body: JSON.stringify(body),
+        headers: { "Sec-Fetch-Site": "same-origin", Origin: origin, "Content-Type": "application/json",
+          ...(cookie === null ? {} : { Cookie: `__Host-kv_session=${cookie}` }) },
+      }), to, ctx);
+      const got = { status: response.status, body: await response.text(), token: sessionOf(response) };
+      await settled();
+      return got;
+    };
+    const register = (email, to = env, origin = ORIGIN) => call("register", { email, password: "письма-пароль-1", lang: "ru", privacy: PRIVACY }, null, to, origin);
+    const tokenIn = (kind) => new RegExp(`#${kind}=([A-Za-z0-9_-]{43})\\s`).exec(asked.at(-1)?.body.text ?? "")?.[1] ?? null;
+    answer = null;
+    asked.length = 0;
+    journal.length = 0;
+    const path_ = await quiet(async () => {
+      const steps = [];
+      const step = (name, ok) => { if (!ok) steps.push(name); };
+      const first = await register(TO);
+      step("регистрация", first.status === 200 && first.body === `{"sent":true}` && asked.length === 1 && asked[0].body.to === TO);
+      step("подтверждение", (await call("confirm", { token: tokenIn("confirm") })).status === 200);
+      step("занятая почта — «уже есть»", (await register(TO)).body === first.body && asked.length === 2
+        && asked[1].body.subject === site.letterWords({ kind: "already", lang: "ru", link: "x" }).subject);
+      const inside = await call("login", { email: TO, password: "письма-пароль-1" });
+      step("вход", inside.status === 200 && inside.token !== null);
+      await call("reset", { email: TO, lang: "en" });
+      step("сброс — письмо", asked.length === 3 && asked[2].body.text.includes(`${ORIGIN}/en/account/#reset=`));
+      step("сброс", (await call("reset/confirm", { token: tokenIn("reset"), password: "письма-пароль-2" })).status === 200);
+      const again = await call("login", { email: TO, password: "письма-пароль-2" });
+      step("смена", (await call("password", { current: "письма-пароль-2", password: "письма-пароль-3" }, again.token)).status === 200);
+      // Сервис занят — «удалена» уходит со второго раза: почты в базе уже нет.
+      let busy = true;
+      answer = (one) => {
+        if (!busy) return taken(one);
+        busy = false;
+        return mailed(null, { status: 503, success: false, code: 10100 });
+      };
+      const gone = await call("delete", { password: "письма-пароль-3" }, again.token);
+      step("удаление — письмо со второго раза", gone.status === 200 && asked.length === 5 && asked[4].body.to === TO
+        && asked[4].body.subject === site.letterWords({ kind: "deleted", lang: "ru", link: null }).subject);
+      return steps;
+    });
+    checks.check("письма: полный путь с сервисом — регистрация → подтверждение → «уже есть» → вход → сброс → смена → удаление, ссылки — из писем",
+      path_.length === 0, `${path_.join(", ")}; запросов ${asked.length}`);
+
+    // Сервис отказал, занят, пропал или молчит: ответ страницы тот же,
+    // учётная запись есть, и «отправить снова» шлёт письмо.
+    const down = [];
+    const timeout = AbortSignal.timeout;
+    const waits = [];
+    const troubles = [
+      ["отказал", () => mailed(null, { status: 403, success: false, code: 10208 }), 1],
+      ["занят", () => mailed(null, { status: 429, success: false, code: 10004 }), 1],
+      ["пропал", () => { throw new TypeError(`fetch failed: ${TO}`); }, 1],
+      ["молчит", ({ init }) => new Promise((_, fail) => init.signal.addEventListener("abort", () => fail(init.signal.reason))), 1],
+    ];
+    // Таймер `AbortSignal.timeout` Node процесс не держит, а ждать больше нечего.
+    const alive = setInterval(() => {}, 1000);
+    AbortSignal.timeout = (ms) => { waits.push(ms); return timeout.call(AbortSignal, 50); };
+    for (const [index, [name, reply, times]] of troubles.entries()) {
+      const email = `trouble${index}@example.com`;
+      asked.length = 0;
+      answer = reply;
+      const got = await quiet(() => register(email));
+      const kept = raw.prepare("SELECT confirmed FROM accounts WHERE email = ?1").get(email);
+      if (got.status !== 200 || got.body !== `{"sent":true}` || kept?.confirmed !== null || asked.length !== times) {
+        down.push(`${name}: ${got.status} ${got.body} ${JSON.stringify(kept)} запросов ${asked.length}`);
+      }
+      raw.exec("UPDATE letters SET at = at - 61000");
+      answer = null;
+      const again = await quiet(() => call("confirm/again", { email, lang: "hy" }));
+      if (again.body !== `{"sent":true}` || asked.at(-1).body.to !== email || tokenIn("confirm") === null) down.push(`${name}: снова — ${again.body}`);
+    }
+    AbortSignal.timeout = timeout;
+    clearInterval(alive);
+    // Сброс, на котором сервис отказал: ссылка прошлого письма ещё действует,
+    // а ушло новое — действует только его ссылка.
+    const RESET = "trouble0@example.com";
+    raw.prepare("UPDATE accounts SET confirmed = ?2 WHERE email = ?1").run(RESET, Date.now());
+    answer = null;
+    await quiet(() => call("reset", { email: RESET, lang: "ru" }));
+    const older = tokenIn("reset");
+    raw.exec("UPDATE letters SET at = at - 61000");
+    answer = () => mailed(null, { status: 503, success: false, code: 10100 });
+    await quiet(() => call("reset", { email: RESET, lang: "ru" }));
+    const alone = await quiet(() => call("reset/confirm", { token: older, password: "письма-пароль-4" }));
+    answer = null;
+    raw.exec("UPDATE letters SET at = at - 61000");
+    await quiet(() => call("reset", { email: RESET, lang: "ru" }));
+    const former = tokenIn("reset");
+    raw.exec("UPDATE letters SET at = at - 61000");
+    await quiet(() => call("reset", { email: RESET, lang: "ru" }));
+    const late = await quiet(() => call("reset/confirm", { token: former, password: "письма-пароль-5" }));
+    const last = await quiet(() => call("reset/confirm", { token: tokenIn("reset"), password: "письма-пароль-5" }));
+    checks.check("письма: сброс, на котором сервис отказал, ссылки прошлого письма не гасит, а ушедший — гасит",
+      older !== null && alone.status === 200 && late.status === 400 && last.status === 200, `${alone.status} ${late.status} ${last.status}`);
+    checks.check("письма: сервис отказал, занят, пропал или молчит — страница отвечает то же, учётная запись есть, «отправить снова» шлёт письмо",
+      down.length === 0 && waits.length > 0 && waits.every((ms) => ms > 0 && ms <= 14_000), `${down.join("; ")} ждать ${waits.join()} мс`);
+
+    // Сверка по расписанию — Worker `kvartik-orders`: письма «удалим»
+    // и «удалена» — тем же сервисом, секреты — его собственные.
+    const DAY = 24 * 3600_000;
+    const T = Date.now();
+    const cron = { ORDERS: db, ...secrets };
+    raw.exec("DELETE FROM accounts");
+    const row = raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, seen, confirmed, warned)
+      VALUES (?1, ?2, 'h', 's', 'scrypt:16384:8:5:32', ?3, ?4, ?5, ?5, ?5, ?6)`);
+    row.run("w".repeat(32), "warn@example.com", "hy", PRIVACY, T - 1070 * DAY, null);
+    asked.length = 0;
+    // Попытка записана до письма: ответ пропал бы — письмо не повторится.
+    let triedBefore = null;
+    answer = () => {
+      triedBefore = raw.prepare("SELECT warn_tried FROM accounts WHERE email = 'warn@example.com'").get().warn_tried;
+      return mailed({ suppressed_recipients: ["warn@example.com"] });
+    };
+    const refusedRun = await quiet(() => site.reconcile(cron, T));
+    const unwarned = raw.prepare("SELECT warned FROM accounts WHERE email = 'warn@example.com'").get().warned;
+    // Сверка идёт каждые пять минут, а неушедшее письмо — раз в семь дней.
+    await quiet(() => site.reconcile(cron, T + 5 * 60_000));
+    await quiet(() => site.reconcile(cron, T + 7 * DAY - 1));
+    checks.check("письма: «удалим», которое не ушло, сверка повторяет через семь дней, а не каждые пять минут; попытка записана до письма",
+      asked.length === 1 && triedBefore === T, `запросов ${asked.length}, ${triedBefore}`);
+    answer = null;
+    const warnedRun = await quiet(() => site.reconcile(cron, T + 7 * DAY));
+    const warnBody = asked.at(-1).body;
+    raw.exec("DELETE FROM accounts");
+    row.run("r".repeat(32), "removed@example.com", "en", PRIVACY, T - 1100 * DAY, T - 31 * DAY);
+    const removedRun = await quiet(() => site.reconcile(cron, T));
+    const removedBody = asked.at(-1).body;
+    checks.check("письма: сверка kvartik-orders шлёт «удалим через 30 дней» и «удалена» на языке учётной записи; сервис отверг адрес — отметки нет, и учётная запись не удалится",
+      refusedRun.warned === 0 && unwarned === null && warnedRun.warned === 1 && warnBody.to === "warn@example.com"
+        && warnBody.text.includes("https://kvartik.com/account/") && warnBody.html.includes('<html lang="hy">')
+        && removedRun.removed === 1 && removedBody.to === "removed@example.com" && removedBody.html.includes('<html lang="en">')
+        && !removedBody.text.includes("http"),
+      `${JSON.stringify([refusedRun, unwarned, warnedRun, removedRun])} ${warnBody.to} ${removedBody.to}`);
+
+    // «Удалена», которую сервис отверг, второй раз не шлётся: это не сбой, —
+    // а остальные ждут следующей сверки: стёртому письма уже не послать.
+    raw.exec("DELETE FROM accounts");
+    row.run("r".repeat(32), "removed@example.com", "en", PRIVACY, T - 1100 * DAY, T - 31 * DAY);
+    row.run("s".repeat(32), "waiting@example.com", "en", PRIVACY, T - 1099 * DAY, T - 31 * DAY);
+    const deaf = await quiet(() => site.reconcile({ ORDERS: db }, T));
+    checks.check("письма: писем слать нечем — предупреждённая учётная запись по сроку не удаляется",
+      deaf.removed === 0 && raw.prepare("SELECT count(*) AS n FROM accounts").get().n === 2, JSON.stringify(deaf));
+    asked.length = 0;
+    answer = () => mailed(null, { status: 403, success: false, code: 10208 });
+    const rejectedRun = await quiet(() => site.reconcile(cron, T));
+    answer = null;
+    checks.check("письма: «удалена», которую сервис отверг, — один запрос, без второго захода, а остальные ждут следующей сверки",
+      rejectedRun.removed === 1 && asked.length === 1 && raw.prepare("SELECT count(*) AS n FROM accounts WHERE email = 'waiting@example.com'").get().n === 1,
+      `${JSON.stringify(rejectedRun)} запросов ${asked.length}`);
+
+    // Без секретов — и с одним из двух, и с пустым — не уходит ничего.
+    const bare = [];
+    for (const [name, own] of [
+      ["без обоих", {}], ["без токена", { EMAIL_ACCOUNT: ACCOUNT }], ["без аккаунта", { EMAIL_TOKEN: TOKEN }],
+      ["токен пуст", { ...secrets, EMAIL_TOKEN: "" }], ["аккаунт — не номер", { ...secrets, EMAIL_ACCOUNT: `${ACCOUNT}/../x` }],
+    ]) {
+      asked.length = 0;
+      raw.exec("DELETE FROM accounts; DELETE FROM attempts");
+      const got = await quiet(() => register("bare@example.com", { ORDERS: db, ACCOUNTS: "on", ...own }, "https://kvartik.com"));
+      row.run("w".repeat(32), "warn@example.com", "hy", PRIVACY, T - 1070 * DAY, null);
+      const run = await quiet(() => site.reconcile({ ORDERS: db, ...own }, T));
+      if (asked.length !== 0 || got.body !== `{"sent":true}` || run.warned !== 0) bare.push(`${name}: запросов ${asked.length}, ${got.body}, ${run.warned}`);
+    }
+    checks.check("письма: без секретов EMAIL_ACCOUNT и EMAIL_TOKEN — и без одного — наружу не уходит ничего, а страница отвечает то же",
+      bare.length === 0, bare.join("; "));
+
+    // Список писем проверок сильнее секретов: окажись они у проверки, письмо
+    // всё равно останется в нём.
+    asked.length = 0;
+    const outbox = [];
+    await quiet(() => site.mailer({ ...secrets, OUTBOX: outbox }, url).send(confirmLetter));
+    checks.check("письма: у проверки со списком писем и с секретами наружу не уходит ничего", asked.length === 0 && outbox.length === 1);
+
+    // Всё, что функция написала в журнал за эти проверки.
+    const leaks = journal.filter((line) => /@|#confirm|#reset|https?:/.test(line) || line.includes(TOKEN) || line.includes(ACCOUNT));
+    checks.check("письма: ни почты, ни ссылки, ни токена — в журнале ни строкой", journal.length > 0 && leaks.length === 0, leaks.slice(0, 3).join(" | "));
   } finally {
     globalThis.fetch = native;
     raw.close();
@@ -2200,6 +2561,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const file = process.argv[2] ? path.resolve(process.argv[2]) : undefined;
   await orders(checks, file);
   await accounts(checks, file);
+  await letters(checks, file);
   const failed = results.filter((ok) => !ok).length;
   console.log(`итог: ${results.length - failed} из ${results.length}`);
   process.exit(failed === 0 ? 0 : 1);

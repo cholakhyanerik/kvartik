@@ -813,6 +813,7 @@ fn page(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
     use std::sync::LazyLock;
 
     use super::super::tests::{Temp, build, menu_tree, names, quoted, sources, worker};
@@ -1275,6 +1276,9 @@ mod tests {
             ("MAX_PAUSE_MS", u64::from(PAUSE_MINUTES) * minute),
             ("ATTEMPT_WINDOW_MS", u64::from(BUSY_MINUTES) * minute),
             ("KEEP_UNPAID_MS", u64::from(UNPAID_DAYS) * day),
+            ("WARN_MS", u64::from(WARN_DAYS) * day),
+            // «Три года» — словами в самих письмах, с високосным днём.
+            ("KEEP_ACCOUNT_MS", (3 * 365 + 1) * day),
         ] {
             assert_eq!(value(&worker, name), expected, "{name}");
         }
@@ -1282,7 +1286,7 @@ mod tests {
         for words in [
             "От 10 до 128 знаков",
             "в течение 24 часов",
-            "в течение 7 дней",
+            "удалится через 7 дней",
             "и 5 раз в сутки",
             "до 15 минут",
             "через 10 минут",
@@ -1307,6 +1311,102 @@ mod tests {
                 line.split('}').next().unwrap_or_default().contains(&pair),
                 "нет {pair}"
             );
+        }
+    }
+
+    /// За сколько дней до удаления без входа приходит письмо (`WARN_MS`
+    /// функции сайта).
+    const WARN_DAYS: u32 = 30;
+
+    /// Письма говорят словами таблицы строк: `LETTER_WORDS` функции сайта —
+    /// JSON из ключей `Key::Letter…` с кнопками и числами самой страницы. Язык
+    /// письма — все три, видов — столько, сколько у функции (`LETTERS`).
+    #[test]
+    fn the_letters_say_the_words_of_the_table() {
+        let words = |lang: Lang| {
+            let w = |key: Key| t(lang, key).to_owned();
+            let with = |key: Key, value: &str| fill(t(lang, key), &[value]);
+            let days = WARN_DAYS.to_string();
+            let forgot = t(lang, Key::AccountForgot);
+            json!({
+                "hello": w(Key::LetterHello),
+                "auto": w(Key::LetterAuto),
+                "confirm": {
+                    "subject": w(Key::LetterConfirmSubject),
+                    "before": [with(Key::LetterConfirmText, t(lang, Key::AccountConfirm))],
+                    "link": w(Key::AccountConfirm),
+                    "after": [
+                        with(Key::LetterConfirmLife, &CONFIRM_HOURS.to_string()),
+                        with(Key::LetterConfirmPassword, forgot),
+                        with(Key::LetterConfirmNotYou, &UNCONFIRMED_DAYS.to_string()),
+                    ],
+                },
+                "already": {
+                    "subject": w(Key::LetterAlreadySubject),
+                    "before": [w(Key::LetterAlreadyText), with(Key::LetterAlreadyYou, forgot)],
+                    "link": w(Key::AccountSignIn),
+                    "after": [w(Key::LetterAlreadyNotYou)],
+                },
+                "reset": {
+                    "subject": w(Key::LetterResetSubject),
+                    "before": [w(Key::LetterResetText)],
+                    "link": w(Key::LetterResetLink),
+                    "after": [w(Key::LetterResetLife), w(Key::LetterResetNotYou)],
+                },
+                "deleted": {
+                    "subject": w(Key::LetterDeletedSubject),
+                    "before": [
+                        w(Key::LetterDeletedText),
+                        w(Key::LetterKeysWork),
+                        w(Key::LetterDeletedNotYou),
+                    ],
+                },
+                "warn": {
+                    "subject": with(Key::LetterWarnSubject, &days),
+                    "before": [
+                        with(Key::LetterWarnText, &days),
+                        with(Key::LetterWarnKeep, forgot),
+                    ],
+                    "link": w(Key::AccountSignIn),
+                    "after": [w(Key::LetterWarnLet)],
+                },
+                "removed": {
+                    "subject": w(Key::LetterDeletedSubject),
+                    "before": [
+                        w(Key::LetterRemovedText),
+                        w(Key::LetterKeysWork),
+                        w(Key::LetterRemovedNew),
+                    ],
+                },
+            })
+        };
+        let expected: Value = Lang::ALL
+            .into_iter()
+            .map(|lang| (lang.code().to_owned(), words(lang)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        let worker = worker();
+        let (_, rest) = worker
+            .split_once("\nconst LETTER_WORDS = ")
+            .expect("LETTER_WORDS");
+        let (written, _) = rest.split_once("\n};\n").expect("конец LETTER_WORDS");
+        let written: Value =
+            serde_json::from_str(&format!("{written}\n}}")).expect("LETTER_WORDS — JSON");
+        assert_eq!(
+            written, expected,
+            "слова писем разошлись с таблицей строк; верная постоянная LETTER_WORDS:\n{expected:#}"
+        );
+        assert!(
+            !expected.to_string().contains("{}"),
+            "в письме осталась подстановка"
+        );
+        for lang in Lang::ALL {
+            let kinds = expected[lang.code()].as_object().expect("виды").len() - 2;
+            let known = worker
+                .split_once("export const LETTERS = [")
+                .and_then(|(_, rest)| rest.split_once(']'))
+                .map(|(list, _)| list.split(", ").count());
+            assert_eq!(Some(kinds), known, "{lang:?}: видов писем");
         }
     }
 

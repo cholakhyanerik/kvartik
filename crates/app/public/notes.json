@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.305",
+      "date": "2026-12-22",
+      "hy": [
+        "Ծրագրում տեսանելի փոփոխություններ չկան. կայքը պատրաստվում է գնորդի օգտահաշվին, իսկ ծրագրի տվյալները, ինչպես և նախկինում, մնում են ձեր սարքում։"
+      ],
+      "ru": [
+        "Видимых изменений в программе нет: сайт готовится к учётной записи покупателя, а данные программы, как и прежде, остаются на вашем устройстве."
+      ],
+      "en": [
+        "There are no visible changes in the app: the site is getting ready for buyer accounts, and the app’s data stays on your device, as before."
+      ]
+    },
+    {
       "version": "0.0.304",
       "date": "2026-12-22",
       "hy": [
@@ -263,25 +276,6 @@
       "en": [
         "After an exchange, an act for an invoice issued twice on two devices moves to the issue of the device it came from.",
         "Earlier versions won’t open a backup or transfer code made by this version, so update the app on all your devices."
-      ]
-    },
-    {
-      "version": "0.0.285",
-      "date": "2026-12-14",
-      "hy": [
-        "Երկու սարքի փոխանակումը՝ պատճենով կամ փոխանցման կոդով, այլևս ոչինչ չի կորցնում։ Երկու սարքում թողարկված մեկ սևագիրը մնում է երկու փաստաթուղթ, և ծրագիրը դա ասում է փաստաթղթերի ցանկի վերևում՝ երկու քարտերի հղումներով։",
-        "Երկու սարքում նշված վճարումները և մատյանի մեկ գրառմանը կցված ֆայլերը փոխանակումից հետո մնում են բոլորը, իսկ մի սարքում հեռացվածը հեռացվում է նաև մյուսում։",
-        "Երկու սարքում փակված եռամսյակը «Կրկին բացել»-ով բացվում է առաջին սեղմումից, և մեկ հաշվի կրկնությունն ամսական մեկ սևագիր է ստեղծում։"
-      ],
-      "ru": [
-        "Обмен двух устройств — копией или кодом передачи — больше ничего не теряет. Один черновик, выпущенный на обоих, остаётся двумя документами, и программа говорит об этом над списком документов со ссылками на обе карточки.",
-        "Оплаты, отмеченные на двух устройствах, и файлы одной записи книги после обмена остаются все, а убранное на одном устройстве убирается и на другом.",
-        "Квартал, закрытый на двух устройствах, «Открыть снова» открывает с первого нажатия, а повтор одного счёта создаёт один черновик в месяц."
-      ],
-      "en": [
-        "Exchanging data between two devices — by backup or by transfer code — no longer loses anything. One draft issued on both stays as two documents, and the app says so above the documents list with links to both cards.",
-        "Payments marked on two devices and files attached to one ledger entry are all kept after an exchange, and what you remove on one device is removed on the other too.",
-        "A quarter closed on two devices reopens with the first press of “Reopen”, and a repeating invoice creates one draft a month."
       ]
     }
   ]

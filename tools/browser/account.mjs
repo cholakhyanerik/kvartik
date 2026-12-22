@@ -16,7 +16,8 @@
 //   в журнал;
 // - `order({ plan, seats, tin, paid, email })` — заказ в базе, номер; `email`
 //   — чей он, `paid` — оплачен, с ключом и чеком;
-// - `confirmed(email)` — подтверждена ли почта.
+// - `confirmed(email)` — подтверждена ли почта;
+// - `expire(email)` — сессии учётной записи кончились.
 import { t } from "./strings.mjs";
 
 const PASSWORD = "длинный пароль 1";
@@ -25,31 +26,44 @@ const LAST_PASSWORD = "третий пароль 333";
 export const KEY = "AEADW-TESTK-EYKEY";
 export const RECEIPT = "https://vcr.am/r/1/s";
 const TIN = "07654321";
+/// Страница оплаты шлюза-подмены: на неё уходит «Купить» после заказа.
+export const BANK = "https://epg.example";
 
 const fill = (text, values) => values.reduce((out, value) => out.replace("{}", value), text);
 const root = (lang) => (lang === "hy" ? "/" : `/${lang}/`);
 
 /// Вкладка `page` получает ответы на `/api/…` адресов `origins` от `answer`
-/// (`Request` → `Response`), а не из сети. Возвращает список запросов.
+/// (`Request` → `Response`; `null` — пусть идёт в сеть), а не из сети,
+/// а страница банка (`BANK`) — пустая. Возвращает список запросов.
 export async function answered(page, origins, answer) {
   const asked = [];
   page.on((msg) => {
     if (msg.method !== "Fetch.requestPaused") return;
     const { requestId, request } = msg.params;
     const url = new URL(request.url);
+    if (url.origin === BANK) {
+      page.send("Fetch.fulfillRequest", {
+        requestId, responseCode: 200, body: Buffer.from("<!doctype html><title>EPG</title>").toString("base64"),
+        responseHeaders: [{ name: "Content-Type", value: "text/html" }],
+      }).catch(() => {});
+      return;
+    }
     asked.push(`${request.method} ${url.pathname}`);
     (async () => {
       const response = await answer(new Request(request.url, {
         method: request.method, headers: { ...request.headers, "Sec-Fetch-Site": "same-origin", Origin: url.origin },
         body: request.method === "GET" ? undefined : request.postData ?? "",
       }));
+      if (response === null) return page.send("Fetch.continueRequest", { requestId });
       await page.send("Fetch.fulfillRequest", {
         requestId, responseCode: response.status, body: Buffer.from(await response.arrayBuffer()).toString("base64"),
         responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Cache-Control", value: "no-store" }],
       });
     })().catch(() => page.send("Fetch.failRequest", { requestId, errorReason: "Failed" }).catch(() => {}));
   });
-  await page.send("Fetch.enable", { patterns: origins.map((origin) => ({ urlPattern: `${origin}/api/*`, requestStage: "Request" })) });
+  await page.send("Fetch.enable", {
+    patterns: [...origins.map((origin) => `${origin}/api/*`), `${BANK}/*`].map((urlPattern) => ({ urlPattern, requestStage: "Request" })),
+  });
   return asked;
 }
 
@@ -59,10 +73,10 @@ export function unexpected(page) {
   return [...new Set(page.errors)].filter((e) => !/^network: .*\/api\/(account\/[a-z/]+|order\/f{32})\)$/.test(e));
 }
 
-export async function accountPath({ page, checks, origin, backend, lang, width = 360, tag = "", shots = null, wait = 20_000 }) {
+export async function accountPath({ page, checks, origin, backend, lang, width = 360, tag = "", shots = null, wait = 20_000,
+  email = `buyer-${lang}-${width}@example.com` }) {
   const w = (key, ...values) => fill(t(key, lang), values);
   const at = `${root(lang)}account/`;
-  const email = `buyer-${lang}-${width}@example.com`;
   const say = (step) => `учётная запись ${at} на ${width}${tag}: ${step}`;
   const check = (step, ok, detail) => checks.check(say(step), ok, detail);
   const j = JSON.stringify;
@@ -103,6 +117,9 @@ export async function accountPath({ page, checks, origin, backend, lang, width =
   };
 
   await page.emulate(width);
+  // Снимок — всей страницы без прокрутки: блок, который выплывает по ней, и
+  // подвал были бы на нём пустыми.
+  if (shots !== null) await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await open(`${origin}${at}`);
   await page.eval(`localStorage.clear(); return true;`);
   await open(`${origin}${at}`);
@@ -229,6 +246,7 @@ export async function accountPath({ page, checks, origin, backend, lang, width =
   await shot("10-order-add");
   await page.eval(`document.querySelector("[data-attach]").click(); return true;`);
   await block("добавлен по номеру — «в «Моих покупках»»", "in");
+  await shot("10b-order-in");
   await open(order(foreign));
   await block("заказ другой учётной записи — кнопка", "add");
   await page.eval(`document.querySelector("[data-attach]").click(); return true;`);
@@ -323,6 +341,157 @@ export async function accountPath({ page, checks, origin, backend, lang, width =
   await send("login", { email, password: NEW_PASSWORD });
   await seen("и вход снова", "in", `a.querySelectorAll(".purchase").length === 2`);
 
+  // Заказы этого браузера и конец входа (решение человека 2026-12-22): «mine»
+  // куплен без входа и добавлен потом — он остаётся всегда; купленный после
+  // входа и открытый из «Моих покупок» уходят и с «Выйти», и когда сессия
+  // кончилась сама. Заказ — настоящей формой «Купить» до страницы банка.
+  let bought = 0;
+  const buys = async () => {
+    bought += 1;
+    const tin = String(10_000_000 + bought * 10 + ["hy", "ru", "en"].indexOf(lang));
+    await open(`${origin}${root(lang)}buy/`);
+    await page.waitFor(`return !document.getElementById("order").hidden && !document.querySelector("[data-account-buy] [data-in]").hidden ? true : null;`, wait);
+    await page.eval(`const form = document.getElementById("order");
+      form.elements.tin.value = ${j(tin)};
+      form.elements.tin.dispatchEvent(new Event("input", { bubbles: true }));
+      form.elements.accept.checked = true;
+      form.requestSubmit(); return true;`);
+    await page.waitFor(`return !document.querySelector("[data-confirm]").hidden ? true : null;`, wait);
+    await page.eval(`document.querySelector("[data-confirm-yes]").click(); return true;`);
+    const left = await page.waitFor(`return location.origin === ${j(BANK)} ? true : null;`, wait);
+    await open(`${origin}${root(lang)}buy/`);
+    const id = (await kept()).split(",")[0];
+    check(`покупка ${bought} после входа — до страницы банка, заказ — в заказах этого браузера`, left === true && /^[0-9a-f]{32}$/.test(id) && id !== mine, await kept());
+    return id;
+  };
+  // Что лежит в записи и что показывает «Купить» — одно и то же, без
+  // перезагрузки; `signed` — вошедший ли на ней.
+  const listed = async (step, ids, signed) => {
+    const code = (fail) => `const links = [...document.querySelectorAll(".mine li a")].map((a) => a.hash.slice(1)).join();
+      const stored = JSON.parse(localStorage.getItem("kvartik.orders") ?? "[]").map((one) => one.id).join();
+      const inside = !document.querySelector("[data-account-buy] [data-in]").hidden;
+      const empty = !document.querySelector(".mine [data-empty]").hidden;
+      return links === ${j(ids.join())} && stored === links && inside === ${signed} && empty === ${ids.length === 0} ? true : ${fail};`;
+    check(step, (await page.waitFor(code("null"), wait)) ?? await page.eval(code("{ links, stored, inside, empty }")));
+  };
+  const enter = async () => {
+    await open(`${origin}${at}`);
+    await seen(`вход ${bought} раз для заказов браузера`, "out");
+    await send("login", { email, password: NEW_PASSWORD });
+    await seen(`вошёл ${bought}`, "in");
+  };
+  const first = await buys();
+  await open(order(later));
+  await block("покупка с другого устройства, открытая из «Моих покупок», — снова в браузере", "in");
+  await open(`${origin}${root(lang)}buy/`);
+  await listed("вошедший видит все три: открытый, купленный после входа и купленный без входа", [later, first, mine], true);
+  await open(`${origin}${at}`);
+  await seen("купленный после входа — в «Моих покупках»", "in", `a.querySelectorAll(".purchase").length === 3`);
+  await send("logout");
+  await seen("«Выйти» после покупки", "out");
+  await open(`${origin}${root(lang)}buy/`);
+  await listed("после «Выйти» — только купленный без входа", [mine], false);
+  await shot("13b-buy-kept");
+  await enter();
+  const second = await buys();
+  await backend.expire(email);
+  await open(`${origin}${root(lang)}buy/`);
+  await listed("сессия кончилась — на «Купить» остался только купленный без входа, без перезагрузки", [mine], false);
+  await enter();
+  const third = await buys();
+  await backend.expire(email);
+  await open(order(third));
+  check("сессия кончилась — страница купленного после входа заказа открывается, а в браузере его больше нет", await page.waitFor(`
+    const box = document.querySelector("[data-account-order]");
+    const shown = [...document.querySelectorAll('[data-show="waiting"], [data-show="paid"]')].some((one) => !one.hidden);
+    const says = [...box.querySelectorAll("[data-say]")].filter((s) => !s.hidden).map((s) => s.dataset.say).join();
+    const stored = JSON.parse(localStorage.getItem("kvartik.orders") ?? "[]").map((one) => one.id).join();
+    return shown && says === "out" && stored === ${j(mine)} ? true : null;`, wait) === true, await kept());
+  // Открытый из «Моих покупок», а сессия кончилась до открытия или после.
+  await enter();
+  await open(order(later));
+  await block("покупка открыта вошедшим", "in");
+  await backend.expire(email);
+  await open(order(later));
+  await block("та же страница, когда сессия кончилась", "out");
+  check("открытого из «Моих покупок» в браузере больше нет", (await kept()) === mine, await kept());
+  // Вышли в другой вкладке, пока страница заказа ждала свой первый ответ:
+  // он приходит позже и запоминает заказ, а тот уже ушёл.
+  await enter();
+  await open(order(later));
+  await block("страница заказа, а вкладка рядом выходит", "in");
+  const elsewhere = (left) => page.eval(`await fetch("/api/account/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    localStorage.setItem("kvartik.orders", JSON.stringify(${j(left)}));
+    localStorage.removeItem("kvartik.visited"); localStorage.removeItem("kvartik.signed");
+    dispatchEvent(new StorageEvent("storage", { key: "kvartik.signed", oldValue: "1", newValue: null }));
+    const late = { id: ${j(later)}, tin: ${j(TIN)}, plan: "standard", seats: null };
+    remember(late);
+    document.querySelector("article[data-order]").dispatchEvent(new Event("remembered"));
+    return JSON.parse(localStorage.getItem("kvartik.orders")).map((one) => one.id).join();`);
+  const own = { id: mine, tin: TIN, plan: "pro", seats: 25 };
+  const after = await elsewhere([own]);
+  check("вышли в другой вкладке — запоздавший ответ заказа в браузер не возвращает", after === mine, after);
+  // Удаление послано, а ответа нет. Учётная запись на месте — «Выйти» уносит
+  // купленное после входа, как всегда; её уже нет — купленное здесь остаётся.
+  await enter();
+  const fourth = await buys();
+  const deaf = (...paths) => page.eval(`window.real ??= window.fetch;
+    window.fetch = (url, init) => (${j(paths)}.some((path) => String(url).endsWith(path)) ? Promise.reject(new TypeError("нет сети")) : window.real(url, init));
+    return true;`);
+  const unsure = () => page.eval(`return localStorage.getItem("kvartik.erasing") === "1";`);
+  await open(`${origin}${at}`);
+  await seen("удаление без ответа: вошёл", "in");
+  await deaf("/delete");
+  await send("delete", { password: NEW_PASSWORD });
+  await seen("удаление без ответа — отказ словами, страница та же", "in", problem(w("AccountOther")));
+  check("вход жив — учётная запись есть, и удаление забыто", (await unsure()) === false);
+  await deaf("/delete", "/me");
+  await send("delete", { password: NEW_PASSWORD });
+  await seen("и второй раз без сети", "in", problem(w("AccountOther")));
+  check("нет и ответа о входе — удаление помнится", (await unsure()) === true);
+  await deaf();
+  await send("logout");
+  await seen("«Выйти» после удаления без ответа", "out");
+  check("учётная запись была на месте — купленное после входа ушло", (await kept()) === mine && (await unsure()) === false, await kept());
+  await enter();
+  await deaf("/delete");
+  await backend.expire(email);
+  await send("delete", { password: NEW_PASSWORD });
+  await seen("удалена, а ответ пропал — «удалена» словами", "deleted");
+  const all = [fourth, third, second, first, mine];
+  check("и купленное здесь вернулось в заказы браузера", (await kept()) === all.join(), await kept());
+  // Учётная запись этого прогона на самом деле есть: вошли снова, а записи
+  // браузера — как до удаления.
+  const restore = async () => {
+    await enter();
+    const list = all.map((id) => (id === mine ? own : { id, tin: TIN, plan: "standard", seats: null }));
+    await page.eval(`localStorage.setItem("kvartik.bought", ${j(JSON.stringify(all.slice(0, 4).map((id) => id.slice(0, 8))))});
+      localStorage.setItem("kvartik.orders", ${j(JSON.stringify(list))}); return true;`);
+  };
+  await restore();
+  await page.eval(`localStorage.setItem("kvartik.erasing", "1"); return true;`);
+  await backend.expire(email);
+  await open(order(fourth));
+  check("удалена, а узнала об этом страница купленного здесь заказа — он в браузере остаётся", await page.waitFor(`
+    const box = document.querySelector("[data-account-order]");
+    const shown = [...document.querySelectorAll('[data-show="waiting"], [data-show="paid"]')].some((one) => !one.hidden);
+    const says = [...box.querySelectorAll("[data-say]")].filter((s) => !s.hidden).map((s) => s.dataset.say).join();
+    const stored = JSON.parse(localStorage.getItem("kvartik.orders") ?? "[]").map((one) => one.id);
+    return shown && says === "out" && stored.includes(${j(fourth)}) && stored.length === 5 ? true : null;`, wait) === true, await kept());
+  await page.eval(`document.querySelector("article[data-order]").dispatchEvent(new Event("remembered")); return true;`);
+  check("и ответ о заказе, пришедший позже, его не убирает", (await kept()).split(",").includes(fourth), await kept());
+  await restore();
+  await page.eval(`localStorage.setItem("kvartik.erasing", "1"); return true;`);
+  await backend.expire(email);
+  await open(`${origin}${at}`);
+  await seen("удалена, а узнала об этом страница учётной записи", "out");
+  check("купленное здесь в браузере осталось", (await kept()).split(",").length === 5 && (await unsure()) === false, await kept());
+  await restore();
+  await open(order(later));
+  await block("перед удалением: открыт заказ с другого устройства", "in");
+  await open(`${origin}${at}`);
+  await seen("перед удалением — вошёл", "in");
+
   // Смена пароля и удаление.
   await send("change", { current: PASSWORD, password: LAST_PASSWORD });
   await seen("смена с неверным нынешним паролем — словами", "in", problem(w("AccountPasswordWrong")));
@@ -335,6 +504,11 @@ export async function accountPath({ page, checks, origin, backend, lang, width =
   await seen("удалена — словами, покупок на странице нет", "deleted",
     `a.querySelectorAll(".purchase").length === 0 && localStorage.getItem("kvartik.signed") === null`);
   await shot("18-deleted");
+  await open(`${origin}${root(lang)}buy/`);
+  await listed("после удаления учётной записи в браузере — всё, что куплено в нём, и ушедшее с прошлым выходом тоже; открытого с другого устройства нет",
+    [fourth, third, second, first, mine], false);
+  check("после удаления — ни отметки входа, ни его заказов",
+    await page.eval(`return ["kvartik.signed", "kvartik.visited", "kvartik.bought", "kvartik.erasing"].every((name) => localStorage.getItem(name) === null);`));
   await open(`${origin}${at}`);
   await seen("после удаления — вход, без «вход закончился»", "out", `said === ""`);
   await send("login", { email, password: LAST_PASSWORD });

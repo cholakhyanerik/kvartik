@@ -1,8 +1,8 @@
 // Учётная запись покупателя вживую на машине (задача 179): собранный сайт
 // с накладкой на настоящем `wrangler pages dev` — функция сайта в workerd, база
 // D1 со всеми миграциями, cookie сессии у браузера, `ACCOUNTS` = `test`. Письма
-// наружу не уходят: их ссылки заглушка пишет в журнал wrangler, и отсюда их
-// берёт сценарий (`account.mjs` рядом — тот же, что у проверки сайта). Шлюза
+// без `--letters` наружу не уходят: их ссылки заглушка пишет в журнал wrangler,
+// и отсюда их берёт сценарий (`account.mjs` рядом — тот же, что у проверки сайта). Шлюза
 // банка у прогона нет — адрес, которого не бывает, — а заказы он кладёт
 // в базу уже оплаченными: наружу не уходит ничего.
 //
@@ -12,15 +12,25 @@
 // страницы, а `--wait` — сколько мс ждать вида (короче — для копии
 // с поломкой, где проверки краснеют по одной). В CI прогона нет: там те же
 // шаги идёт `check.mjs` на функции в Node.
+//
+// Настоящие письма — только рукой, со слова человека: `--letters <файл>` вне
+// репозитория, строка 1 — токен Email Sending, строка 2 — адрес, подтверждённый
+// у Cloudflare (на Workers Free письма идут только на такие), строка 3, если
+// токен не видит своего аккаунта, — его номер. Ни токена, ни адреса прогон не
+// печатает. Путь идёт по языкам по очереди на одной ширине — по три письма на
+// язык, — ссылку письма сценарий ждёт файлом `<работа>/<вид>-<язык>.link`
+// (её кладёт тот, кто читает ящик), а `--other` шлёт ещё три вида, которых
+// в пути нет, на каждом языке: всего 18 писем.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { Browser, Checks, kill, sleep, spawnTree } from "./cdp.mjs";
 import { REPO } from "./serve.mjs";
-import { KEY, RECEIPT, accountPath, unexpected } from "./account.mjs";
+import { BANK, KEY, RECEIPT, accountPath, answered, unexpected } from "./account.mjs";
 import { lay } from "../deploy/accounts.mjs";
 
 const { values: opt } = parseArgs({
@@ -32,6 +42,8 @@ const { values: opt } = parseArgs({
     port: { type: "string", default: "8830" },
     shots: { type: "string" },
     wait: { type: "string", default: "20000" },
+    letters: { type: "string" },
+    other: { type: "boolean", default: false },
   },
 });
 if (!opt.work) throw new Error("нужна --work: короткая папка вне рабочей копии");
@@ -45,6 +57,29 @@ const PORT = Number(opt.port);
 const ORIGIN = `http://localhost:${PORT}`;
 const LOG = path.join(WORK, "wrangler.log");
 const checks = new Checks();
+const LANGS = opt.langs.split(",");
+
+/// Секреты сервиса писем и адрес из файла `--letters` — или `null`. Номер
+/// аккаунта называет сам токен.
+async function realLetters() {
+  if (!opt.letters) return null;
+  const file = path.resolve(opt.letters);
+  if (!path.relative(REPO, file).startsWith("..") && !path.isAbsolute(path.relative(REPO, file))) throw new Error("файл с токеном — вне репозитория");
+  const [token, to, own] = fs.readFileSync(file, "utf8").split(/\r?\n/).map((line) => line.trim());
+  if (!token || !/^[^\s@]+@[^\s@]+$/.test(to ?? "")) throw new Error("в файле нужны токен и адрес — первой и второй строкой");
+  let account = own || null;
+  if (account === null) {
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts", { headers: { Authorization: `Bearer ${token}` } });
+    const answer = await response.json().catch(() => null);
+    if (answer?.success !== true) throw new Error(`Cloudflare токена не принял: ${response.status}, код ${answer?.errors?.[0]?.code}`);
+    if (answer.result.length !== 1) throw new Error(`токен видит аккаунтов: ${answer.result.length} — номер нужен третьей строкой файла`);
+    account = answer.result[0].id;
+  }
+  if (!/^[0-9a-f]{32}$/.test(account)) throw new Error("номер аккаунта — 32 шестнадцатеричных знака");
+  return { to, secrets: { EMAIL_ACCOUNT: account, EMAIL_TOKEN: token } };
+}
+const real = await realLetters();
+if (real !== null && opt.widths.includes(",")) throw new Error("с настоящими письмами — одна ширина: --widths 360");
 
 fs.rmSync(WORK, { recursive: true, force: true });
 fs.mkdirSync(WORK, { recursive: true });
@@ -70,12 +105,27 @@ database_name = "orders"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 `);
+let child = null;
+// Секреты писем — файлом wrangler для локального запуска; убирается в конце.
+const VARS = path.join(WORK, ".dev.vars");
+if (real !== null) {
+  if (opt.shots) throw new Error("со снимками — без настоящих писем: на них почта человека");
+  // Чем бы прогон ни кончился — прервали, упал, — ни токена, ни базы с почтой
+  // человека на диске не остаётся, и wrangler с токеном не живёт дальше.
+  process.on("exit", () => {
+    if (child !== null) kill(child.pid);
+    fs.rmSync(VARS, { force: true });
+    fs.rmSync(path.join(WORK, ".wrangler"), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(130));
+}
+if (real !== null) fs.writeFileSync(VARS, Object.entries(real.secrets).map(([name, value]) => `${name}="${value}"\n`).join(""));
 const env = { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" };
 delete env.CLAUDECODE;
 const applied = spawnSync(process.execPath, [WRANGLER, "d1", "migrations", "apply", "ORDERS", "--local"], { cwd: WORK, env, encoding: "utf8" });
 if (applied.status !== 0) throw new Error(`миграции: ${applied.stdout}\n${applied.stderr}`);
 const log = fs.openSync(LOG, "a");
-const child = spawnTree(process.execPath, [WRANGLER, "pages", "dev", "--port", String(PORT)], { cwd: WORK, env, stdio: ["ignore", log, log] });
+child = spawnTree(process.execPath, [WRANGLER, "pages", "dev", "--port", String(PORT)], { cwd: WORK, env, stdio: ["ignore", log, log] });
 
 /// База рантайма — файлом SQLite: им сценарий заводит заказы и читает, что
 /// записала функция.
@@ -88,7 +138,18 @@ function database() {
 }
 
 /// Ссылка последнего письма-заглушки из журнала — она ложится после ответа.
-async function letter(kind, to) {
+async function letter(kind, to, lang) {
+  if (real !== null) {
+    const file = path.join(WORK, `${kind}-${lang}.link`);
+    console.log(`жду ссылку письма «${kind}» (${lang}) — строкой в ${file}`);
+    for (let i = 0; i < 1200; i++) {
+      if (fs.existsSync(file)) return fs.readFileSync(file, "utf8").trim();
+      const failed = /письмо «\w+» не отправлено.*/.exec(fs.readFileSync(LOG, "utf8"));
+      if (failed) throw new Error(failed[0]);
+      await sleep(1000);
+    }
+    return null;
+  }
   for (let i = 0; i < 50; i++) {
     const found = [...fs.readFileSync(LOG, "utf8").matchAll(/письмо-заглушка, наружу не ушло: (\w+) \w+ → (\S+) (\S+)/g)]
       .filter(([, own, email]) => own === kind && email === to).at(-1);
@@ -115,7 +176,11 @@ try {
   const backend = {
     letter,
     confirmed: async (email) => (db.prepare("SELECT confirmed FROM accounts WHERE email = ?1").get(email)?.confirmed ?? null) !== null,
-    order: async ({ plan, seats, tin, email }) => {
+    expire: async (email) => {
+      db.prepare("DELETE FROM sessions WHERE account = (SELECT id FROM accounts WHERE email = ?1)").run(email);
+      db.exec("DELETE FROM attempts");
+    },
+    order: async ({ plan, seats, tin, email, own }) => {
       const id = crypto.randomBytes(16).toString("hex");
       made += 1;
       const now = Date.now() + made;
@@ -123,7 +188,9 @@ try {
           receipt, receipt_url, key_by, key_issued, key_until, license)
         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, 'ru', '2026-12-01', 'epg.invalid', 'paid', ?2, ?2, 'issued', ?7, 'test', '2026-12-22', '2027-12-21', ?8)`)
         .run(id, now, tin, plan, seats, plan === "pro" ? seats * 1_200_000 : 2_400_000, RECEIPT, KEY);
-      if (email !== undefined) db.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)").run(id, other, now);
+      const link = db.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)");
+      if (email !== undefined) link.run(id, other, now);
+      if (own !== undefined) link.run(id, db.prepare("SELECT id FROM accounts WHERE email = ?1").get(own).id, now);
       return id;
     },
   };
@@ -132,14 +199,39 @@ try {
     // Предел сайта — 30 попыток каждого вида за десять минут: шести полным
     // путям подряд его мало, а сам он проверен в `test.mjs`.
     db.exec("DELETE FROM attempts");
-    await Promise.all(opt.langs.split(",").map(async (lang) => {
+    const walk = async (lang) => {
+      const email = real === null ? `buyer-${lang}-${width}@example.com` : real.to;
       const page = await browser.page({ context: true });
       const shots = opt.shots ? path.join(path.resolve(opt.shots), `${lang}-${width}`) : null;
-      await accountPath({ page, checks, origin: ORIGIN, backend, lang, width, tag: " (wrangler)", shots, wait: Number(opt.wait) });
+      // Заказ с «Купить»: шлюза здесь нет, и ответ на него — отсюда, заказом
+      // вошедшего, какой записала бы функция (настоящий её ответ — в `check.mjs`
+      // и `test.mjs`); остальное идёт к wrangler.
+      await answered(page, [ORIGIN], async (request) => {
+        if (request.method !== "POST" || new URL(request.url).pathname !== "/api/order") return null;
+        const { tin } = await request.json();
+        const id = await backend.order({ plan: "standard", seats: null, tin, own: email });
+        return Response.json({ order: id, pay: `${BANK}/pay`, signed: true });
+      });
+      const own = { ...backend, letter: (kind, to) => letter(kind, to, lang) };
+      await accountPath({ page, checks, origin: ORIGIN, backend: own, lang, width, tag: " (wrangler)", shots, wait: Number(opt.wait), email });
       const errors = unexpected(page);
       checks.check(`${lang} ${width}: без ошибок в консоли, кроме отказов самих адресов`, errors.length === 0, errors.slice(0, 5).join(" | "));
       await page.close();
-    }));
+    };
+    // Настоящие письма — на один адрес: языки по очереди.
+    if (real === null) await Promise.all(LANGS.map(walk));
+    else for (const lang of LANGS) await walk(lang);
+  }
+  if (real !== null && opt.other) {
+    fs.copyFileSync(path.join(SITE, "_worker.js"), path.join(WORK, "worker.mjs"));
+    const { mailer } = await import(pathToFileURL(path.join(WORK, "worker.mjs")).href);
+    for (const lang of LANGS) {
+      for (const kind of ["already", "warn", "removed"]) {
+        const link = kind === "removed" ? null : `https://kvartik.com${{ hy: "", ru: "/ru", en: "/en" }[lang]}/account/`;
+        const sent = await mailer(real.secrets, null).send({ to: real.to, kind, lang, link });
+        checks.check(`письмо «${kind}» (${lang}) сервис принял`, sent === true, String(sent));
+      }
+    }
   }
   const left = db.prepare("SELECT (SELECT count(*) FROM accounts) AS accounts, (SELECT count(*) FROM sessions) AS sessions").get();
   checks.check("после удалений в базе — только чужая учётная запись, сессий нет", left.accounts === 1 && left.sessions === 0, JSON.stringify(left));

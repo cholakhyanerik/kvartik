@@ -610,7 +610,9 @@ async function create(request, env, url) {
   } catch {
     return reply(503, { error: "storage" });
   }
-  return reply(200, { order: id, pay: pay.href });
+  // Заказ лёг к учётной записи — так и сказать: страница запомнит, что в этом
+  // браузере он только до выхода (`site/account.js`, `BOUGHT`).
+  return reply(200, { order: id, pay: pay.href, ...(owner === null ? {} : { signed: true }) });
 }
 
 /// Заказ, каким его видит страница: открытый — после вопроса шлюзу (не чаще
@@ -1594,10 +1596,11 @@ function receiptLinks(url) {
 //   обходят; счётчик — по SHA-256 почты, и у почты без учётной записи тоже.
 //   По IP — правило зоны (шаг человека к запуску, как у заказов).
 // - Письма — одной функцией (`letter`) за одним интерфейсом (`mailer`): сервис
-//   отправки — сессия 3 (Cloudflare Email Sending, бета; решение человека
-//   2026-12-21), и его замена — правка одной функции. Сейчас настоящей
-//   отправки нет: в тестах письмо ложится в список, локально — в журнал,
-//   а на выкладке — не уходит никуда.
+//   отправки — Cloudflare Email Sending (сессия 3; решение человека
+//   2026-12-21), и его замена — правка одной функции. Уходят они, только
+//   когда у окружения есть оба его секрета (`emailing`); без них — в тестах
+//   письмо ложится в список, локально — в журнал, а на выкладке не уходит
+//   никуда.
 // - Утёкший пароль: зона на бесплатном тарифе отмечает его заголовком
 //   `Exposed-Credential-Check` (managed transform «Add Leaked Credentials
 //   Checks Header»; 4 — пароль утёк, docs Cloudflare, 2026-12-21) — новый
@@ -1669,6 +1672,8 @@ const DAY_MS = 24 * 60 * 60_000;
 /// — с високосным днём.
 const KEEP_ACCOUNT_MS = 1096 * DAY_MS;
 const WARN_MS = 30 * DAY_MS;
+/// Письмо «удалим», которое не ушло, — снова не раньше.
+const WARN_AGAIN_MS = 7 * DAY_MS;
 /// Неподтверждённая учётная запись живёт столько после регистрации (решение
 /// человека 2026-12-22): письмо «подтвердите» можно попросить снова в любой
 /// из этих дней.
@@ -1690,7 +1695,7 @@ const ACCOUNT_PAGES = { hy: "/account/", ru: "/ru/account/", en: "/en/account/" 
 /// Заголовок зоны об утёкших учётных данных: 1 — почта и пароль, 3 — похожая
 /// пара, 4 — пароль; 2 (только почта) пароля не касается.
 const LEAKED = ["1", "3", "4"];
-/// Адреса, на которых письма-заглушки пишутся в журнал: локальный
+/// Адреса, на которых письма без сервиса пишутся в журнал: локальный
 /// `wrangler pages dev`. На выкладке ссылку из письма в журнал не кладём.
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 
@@ -1723,12 +1728,15 @@ function newToken() {
   return base64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+const EMAIL = /^[^\s@\p{Cc}<>()[\]\\,;:"]+@[^\s@\p{Cc}<>()[\]\\,;:"]+\.[^\s@\p{Cc}<>()[\]\\,;:"]+$/u;
 /// Почта как логин — без пробелов по краям, нижним регистром, NFC — или
-/// `null`: не почта или длиннее `MAX_EMAIL`.
+/// `null`: не почта или длиннее `MAX_EMAIL`. Знаков, которыми в письме
+/// отделяют имя от адреса и адреса друг от друга (`слово<почта>`, запятая), в ней
+/// нет: сервис писем мог бы прочесть их так (ревью 0.0.305).
 export function emailFrom(value) {
   if (typeof value !== "string") return null;
   const email = value.trim().toLowerCase().normalize("NFC");
-  if (email.length > MAX_EMAIL || !/^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email)) return null;
+  if (email.length > MAX_EMAIL || !EMAIL.test(email)) return null;
   return email;
 }
 
@@ -1879,14 +1887,306 @@ async function letterAllowed(env, account, kind, now) {
 /// Виды писем: подтвердить почту, «у вас уже есть учётная запись» (на
 /// регистрацию занятой почтой), сбросить пароль, «учётная запись удалена»
 /// (ՀՕ-49-Ն, ст. 21, ч. 6), «удалим через 30 дней без входа» и «удалена без
-/// входа». Слова писем — сессия 3, на языке страницы.
+/// входа».
 export const LETTERS = ["confirm", "already", "reset", "deleted", "warn", "removed"];
 
-/// Отправка писем — одним интерфейсом `{ send(letter) → Promise<bool> }`:
-/// сервис отправки (сессия 3) — новая реализация здесь, и только здесь.
-/// Письмо — `{ to, kind, lang, link }`: почта, вид (`LETTERS`), язык
-/// и ссылка на страницу учётной записи (у `deleted` и `removed` — `null`).
-/// Сейчас — заглушки: наружу не уходит ничего.
+// Слова писем (сессия 3) — строки таблицы ядра `Key::Letter…`, JSON'ом: ядра
+// JavaScript не видит, а что слова одни, сверяет тест
+// `the_letters_say_the_words_of_the_table` (`crates/sw`, `landing/account.rs`);
+// разошлись — он печатает верный текст этой постоянной. `before` — абзацы до
+// ссылки, `link` — подпись ссылки, `after` — после неё; `hello` и `auto` —
+// первый и последний абзац каждого письма.
+const LETTER_WORDS = {
+  "hy": {
+    "hello": "Բարև ձեզ։",
+    "auto": "Այս նամակն ուղարկվել է ավտոմատ կերպով, և դրան պատասխանել հնարավոր չէ։ Վաճառողի կոնտակտները Kvartik-ի կայքի ցանկացած էջի ներքևում են։",
+    "confirm": {
+      "subject": "Kvartik՝ հաստատեք փոստը",
+      "before": [
+        "Այս փոստը նշել են Kvartik-ի կայքում՝ գնորդի նոր օգտահաշվի համար։ Մուտք գործելու համար նախ հաստատեք փոստը. բացեք հղումը և սեղմեք «Հաստատել փոստը»։"
+      ],
+      "link": "Հաստատել փոստը",
+      "after": [
+        "Հղումը գործում է 24 ժամ և մեկ անգամ։",
+        "Գաղտնաբառն այն է, որը տրվել է այս փոստի առաջին գրանցման ժամանակ։ Եթե այն չի համընկնում կամ առաջինը դուք չեք գրանցվել, մուտքի էջում սեղմեք «Մոռացե՞լ եք գաղտնաբառը» և սահմանեք ձեր գաղտնաբառը։",
+        "Եթե օգտահաշիվը դուք չեք ստեղծել, ոչինչ մի արեք. առանց հաստատման այն կջնջվի 7 օրից։"
+      ]
+    },
+    "already": {
+      "subject": "Kvartik՝ այս փոստով օգտահաշիվ արդեն կա",
+      "before": [
+        "Kvartik-ի կայքում փորձել են այս փոստով օգտահաշիվ ստեղծել, բայց այն արդեն կա։ Նորը չի ստեղծվել, և հիմա մուտքագրված գաղտնաբառը չի գործում. մնացել է նախկինը։",
+        "Եթե դա դուք էիք, մուտք գործեք նախկին գաղտնաբառով։ Եթե այն չեք հիշում, մուտքի էջում սեղմեք «Մոռացե՞լ եք գաղտնաբառը»։"
+      ],
+      "link": "Մուտք գործել",
+      "after": [
+        "Եթե դա դուք չէիք, ոչինչ անել պետք չէ։"
+      ]
+    },
+    "reset": {
+      "subject": "Kvartik՝ նոր գաղտնաբառ",
+      "before": [
+        "Kvartik-ի կայքում խնդրել են փոխել այս փոստով օգտահաշվի գաղտնաբառը։ Բացեք հղումը և սահմանեք նորը։"
+      ],
+      "link": "Սահմանել նոր գաղտնաբառ",
+      "after": [
+        "Հղումը գործում է մեկ ժամ և մեկ անգամ։ Գաղտնաբառը փոխելուց հետո բոլոր սարքերում պետք կլինի նորից մուտք գործել։",
+        "Եթե դա դուք չեք խնդրել, ոչինչ մի արեք. գաղտնաբառը կմնա նախկինը։"
+      ]
+    },
+    "deleted": {
+      "subject": "Kvartik՝ օգտահաշիվը ջնջված է",
+      "before": [
+        "Kvartik-ի կայքում այս փոստով օգտահաշիվը ջնջել են՝ մուտքագրելով դրա գաղտնաբառը։ Փոստն ու գաղտնաբառը ջնջված են։",
+        "Գնված բանալիները շարունակում են աշխատել, իսկ պատվերները մնում են վաճառողի մոտ՝ առանց ձեր փոստի։",
+        "Եթե այն դուք չեք ջնջել, գրեք վաճառողին։"
+      ]
+    },
+    "warn": {
+      "subject": "Kvartik՝ օգտահաշիվը կջնջվի 30 օրից",
+      "before": [
+        "Kvartik-ի կայքում այս փոստով օգտահաշիվ գրեթե երեք տարի մուտք չեն գործել։ 30 օրից այն կջնջվի։",
+        "Եթե այն պետք է, մուտք գործեք։ Եթե գաղտնաբառը չեք հիշում, մուտքի էջում սեղմեք «Մոռացե՞լ եք գաղտնաբառը», սահմանեք նորը և մուտք գործեք։"
+      ],
+      "link": "Մուտք գործել",
+      "after": [
+        "Եթե պետք չէ, ոչինչ մի արեք։ Գնված բանալիներն աշխատում են նաև առանց օգտահաշվի, իսկ պատվերները կմնան վաճառողի մոտ՝ առանց ձեր փոստի։"
+      ]
+    },
+    "removed": {
+      "subject": "Kvartik՝ օգտահաշիվը ջնջված է",
+      "before": [
+        "Kvartik-ի կայքում այս փոստով օգտահաշիվ երեք տարի մուտք չեն գործել, և այն ջնջված է, ինչպես զգուշացրել էինք նամակով։ Փոստն ու գաղտնաբառը ջնջված են։",
+        "Գնված բանալիները շարունակում են աշխատել, իսկ պատվերները մնում են վաճառողի մոտ՝ առանց ձեր փոստի։",
+        "Եթե օգտահաշիվ նորից պետք լինի, ստեղծեք նորը։"
+      ]
+    }
+  },
+  "ru": {
+    "hello": "Здравствуйте!",
+    "auto": "Это письмо отправлено автоматически, ответить на него нельзя. Контакты продавца — внизу любой страницы сайта Kvartik.",
+    "confirm": {
+      "subject": "Kvartik: подтвердите почту",
+      "before": [
+        "Эту почту указали на сайте Kvartik для новой учётной записи покупателя. Чтобы войти, сначала подтвердите почту: откройте ссылку и нажмите «Подтвердить почту»."
+      ],
+      "link": "Подтвердить почту",
+      "after": [
+        "Ссылка действует 24 часа и один раз.",
+        "Пароль — тот, который задали при первой регистрации этой почты. Если он не подходит или первыми регистрировались не вы, нажмите на странице входа «Забыли пароль?» и задайте свой.",
+        "Если учётную запись заводили не вы, ничего не делайте: без подтверждения она удалится через 7 дней."
+      ]
+    },
+    "already": {
+      "subject": "Kvartik: учётная запись с этой почтой уже есть",
+      "before": [
+        "На сайте Kvartik попробовали завести учётную запись с этой почтой, а она уже есть. Новую мы не завели, и пароль, который ввели сейчас, не действует: остался прежний.",
+        "Если это были вы, войдите с прежним паролем. Не помните его — нажмите на странице входа «Забыли пароль?»."
+      ],
+      "link": "Войти",
+      "after": [
+        "Если это были не вы, делать ничего не нужно."
+      ]
+    },
+    "reset": {
+      "subject": "Kvartik: новый пароль",
+      "before": [
+        "На сайте Kvartik попросили сменить пароль учётной записи с этой почтой. Откройте ссылку и задайте новый."
+      ],
+      "link": "Задать новый пароль",
+      "after": [
+        "Ссылка действует час и один раз. После смены пароля на всех устройствах понадобится войти снова.",
+        "Если просили не вы, ничего не делайте: пароль останется прежним."
+      ]
+    },
+    "deleted": {
+      "subject": "Kvartik: учётная запись удалена",
+      "before": [
+        "Учётную запись с этой почтой на сайте Kvartik удалили, введя её пароль. Почта и пароль стёрты.",
+        "Купленные ключи работают дальше, а заказы остаются у продавца без вашей почты.",
+        "Если удалили её не вы, напишите продавцу."
+      ]
+    },
+    "warn": {
+      "subject": "Kvartik: учётная запись удалится через 30 дней",
+      "before": [
+        "В учётную запись с этой почтой на сайте Kvartik не входили почти три года. Через 30 дней она удалится.",
+        "Если она нужна, войдите. Не помните пароль — нажмите на странице входа «Забыли пароль?», задайте новый и войдите."
+      ],
+      "link": "Войти",
+      "after": [
+        "Если не нужна, ничего не делайте. Купленные ключи работают и без учётной записи, а заказы останутся у продавца без вашей почты."
+      ]
+    },
+    "removed": {
+      "subject": "Kvartik: учётная запись удалена",
+      "before": [
+        "В учётную запись с этой почтой на сайте Kvartik не входили три года, и она удалена, как мы предупреждали письмом. Почта и пароль стёрты.",
+        "Купленные ключи работают дальше, а заказы остаются у продавца без вашей почты.",
+        "Понадобится учётная запись снова — заведите новую."
+      ]
+    }
+  },
+  "en": {
+    "hello": "Hello!",
+    "auto": "This email was sent automatically, and replies to it are not read. The seller’s contacts are at the bottom of every page of the Kvartik site.",
+    "confirm": {
+      "subject": "Kvartik: confirm your email",
+      "before": [
+        "This email address was entered on the Kvartik site for a new buyer account. To sign in, first confirm your email: open the link and press “Confirm my email”."
+      ],
+      "link": "Confirm my email",
+      "after": [
+        "The link works for 24 hours and only once.",
+        "The password is the one set when this email was first registered. If it doesn’t work, or if it wasn’t you who registered first, press “Forgot your password?” on the sign-in page and set your own.",
+        "If you didn’t create the account, do nothing: without confirmation it will be deleted in 7 days."
+      ]
+    },
+    "already": {
+      "subject": "Kvartik: there is already an account with this email",
+      "before": [
+        "Someone tried to create an account with this email on the Kvartik site, but there already is one. No new account was created, and the password entered just now does not work: the old one stays.",
+        "If it was you, sign in with the old password. If you don’t remember it, press “Forgot your password?” on the sign-in page."
+      ],
+      "link": "Sign in",
+      "after": [
+        "If it wasn’t you, there is nothing you need to do."
+      ]
+    },
+    "reset": {
+      "subject": "Kvartik: new password",
+      "before": [
+        "Someone asked to change the password of the account with this email on the Kvartik site. Open the link and set a new one."
+      ],
+      "link": "Set a new password",
+      "after": [
+        "The link works for an hour and only once. After the change you will need to sign in again on all your devices.",
+        "If it wasn’t you, do nothing: the password will stay the same."
+      ]
+    },
+    "deleted": {
+      "subject": "Kvartik: the account has been deleted",
+      "before": [
+        "The account with this email on the Kvartik site was deleted by someone who entered its password. The email and the password have been erased.",
+        "The keys you bought keep working, and the orders stay with the seller without your email.",
+        "If it wasn’t you who deleted it, write to the seller."
+      ]
+    },
+    "warn": {
+      "subject": "Kvartik: the account will be deleted in 30 days",
+      "before": [
+        "Nobody has signed in to the account with this email on the Kvartik site for almost three years. It will be deleted in 30 days.",
+        "If you need it, sign in. If you don’t remember the password, press “Forgot your password?” on the sign-in page, set a new one and sign in."
+      ],
+      "link": "Sign in",
+      "after": [
+        "If you don’t need it, do nothing. The keys you bought work without an account, and the orders will stay with the seller without your email."
+      ]
+    },
+    "removed": {
+      "subject": "Kvartik: the account has been deleted",
+      "before": [
+        "Nobody signed in to the account with this email on the Kvartik site for three years, and it has been deleted, as we warned you by email. The email and the password have been erased.",
+        "The keys you bought keep working, and the orders stay with the seller without your email.",
+        "If you need an account again, create a new one."
+      ]
+    }
+  }
+};
+
+function escaped(words) {
+  return words.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+/// Письмо `{ kind, lang, link }` словами: тема, текст и простой HTML — без
+/// картинок, стилей с чужого адреса и слежки, с одной ссылкой — своей; у вида
+/// без ссылки её нет. Почты и другого ввода в словах нет: чужая регистрация не
+/// вложит в письмо своих слов.
+export function letterWords({ kind, lang, link }) {
+  const words = LETTER_WORDS[lang] ?? LETTER_WORDS.hy;
+  const own = words[kind];
+  if ((own.link === undefined) !== (link === null)) throw new Error("ссылка не того письма");
+  const before = [words.hello, ...own.before];
+  const after = [...(own.after ?? []), words.auto];
+  const html = (list) => list.map((one) => `<p>${escaped(one)}</p>\n`).join("");
+  return {
+    subject: own.subject,
+    text: `${[...before, ...(link === null ? [] : [`${own.link}\n${link}`]), ...after].join("\n\n")}\n`,
+    html: `<!DOCTYPE html>
+<html lang="${LETTER_WORDS[lang] ? lang : "hy"}">
+<head><meta charset="utf-8"><title>${escaped(own.subject)}</title></head>
+<body style="font-family:sans-serif;line-height:1.5">
+${html(before)}${link === null ? "" : `<p><a href="${escaped(link)}">${escaped(own.link)}</a></p>\n`}${html(after)}</body>
+</html>
+`,
+  };
+}
+
+// Cloudflare Email Sending (решение человека 2026-12-21) — REST API токеном
+// (docs Cloudflare, Email Service, «REST API», «Limits», «Send bindings»,
+// сверено 2026-12-22), а не привязкой `send_email`: привязки у Pages Functions
+// нет (список — docs Pages, «Bindings»), а письма шлют двое — функция сайта
+// и Worker сверки `kvartik-orders` этим же файлом, — и вызов один у обоих,
+// и у локального прогона. Секреты — `EMAIL_ACCOUNT` (номер аккаунта
+// Cloudflare) и `EMAIL_TOKEN` (право только Email Sending: Edit): нет хоть
+// одного — письма не уходят никуда.
+const EMAIL_API = "https://api.cloudflare.com/client/v4/accounts/";
+/// Отправитель: домен заведён в Email Sending, ящика для ответов нет.
+const EMAIL_FROM = { address: "no-reply@kvartik.com", name: "Kvartik" };
+/// Сервис молчит дольше — письма нет. Дважды с паузой — короче 30 с, которые
+/// функции даются после ответа (docs Workers, «waitUntil»).
+const EMAIL_MS = 10_000;
+/// Ответ сервиса — номер письма и адреса; больше — не он.
+const MAX_EMAIL_ANSWER = 16 * 1024;
+
+/// Настроен ли сервис писем: оба секрета на месте.
+function emailing(env) {
+  return typeof env.EMAIL_TOKEN === "string" && env.EMAIL_TOKEN !== "" && /^[0-9a-f]{32}$/.test(env.EMAIL_ACCOUNT ?? "");
+}
+
+/// Есть ли чем слать письма: сервис или список проверок.
+function mailing(env) {
+  return Array.isArray(env.OUTBOX) || emailing(env);
+}
+
+/// Отдать письмо сервису: `true` — он его принял и адрес не отверг, `false` —
+/// отверг, `null` — сейчас не взял (занят, сбой, не ответил). Код 200 ещё не
+/// отправка: адрес, который не принимает почту или стоит в списке отказов,
+/// приходит в нём же (`permanent_bounces`, `suppressed_recipients`).
+/// В журнал — вид письма и числа ответа: ни почты, ни ссылки, ни токена, и
+/// слов сервиса тоже нет — в них бывает адрес.
+async function cloudflareEmail(env, letter) {
+  const response = await fetch(`${EMAIL_API}${env.EMAIL_ACCOUNT}/email/sending/send`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.EMAIL_TOKEN}`, "Content-Type": "application/json" },
+    // `Auto-Submitted` (RFC 3834) — чтобы автоответчики не отвечали.
+    body: JSON.stringify({ from: EMAIL_FROM, to: letter.to, ...letterWords(letter), headers: { "Auto-Submitted": "auto-generated" } }),
+    // Переадресация унесла бы токен и почту по чужому адресу.
+    redirect: "manual",
+    signal: AbortSignal.timeout(EMAIL_MS),
+  });
+  const text = await capped(response, MAX_EMAIL_ANSWER);
+  let answer = null;
+  try {
+    answer = JSON.parse(text ?? "");
+  } catch {}
+  const listed = (name) => (Array.isArray(answer?.result?.[name]) ? answer.result[name].length : 0);
+  const taken = response.status === 200 && answer?.success === true && listed("delivered") + listed("queued") > 0
+    && listed("permanent_bounces") + listed("suppressed_recipients") === 0;
+  if (!taken) {
+    const code = Number(answer?.errors?.[0]?.code);
+    console.error(`письмо «${letter.kind}» не отправлено: сервис ответил ${response.status}${code ? `, код ${code}` : ""}`);
+    if (response.status === 429 || response.status >= 500) return null;
+  }
+  return taken;
+}
+
+/// Отправка писем — одним интерфейсом `{ send(letter) → Promise }` с `true`
+/// (ушло), `false` (отвергнуто) или `null` (сейчас не вышло): сервис отправки
+/// — реализация здесь, и только здесь; другой сервис (Resend, Amazon SES) —
+/// другая функция вместо `cloudflareEmail`. Письмо —
+/// `{ to, kind, lang, link }`: почта, вид (`LETTERS`), язык и ссылка на
+/// страницу учётной записи (у `deleted` и `removed` — `null`).
 export function mailer(env, url) {
   // Тесты: письмо — в список `OUTBOX`. Настройки выкладки — строки, и список
   // там не встанет.
@@ -1901,8 +2201,9 @@ export function mailer(env, url) {
       },
     };
   }
-  // Локально (`wrangler pages dev`): письмо — в журнал, чтобы пройти путь
-  // ссылкой.
+  if (emailing(env)) return { send: (letter) => cloudflareEmail(env, letter) };
+  // Локально без секретов (`wrangler pages dev`): письмо — в журнал, чтобы
+  // пройти путь ссылкой.
   if (url !== null && LOCAL_HOSTS.includes(url.hostname)) {
     return {
       send: async (letter) => {
@@ -1911,23 +2212,32 @@ export function mailer(env, url) {
       },
     };
   }
-  // Выкладка: сервиса писем пока нет (сессия 3). Ни почты, ни ссылки —
-  // в журнал.
+  // Выкладка без секретов. Ни почты, ни ссылки — в журнал.
   return {
     send: async (letter) => {
-      console.error(`письмо «${letter.kind}» не отправлено: сервиса писем нет (задача 179, сессия 3)`);
+      console.error(`письмо «${letter.kind}» не отправлено: сервис писем не настроен`);
       return false;
     },
   };
 }
 
-/// Отправить письмо — одна функция для всех. Сбой — `false`, не исключение.
+/// Пауза перед вторым заходом письма, которого больше никто не попросит.
+const LETTER_AGAIN_MS = 1000;
+
+/// Отправить письмо — одна функция для всех: ушло ли оно. Сбой — `false`, не
+/// исключение; в журнал — только имя ошибки: в её словах бывает кусок ответа
+/// с почтой. Письмо без ссылки — «удалена»: почты в базе уже нет, и послать
+/// его потом некому, — поэтому сейчас не вышло — ещё один заход.
 async function letter(env, url, message) {
-  try {
-    return await mailer(env, url).send(message);
-  } catch (error) {
-    console.error(`письмо «${message.kind}»: ${error}`);
-    return false;
+  for (let left = message.link === null ? 1 : 0; ; left -= 1) {
+    let sent = null;
+    try {
+      sent = await mailer(env, url).send(message);
+    } catch (error) {
+      console.error(`письмо «${message.kind}» не отправлено: ${error?.name}`);
+    }
+    if (sent !== null || left === 0) return sent === true;
+    await new Promise((done) => setTimeout(done, LETTER_AGAIN_MS));
   }
 }
 
@@ -2184,14 +2494,16 @@ async function reset(request, env, url, ctx, now) {
   return reply(200, { sent: true });
 }
 
-/// Сброс после ответа: у учётной записи прежние ссылки сброса — прочь, новая —
-/// письмом, если предел писем позволяет.
+/// Сброс после ответа: новая ссылка — письмом, если предел писем позволяет,
+/// а прежние — прочь, когда оно ушло: сервис писем отказал — ссылка прошлого
+/// письма ещё действует (ревью 0.0.305).
 async function resetLater(env, url, email, lang, now) {
   const account = await env.ORDERS.prepare(BY_EMAIL).bind(email).first();
   if (account === null || !(await letterAllowed(env, account.id, "reset", now))) return;
-  await env.ORDERS.prepare("DELETE FROM tokens WHERE account = ?1 AND kind = 'reset'").bind(account.id).run();
   const token = await newLink(env, account.id, "reset", now, RESET_MS);
-  await letter(env, url, { to: email, kind: "reset", lang, link: accountLink(url, lang, `#reset=${token}`) });
+  if (await letter(env, url, { to: email, kind: "reset", lang, link: accountLink(url, lang, `#reset=${token}`) })) {
+    await env.ORDERS.prepare("DELETE FROM tokens WHERE account = ?1 AND kind = 'reset' AND id != ?2").bind(account.id, await sha256(token)).run();
+  }
 }
 
 /// `POST /api/account/reset/confirm` — `{"token","password"}`: ссылка сброса
@@ -2330,9 +2642,11 @@ const ACCOUNTS_BUSY = `SELECT (EXISTS (SELECT 1 FROM accounts) OR EXISTS (SELECT
   OR EXISTS (SELECT 1 FROM failures)) AS busy`;
 // Письмо, которое не ушло, отправляется снова, но после остальных
 // (`warn_tried`): иначе пять адресов, которым оно не уходит, держали бы
-// очередь всех (ревью данных 0.0.302).
+// очередь всех (ревью данных 0.0.302), — и не раньше чем через `WARN_AGAIN_MS`:
+// сверка идёт каждые пять минут, и закрытый ящик получал бы 288 писем в сутки
+// (ревью 0.0.305).
 const TO_WARN = `SELECT * FROM accounts WHERE warned IS NULL AND coalesce(seen, created) < ?1
-  ORDER BY coalesce(warn_tried, 0), coalesce(seen, created) LIMIT ?2`;
+  AND coalesce(warn_tried, 0) <= ?3 ORDER BY coalesce(warn_tried, 0), coalesce(seen, created) LIMIT ?2`;
 const TO_REMOVE = `SELECT * FROM accounts WHERE warned IS NOT NULL AND warned <= ?1 AND coalesce(seen, created) < ?2
   ORDER BY coalesce(seen, created) LIMIT ?3`;
 
@@ -2346,8 +2660,8 @@ const UNCONFIRMED = "accounts WHERE confirmed IS NULL AND created <= ?1";
 /// письма и неудачи — прочь; неподтверждённые через семь дней после
 /// регистрации — тоже, без письма; без входа почти три года — письмо «удалим
 /// через 30 дней», а без входа три года и с письмом не позже 30 дней назад —
-/// удалить с письмом «удалена». Письма нет (сервиса нет) — нет и этого
-/// удаления: оно идёт только после письма. Возвращает, сколько предупреждено,
+/// удалить с письмом «удалена». Писем слать нечем — нет и этого удаления: оно
+/// идёт только после письма. Возвращает, сколько предупреждено,
 /// удалено и не подтверждено за срок.
 export async function accountChores(env, now) {
   const done = { warned: 0, removed: 0, unconfirmed: 0 };
@@ -2365,13 +2679,17 @@ export async function accountChores(env, now) {
     env.ORDERS.prepare("DELETE FROM failures WHERE last <= ?1 AND until <= ?2").bind(now - FAILS_FORGET_MS, now),
   ]);
   done.unconfirmed = late.results[0].late;
-  const warn = await env.ORDERS.prepare(TO_WARN).bind(now - (KEEP_ACCOUNT_MS - WARN_MS), ACCOUNT_BATCH).all();
+  // Писем слать нечем — нет ни письма, ни отметки, ни удаления по сроку:
+  // стёртому письмо «удалена» было бы уже не послать.
+  if (!mailing(env)) return done;
+  const warn = await env.ORDERS.prepare(TO_WARN).bind(now - (KEEP_ACCOUNT_MS - WARN_MS), ACCOUNT_BATCH, now - WARN_AGAIN_MS).all();
   for (const one of warn.results) {
+    // Попытка — до письма: ответ пропал или запись не прошла — следующая
+    // сверка его не повторит.
+    await env.ORDERS.prepare("UPDATE accounts SET warn_tried = ?2 WHERE id = ?1").bind(one.id, now).run();
     if (await letter(env, null, { to: one.email, kind: "warn", lang: one.lang, link: accountLink(null, one.lang) })) {
       done.warned += (await env.ORDERS.prepare("UPDATE accounts SET warned = ?2 WHERE id = ?1 AND warned IS NULL")
         .bind(one.id, now).run()).meta.changes;
-    } else {
-      await env.ORDERS.prepare("UPDATE accounts SET warn_tried = ?2 WHERE id = ?1").bind(one.id, now).run();
     }
   }
   const old = await env.ORDERS.prepare(TO_REMOVE).bind(now - WARN_MS, now - KEEP_ACCOUNT_MS, ACCOUNT_BATCH).all();
@@ -2382,7 +2700,8 @@ export async function accountChores(env, now) {
       [now - WARN_MS, now - KEEP_ACCOUNT_MS]);
     if (!removed) continue;
     done.removed += 1;
-    await letter(env, null, { to: one.email, kind: "removed", lang: one.lang, link: null });
+    // Письмо не ушло — остальные ждут следующей сверки.
+    if (!(await letter(env, null, { to: one.email, kind: "removed", lang: one.lang, link: null }))) break;
   }
   return done;
 }

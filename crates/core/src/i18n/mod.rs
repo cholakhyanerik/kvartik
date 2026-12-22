@@ -4437,6 +4437,57 @@ strings! {
     AccountOrderIn;
     AccountOrderAdd;
 
+    /// Письма учётной записи покупателя (задача 179, сессия 3): шлёт их функция
+    /// сайта, а не программа. JavaScript этой таблицы не видит, поэтому слова
+    /// лежат и в `_worker.js` (`LETTER_WORDS`), а что они одни, держит тест
+    /// `landing::account::the_letters_say_the_words_of_the_table`. Почты,
+    /// имени и прочего ввода в письме нет: только эти слова и одна ссылка
+    /// на страницу учётной записи. Первая строка и последняя — у всех писем.
+    LetterHello;
+    LetterAuto;
+    /// «Подтвердите почту» — после регистрации и по «Отправить письмо снова».
+    LetterConfirmSubject;
+    /// Шаблон: кнопка страницы ссылки (`AccountConfirm`) — она же подпись ссылки.
+    LetterConfirmText;
+    /// Шаблон: сколько часов живёт ссылка.
+    LetterConfirmLife;
+    /// У заведённой снова остаётся первый пароль, а первым мог быть чужой:
+    /// тогда войти после подтверждения смог бы и он. Шаблон: `AccountForgot`.
+    LetterConfirmPassword;
+    /// Шаблон: через сколько дней неподтверждённая удалится.
+    LetterConfirmNotYou;
+    /// «У вас уже есть учётная запись» — на регистрацию занятой почтой: страница
+    /// этого не говорит, говорит письмо хозяину почты. Ссылка — `AccountSignIn`.
+    LetterAlreadySubject;
+    LetterAlreadyText;
+    /// Шаблон: `AccountForgot`.
+    LetterAlreadyYou;
+    LetterAlreadyNotYou;
+    /// Сброс пароля.
+    LetterResetSubject;
+    LetterResetText;
+    LetterResetLink;
+    LetterResetLife;
+    LetterResetNotYou;
+    /// «Учётная запись удалена» — уведомление об уничтожении данных (ՀՕ-49-Ն,
+    /// ст. 21, ч. 6); тема — и у удалённой без входа. Ссылки в этих двух нет.
+    LetterDeletedSubject;
+    LetterDeletedText;
+    /// И у удалённой человеком, и у удалённой без входа.
+    LetterKeysWork;
+    LetterDeletedNotYou;
+    /// «Удалим через 30 дней»: без входа почти три года. Шаблон: сколько дней.
+    LetterWarnSubject;
+    /// Шаблон: сколько дней.
+    LetterWarnText;
+    /// Шаблон: `AccountForgot`. Сброс пароля входом не считается, поэтому
+    /// «и войдите».
+    LetterWarnKeep;
+    LetterWarnLet;
+    /// Удалена без входа за три года, после письма «удалим».
+    LetterRemovedText;
+    LetterRemovedNew;
+
     /// Страница «Отзывы и предложения» (задача 114): её пишет сборка рядом
     /// со страницей языка (`release::feedback_path`,
     /// `crates/sw/src/landing.rs`), а ведут на неё подвал каждой страницы

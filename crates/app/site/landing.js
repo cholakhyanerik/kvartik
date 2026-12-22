@@ -608,22 +608,28 @@ if (order) {
   // словами разметки (задача 173), а пока оплата картой закрыта, раздела нет:
   // переводом заказ сюда не ложится.
   const mine = document.querySelector(".mine");
-  const kept = remembered();
   const list = mine.querySelector("ul");
-  for (const one of kept) {
-    const item = described("mine", one);
-    // Атрибутом, а не `hash`: у ссылки из `<template>` документ без адреса,
-    // и `hash` молча не ставится — ссылка вела бы на страницу без заказа.
-    const link = item.querySelector("a");
-    link.setAttribute("href", `${link.getAttribute("href")}#${one.id}`);
-    list.append(item);
-  }
-  const showMine = (open) => {
+  let open = false;
+  const showMine = () => {
+    const kept = remembered();
+    list.replaceChildren(...kept.map((one) => {
+      const item = described("mine", one);
+      // Атрибутом, а не `hash`: у ссылки из `<template>` документ без адреса,
+      // и `hash` молча не ставится — ссылка вела бы на страницу без заказа.
+      const link = item.querySelector("a");
+      link.setAttribute("href", `${link.getAttribute("href")}#${one.id}`);
+      return item;
+    }));
     mine.hidden = kept.length === 0 && !open;
     mine.querySelector("[data-empty]").hidden = kept.length > 0;
     document.querySelector("[data-orders-link]").hidden = mine.hidden;
   };
-  showMine(false);
+  showMine();
+  // Запись заказов сменилась, пока страница открыта, — в другой вкладке
+  // (событие шлёт браузер) или скриптом этой же, — и список её повторяет.
+  addEventListener("storage", ({ key }) => {
+    if (key === null || key === ORDERS_KEY) showMine();
+  });
   fetch("/api/order", { cache: "no-store" })
     .then((answer) => (answer.ok ? answer.json() : null))
     .then((answer) => {
@@ -635,7 +641,8 @@ if (order) {
       document.getElementById("pay-now").hidden = false;
       toPay.hidden = false;
       tally();
-      showMine(true);
+      open = true;
+      showMine();
     })
     .catch(() => {});
   let sending = false;
@@ -667,6 +674,7 @@ if (order) {
       const answer = await response.json().catch(() => ({}));
       if (response.ok && ORDER_ID.test(answer.order) && typeof answer.pay === "string" && answer.pay.startsWith("https://")) {
         remember({ id: answer.order, tin, plan: body.plan, seats: body.seats ?? null });
+        order.dispatchEvent(new CustomEvent("ordered", { detail: answer }));
         location.assign(answer.pay);
         return;
       }
@@ -682,8 +690,11 @@ if (order) {
   // идёт. Без этого заплатить снова можно было бы только после перезагрузки
   // (ревью задачи 147; дефект с 0.0.236). Ушедший заказ — в базе и в
   // «Заказах этого браузера», а новый — новым нажатием.
+  // И список заказов у неё — прежний: пока её не было, он мог смениться.
   addEventListener("pageshow", (event) => {
-    if (!event.persisted || !sending) return;
+    if (!event.persisted) return;
+    showMine();
+    if (!sending) return;
     sending = false;
     pay.disabled = false;
   });
@@ -735,6 +746,7 @@ if (page) {
     }
   };
   let asked = 0;
+  let kept = false;
   const ask = async () => {
     if (document.hidden) {
       document.addEventListener("visibilitychange", ask, { once: true });
@@ -755,7 +767,13 @@ if (page) {
     view(name);
     let again = name === "error" || name === "waiting";
     const one = name === "error" ? null : { id, tin: answer.tin, plan: answer.plan, seats: answer.seats ?? null };
-    if (one !== null) remember(one);
+    // Один раз: заказ, который за время вопросов убрали из записи в другой
+    // вкладке, следующий ответ не вернёт.
+    if (one !== null && !kept) {
+      kept = true;
+      remember(one);
+      page.dispatchEvent(new Event("remembered"));
+    }
     if (name === "paid") {
       if (sound(one)) page.querySelector("[data-what]").replaceChildren(described("what", one));
       const text = typeof answer.key === "string" ? answer.key : null;

@@ -207,6 +207,38 @@ fn the_function_serves_only_the_wasm_and_the_orders() {
     );
 }
 
+/// Настоящих писем (задача 179, сессия 3) не шлёт ни одна проверка: секретов
+/// сервиса писем нет ни у заданий CI, ни в файлах настроек выкладки — их
+/// кладёт человек у Cloudflare, — а проверки сервер писем подменяют
+/// (`tools/deploy/orders/test.mjs`, `letters`). Функция без любого из двух
+/// не шлёт ничего.
+#[test]
+fn no_check_can_send_a_real_letter() {
+    let worker = root("_worker.js");
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files: Vec<PathBuf> = fs::read_dir(repo.join(".github/workflows"))
+        .expect("задания CI")
+        .map(|entry| entry.expect("файл").path())
+        .collect();
+    assert!(files.len() > 2, "{files:?}");
+    files.push(repo.join("tools/deploy/wrangler.toml"));
+    files.push(repo.join("tools/deploy/orders/wrangler.toml"));
+    for name in ["EMAIL_TOKEN", "EMAIL_ACCOUNT"] {
+        assert!(
+            worker.contains(&format!("env.{name}")),
+            "функция не знает секрета {name}: проверка ничего не видит"
+        );
+        for file in &files {
+            let text = fs::read_to_string(file).expect("файл читается");
+            // Слова о секрете в комментарии — не секрет.
+            let given = text
+                .lines()
+                .any(|line| !line.trim_start().starts_with('#') && line.contains(name));
+            assert!(!given, "{}: {name}", file.display());
+        }
+    }
+}
+
 /// Пары «раздел, ключ» → значение из файла настроек wrangler
 /// `tools/deploy/<file>`: `[раздел]` и `[[раздел]]` — заголовки, значение —
 /// строкой без кавычек, как записано. Хватает файлов выкладки: в них только

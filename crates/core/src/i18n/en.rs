@@ -1794,7 +1794,7 @@ macro_rules! en {
     (AccountShowPassword) => { "Show the password" };
     (AccountConsent) => { "I accept the Kvartik privacy policy" };
     (AccountCreate) => { "Create an account" };
-    (AccountSent) => { "We have sent an email to {}. Open its link within {} hours, then sign in. Without confirmation the account will be deleted within {} days." };
+    (AccountSent) => { "We have sent an email to {}. Open its link within {} hours, then sign in. Without confirmation the account will be deleted in {} days." };
     (AccountSpam) => { "No email after a few minutes? Check your spam folder." };
     (AccountLetterAgain) => { "Send the email again" };
     (AccountAgainAbout) => { "We will send the confirmation link once more: at most once a minute and {} times a day." };
@@ -1804,7 +1804,7 @@ macro_rules! en {
     (AccountForgotSent) => { "If there is an account for {}, the email has been sent. Its link works for an hour and only once." };
     (AccountToSignIn) => { "Back to sign-in" };
     (AccountConfirmTitle) => { "Confirm your email" };
-    (AccountConfirmAbout) => { "Did you create an account on kvartik.com and open the link from the email? Confirm your email. If it wasn’t you, close this page: without confirmation the account will be deleted within {} days." };
+    (AccountConfirmAbout) => { "Did you create an account on kvartik.com and open the link from the email? Confirm your email. If it wasn’t you, close this page: without confirmation the account will be deleted in {} days." };
     (AccountConfirm) => { "Confirm my email" };
     (AccountConfirmed) => { "Your email is confirmed. Now sign in." };
     (AccountConfirmDead) => { "This link no longer works: it is good for one use and {} hours. If your email is confirmed, sign in; if not, send the email again." };
@@ -1852,6 +1852,33 @@ macro_rules! en {
     (AccountOrderOut) => { "Sign in to add this order to “{}”: the key and the receipt will open from any device." };
     (AccountOrderIn) => { "This order is in “{}” of your account." };
     (AccountOrderAdd) => { "Add to my account" };
+
+    (LetterHello) => { "Hello!" };
+    (LetterAuto) => { "This email was sent automatically, and replies to it are not read. The seller’s contacts are at the bottom of every page of the Kvartik site." };
+    (LetterConfirmSubject) => { "Kvartik: confirm your email" };
+    (LetterConfirmText) => { "This email address was entered on the Kvartik site for a new buyer account. To sign in, first confirm your email: open the link and press “{}”." };
+    (LetterConfirmLife) => { "The link works for {} hours and only once." };
+    (LetterConfirmPassword) => { "The password is the one set when this email was first registered. If it doesn’t work, or if it wasn’t you who registered first, press “{}” on the sign-in page and set your own." };
+    (LetterConfirmNotYou) => { "If you didn’t create the account, do nothing: without confirmation it will be deleted in {} days." };
+    (LetterAlreadySubject) => { "Kvartik: there is already an account with this email" };
+    (LetterAlreadyText) => { "Someone tried to create an account with this email on the Kvartik site, but there already is one. No new account was created, and the password entered just now does not work: the old one stays." };
+    (LetterAlreadyYou) => { "If it was you, sign in with the old password. If you don’t remember it, press “{}” on the sign-in page." };
+    (LetterAlreadyNotYou) => { "If it wasn’t you, there is nothing you need to do." };
+    (LetterResetSubject) => { "Kvartik: new password" };
+    (LetterResetText) => { "Someone asked to change the password of the account with this email on the Kvartik site. Open the link and set a new one." };
+    (LetterResetLink) => { "Set a new password" };
+    (LetterResetLife) => { "The link works for an hour and only once. After the change you will need to sign in again on all your devices." };
+    (LetterResetNotYou) => { "If it wasn’t you, do nothing: the password will stay the same." };
+    (LetterDeletedSubject) => { "Kvartik: the account has been deleted" };
+    (LetterDeletedText) => { "The account with this email on the Kvartik site was deleted by someone who entered its password. The email and the password have been erased." };
+    (LetterKeysWork) => { "The keys you bought keep working, and the orders stay with the seller without your email." };
+    (LetterDeletedNotYou) => { "If it wasn’t you who deleted it, write to the seller." };
+    (LetterWarnSubject) => { "Kvartik: the account will be deleted in {} days" };
+    (LetterWarnText) => { "Nobody has signed in to the account with this email on the Kvartik site for almost three years. It will be deleted in {} days." };
+    (LetterWarnKeep) => { "If you need it, sign in. If you don’t remember the password, press “{}” on the sign-in page, set a new one and sign in." };
+    (LetterWarnLet) => { "If you don’t need it, do nothing. The keys you bought work without an account, and the orders will stay with the seller without your email." };
+    (LetterRemovedText) => { "Nobody signed in to the account with this email on the Kvartik site for three years, and it has been deleted, as we warned you by email. The email and the password have been erased." };
+    (LetterRemovedNew) => { "If you need an account again, create a new one." };
 
     (FeedbackTitle) => { "Feedback and suggestions" };
     (FeedbackAbout) => { "If you've found a bug or know how to make Kvartik better, please write. The app's author reads every message, and fixes and improvements arrive in the next versions: the app updates itself." };

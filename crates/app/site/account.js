@@ -26,40 +26,78 @@
       return true;
     }
   };
-  // Заказ, открытый из «Моих покупок», страница заказа кладёт в «Заказы этого
-  // браузера» (`landing.js`, `remember`), и после «Выйти» на чужом компьютере
-  // его ключ открыл бы следующий человек (ревью 0.0.303). Поэтому номера,
-  // которых до открытия там не было, помнятся здесь и уходят вместе со входом.
-  // Купленное в этом браузере остаётся, как и без входа.
+  // «Заказы этого браузера» (`landing.js`, `remember`) остаются и после
+  // выхода, и на чужом компьютере их ключи открыл бы следующий человек (ревью
+  // 0.0.303). Поэтому заказы, которые есть в учётной записи, уходят из них
+  // вместе со входом — «Выйти» или конец сессии (решение человека
+  // 2026-12-22): открытые из «Моих покупок», которых до открытия там не было
+  // (`VISITED`, номера), и купленные в этом браузере после входа (`BOUGHT`).
+  // Купленные без входа остаются, и добавленные потом к учётной записи — тоже.
+  // Учётную запись удалили — в браузере остаются все купленные в нём: другого
+  // списка у покупателя уже нет. Поэтому `BOUGHT` живёт и после выхода, а
+  // в нём — только первые знаки номеров, те же, что на странице: доступа
+  // к ключу они не дают.
   const VISITED = "kvartik.visited";
-  const visited = () => {
+  const BOUGHT = "kvartik.bought";
+  const NOTED = 5 * KEPT_ORDERS;
+  const brief = (id) => id.slice(0, 8);
+  const noted = (record) => {
     try {
-      const list = JSON.parse(localStorage.getItem(VISITED) ?? "[]");
-      return Array.isArray(list) ? list.filter((id) => ORDER_ID.test(id)) : [];
+      const list = JSON.parse(localStorage.getItem(record) ?? "[]");
+      return Array.isArray(list) ? list.filter((one) => /^[0-9a-f]{8,32}$/.test(one)) : [];
     } catch {
       return [];
     }
   };
-  const visit = (id, on) => {
+  const note = (record, value, on) => {
     try {
-      const rest = visited().filter((other) => other !== id);
-      localStorage.setItem(VISITED, JSON.stringify(on ? [...rest, id].slice(-KEPT_ORDERS) : rest));
+      const rest = noted(record).filter((other) => other !== value);
+      localStorage.setItem(record, JSON.stringify(on ? [...rest, value].slice(-NOTED) : rest));
     } catch {
       // Хранить запрещено — не запомнился и сам заказ.
     }
   };
-  const mark = (on) => {
+  const boughtHere = (id) => noted(BOUGHT).includes(brief(id));
+  // Уходит ли заказ вместе со входом.
+  const leaves = (id) => noted(VISITED).includes(id) || boughtHere(id);
+  // Заказы этого браузера — новым списком. Своей вкладке браузер о записи не
+  // говорит, и список «Купить» на этой странице узнаёт о ней отсюда.
+  const keep = (list) => {
+    localStorage.setItem(ORDERS_KEY, JSON.stringify(list));
+    dispatchEvent(new StorageEvent("storage", { key: ORDERS_KEY }));
+  };
+  // Удаление учётной записи послано, а чем кончилось, неизвестно (сеть
+  // пропала): «не вошёл» после него — это она удалена, а не конец сессии.
+  const ERASING = "kvartik.erasing";
+  const unsure = () => {
+    try {
+      return localStorage.getItem(ERASING) !== null;
+    } catch {
+      return false;
+    }
+  };
+  const erasing = (on) => {
+    try {
+      if (on) localStorage.setItem(ERASING, "1");
+      else localStorage.removeItem(ERASING);
+    } catch {
+      // Хранить запрещено — хранить было нечего.
+    }
+  };
+  const mark = (on, erased = unsure()) => {
     try {
       if (on) {
         localStorage.setItem(SIGNED, "1");
+        erasing(false);
         return;
       }
-      localStorage.removeItem(SIGNED);
-      const gone = visited();
-      localStorage.removeItem(VISITED);
-      if (gone.length > 0) {
-        localStorage.setItem(ORDERS_KEY, JSON.stringify(remembered().filter((one) => !gone.includes(one.id))));
-      }
+      const gone = erased ? noted(VISITED).filter((id) => !boughtHere(id)) : null;
+      const kept = remembered();
+      const left = kept.filter(({ id }) => (erased ? !gone.includes(id) : !leaves(id)));
+      if (left.length !== kept.length) keep(left);
+      // Отметка — последней: по ней другие вкладки узнают о выходе, и записи
+      // к этому часу уже новые.
+      for (const record of [VISITED, ERASING, ...(erased ? [BOUGHT] : []), SIGNED]) localStorage.removeItem(record);
     } catch {
       // Не запомнилось — страницы спросят функцию.
     }
@@ -131,8 +169,8 @@
     };
     const list = account.querySelector("[data-purchases]");
     // Ко входу: ни покупок, ни почты прежнего вошедшего на странице нет.
-    const out = (said, focus = true) => {
-      mark(false);
+    const out = (said, focus = true, erased = unsure()) => {
+      mark(false, erased);
       list.replaceChildren();
       for (const form of Object.values(forms)) form.reset();
       for (const slot of account.querySelectorAll("strong[data-user]")) slot.textContent = "";
@@ -210,6 +248,8 @@
     // Кому функция уже отказала, второй раз не предлагаются.
     const refused = new Set();
     let missing = [];
+    // Покупки учётной записи — какими их показала страница.
+    let purchases = [];
 
     // Вошёл ли человек, решает функция: `in`, `out` или `error`.
     const open = async (said, focus) => {
@@ -228,6 +268,7 @@
         else slot.textContent = me.answer.email;
       }
       const all = orders.answer.orders.filter((one) => ORDER_ID.test(one?.id));
+      purchases = all;
       list.replaceChildren(...all.map(card));
       account.querySelector("[data-empty]").hidden = all.length > 0;
       const here = new Set(all.map((one) => one.id));
@@ -309,10 +350,19 @@
       if (short(fields.password)) return "password";
       const result = await call("reset/confirm", { token, password: fields.password.value });
       if (result.status !== 200) return refusal(result);
+      erasing(false);
       // Сброс закончил все сессии, и сессию этого браузера — тоже.
       out("reset");
       return null;
     });
+    // Удаление осталось без ответа — есть ли учётная запись, скажет вопрос
+    // о входе: вошёл — есть, 401 — удалена, не ответил и он — неизвестно.
+    const settled = async () => {
+      if (!unsure()) return null;
+      const { status } = await call("me");
+      if (status === 200) erasing(false);
+      return status;
+    };
     // Отказ вошедшему: сессии больше нет — ко входу, иначе — словами формы.
     const inside = (result) => {
       if (result.status !== 401) return refusal(result);
@@ -327,13 +377,35 @@
       return null;
     });
     submits("delete", async (fields) => {
+      const before = unsure();
+      erasing(true);
       const result = await call("delete", { password: fields.password.value });
-      if (result.status !== 200) return inside(result);
-      out(null, false);
+      if (result.status === 401) {
+        // Вход кончился раньше этого запроса, если прошлый не пропал в пути.
+        if (!before) erasing(false);
+        return inside(result);
+      }
+      if (result.status !== 200) {
+        // Функция отказала — учётная запись есть; не ответила — спросить.
+        if (result.status !== 0 && result.status < 500) erasing(false);
+        if ((await settled()) !== 401) return refusal(result);
+      }
+      // Купленное здесь и ушедшее с прошлым выходом — снова в «Заказы этого
+      // браузера»: «Моих покупок» больше нет.
+      const back = purchases.filter(({ id }) => boughtHere(id)).map(({ id, tin, plan, seats }) => ({ id, tin, plan, seats: seats ?? null }));
+      const has = new Set(back.map(({ id }) => id));
+      try {
+        const visited = noted(VISITED);
+        keep([...back, ...remembered().filter(({ id }) => !has.has(id) && !visited.includes(id))].slice(0, KEPT_ORDERS));
+      } catch {
+        // Хранить запрещено — и хранить было нечего.
+      }
+      out(null, false, true);
       view("deleted");
       return null;
     });
     submits("logout", async () => {
+      await settled();
       const result = await call("logout", {});
       if (result.status !== 200) return refusal(result);
       out(null);
@@ -410,6 +482,13 @@
       if (status === 401) mark(false);
       signed(status === 200);
     };
+    // Заказ лёг к учётной записи (`signed` в ответе функции) — в этом браузере
+    // он до конца входа.
+    document.getElementById("order").addEventListener("ordered", ({ detail }) => {
+      if (detail.signed !== true) return;
+      mark(true);
+      note(BOUGHT, brief(detail.order), true);
+    });
     // Отметки нет, а вход мог остаться: браузер стёр хранилище сайта, а cookie
     // живёт. Куда ляжет заказ, решает она, поэтому тот, кто взялся за форму,
     // узнаёт это до оплаты, — а у остальных вопроса функции нет.
@@ -417,6 +496,10 @@
     const start = () => (signedHere() ? ask() : signed(false));
     addEventListener("pageshow", (event) => {
       if (event.persisted) start();
+    });
+    // Вошли или вышли в другой вкладке.
+    addEventListener("storage", ({ key }) => {
+      if (key === null || key === SIGNED) start();
     });
     start();
   }
@@ -435,17 +518,45 @@
     // Помнил ли браузер этот заказ до открытия: `landing.js` запомнит его, как
     // только придёт ответ о заказе, — а этот скрипт выполняется раньше.
     const own = remembered().some((one) => one.id === id);
+    // Вход кончился, и этот заказ ушёл вместе с ним, а `landing.js` запомнит
+    // его с первым ответом о нём: ответ пришёл позже — заказ уходит снова.
+    let ours = false;
+    let gone = false;
+    document.querySelector("article[data-order]").addEventListener("remembered", () => {
+      try {
+        if (gone) keep(remembered().filter((one) => one.id !== id));
+      } catch {
+        // Хранить запрещено — и запоминать было нечего.
+      }
+    });
+    // Вход кончился — здесь, в другой вкладке или пока страница ждала «Назад»
+    // (bfcache). Ушёл ли заказ, говорит сама запись: у удалённой учётной записи
+    // купленный здесь остаётся.
+    const elsewhere = () => {
+      if (ours && !signedHere() && !remembered().some((one) => one.id === id)) gone = true;
+    };
+    addEventListener("storage", ({ key }) => {
+      if (key !== null && key !== SIGNED) return;
+      elsewhere();
+      ask();
+    });
     const ask = async () => {
       if (!ORDER_ID.test(id)) return;
       if (!signedHere()) return show("out");
-      if (!own) visit(id, true);
+      if (!own || noted(VISITED).includes(id)) note(VISITED, id, true);
+      ours = leaves(id);
       const { status, answer } = await call("orders");
       const mine = status === 200 && Array.isArray(answer.orders) && answer.orders.some((one) => one?.id === id);
       // Открыт по своему адресу, а не из «Моих покупок», — остаётся в браузере,
-      // как и без входа. Функция не ответила — уйдёт: чей он, неизвестно.
-      if (!mine && (status === 200 || status === 401)) visit(id, false);
+      // как и без входа. Функция не ответила или вход кончился — уйдёт: чей он,
+      // неизвестно, а до этого открытия его здесь и не было.
+      if (!mine && status === 200) {
+        note(VISITED, id, false);
+        ours = leaves(id);
+      }
       if (status === 401) {
         mark(false);
+        elsewhere();
         return show("out");
       }
       if (status !== 200 || !Array.isArray(answer.orders)) return;
@@ -461,12 +572,15 @@
       if (result.status === 200) return show("in");
       if (result.status === 401) {
         mark(false);
+        elsewhere();
         return show("out");
       }
       problem(block, refusal(result));
     });
     addEventListener("pageshow", (event) => {
-      if (event.persisted) ask();
+      if (!event.persisted) return;
+      elsewhere();
+      ask();
     });
     ask();
   }
