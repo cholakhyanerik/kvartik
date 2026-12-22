@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.303",
+      "date": "2026-12-22",
+      "hy": [
+        "Ծրագրում ոչինչ չի փոխվել։ kvartik.com կայքի տեսքն ու աշխատանքը նույնն են, ինչ 0.0.302 տարբերակում. փոփոխությունները բանալի գնողների սերվերում են։"
+      ],
+      "ru": [
+        "В самой программе ничего не изменилось. Сайт kvartik.com выглядит и работает, как в версии 0.0.302: изменения — на сервере покупки ключей."
+      ],
+      "en": [
+        "Nothing changed in the program itself. The kvartik.com site looks and works as in version 0.0.302: the changes are on the server that sells keys."
+      ]
+    },
+    {
       "version": "0.0.302",
       "date": "2026-12-22",
       "hy": [
@@ -217,7 +230,7 @@
         "Այս տարբերակի փոփոխությունները kvartik.com կայքում են. «Գնել» էջը և վճարային համակարգերի պատկերանշանները յուրաքանչյուր էջի ներքևում։ Ծրագրում ամեն ինչ նույնն է։"
       ],
       "ru": [
-        "Изменения этой версии\u00a0— на сайте kvartik.com: страница «Купить» и логотипы платёжных систем внизу каждой страницы. В программе всё как было."
+        "Изменения этой версии — на сайте kvartik.com: страница «Купить» и логотипы платёжных систем внизу каждой страницы. В программе всё как было."
       ],
       "en": [
         "This version changes the kvartik.com site: the “Buy” page and the payment system logos at the bottom of every page. Nothing has changed in the app."
@@ -269,19 +282,6 @@
       ],
       "en": [
         "If Kvartik is open inside Instagram, Facebook, TikTok or Telegram and you already have data there, the app now first offers to move it with a code, no file needed: “Copy the whole code”, then in Safari or Chrome on the same phone, “Another device” and “Paste”. A backup is still the second way."
-      ]
-    },
-    {
-      "version": "0.0.283",
-      "date": "2026-12-14",
-      "hy": [
-        "Ծրագրում ոչինչ չի փոխվել։"
-      ],
-      "ru": [
-        "В программе ничего не изменилось."
-      ],
-      "en": [
-        "Nothing changed in the app."
       ]
     }
   ]

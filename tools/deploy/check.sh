@@ -317,29 +317,80 @@ check_orders
 # в `_worker.js`). Выключена — `GET /api/account/me` отвечает, как адрес,
 # которого нет: 404 `{"error":"not found"}`; включена — без cookie 401
 # `{"error":"signed out"}`. Другого ответа быть не должно. Включает человек
-# к запуску (`.claude/rules/features/deploy.md`), поэтому годятся оба,
-# а какое — в журнал. Ждёт свежую функцию, как вопросы выше.
+# к запуску (`.claude/rules/features/deploy.md`), а страницы с нею кладёт
+# выкладка по той же настройке (`tools/deploy/accounts.mjs`), — и одно без
+# другого — провал: «Войти» вело бы в никуда, а адреса без страниц никто бы не
+# заметил. Чего ждать, решает папка сборки: есть в ней страница учётной
+# записи — адреса отвечают, нет — нет. Кроме адреса выкладки всем
+# `<хэш>.kvartik.pages.dev` (`PRODUCTION=1` у шага CI): `on` открывает адреса
+# только на своём домене, и там их нет, — а ответили, значит, у выкладки всем
+# стоит `test`: с боевой базой и без правил зоны (ревью 0.0.303). Ждёт свежую
+# функцию, как вопросы выше.
+accounts=0
+[ ! -f "$dist/account/index.html" ] || accounts=1
 check_accounts() {
-  local code body errors=1 until=$(($(date +%s) + 180))
+  local code body want errors=1 until=$(($(date +%s) + 180))
+  local off='404 {"error":"not found"}' on='401 {"error":"signed out"}'
+  want="$off"
+  if [ "$accounts" = 1 ] && [ "${PRODUCTION:-}" != 1 ]; then want="$on"; fi
   while :; do
     code="$(curl -sS -o "$work/account" -w '%{http_code}' -H "Origin: $site" -H 'Sec-Fetch-Site: same-origin' \
       "$site/api/account/me" || true)"
     body="$(cat "$work/account" 2>/dev/null)"
-    case "$code $body" in
-      '404 {"error":"not found"}' | '401 {"error":"signed out"}') break ;;
-    esac
+    [ "$code $body" != "$want" ] || break
     case "$code" in
       000) [ "$errors" -lt 5 ] || break; errors=$((errors + 1)); sleep 3 ;;
       *) [ "$(date +%s)" -lt "$until" ] || break; sleep 3 ;;
     esac
   done
-  case "$code $body" in
-    '404 {"error":"not found"}') echo "$site: учётная запись покупателя выключена" >&2 ;;
-    '401 {"error":"signed out"}') echo "$site: учётная запись покупателя включена" >&2 ;;
-    *) fail "GET /api/account/me: $code «$(head -c 200 "$work/account" 2>/dev/null)», а ждали 404 {\"error\":\"not found\"} (выключена) или 401 {\"error\":\"signed out\"} (включена)" ;;
-  esac
+  if [ "$code $body" = "$want" ]; then
+    case "$accounts ${PRODUCTION:-}" in
+      "0 "*) echo "$site: учётная запись покупателя выключена" >&2 ;;
+      "1 1") echo "$site: учётная запись покупателя включена, а на адресе выкладки закрыта — так и должно быть" >&2 ;;
+      *) echo "$site: учётная запись покупателя включена" >&2 ;;
+    esac
+  elif [ "$accounts" = 1 ] && [ "${PRODUCTION:-}" = 1 ]; then
+    fail "GET /api/account/me на адресе выкладки всем: $code «$(head -c 200 "$work/account" 2>/dev/null)», а ждали $off: у выкладки всем значение ACCOUNTS — ровно «on», а не «test» (.claude/rules/features/deploy.md)"
+  elif [ "$accounts" = 1 ]; then
+    fail "GET /api/account/me: $code «$(head -c 200 "$work/account" 2>/dev/null)», а ждали $on: страницы учётной записи на сайте есть. Значение ACCOUNTS — ровно «on» у выкладки всем и «test» у предпросмотров? (.claude/rules/features/deploy.md)"
+  else
+    fail "GET /api/account/me: $code «$(head -c 200 "$work/account" 2>/dev/null)», а ждали $off: страниц учётной записи на сайте нет. Настройку ACCOUNTS поставили посреди выкладки? Нужна новая выкладка CI (.claude/rules/features/deploy.md)"
+  fi
 }
 check_accounts
+
+# Страница учётной записи своего языка — вместе с «Войти» в меню: включена —
+# 200 и байт в байт собранная, выключена — страница 404 своего языка, как
+# у любого неизвестного адреса, и ни одной ссылки на неё с «Купить»
+# (слово человека 2026-12-22: пока выключена, на сайте ничего нового).
+check_account_pages() {
+  local pair path missing code expected page
+  for pair in "account/ 404.html" "ru/account/ ru/404.html" "en/account/ en/404.html"; do
+    path="${pair% *}"
+    missing="${pair#* }"
+    if [ "$accounts" = 1 ]; then
+      expected=200
+      page="$dist/${path}index.html"
+    else
+      expected=404
+      page="$dist/$missing"
+    fi
+    while :; do
+      code="$(curl -sS --compressed -o "$work/account-page" -w '%{http_code}' \
+        -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' "$site/$path" || true)"
+      if [ "$code" = "$expected" ] && cmp -s "$work/account-page" "$page"; then
+        break
+      fi
+      settling || break
+    done
+    [ "$code" = "$expected" ] || fail "/$path: $code, а ждали $expected"
+    cmp -s "$work/account-page" "$page" || fail "/$path: тело — не ${page#"$dist"/} этой сборки"
+  done
+  if [ "$accounts" = 0 ] && grep -rlE '"/(ru/|en/)?account/"' --include='*.html' "$dist" >&2; then
+    fail "страницы сборки ссылаются на учётную запись, а её страницы нет"
+  fi
+}
+check_account_pages
 
 # Тип по расширению — как его ждут браузер и service worker.
 expected_type() {

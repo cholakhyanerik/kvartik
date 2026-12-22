@@ -13,6 +13,7 @@ paths:
   - "crates/app/tests/tokens.rs"
   - "crates/app/tests/fonts.rs"
   - "crates/sw/src/landing.rs"
+  - "crates/sw/src/landing/**"
   - "tools/fonts.py"
   - "tools/icons.py"
   - "docs/design/**"

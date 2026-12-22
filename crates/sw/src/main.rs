@@ -8,8 +8,8 @@
 //! Папку она берёт из переменной `TRUNK_STAGING_DIR`, адрес программы —
 //! из `TRUNK_PUBLIC_URL`, а остальное — из аргументов:
 //! `kvartik-sw [--root <папка> [--site <папка> --style <папка> --legal <папка>
-//! --calc <пакет> [--ai <пакет> <папка крейта> <папка вывода>]]] [--wasm <пакет>]
-//! <шаблон sw.js>`.
+//! --calc <пакет> --accounts <папка вывода> [--ai <пакет> <папка крейта>
+//! <папка вывода>]]] [--wasm <пакет>] <шаблон sw.js>`.
 //!
 //! Программа живёт в папке сайта — `/app/`, `public_url` в `Trunk.toml`, —
 //! а корень отдан лендингу (задача 65). Trunk кладёт всё собранное в корень
@@ -23,7 +23,11 @@
 //! стили и скрипт — из `--site`, оформление окна, на котором он стоит, — из
 //! `--style`, текст — из таблицы строк ядра, юридические тексты — из
 //! утверждённых файлов в `--legal` (задача 32, `legal.rs`), а wasm
-//! калькулятора — из пакета `--calc` (`wasm::calculator`). С `--ai` рядом,
+//! калькулятора — из пакета `--calc` (`wasm::calculator`). В папку
+//! `--accounts` рядом ложится накладка с учётной записью покупателя (задача
+//! 179, `landing/account.rs`): страницы, которые с ней другие, — в самом
+//! сайте о ней ничего нет, а кладёт накладку на него выкладка, когда учётная
+//! запись включена (`tools/deploy/accounts.mjs`). С `--ai` рядом,
 //! в свою папку, ложится сайт рамки ИИ-помощника — своё происхождение
 //! `ai.kvartik.com` и свой проект Pages (задача 111, `frame.rs`): его
 //! файлов нет ни в сайте программы, ни в `sw.js`.
@@ -97,6 +101,7 @@ fn run() -> Result<String, String> {
     let app = app_folder(&public_url)?;
     let (mut root, mut package, mut template_path) = (None, None, None);
     let (mut site, mut style, mut legal, mut calc) = (None, None, None, None);
+    let mut accounts = None;
     let mut ai = None;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -122,6 +127,12 @@ fn run() -> Result<String, String> {
                 ))
             }
             "--calc" => calc = Some(args.next().ok_or("после --calc ожидалось имя пакета")?),
+            "--accounts" => {
+                accounts = Some(PathBuf::from(
+                    args.next()
+                        .ok_or("после --accounts ожидалась папка вывода")?,
+                ))
+            }
             "--ai" => {
                 let package = args.next().ok_or("после --ai ожидалось имя пакета")?;
                 let dir = PathBuf::from(
@@ -146,14 +157,15 @@ fn run() -> Result<String, String> {
     // некуда, без оформления окна он не соберётся, а без калькулятора
     // (задача 34) и юридических текстов (задача 32) его страница обещала бы
     // то, чего нет.
-    let landing = match (&root, &site, &style, &legal, &calc) {
-        (Some(_), Some(site), Some(style), Some(legal), Some(calc)) => {
-            Some((site, style, legal, calc))
+    let landing = match (&root, &site, &style, &legal, &calc, &accounts) {
+        (Some(_), Some(site), Some(style), Some(legal), Some(calc), Some(accounts)) => {
+            Some((site, style, legal, calc, accounts))
         }
-        (_, None, None, None, None) => None,
+        (_, None, None, None, None, None) => None,
         _ => {
             return Err(
-                "--site, --style, --legal и --calc идут вместе и только с --root".to_owned(),
+                "--site, --style, --legal, --calc и --accounts идут вместе и только с --root"
+                    .to_owned(),
             );
         }
     };
@@ -162,7 +174,7 @@ fn run() -> Result<String, String> {
     }
     let mut crates = BTreeSet::new();
     let site = match landing {
-        Some((site, style, legal, calc)) => {
+        Some((site, style, legal, calc, accounts)) => {
             let calculator = wasm::calculator(calc, &staging)?;
             crates.extend(calculator.crates);
             let calc = landing::Calc {
@@ -171,7 +183,7 @@ fn run() -> Result<String, String> {
             };
             format!(
                 ", {}",
-                landing::write(&staging, site, style, legal, &public_url, &calc)?
+                landing::write(&staging, site, style, legal, &public_url, &calc, accounts)?
             )
         }
         None => String::new(),

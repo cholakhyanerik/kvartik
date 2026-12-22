@@ -257,6 +257,15 @@ jobs:
           path: crates/app/dist-ai
           if-no-files-found: error
           retention-days: 1
+      # И накладка с учётной записью покупателя (задача 179): страницы сайта,
+      # которые с ней другие. На сайт её кладёт задание выкладки — и только
+      # когда учётная запись включена (`tools/deploy/accounts.mjs`).
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dist-accounts
+          path: crates/app/dist-accounts
+          if-no-files-found: error
+          retention-days: 1
 
   # Выкладка на Cloudflare Pages — только после зелёной проверки и только
   # тем, что она собрала (задача 50). Push в main — сайт всем; pull request
@@ -297,6 +306,10 @@ jobs:
         with:
           name: dist-ai
           path: dist-ai
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dist-accounts
+          path: dist-accounts
 
       # wrangler и всё его дерево — из замка `tools/deploy/package-lock.json`,
       # каждый пакет со своей суммой. Скрипты установки не запускаются:
@@ -342,6 +355,20 @@ jobs:
           WRANGLER_SEND_ERROR_REPORTS: "false"
         run: node_modules/.bin/wrangler d1 migrations apply ORDERS --remote --env preview
 
+      # Учётная запись покупателя (задача 179) — включена ли она у этого
+      # окружения, говорит одна настройка Cloudflare, `ACCOUNTS`: есть она —
+      # на сайт ложится накладка со страницами учётной записи, нет — сайт
+      # остаётся байт в байт собранным (шапка `tools/deploy/accounts.mjs`).
+      # У предпросмотров настройка своя, поэтому и папка своя: сайту всем
+      # достаётся чистая.
+      - name: Учётная запись покупателя предпросмотра
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cp -r dist dist-preview
+          node tools/deploy/accounts.mjs lay preview dist-preview dist-accounts
+
       - name: Выкладка предпросмотра
         id: preview
         env:
@@ -351,14 +378,14 @@ jobs:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           [ "$BRANCH" != main ] || { echo "ветка pull request — main: его выкладка стала бы сайтом всем"; exit 1; }
-          url="$(bash tools/deploy/deploy.sh "$BRANCH" dist "$COMMIT")"
+          url="$(bash tools/deploy/deploy.sh "$BRANCH" dist-preview "$COMMIT")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Предпросмотр: $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Проверка предпросмотра
         env:
           URL: ${{ steps.preview.outputs.url }}
-        run: bash tools/deploy/check.sh "$URL" dist
+        run: bash tools/deploy/check.sh "$URL" dist-preview
 
       # Рамка ИИ-помощника (задача 111) — своим проектом Pages `kvartik-ai`
       # той же веткой: окно предпросмотра `<ветка>.kvartik.pages.dev`
@@ -384,6 +411,15 @@ jobs:
         env:
           URL: ${{ steps.preview_ai.outputs.url }}
         run: bash tools/deploy/check-ai.sh "$URL" dist-ai
+
+      # Учётная запись покупателя у выкладки всем — до артефакта `site`: ниже
+      # выкладывается, проверяется и достаётся выкладке курсов одна папка.
+      - name: Учётная запись покупателя
+        if: github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node tools/deploy/accounts.mjs lay production dist dist-accounts
 
       # Сайт, который сейчас уйдёт всем, — выкладке курсов по расписанию
       # (`rates.yml`): она выкладывает ровно его с новыми курсами, без
@@ -474,6 +510,9 @@ jobs:
         if: github.event_name == 'push'
         env:
           URL: ${{ steps.site.outputs.url }}
+          # Адрес выкладки всем: учётной записи покупателя на нём нет и тогда,
+          # когда она включена (`check_accounts`).
+          PRODUCTION: "1"
         run: bash tools/deploy/check.sh "$URL" dist
 
       # Worker сверки заказов `kvartik-orders` (задача 90) — после проверки

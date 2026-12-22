@@ -171,6 +171,18 @@ jobs:
         if: steps.rates.outputs.same != '1'
         run: node tools/deploy/same.mjs "$SITE_URL" site/dist crates/app/public/root
 
+      # Настройку `ACCOUNTS` (учётная запись покупателя, задача 179) могли
+      # поставить или снять после прошлой выкладки CI: секрет начинает
+      # действовать с ближайшей выкладки — и с этой, — а страницы здесь
+      # прежние. Адреса без страниц или страницы без адресов людям не уходят:
+      # тогда сначала выкладка CI (шапка `tools/deploy/accounts.mjs`).
+      - name: Учётная запись — та же, что у страниц
+        if: steps.rates.outputs.same != '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node tools/deploy/accounts.mjs same production site/dist
+
       - if: steps.rates.outputs.same != '1'
         run: npm ci --ignore-scripts
         working-directory: tools/deploy

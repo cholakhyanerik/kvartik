@@ -41,8 +41,10 @@ function d1(db) {
     all: async () => ({ success: true, results: db.prepare(sql).all(...args), meta: {} }),
     run: async () => {
       const before = total();
-      db.prepare(sql).run(...args);
-      return { success: true, results: [], meta: { changes: total() - before } };
+      // Строки `SELECT` и `RETURNING` D1 отдаёт и у `run`, и в пачке (docs
+      // Cloudflare, D1, «Return objects», 2026-12-22).
+      const results = db.prepare(sql).all(...args);
+      return { success: true, results, meta: { changes: total() - before } };
     },
   });
   return {
@@ -1246,6 +1248,81 @@ function sessionOf(response) {
   return /^__Host-kv_session=([A-Za-z0-9_-]{43});/.exec(cookie)?.[1] ?? null;
 }
 
+/// Сервер учётной записи для собранных страниц (`tools/browser/account.mjs`):
+/// функция сайта `workerFile` на базе в памяти, со шлюзом-подменой и письмами
+/// в списке. `visitor()` — новый посетитель: функция «запрос страницы → ответ
+/// сайта» со своей сессией; cookie держит эта сторона, как держал бы браузер:
+/// протокол DevTools, которым подменяются ответы, её не хранит. `close()`
+/// возвращает `fetch` и убирает копию функции.
+export async function accountSite(workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-account-site-"));
+  const copy = path.join(work, "worker.mjs");
+  fs.copyFileSync(workerFile, copy);
+  const worker = (await import(pathToFileURL(copy).href)).default;
+  const { raw, d1: db } = await database();
+  const bank = gateway();
+  bank.state.register = () => ({ errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/pay" });
+  const outbox = [];
+  const env = {
+    ORDERS: db, EPG_URL: EPG, EPG_USER: "test-user", EPG_PASSWORD: "не-настоящий-пароль", ACCOUNTS: "test", OUTBOX: outbox,
+  };
+  const native = globalThis.fetch;
+  globalThis.fetch = (url, init) => ([EPG, VCR].some((own) => String(url).startsWith(own)) ? bank.fetch(url, init) : native(url, init));
+  const after = [];
+  const ctx = { waitUntil: (promise) => after.push(promise) };
+  const settled = async () => { while (after.length > 0) await after.shift(); };
+  const visitor = () => {
+    let session = null;
+    return async (request) => {
+      const headers = new Headers(request.headers);
+      if (session !== null) headers.set("Cookie", `__Host-kv_session=${session}`);
+      const response = await worker.fetch(new Request(request, { headers }), env, ctx);
+      if (response.headers.has("Set-Cookie")) session = sessionOf(response);
+      return response;
+    };
+  };
+  const other = "other-account";
+  raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
+    VALUES (?1, 'other@example.com', 'AA==', 'AA==', 'scrypt:16384:8:5:32', 'hy', '2026-11-22', ?2, ?2)`).run(other, Date.now());
+  let made = 0;
+  return {
+    visitor,
+    letter: async (kind, to) => {
+      await settled();
+      return outbox.filter((one) => one.kind === kind && one.to === to).at(-1)?.link ?? null;
+    },
+    confirmed: async (email) => {
+      await settled();
+      return (raw.prepare("SELECT confirmed FROM accounts WHERE email = ?1").get(email)?.confirmed ?? null) !== null;
+    },
+    order: async ({ plan, seats, tin, paid, email }, { key, receipt }) => {
+      // Прежние заказы — на два часа в прошлое: предел частоты считает
+      // последние минуты, а проверке он не нужен.
+      raw.exec("UPDATE orders SET created = created - 7200000");
+      const response = await worker.fetch(new Request(`${ORIGIN}/api/order`, {
+        method: "POST", body: JSON.stringify({ tin, plan, lang: "ru", terms: TERMS, ...(seats === null ? {} : { seats }) }),
+        headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json" },
+      }), env, ctx);
+      const { order } = await response.json();
+      const now = Date.now();
+      made += 1;
+      raw.prepare("UPDATE orders SET created = ?2 WHERE id = ?1").run(order, now + made);
+      if (paid) {
+        raw.prepare(`UPDATE orders SET state = 'paid', paid = ?2, checked = ?2, license = ?3, key_by = 'test', key_issued = '2026-12-22',
+          key_until = '2027-12-21', receipt = 'issued', receipt_url = ?4 WHERE id = ?1`).run(order, now, key, receipt);
+      }
+      if (email !== undefined) raw.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)").run(order, other, now);
+      return order;
+    },
+    close: async () => {
+      await settled();
+      globalThis.fetch = native;
+      raw.close();
+      fs.rmSync(work, { recursive: true, force: true });
+    },
+  };
+}
+
 export async function accounts(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-accounts-"));
   const copy = path.join(work, "worker.mjs");
@@ -1307,9 +1384,14 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
   try {
     checks.check("учётная запись: редакция политики из docs/legal/privacy.ru.md прочитана", /^\d{4}-\d\d-\d\d$/.test(PRIVACY), PRIVACY);
     // Сколько стоит один хэш на этой машине: время ответов сравнивается с ним.
-    const hashStart = performance.now();
-    await site.hashed(strong);
-    const hashMs = performance.now() - hashStart;
+    // Лучший из трёх: первый на занятой машине бывал вдвое дольше следующих,
+    // и сравнение краснело без причины (2026-12-22).
+    let hashMs = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const hashStart = performance.now();
+      await site.hashed(strong);
+      hashMs = Math.min(hashMs, performance.now() - hashStart);
+    }
     checks.check("учётная запись: хэш пароля — scrypt N=2^14, r=8, p=5, соль 16 байт — заметная работа",
       hashMs > 20, `${hashMs.toFixed(0)} мс`);
 
@@ -1388,7 +1470,28 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       storedToken?.id === createHash("sha256").update(confirmToken).digest("hex") && storedToken.id !== confirmToken
         && storedToken.until - storedToken.created === 24 * 3600_000, JSON.stringify(storedToken));
 
-    // Занятая почта — тот же ответ, без второй записи, письмо «уже есть».
+    // Занятая, но не подтверждённая почта — тот же ответ, без второй записи,
+    // и снова ссылка подтверждения: её обещает страница, а без неё не войти
+    // (ревью 0.0.303). Пароль — первый: его не подменит и чужая регистрация.
+    // Предел писем — общий с «подтвердите снова».
+    olderLetters();
+    const unconfirmedAgain = await register("buyer.one@example.com", "другой-пароль-2", "en");
+    await register("buyer.one@example.com", "другой-пароль-2", "en");
+    const anew = letters("confirm").at(-1);
+    checks.check("учётная запись: регистрация занятой, но не подтверждённой почтой — тот же ответ, пароль прежний, снова ссылка подтверждения, не чаще раза в минуту",
+      unconfirmedAgain.status === registered.status && unconfirmedAgain.body === registered.body && count("accounts") === 1
+        && one("SELECT hash FROM accounts").hash === account.hash && letters("already").length === 0 && letters("confirm").length === 2
+        && anew.link.startsWith(`${ORIGIN}/en/account/#confirm=`) && linkToken(anew, "confirm") !== confirmToken
+        && one("SELECT count(*) AS n FROM tokens WHERE id = ?1 AND kind = 'confirm'", createHash("sha256").update(linkToken(anew, "confirm")).digest("hex")).n === 1,
+      `${unconfirmedAgain.status} ${unconfirmedAgain.body}; «already» ${letters("already").length}, «confirm» ${letters("confirm").length}`);
+    // Дальше — как после первой регистрации: лишние ссылка и письмо убраны.
+    raw.prepare("DELETE FROM tokens WHERE id != ?1").run(storedToken.id);
+    raw.exec("DELETE FROM letters WHERE rowid NOT IN (SELECT min(rowid) FROM letters)");
+    outbox.length = 1;
+
+    // Занятая и подтверждённая — тот же ответ, без второй записи, письмо «уже
+    // есть».
+    raw.prepare("UPDATE accounts SET confirmed = ?1").run(Date.now());
     const again = await register("buyer.one@example.com", "другой-пароль-2", "en");
     checks.check("учётная запись: регистрация занятой почтой — тот же ответ, учётная запись прежняя, письмо «у вас уже есть»",
       again.status === registered.status && again.body === registered.body && count("accounts") === 1
@@ -1401,6 +1504,7 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
     checks.check("учётная запись: письмо «у вас уже есть» — на языке страницы и не чаще раза в минуту",
       alreadyInMinute === 1 && letters("already").length === 2 && letters("already")[0].lang === "en"
         && letters("already")[0].link === `${ORIGIN}/en/account/`, `${alreadyInMinute} ${JSON.stringify(letters("already"))}`);
+    raw.exec("UPDATE accounts SET confirmed = NULL");
 
     // Отказы регистрации — до базы.
     const attemptsBefore = count("attempts");
@@ -1441,11 +1545,140 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       `${exactly10.status} ${onlyName.status}`);
     raw.exec("DELETE FROM accounts WHERE email IN ('ten@example.com', 'name-leak@example.com')");
 
-    // Вход до подтверждения, сессия и cookie.
+    // Вход до подтверждения почты — неотличим от неверного пароля (решение
+    // человека 2026-12-22): тот же код, слово и заголовки, те же вопросы
+    // к базе в том же порядке, тот же хэш, тот же счёт неудач.
+    const failuresOf = (email) => one("SELECT count, until FROM failures WHERE who = ?1", createHash("sha256").update(email).digest("hex"));
+    const plainPrepare = db.prepare;
+    const watched = async (email, password) => {
+      const times = [];
+      let seen = null;
+      for (let i = 0; i < 3; i++) {
+        raw.exec("DELETE FROM failures");
+        const asked = [];
+        db.prepare = (sql) => { asked.push(sql); return plainPrepare(sql); };
+        const start = performance.now();
+        const response = await call("login", { body: { email, password } });
+        times.push(performance.now() - start);
+        db.prepare = plainPrepare;
+        seen = JSON.stringify([response.status, await response.text(), [...response.headers].sort(), asked,
+          failuresOf(email.trim().toLowerCase())]);
+      }
+      return { seen, ms: Math.min(...times) };
+    };
+    const early = await watched("BUYER.ONE@example.com ", strong);
+    const earlyWrong = await watched("buyer.one@example.com", "не-тот-пароль");
+    const earlyNobody = await watched("nobody@example.com", strong);
+    checks.check("учётная запись: вход до подтверждения почты — как неверный пароль и как почта без учётной записи: код, слово, заголовки, вопросы к базе, счёт неудач",
+      early.seen === earlyWrong.seen && early.seen === earlyNobody.seen && early.seen.startsWith(`[401,"{\\"error\\":\\"wrong\\"}"`)
+        && early.seen.endsWith(`{"count":1,"until":0}]`) && !early.seen.toLowerCase().includes("set-cookie")
+        && count("sessions") === 0 && one("SELECT seen FROM accounts").seen === null,
+      `${early.seen}\n${earlyWrong.seen}\n${earlyNobody.seen}`);
+    checks.check("учётная запись: вход до подтверждения почты — за то же время: хэш один и у верного пароля, и у неверного",
+      early.ms > hashMs * 0.5 && Math.abs(early.ms - earlyWrong.ms) < hashMs * 0.7,
+      `верный ${early.ms.toFixed(0)} мс, неверный ${earlyWrong.ms.toFixed(0)} мс, без записи ${earlyNobody.ms.toFixed(0)} мс, хэш ${hashMs.toFixed(0)} мс`);
+    raw.exec("DELETE FROM failures");
+    const earlyFive = [];
+    for (let i = 0; i < 6; i++) earlyFive.push((await signIn("buyer.one@example.com")).status);
+    checks.check("учётная запись: до подтверждения и верный пароль копит неудачи — после пяти пауза, как у неверного",
+      earlyFive.join() === "401,401,401,401,401,429", earlyFive.join());
+    raw.exec("DELETE FROM failures; DELETE FROM attempts");
+
+    // Сессии у неподтверждённой нет, а появись она в базе — она не вход: ни
+    // «кто я», ни заказ к учётной записи, ни прежний заказ по номеру.
+    bank.state.register = () => ({
+      errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/epg/merchants/kvartik_com/payment_hy.html",
+    });
+    const orderBody = { tin: TIN, plan: "standard", lang: "hy", terms: TERMS };
+    const orderRequest = (cookieToken) => worker.fetch(new Request(`${ORIGIN}/api/order`, {
+      method: "POST", body: JSON.stringify(orderBody),
+      headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json",
+        ...(cookieToken ? { Cookie: `__Host-kv_session=${cookieToken}` } : {}) },
+    }), env, ctx);
+    const forged = "f".repeat(43);
+    raw.prepare("INSERT INTO sessions (id, account, created, until) VALUES (?1, ?2, ?3, ?4)")
+      .run(createHash("sha256").update(forged).digest("hex"), account.id, Date.now(), Date.now() + 3600_000);
+    const anonymous = await (await orderRequest(null)).json();
+    const forgedOrder = await (await orderRequest(forged)).json();
+    const unconfirmedMe = await json(await call("me", { method: "GET", cookie: forged }));
+    const unconfirmedAttach = await json(await call("attach", { cookie: forged, body: { order: anonymous.order } }));
+    checks.check("учётная запись: прежний заказ по номеру — только с подтверждённой почтой: сессия неподтверждённой — не вход",
+      unconfirmedMe.status === 401 && unconfirmedAttach.status === 401 && unconfirmedAttach.body === `{"error":"signed out"}`
+        && typeof forgedOrder.order === "string" && count("account_orders") === 0,
+      `${unconfirmedMe.status} ${unconfirmedAttach.body} ${count("account_orders")}`);
+    raw.exec("DELETE FROM sessions");
+    raw.prepare("DELETE FROM orders WHERE id = ?1").run(forgedOrder.order);
+
+    // «Подтвердите» снова — без входа, по почте: один ответ для любой почты,
+    // а письмо — только неподтверждённой и в пределе её писем.
+    const again1 = (email, lang = "en") => call("confirm/again", { body: { email, lang } });
+    olderLetters();
+    const lettersBefore = outbox.length;
+    const firstAgain = await json(await again1("Buyer.One@Example.com "));
+    const afterAnswer = after.length > 0 && outbox.length === lettersBefore;
+    await settled();
+    const againLetter = letters("confirm", "buyer.one@example.com").at(-1);
+    const tooSoon = await json(await again1("buyer.one@example.com"));
+    const unknownAgain = await json(await again1("nobody@example.com"));
+    await settled();
+    checks.check("учётная запись: «подтвердите» снова — без входа, по почте: письмо на языке страницы, после ответа",
+      firstAgain.status === 200 && firstAgain.body === `{"sent":true}` && firstAgain.cookie === null && afterAnswer
+        && letters("confirm", "buyer.one@example.com").length === 2 && againLetter.lang === "en"
+        && againLetter.link.startsWith(`${ORIGIN}/en/account/#confirm=`) && linkToken(againLetter, "confirm") !== confirmToken,
+      `${firstAgain.status} ${firstAgain.body} ${afterAnswer} ${JSON.stringify(againLetter)}`);
+    checks.check("учётная запись: «подтвердите» снова — тот же ответ и раньше минуты, и чужой почте; письма при этом нет",
+      [tooSoon, unknownAgain].every((got) => got.status === firstAgain.status && got.body === firstAgain.body && got.cookie === null)
+        && letters("confirm").filter((one) => one.to !== "ten@example.com" && one.to !== "name-leak@example.com").length === 2
+        && letters("confirm", "nobody@example.com").length === 0,
+      `${JSON.stringify(tooSoon)} ${JSON.stringify(unknownAgain)}`);
+    for (let i = 0; i < 4; i++) {
+      olderLetters();
+      await again1("buyer.one@example.com");
+      await settled();
+    }
+    olderLetters();
+    const sixth = await json(await again1("buyer.one@example.com"));
+    await settled();
+    const confirmLetters = one("SELECT count(*) AS n FROM letters WHERE kind = 'confirm' AND account = ?1", account.id).n;
+    checks.check("учётная запись: писем «подтвердите» — не больше пяти в сутки, а ответ тот же",
+      sixth.status === 200 && sixth.body === firstAgain.body && confirmLetters === 5 && letters("confirm", "buyer.one@example.com").length === 5,
+      `${sixth.status}; писем за сутки ${confirmLetters}`);
+    const wrongAgain = [];
+    for (const [label, options, code, error] of [
+      ["не почта", { body: { email: "buyer.example.com", lang: "ru" } }, 400, "email"],
+      ["без языка", { body: { email: "buyer.one@example.com" } }, 400, "lang"],
+      ["поддомен", { body: { email: "buyer.one@example.com", lang: "ru" }, headers: { "Sec-Fetch-Site": "same-site", Origin: "https://ai.kvartik.example" } }, 403, "cross-site"],
+      ["GET", { method: "GET" }, 405, "method"],
+    ]) {
+      const got = await json(await call("confirm/again", options));
+      if (got.status !== code || JSON.parse(got.body).error !== error) wrongAgain.push(`${label}: ${got.status} ${got.body}`);
+    }
+    // Предел сайта — общий с регистрацией: писем по чужой просьбе — 30 за
+    // 10 минут на обе.
+    raw.exec("DELETE FROM attempts");
+    const crowd = raw.prepare("INSERT INTO attempts (kind, at) VALUES ('register', ?1)");
+    for (let i = 0; i < 29; i++) crowd.run(Date.now());
+    const lastAllowed = await json(await again1("nobody@example.com"));
+    const againBusy = await json(await again1("nobody@example.com"));
+    const registerBusy = await json(await call("register", { body: { email: "crowd@example.com", password: strong, lang: "ru", privacy: PRIVACY } }));
+    await settled();
+    raw.exec("DELETE FROM attempts");
+    checks.check("учётная запись: «подтвердите» снова — отказы словом, а предел сайта один с регистрацией: 30 за 10 минут на обе",
+      wrongAgain.length === 0 && lastAllowed.status === 200 && againBusy.status === 429 && againBusy.body === `{"error":"busy"}`
+        && registerBusy.status === 429 && one("SELECT count(*) AS n FROM accounts WHERE email = 'crowd@example.com'").n === 0,
+      `${wrongAgain.join("; ")} ${lastAllowed.status} ${againBusy.status} ${registerBusy.status}`);
+    const firstToken = confirmToken;
+    const ok = await json(await call("confirm", { body: { token: firstToken } }));
+    const twice = await json(await call("confirm", { body: { token: firstToken } }));
+
+    // Вход подтверждённой, сессия и cookie.
     const first = await signIn("BUYER.ONE@example.com ");
     const cookie = first.cookie ?? "";
-    checks.check("учётная запись: вход до подтверждения — можно; почта — без учёта регистра",
-      first.status === 200 && first.body === `{"signed":true,"confirmed":false}` && first.token !== null, `${first.status} ${first.body}`);
+    checks.check("учётная запись: ссылка подтверждения — почта подтверждена, и вход открыт; второй раз та же ссылка — отказ",
+      ok.status === 200 && ok.body === `{"confirmed":true}` && ok.cookie === null && twice.status === 400 && twice.body === `{"error":"token"}`
+        && first.status === 200 && first.token !== null, `${ok.body} ${twice.body} ${first.status} ${first.body}`);
+    checks.check("учётная запись: вход после подтверждения; почта — без учёта регистра",
+      first.status === 200 && first.body === `{"signed":true}` && first.token !== null, `${first.status} ${first.body}`);
     checks.check("учётная запись: cookie — __Host-, Secure, HttpOnly, SameSite=Lax, Path=/, 30 дней, без Domain",
       /^__Host-kv_session=[A-Za-z0-9_-]{43}; /.test(cookie) && cookie.includes("; Path=/;") && cookie.includes("; Secure")
         && cookie.includes("; HttpOnly") && cookie.includes("; SameSite=Lax") && cookie.includes(`; Max-Age=${30 * 24 * 3600}`)
@@ -1455,8 +1688,8 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       session?.id === createHash("sha256").update(first.token).digest("hex") && session.until - session.created === 30 * 24 * 3600_000
         && one("SELECT seen FROM accounts").seen === session.created, JSON.stringify(session));
     const meBefore = await json(await call("me", { method: "GET", cookie: first.token }));
-    checks.check("учётная запись: «кто я» — почта и не подтверждена",
-      meBefore.status === 200 && meBefore.body === `{"email":"buyer.one@example.com","confirmed":false}`, meBefore.body);
+    checks.check("учётная запись: «кто я» — почта вошедшего",
+      meBefore.status === 200 && meBefore.body === `{"email":"buyer.one@example.com"}`, meBefore.body);
     const strangers = [
       ["без cookie", await call("me", { method: "GET" })],
       ["чужой токен", await call("me", { method: "GET", cookie: "b".repeat(43) })],
@@ -1469,54 +1702,17 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       if (got.status !== (label === "с поддомена" ? 403 : 401)) wrongStrangers.push(`${label}: ${got.status} ${got.body}`);
     }
     checks.check("учётная запись: без своей сессии и с поддомена — «кто я» не отвечает", wrongStrangers.length === 0, wrongStrangers.join("; "));
-
-    // Привязка заказа и подтверждение почты.
-    bank.state.register = () => ({
-      errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/epg/merchants/kvartik_com/payment_hy.html",
-    });
-    const orderBody = { tin: TIN, plan: "standard", lang: "hy", terms: TERMS };
-    const orderRequest = (cookieToken) => worker.fetch(new Request(`${ORIGIN}/api/order`, {
-      method: "POST", body: JSON.stringify(orderBody),
-      headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json",
-        ...(cookieToken ? { Cookie: `__Host-kv_session=${cookieToken}` } : {}) },
-    }), env, ctx);
-    const anonymous = await (await orderRequest(null)).json();
-    const unconfirmedAttach = await json(await call("attach", { cookie: first.token, body: { order: anonymous.order } }));
-    checks.check("учётная запись: прежний заказ по номеру — только с подтверждённой почтой",
-      unconfirmedAttach.status === 403 && unconfirmedAttach.body === `{"error":"unconfirmed"}` && count("account_orders") === 0,
-      unconfirmedAttach.body);
-    const firstAgain = await json(await call("confirm/again", { cookie: first.token }));
-    const tooSoon = await json(await call("confirm/again", { cookie: first.token }));
-    olderLetters();
-    const resent = await json(await call("confirm/again", { cookie: first.token }));
-    checks.check("учётная запись: «подтвердите» снова — новое письмо, но не чаще раза в минуту",
-      firstAgain.status === 200 && tooSoon.status === 429 && tooSoon.body === `{"error":"busy"}` && resent.status === 200
-        && letters("confirm", "buyer.one@example.com").length === 3,
-      `${firstAgain.status} ${tooSoon.status} ${resent.status} ${letters("confirm").length}`);
-    for (let i = 0; i < 4; i++) {
-      olderLetters();
-      await call("confirm/again", { cookie: first.token });
-    }
-    olderLetters();
-    const sixth = await json(await call("confirm/again", { cookie: first.token }));
-    const confirmLetters = one("SELECT count(*) AS n FROM letters WHERE kind = 'confirm'").n;
-    checks.check("учётная запись: писем «подтвердите» — не больше пяти в сутки",
-      sixth.status === 429 && confirmLetters === 5 && letters("confirm", "buyer.one@example.com").length === 5,
-      `${sixth.status}; писем за сутки ${confirmLetters}`);
-    const firstToken = confirmToken;
-    const ok = await json(await call("confirm", { body: { token: firstToken } }));
-    const twice = await json(await call("confirm", { body: { token: firstToken } }));
-    const meAfter = await json(await call("me", { method: "GET", cookie: first.token }));
-    checks.check("учётная запись: ссылка подтверждения — почта подтверждена; второй раз та же ссылка — отказ",
-      ok.status === 200 && ok.body === `{"confirmed":true}` && twice.status === 400 && twice.body === `{"error":"token"}`
-        && meAfter.body === `{"email":"buyer.one@example.com","confirmed":true}`, `${ok.body} ${twice.body} ${meAfter.body}`);
-    const confirmedAgain = await json(await call("confirm/again", { cookie: first.token }));
+    raw.exec("DELETE FROM letters WHERE kind = 'confirm'");
+    const confirmLettersBefore = letters("confirm").length;
+    const confirmedAgain = await json(await again1("buyer.one@example.com"));
+    await settled();
     raw.exec("UPDATE tokens SET until = 0 WHERE kind = 'confirm'");
-    const expiredConfirm = await json(await call("confirm", { body: { token: linkToken(letters("confirm").at(-1), "confirm") } }));
+    const expiredConfirm = await json(await call("confirm", { body: { token: linkToken(letters("confirm", "buyer.one@example.com").at(-1), "confirm") } }));
     const garbage = await json(await call("confirm", { body: { token: "не-токен" } }));
-    checks.check("учётная запись: подтверждённой — «подтвердите» не шлётся; истёкшая и не та ссылка — отказ",
-      confirmedAgain.status === 409 && expiredConfirm.status === 400 && garbage.status === 400,
-      `${confirmedAgain.status} ${expiredConfirm.status} ${garbage.status}`);
+    checks.check("учётная запись: подтверждённой — «подтвердите» не шлётся, а ответ тот же; истёкшая и не та ссылка — отказ",
+      confirmedAgain.status === 200 && confirmedAgain.body === firstAgain.body && letters("confirm").length === confirmLettersBefore
+        && expiredConfirm.status === 400 && garbage.status === 400,
+      `${confirmedAgain.status} ${confirmedAgain.body} ${letters("confirm").length - confirmLettersBefore} ${expiredConfirm.status} ${garbage.status}`);
 
     // Заказы учётной записи.
     const mine = await (await orderRequest(first.token)).json();
@@ -1661,7 +1857,21 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       resetFell.status === 503 && one("SELECT count(*) AS n FROM tokens WHERE kind = 'reset'").n === 1, `${resetFell.status} ${resetFell.body}`);
     const shortReset = await json(await call("reset/confirm", { body: { token: resetToken, password: "short" } }));
     const leakedReset = await json(await call("reset/confirm", { body: { token: resetToken, password: "новый-пароль-3" }, headers: { "Exposed-Credential-Check": "4" } }));
-    const resetDone = await json(await call("reset/confirm", { body: { token: resetToken, password: "новый-пароль-3" } }));
+    // В браузере, где открыли ссылку, осталась сессия другого человека: сброс
+    // кончает и её — страница говорит «войдите», и заказ до входа не должен
+    // лечь в чужую учётную запись (ревью 0.0.303).
+    const strangerToken = "s".repeat(43);
+    raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
+      SELECT 'stranger', 'stranger@example.com', hash, salt, params, lang, privacy, created, ?1 FROM accounts WHERE id = ?2`).run(Date.now(), account.id);
+    raw.prepare("INSERT INTO sessions (id, account, created, until) VALUES (?1, 'stranger', ?2, ?3)")
+      .run(createHash("sha256").update(strangerToken).digest("hex"), Date.now(), Date.now() + 3600_000);
+    const strangerBefore = (await call("me", { method: "GET", cookie: strangerToken })).status;
+    const resetDone = await json(await call("reset/confirm", { body: { token: resetToken, password: "новый-пароль-3" }, cookie: strangerToken }));
+    checks.check("учётная запись: сброс кончает и сессию этого браузера, чья бы она ни была, — cookie снята",
+      strangerBefore === 200 && (await call("me", { method: "GET", cookie: strangerToken })).status === 401
+        && /^__Host-kv_session=; Path=\/; Max-Age=0; Secure; HttpOnly; SameSite=Lax$/.test(resetDone.cookie ?? "")
+        && one("SELECT count(*) AS n FROM accounts WHERE id = 'stranger'").n === 1, `${strangerBefore} ${resetDone.cookie}`);
+    raw.exec("DELETE FROM accounts WHERE id = 'stranger'");
     const resetTwice = await json(await call("reset/confirm", { body: { token: resetToken, password: "новый-пароль-4" } }));
     const sessionsAfterReset = one("SELECT count(*) AS n FROM sessions WHERE account = ?1", account.id).n;
     const oldPassword = await signIn("buyer.one@example.com");
@@ -1814,8 +2024,8 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
     const quietRows = [];
     for (let i = 0; i < 6; i++) {
       const id = `q${i}`.padEnd(32, "0");
-      raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, seen)
-        VALUES (?1, ?2, 'h', 's', 'scrypt:16384:8:5:32', 'ru', ?3, ?4, ?4)`).run(id, `quiet${i}@example.com`, PRIVACY, T - 1070 * DAY - i);
+      raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, seen, confirmed)
+        VALUES (?1, ?2, 'h', 's', 'scrypt:16384:8:5:32', 'ru', ?3, ?4, ?4, ?4)`).run(id, `quiet${i}@example.com`, PRIVACY, T - 1070 * DAY - i);
       quietRows.push(id);
     }
     outbox.refuse = (letter) => /^quiet[1-5]@/.test(letter.to);
@@ -1833,6 +2043,43 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
     raw.prepare("UPDATE accounts SET seen = ?2, warned = ?2 WHERE id = ?1").run(account.id, T - 10 * DAY);
     await signIn("buyer.one@example.com", "сменённый-пароль-6");
     checks.check("сверка: вход снимает письмо о удалении", one("SELECT warned FROM accounts WHERE id = ?1", account.id).warned === null);
+    // Неподтверждённая — через семь дней после регистрации, без письма
+    // (решение человека 2026-12-22): все разом, сколько бы их ни было, и без
+    // сервиса писем тоже; подтверждённая и более свежая остаются.
+    raw.exec("DELETE FROM accounts WHERE email = 'third@example.com'");
+    await register("late@example.com", "поздний-пароль-1", "hy");
+    const lateToken = linkToken(letters("confirm", "late@example.com").at(-1), "confirm");
+    const lateId = one("SELECT id FROM accounts WHERE email = 'late@example.com'").id;
+    const lateRow = raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
+      VALUES (?1, ?2, 'h', 's', 'scrypt:16384:8:5:32', 'ru', ?3, ?4, ?5)`);
+    for (let i = 0; i < 7; i++) lateRow.run(`u${i}`.padEnd(32, "0"), `unconfirmed${i}@example.com`, PRIVACY, T - 8 * DAY - i, null);
+    lateRow.run("fresh".padEnd(32, "0"), "fresh@example.com", PRIVACY, T - 7 * DAY + 1, null);
+    lateRow.run("kept".padEnd(32, "0"), "kept@example.com", PRIVACY, T - 30 * DAY, T - 30 * DAY);
+    raw.prepare("UPDATE accounts SET created = ?2 WHERE id = ?1").run(lateId, T - 7 * DAY);
+    raw.prepare("UPDATE tokens SET until = ?2 WHERE account = ?1").run(lateId, T + DAY);
+    const outboxBefore = outbox.length;
+    const lateRun = await site.reconcile({ ORDERS: db }, T);
+    const left = all("SELECT email FROM accounts WHERE email LIKE '%@example.com' AND id != ?1 ORDER BY email", account.id).map((row) => row.email).join();
+    checks.check("сверка: неподтверждённая учётная запись удаляется через семь дней после регистрации, без письма; подтверждённая и свежая остаются",
+      lateRun.unconfirmed === 8 && lateRun.removed === 0 && lateRun.warned === 0 && left === "fresh@example.com,kept@example.com"
+        && outbox.length === outboxBefore && one("SELECT count(*) AS n FROM tokens WHERE account = ?1", lateId).n === 0
+        && one("SELECT count(*) AS n FROM letters WHERE account = ?1", lateId).n === 0,
+      `${JSON.stringify(lateRun)}; остались ${left}; писем ${outbox.length - outboxBefore}`);
+    const lateConfirm = await json(await call("confirm", { body: { token: lateToken } }));
+    const lateAgain = await register("late@example.com", "поздний-пароль-2", "hy");
+    checks.check("учётная запись: после удаления неподтверждённой её ссылка — отказ, а той же почтой можно завести новую",
+      lateConfirm.status === 400 && lateConfirm.body === `{"error":"token"}` && lateAgain.status === 200
+        && one("SELECT count(*) AS n FROM accounts WHERE email = 'late@example.com'").n === 1, `${lateConfirm.status} ${lateAgain.status}`);
+    // Ссылка сброса подтверждает почту: письмо открыл её хозяин.
+    await call("reset", { body: { email: "late@example.com", lang: "ru" } });
+    await settled();
+    const lateReset = await json(await call("reset/confirm", {
+      body: { token: linkToken(letters("reset", "late@example.com").at(-1), "reset"), password: "поздний-пароль-3" },
+    }));
+    const lateIn = await signIn("late@example.com", "поздний-пароль-3");
+    checks.check("учётная запись: ссылка сброса подтверждает почту — новым паролем вход открыт",
+      lateReset.status === 200 && lateIn.status === 200 && lateIn.token !== null, `${lateReset.status} ${lateReset.body} ${lateIn.status}`);
+    raw.exec("DELETE FROM accounts WHERE email IN ('late@example.com', 'fresh@example.com', 'kept@example.com')");
     // Уборка просроченного.
     raw.prepare("INSERT INTO attempts (kind, at) VALUES ('login', ?1)").run(T - 11 * 60_000);
     raw.prepare("INSERT INTO failures (who, count, last, until) VALUES ('ff', 2, ?1, 0)").run(T - 2 * 3600_000);
@@ -1879,15 +2126,23 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
     checks.check("учётная запись: после удаления той же почтой можно завести новую",
       reborn.status === 200 && one("SELECT count(*) AS n FROM accounts WHERE email = 'buyer.one@example.com'").n === 1);
 
-    // Полный путь одним ходом: регистрация → подтверждение → вход → выход →
-    // сброс → смена → удаление.
+    // Полный путь одним ходом: регистрация → вход до подтверждения (отказ) →
+    // подтверждение → вход → «Мои покупки» → заказ по номеру → выход → сброс →
+    // смена → удаление.
+    raw.exec("DELETE FROM attempts");
     const route = [];
     const step = (name, okay) => route.push(`${okay ? "+" : "−"}${name}`);
     const email = "path@example.com";
     step("регистрация", (await register(email, "путь-пароль-1", "en")).status === 200);
+    step("вход до подтверждения — отказ", (await signIn(email, "путь-пароль-1")).status === 401);
     step("подтверждение", await confirmed(email));
     const pathIn = await signIn(email, "путь-пароль-1");
-    step("вход", pathIn.status === 200 && pathIn.body === `{"signed":true,"confirmed":true}`);
+    step("вход", pathIn.status === 200 && pathIn.body === `{"signed":true}`);
+    const pathOrders = async () => JSON.parse((await json(await call("orders", { method: "GET", cookie: pathIn.token }))).body).orders;
+    step("«Мои покупки» пусты", (await pathOrders())?.length === 0);
+    const bought = (await (await orderRequest(null)).json()).order;
+    step("заказ по номеру", (await call("attach", { cookie: pathIn.token, body: { order: bought } })).status === 200
+      && (await pathOrders()).map((order) => order.id).join() === bought);
     step("выход", (await call("logout", { cookie: pathIn.token })).status === 200 && (await call("me", { method: "GET", cookie: pathIn.token })).status === 401);
     olderLetters();
     await call("reset", { body: { email, lang: "en" } });
@@ -1898,11 +2153,13 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       && (await signIn(email, "путь-пароль-3")).status === 200);
     step("удаление", (await call("delete", { cookie: pathAgain.token, body: { password: "путь-пароль-3" } })).status === 200
       && one("SELECT count(*) AS n FROM accounts WHERE email = ?1", email).n === 0);
-    checks.check("учётная запись: полный путь — регистрация → подтверждение → вход → выход → сброс → смена → удаление",
+    step("заказ — у продавца", one("SELECT count(*) AS n FROM orders WHERE id = ?1", bought).n === 1);
+    checks.check("учётная запись: полный путь — регистрация → подтверждение → вход → «Мои покупки» → заказ по номеру → выход → сброс → смена → удаление",
       route.every((one) => one.startsWith("+")), route.join(" "));
 
     // Выключатель и с данными в базе: настройку сняли — адреса снова как
     // адрес, которого нет, и живая сессия не читается.
+    await confirmed("buyer.one@example.com");
     const live = await signIn("buyer.one@example.com");
     const closedMe = await json(await call("me", { method: "GET", cookie: live.token, to: { ...env, ACCOUNTS: undefined } }));
     const closedOrder = await (await worker.fetch(new Request(`${ORIGIN}/api/order`, {
@@ -1910,7 +2167,7 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
       headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json", Cookie: `__Host-kv_session=${live.token}` },
     }), { ...env, ACCOUNTS: undefined }, ctx)).json();
     checks.check("учётная запись: выключили с учётными записями в базе — адреса как адрес, которого нет, а заказ с cookie — без учётной записи",
-      closedMe.status === 404 && closedMe.body === missing.body && typeof closedOrder.order === "string"
+      live.token !== null && closedMe.status === 404 && closedMe.body === missing.body && typeof closedOrder.order === "string"
         && one("SELECT count(*) AS n FROM account_orders WHERE order_id = ?1", closedOrder.order).n === 0,
       `${closedMe.status} ${closedMe.body} ${JSON.stringify(closedOrder)}`);
   } finally {

@@ -689,7 +689,8 @@ async function api(request, env, url, ctx) {
 /// потом — чеки оплаченных, не больше `RECEIPT_BATCH`, и уборка учётных
 /// записей покупателей (`accountChores`, задача 179; ей шлюз не нужен).
 /// Возвращает, сколько спрошено, ушло в `stale`, удалено, записано ответов
-/// о чеках, а с базой — и сколько учётных записей предупреждено и удалено.
+/// о чеках, а с базой — и сколько учётных записей предупреждено, удалено
+/// и не подтверждено за срок.
 export async function reconcile(env, now) {
   const done = { checked: 0, stale: 0, forgotten: 0, receipts: 0 };
   if (!configured(env)) {
@@ -742,9 +743,7 @@ export async function reconcile(env, now) {
 /// держит заказы и чеки. Без учётных записей — один вопрос к базе.
 async function chores(env, now, done) {
   try {
-    const { warned, removed } = await accountChores(env, now);
-    done.warned = warned;
-    done.removed = removed;
+    Object.assign(done, await accountChores(env, now));
   } catch (error) {
     console.error(`сверка: учётные записи — ${error}`);
   }
@@ -1573,13 +1572,21 @@ function receiptLinks(url) {
 //   и по ссылке из письма); 30 дней со входа. В базе — только SHA-256
 //   токена. Для `SameSite` поддомен — тот же сайт, поэтому каждый адрес
 //   учётной записи проверяет `Origin` и `Sec-Fetch-Site` (`sameSite`).
-// - Ответ одного вызова не выдаёт, есть ли почта: регистрация и сброс
-//   отвечают «письмо отправлено» сразу после проверки тела и предела, а
-//   работу — хэш, запись, письмо — делают после ответа (`later`): время ответа
-//   от почты не зависит. Вход считает хэш и для почты, учётной записи которой
-//   нет, и отвечает одним «wrong». Но пара «регистрация чужой почтой своим
-//   паролем + вход» выдаёт: вход до подтверждения — решение человека
-//   2026-12-21, и это его цена (вопрос человеку в отчёте 0.0.302).
+// - Ни один ответ не выдаёт, есть ли почта: регистрация, сброс и «подтвердите
+//   снова» отвечают «письмо отправлено» сразу после проверки тела и предела,
+//   а работу — хэш, запись, письмо — делают после ответа (`later`): время
+//   ответа от почты не зависит. Вход считает хэш и для почты, учётной записи
+//   которой нет, и отвечает одним «wrong». Вход — только после подтверждения
+//   почты (решение человека 2026-12-22), и у неподтверждённой учётной записи
+//   верный пароль неотличим от неверного: тот же код и слово, тот же хэш, та
+//   же занятая попытка (`CLAIM`) — счёт неудач она не снимает. Иначе пара
+//   «регистрация чужой почтой своим паролем + вход» говорила бы, была ли
+//   почта у продавца (так было в 0.0.302). Что почту надо подтвердить,
+//   страница говорит при каждом отказе — любому.
+// - Неподтверждённая учётная запись удаляется через `UNCONFIRMED_MS` после
+//   регистрации, без письма (решение человека 2026-12-22): завести её чужой
+//   почтой может кто угодно, а хранить почту человека, который ничего не
+//   просил, нельзя.
 // - Перебор — до хэша: предел на сайт (`ATTEMPTS` за `ATTEMPT_WINDOW_MS` на
 //   вид — вход, регистрация, сброс, пароль; без IP), а попытка пароля по
 //   почте занимается одной инструкцией до хэша (`CLAIM`): после `FAILS`
@@ -1662,6 +1669,10 @@ const DAY_MS = 24 * 60 * 60_000;
 /// — с високосным днём.
 const KEEP_ACCOUNT_MS = 1096 * DAY_MS;
 const WARN_MS = 30 * DAY_MS;
+/// Неподтверждённая учётная запись живёт столько после регистрации (решение
+/// человека 2026-12-22): письмо «подтвердите» можно попросить снова в любой
+/// из этих дней.
+const UNCONFIRMED_MS = 7 * DAY_MS;
 /// Учётных записей за одну сверку по расписанию — письмом и удалением.
 const ACCOUNT_BATCH = 5;
 /// Заказов в списке «Мои покупки» — не больше.
@@ -1670,9 +1681,11 @@ const MAX_LISTED = 100;
 /// учётную запись, — та, что на сайте (`docs/legal/privacy.*.md`; тест
 /// `crates/app/tests/server.rs`). Страница с прежней — 409.
 const PRIVACY = "2026-11-22";
-/// Страница учётной записи своего языка — адрес навсегда (запись 179; её
-/// пишет сборка в сессии 2): на неё ведут ссылки писем, токен — во фрагменте
-/// адреса, мимо журнала и `Referer`.
+/// Страница учётной записи своего языка — адрес навсегда (запись 179): на неё
+/// ведут ссылки писем, токен — во фрагменте адреса, мимо журнала и `Referer`.
+/// Её пишет сборка (`kvartik-sw`, `landing::account`), а на сайт она
+/// попадает, только когда у окружения выкладки есть настройка `ACCOUNTS`
+/// (`tools/deploy/accounts.mjs`): без неё адрес отвечает страницей 404.
 const ACCOUNT_PAGES = { hy: "/account/", ru: "/ru/account/", en: "/en/account/" };
 /// Заголовок зоны об утёкших учётных данных: 1 — почта и пароль, 3 — похожая
 /// пара, 4 — пароль; 2 (только почта) пароля не касается.
@@ -1773,8 +1786,11 @@ function sessionToken(request) {
   return null;
 }
 
+// Сессия есть только у подтверждённой учётной записи (`login`), и условие
+// здесь это держит: вошедший — всегда с подтверждённой почтой.
 const SIGNED_IN = `SELECT accounts.*, sessions.id AS session FROM sessions
-  JOIN accounts ON accounts.id = sessions.account WHERE sessions.id = ?1 AND sessions.until > ?2`;
+  JOIN accounts ON accounts.id = sessions.account
+  WHERE sessions.id = ?1 AND sessions.until > ?2 AND accounts.confirmed IS NOT NULL`;
 
 /// Учётная запись вошедшего — с номером сессии (`session`) — или `null`.
 export async function signedIn(env, request, now) {
@@ -1967,14 +1983,20 @@ async function register(request, env, url, ctx, now) {
 }
 
 /// Регистрация после ответа: новая почта — учётная запись и письмо со ссылкой
-/// подтверждения, занятая — письмо «у вас уже есть учётная запись».
+/// подтверждения, занятая — письмо «у вас уже есть учётная запись». Занятая,
+/// но не подтверждённая — снова ссылка подтверждения: её и обещает страница,
+/// а войти без неё нельзя (ревью 0.0.303). Пароль остаётся первым: новый
+/// подставил бы и тот, кто заводит учётную запись чужой почтой; не подошёл —
+/// «Забыли пароль?».
 async function registered(env, url, { email, password, lang }, now) {
   const id = crypto.randomUUID().replaceAll("-", "");
   const { salt, hash, params } = await hashed(password);
   const { meta } = await env.ORDERS.prepare(ACCOUNT_INSERT).bind(id, email, hash, salt, params, lang, PRIVACY, now).run();
   if (meta.changes !== 1) {
     const existing = await env.ORDERS.prepare(BY_EMAIL).bind(email).first();
-    if (existing !== null && (await letterAllowed(env, existing.id, "already", now))) {
+    if (existing?.confirmed === null) {
+      await confirmLater(env, url, email, lang, now);
+    } else if (existing !== null && (await letterAllowed(env, existing.id, "already", now))) {
       await letter(env, url, { to: email, kind: "already", lang, link: accountLink(url, lang) });
     }
     return;
@@ -2002,18 +2024,31 @@ async function confirm(request, env, now) {
   return reply(200, { confirmed: true });
 }
 
-/// `POST /api/account/confirm/again` — вошедшему с неподтверждённой почтой —
-/// письмо снова: не чаще раза в минуту и пяти в сутки.
-async function confirmAgain(request, env, url, now) {
-  const account = await signedIn(env, request, now);
-  if (account === null) return reply(401, { error: "signed out" });
-  if (account.confirmed !== null) return reply(409, { error: "confirmed" });
-  if (!(await letterAllowed(env, account.id, "confirm", now))) {
-    return reply(429, { error: "busy" }, { "Retry-After": String(LETTER_EVERY_MS / 1000) });
-  }
-  const token = await newLink(env, account.id, "confirm", now, CONFIRM_MS);
-  await letter(env, url, { to: account.email, kind: "confirm", lang: account.lang, link: accountLink(url, account.lang, `#confirm=${token}`) });
+/// `POST /api/account/confirm/again` — `{"email","lang"}`: письмо
+/// «подтвердите» снова, без входа — до подтверждения его нет (решение человека
+/// 2026-12-22). Ответ — один и тот же для любой почты, и когда предел писем
+/// (раз в минуту, пять в сутки) письма не пустил: отказ сказал бы, что такая
+/// учётная запись есть. Предел сайта — общий с регистрацией: это те же письма
+/// на почту, которую назвал вызывающий, и больше `ATTEMPTS` их за окно не
+/// становится (решение человека 2026-12-22 об остаточном риске писем).
+async function confirmAgain(request, env, url, ctx, now) {
+  const { input, out } = await accountBody(request);
+  if (out) return out;
+  const email = emailFrom(input.email);
+  if (email === null) return reply(400, { error: "email" });
+  if (!LANGS.includes(input.lang)) return reply(400, { error: "lang" });
+  if (!(await attempt(env, "register", now))) return busy();
+  later(ctx, confirmLater(env, url, email, input.lang, now));
   return reply(200, { sent: true });
+}
+
+/// «Подтвердите снова» после ответа: только неподтверждённой учётной записи
+/// и только если предел писем позволяет.
+async function confirmLater(env, url, email, lang, now) {
+  const account = await env.ORDERS.prepare(BY_EMAIL).bind(email).first();
+  if (account === null || account.confirmed !== null || !(await letterAllowed(env, account.id, "confirm", now))) return;
+  const token = await newLink(env, account.id, "confirm", now, CONFIRM_MS);
+  await letter(env, url, { to: email, kind: "confirm", lang, link: accountLink(url, lang, `#confirm=${token}`) });
 }
 
 const SEEN = "UPDATE accounts SET seen = ?2, warned = NULL, warn_tried = NULL WHERE id = ?1";
@@ -2021,8 +2056,9 @@ const SEEN = "UPDATE accounts SET seen = ?2, warned = NULL, warn_tried = NULL WH
 // успевшие между проверкой и записью, не откатываются (ревью данных 0.0.302).
 const REHASHED = "UPDATE accounts SET hash = ?2, salt = ?3, params = ?4 WHERE id = ?1 AND hash = ?5";
 
-/// `POST /api/account/login` — `{"email","password"}`: верный пароль — новая
-/// сессия в cookie. Предел сайта и пауза по почте — до хэша.
+/// `POST /api/account/login` — `{"email","password"}`: верный пароль
+/// подтверждённой учётной записи — новая сессия в cookie. Предел сайта и пауза
+/// по почте — до хэша.
 async function login(request, env, now) {
   const { input, out } = await accountBody(request);
   if (out) return out;
@@ -2034,7 +2070,10 @@ async function login(request, env, now) {
   const until = await claim(env, who, now);
   if (until > 0) return paused(until, now);
   const account = await env.ORDERS.prepare(BY_EMAIL).bind(email).first();
-  if (!(await matches(account, password))) return reply(401, { error: "wrong" });
+  // Почта не подтверждена — тот же отказ, что и у неверного пароля, и после
+  // того же хэша (решение человека 2026-12-22): счёт неудач остаётся занятым,
+  // и ни слово, ни время, ни пауза не говорят, что учётная запись есть.
+  if (!(await matches(account, password)) || account.confirmed === null) return reply(401, { error: "wrong" });
   // Сессия, отметка входа и снятый счёт неудач — только поверх того хэша, что
   // проверили: сброс или смена пароля, успевшие за время хэша, сессию старому
   // паролю не дают (ревью 0.0.302). Пересчёт старых параметров — последним:
@@ -2054,7 +2093,7 @@ async function login(request, env, now) {
   }
   const [session] = await env.ORDERS.batch(work);
   if (session.meta.changes !== 1) return reply(401, { error: "wrong" });
-  const body = { signed: true, confirmed: account.confirmed !== null };
+  const body = { signed: true };
   if (leaked(request)) body.leaked = true;
   return reply(200, body, { "Set-Cookie": sessionCookie(token) });
 }
@@ -2067,11 +2106,11 @@ async function logout(request, env) {
   return reply(200, { signed: false }, { "Set-Cookie": sessionCookie(null) });
 }
 
-/// `GET /api/account/me` — почта вошедшего и подтверждена ли она.
+/// `GET /api/account/me` — почта вошедшего (она подтверждена: `SIGNED_IN`).
 async function me(request, env, now) {
   const account = await signedIn(env, request, now);
   if (account === null) return reply(401, { error: "signed out" });
-  return reply(200, { email: account.email, confirmed: account.confirmed !== null });
+  return reply(200, { email: account.email });
 }
 
 const LISTED_ORDERS = `SELECT orders.* FROM account_orders JOIN orders ON orders.id = account_orders.order_id
@@ -2157,7 +2196,10 @@ async function resetLater(env, url, email, lang, now) {
 
 /// `POST /api/account/reset/confirm` — `{"token","password"}`: ссылка сброса
 /// (час, один раз) и новый пароль; все сессии — прочь, а почта, раз ссылка из
-/// неё открыта, — подтверждена.
+/// неё открыта, — подтверждена. Сессия этого браузера кончается, чья бы она
+/// ни была: страница после сброса говорит «войдите», и заказ, сделанный до
+/// входа, не должен лечь в учётную запись, которая осталась здесь от другого
+/// (ревью 0.0.303).
 async function resetConfirm(request, env, now) {
   const { input, out } = await accountBody(request);
   if (out) return out;
@@ -2182,7 +2224,9 @@ async function resetConfirm(request, env, now) {
     env.ORDERS.prepare(`DELETE FROM tokens WHERE account = ?1 AND kind = 'reset' AND ${ours}`).bind(owner.id, hash),
   ]);
   if (changed.meta.changes !== 1) return reply(400, { error: "token" });
-  return reply(200, { changed: true });
+  const here = sessionToken(request);
+  if (here !== null) await env.ORDERS.prepare("DELETE FROM sessions WHERE id = ?1").bind(await sha256(here)).run();
+  return reply(200, { changed: true }, { "Set-Cookie": sessionCookie(null) });
 }
 
 /// Стереть учётную запись `account` одной пачкой: саму запись с почтой
@@ -2229,15 +2273,15 @@ const ATTACH = `INSERT INTO account_orders (order_id, account, added)
 
 /// `POST /api/account/attach` — `{"order"}`: заказ, сделанный до входа, —
 /// к учётной записи по номеру (номер и есть доступ к ключу). Только
-/// с подтверждённой почтой (решение человека 2026-12-21); заказ другой
-/// учётной записи — отказ `taken`. По ՀՎՀՀ — никогда: он общедоступен.
+/// с подтверждённой почтой (решение человека 2026-12-21) — другой у вошедшего
+/// и не бывает; заказ другой учётной записи — отказ `taken`. По ՀՎՀՀ —
+/// никогда: он общедоступен.
 async function attach(request, env, now) {
   const { input, out } = await accountBody(request);
   if (out) return out;
   if (typeof input.order !== "string" || !/^[0-9a-f]{32}$/.test(input.order)) return reply(400, { error: "order" });
   const account = await signedIn(env, request, now);
   if (account === null) return reply(401, { error: "signed out" });
-  if (account.confirmed === null) return reply(403, { error: "unconfirmed" });
   const { meta } = await env.ORDERS.prepare(ATTACH).bind(input.order, account.id, now).run();
   if (meta.changes === 1) return reply(200, { attached: true });
   const owner = await env.ORDERS.prepare("SELECT account FROM account_orders WHERE order_id = ?1").bind(input.order).first();
@@ -2249,7 +2293,7 @@ async function attach(request, env, now) {
 const ACCOUNT_ROUTES = {
   register: ["POST", (request, env, url, ctx, now) => register(request, env, url, ctx, now)],
   confirm: ["POST", (request, env, url, ctx, now) => confirm(request, env, now)],
-  "confirm/again": ["POST", (request, env, url, ctx, now) => confirmAgain(request, env, url, now)],
+  "confirm/again": ["POST", (request, env, url, ctx, now) => confirmAgain(request, env, url, ctx, now)],
   login: ["POST", (request, env, url, ctx, now) => login(request, env, now)],
   logout: ["POST", (request, env) => logout(request, env)],
   me: ["GET", (request, env, url, ctx, now) => me(request, env, now)],
@@ -2292,23 +2336,35 @@ const TO_WARN = `SELECT * FROM accounts WHERE warned IS NULL AND coalesce(seen, 
 const TO_REMOVE = `SELECT * FROM accounts WHERE warned IS NOT NULL AND warned <= ?1 AND coalesce(seen, created) < ?2
   ORDER BY coalesce(seen, created) LIMIT ?3`;
 
+// Неподтверждённые старше `UNCONFIRMED_MS` — все разом: предел пачки не
+// догнал бы потока регистраций, а писем здесь нет. Подтверждение, успевшее
+// раньше, — в самом условии. Ссылки и письма уносит внешний ключ, заказов
+// и сессий у неподтверждённой нет, а счётчик неудач по её почте истекает сам.
+const UNCONFIRMED = "accounts WHERE confirmed IS NULL AND created <= ?1";
+
 /// Уборка учётных записей в момент `now`: истёкшие сессии, ссылки, попытки,
-/// письма и неудачи — прочь; без входа почти три года — письмо «удалим через
-/// 30 дней», а без входа три года и с письмом не позже 30 дней назад —
-/// удалить с письмом «удалена». Письма нет (сервиса нет) — нет и удаления:
-/// оно идёт только после письма. Возвращает, сколько предупреждено
-/// и удалено.
+/// письма и неудачи — прочь; неподтверждённые через семь дней после
+/// регистрации — тоже, без письма; без входа почти три года — письмо «удалим
+/// через 30 дней», а без входа три года и с письмом не позже 30 дней назад —
+/// удалить с письмом «удалена». Письма нет (сервиса нет) — нет и этого
+/// удаления: оно идёт только после письма. Возвращает, сколько предупреждено,
+/// удалено и не подтверждено за срок.
 export async function accountChores(env, now) {
-  const done = { warned: 0, removed: 0 };
+  const done = { warned: 0, removed: 0, unconfirmed: 0 };
   const probe = await env.ORDERS.prepare(ACCOUNTS_BUSY).first();
   if (!probe?.busy) return done;
-  await env.ORDERS.batch([
+  // Сколько — вопросом в той же пачке: `meta.changes` у D1 считает и унесённые
+  // каскадом ссылки и письма.
+  const [late] = await env.ORDERS.batch([
+    env.ORDERS.prepare(`SELECT count(*) AS late FROM ${UNCONFIRMED}`).bind(now - UNCONFIRMED_MS),
+    env.ORDERS.prepare(`DELETE FROM ${UNCONFIRMED}`).bind(now - UNCONFIRMED_MS),
     env.ORDERS.prepare("DELETE FROM sessions WHERE until <= ?1").bind(now),
     env.ORDERS.prepare("DELETE FROM tokens WHERE until <= ?1").bind(now),
     env.ORDERS.prepare("DELETE FROM attempts WHERE at <= ?1").bind(now - ATTEMPT_WINDOW_MS),
     env.ORDERS.prepare("DELETE FROM letters WHERE at <= ?1").bind(now - DAY_MS),
     env.ORDERS.prepare("DELETE FROM failures WHERE last <= ?1 AND until <= ?2").bind(now - FAILS_FORGET_MS, now),
   ]);
+  done.unconfirmed = late.results[0].late;
   const warn = await env.ORDERS.prepare(TO_WARN).bind(now - (KEEP_ACCOUNT_MS - WARN_MS), ACCOUNT_BATCH).all();
   for (const one of warn.results) {
     if (await letter(env, null, { to: one.email, kind: "warn", lang: one.lang, link: accountLink(null, one.lang) })) {

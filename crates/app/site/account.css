@@ -1,0 +1,156 @@
+/* Учётная запись покупателя (задача 179, сессия 2): добавка к `landing.css` —
+   только то, чего в нём нет. Файл едет своим именем с хэшем и подключается
+   лишь у страницы учётной записи, «Купить» и страницы заказа — и только на
+   сайте, где учётная запись включена (`crates/sw/src/landing/account.rs`):
+   пока она выключена, стили сайта — те же байт в байт. Цвета, отступы
+   и скругления — `tokens.css`, поля, кнопки, коробки и плашки — классами
+   `landing.css`. */
+
+/* Вход и новая учётная запись: на телефоне одна под другой, с 48rem —
+   рядом. */
+.account .ways {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .account .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* Форма в коробке: отступы держит коробка. */
+.account .box .order {
+  margin-block: var(--space-4) 0;
+}
+
+.account .order p,
+.account .order .actions,
+.account .box > .actions {
+  margin-block: 0;
+}
+
+/* Место отказов занято всегда — его читает диктор, — а пустое не раздвигает
+   форму: промежуток строк формы (`.order`) снят обратным отступом. */
+.account .problems:not(:has(> :not([hidden]))) {
+  margin-block-start: calc(-1 * var(--space-4));
+}
+
+.account [data-view="in"] > .box,
+.account [data-view] + .hint {
+  margin-block-start: var(--space-5);
+}
+
+/* Отказ с кнопкой под ним: «отправить письмо снова», «ко входу». */
+.account .refused {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* Кто вошёл — почтой, которая бывает длиннее строки телефона; «Выйти» —
+   справа от неё или под ней. */
+.account .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-block: var(--space-4) var(--space-5);
+}
+
+.account .who p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.account .who .order {
+  gap: 0;
+  margin: 0;
+}
+
+.account .who .order .problems {
+  margin-block-start: 0;
+}
+
+/* Фокус на заголовок вида ставит скрипт, когда вид сменился: это не элемент
+   управления, и кольца на нём нет — как у окна (base.css). */
+.account h2[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Сообщение после действия — плашкой слов согласия (`.phrase`), но без
+   выделения целиком. */
+.account .said {
+  margin-block: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  overflow-wrap: anywhere;
+}
+
+/* «Мои покупки»: коробка на заказ — что за ключ и состояние, номер с днём
+   и суммой, ключ. */
+.account .purchases {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account .purchases > li {
+  margin: 0;
+}
+
+.account .purchase p {
+  margin-block: 0 var(--space-3);
+}
+
+.account .purchase .actions {
+  margin-block: 0 var(--space-3);
+}
+
+.account .purchase > :last-child,
+.account .purchase > :nth-last-child(2):has(+ [hidden]) {
+  margin-block-end: 0;
+}
+
+.account .purchase .purchase-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+.purchase-head a {
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+/* «Купить»: «Мои заказы» и «Войти» — рядом: у правого края заголовка, а на
+   телефоне — строкой под ним. */
+.buy-head:has(> [data-account-buy]) {
+  justify-content: flex-start;
+}
+
+.buy-head:has(> [data-account-buy]) > h1 {
+  flex-basis: 100%;
+}
+
+@media (min-width: 40rem) {
+  .buy-head:has(> [data-account-buy]) > h1 {
+    flex-basis: auto;
+    margin-inline-end: auto;
+  }
+}
+
+/* Страница заказа: учётная запись — только у заказа, который есть и не
+   сорвался. Какой блок открыт, решает скрипт страницы (`landing.js`). */
+[data-order]:has(> [data-show="loading"]:not([hidden])) > [data-account-order],
+[data-order]:has(> [data-show="error"]:not([hidden])) > [data-account-order],
+[data-order]:has(> [data-show="none"]:not([hidden])) > [data-account-order],
+[data-order]:has(> [data-show="failed"]:not([hidden])) > [data-account-order] {
+  display: none;
+}

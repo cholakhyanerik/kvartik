@@ -1,0 +1,473 @@
+// Учётная запись покупателя (задача 179, сессия 2) — скрипт страницы
+// `/account/`, а на «Купить» и странице заказа — то, что видит вошедший.
+// Подключается только на сайте, где учётная запись включена
+// (crates/sw/src/landing/account.rs): пока она выключена, страницы сайта
+// и их скрипт — те же байт в байт.
+//
+// Идёт после `landing.js` (оба — `defer`, по порядку разметки) и берёт у него
+// `remembered`, `described`, `ORDER_ID`, `ORDERS_KEY` и `KEPT_ORDERS`: обычные
+// скрипты страницы делят имена верхнего уровня. Свои имена — в блоке:
+// одноимённое с `landing.js` остановило бы весь файл.
+//
+// Слов здесь нет: всё, что видит человек, — в разметке на его языке, а скрипт
+// показывает нужный вид (`data-view`), сообщение (`data-said`) и отказ
+// (`data-problem` — коды ответов функции сайта) и вставляет текстом почту,
+// день, сумму, номер и ключ. Данных программы он не читает и не шлёт.
+{
+  // Был ли здесь вход: сама сессия — в cookie, которой скрипт не видит
+  // (`HttpOnly`). По этой отметке «Купить» и страница заказа спрашивают
+  // функцию, только когда вход мог быть, а у остальных запроса нет. Данных
+  // в ней нет. Хранить сайту запрещено — спрашиваем всегда.
+  const SIGNED = "kvartik.signed";
+  const signedHere = () => {
+    try {
+      return localStorage.getItem(SIGNED) === "1";
+    } catch {
+      return true;
+    }
+  };
+  // Заказ, открытый из «Моих покупок», страница заказа кладёт в «Заказы этого
+  // браузера» (`landing.js`, `remember`), и после «Выйти» на чужом компьютере
+  // его ключ открыл бы следующий человек (ревью 0.0.303). Поэтому номера,
+  // которых до открытия там не было, помнятся здесь и уходят вместе со входом.
+  // Купленное в этом браузере остаётся, как и без входа.
+  const VISITED = "kvartik.visited";
+  const visited = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem(VISITED) ?? "[]");
+      return Array.isArray(list) ? list.filter((id) => ORDER_ID.test(id)) : [];
+    } catch {
+      return [];
+    }
+  };
+  const visit = (id, on) => {
+    try {
+      const rest = visited().filter((other) => other !== id);
+      localStorage.setItem(VISITED, JSON.stringify(on ? [...rest, id].slice(-KEPT_ORDERS) : rest));
+    } catch {
+      // Хранить запрещено — не запомнился и сам заказ.
+    }
+  };
+  const mark = (on) => {
+    try {
+      if (on) {
+        localStorage.setItem(SIGNED, "1");
+        return;
+      }
+      localStorage.removeItem(SIGNED);
+      const gone = visited();
+      localStorage.removeItem(VISITED);
+      if (gone.length > 0) {
+        localStorage.setItem(ORDERS_KEY, JSON.stringify(remembered().filter((one) => !gone.includes(one.id))));
+      }
+    } catch {
+      // Не запомнилось — страницы спросят функцию.
+    }
+  };
+
+  // Вопрос функции сайта: код ответа и его тело; без сети — код 0. Сессию
+  // шлёт сам браузер, и ответ нигде не остаётся (`no-store`).
+  const call = async (name, body) => {
+    try {
+      const response = await fetch(`/api/account/${name}`, body === undefined ? { cache: "no-store" } : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store",
+      });
+      return { status: response.status, answer: await response.json().catch(() => ({})) };
+    } catch {
+      return { status: 0, answer: {} };
+    }
+  };
+  const refusal = ({ answer }) => (typeof answer?.error === "string" ? answer.error : "other");
+  // Отказ `data-problem` с кодом `code` (`|` — несколько кодов), иначе —
+  // `other`; `null` — ни одного.
+  const problem = (box, code) => {
+    const all = [...box.querySelectorAll("[data-problem]")];
+    const target = code === null ? null
+      : all.find((one) => one.dataset.problem.split("|").includes(code)) ?? all.find((one) => one.dataset.problem === "other");
+    for (const one of all) one.hidden = one !== target;
+  };
+
+  const account = document.querySelector("article[data-account]");
+  if (account) {
+    const { lang, group, privacy } = account.dataset;
+    const MIN_PASSWORD = Number(account.dataset.min);
+    const forms = Object.fromEntries([...account.querySelectorAll("form[data-form]")].map((form) => [form.dataset.form, form]));
+    // Токен из ссылки письма: в памяти страницы, а не в адресе.
+    let token = null;
+    // Страница на другом языке получает ссылку письма с собой.
+    const carry = (hash) => {
+      for (const other of document.querySelectorAll(".langs a[hreflang]")) other.hash = hash;
+    };
+
+    const say = (name) => {
+      for (const one of account.querySelectorAll("[data-said]")) one.hidden = one.dataset.said !== name;
+    };
+    // Вид — один из `data-view`; отказы прежнего гаснут, а пароли в формах не
+    // остаются. Сменил вид человек — фокус на заголовок нового: нажатой
+    // кнопки на странице уже нет.
+    const view = (name, said = null, focus = true) => {
+      if (name !== "confirm" && name !== "reset" && token !== null) {
+        token = null;
+        carry("");
+      }
+      for (const form of Object.values(forms)) {
+        for (const field of form.querySelectorAll("[data-password]")) {
+          field.value = "";
+          field.type = "password";
+        }
+        for (const reveal of form.querySelectorAll("[data-reveal]")) reveal.checked = false;
+        problem(form, null);
+      }
+      let open = null;
+      for (const one of account.querySelectorAll("[data-view]")) {
+        one.hidden = one.dataset.view !== name;
+        if (!one.hidden) open = one;
+      }
+      say(said);
+      if (focus) open?.querySelector("h2")?.focus();
+    };
+    const mail = (address) => {
+      for (const slot of account.querySelectorAll("[data-mail]")) slot.textContent = address;
+    };
+    const list = account.querySelector("[data-purchases]");
+    // Ко входу: ни покупок, ни почты прежнего вошедшего на странице нет.
+    const out = (said, focus = true) => {
+      mark(false);
+      list.replaceChildren();
+      for (const form of Object.values(forms)) form.reset();
+      for (const slot of account.querySelectorAll("strong[data-user]")) slot.textContent = "";
+      view("out", said, focus);
+    };
+
+    // День заказа — по Еревану, в записи языка страницы: так же пишет даты
+    // ядро (`i18n::date`).
+    const day = (moment) => {
+      const options = { timeZone: "Asia/Yerevan", year: "numeric" };
+      if (lang === "en") return new Intl.DateTimeFormat("en-US", { ...options, month: "short", day: "numeric" }).format(moment);
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { ...options, month: "2-digit", day: "2-digit" })
+        .formatToParts(moment).map(({ type, value }) => [type, value]));
+      return `${parts.day}.${parts.month}.${parts.year}`;
+    };
+    // Сумма — в лумах, а цены ключей — целые драмы, не меньше пяти цифр;
+    // разделитель разрядов и место знака валюты — из разметки (ядро,
+    // `i18n::money`).
+    const drams = (lumas) => String(Math.round(lumas / 100)).replace(/\B(?=(\d{3})+$)/g, group);
+    const vcr = (address) => {
+      try {
+        return new URL(address).origin === "https://vcr.am";
+      } catch {
+        return false;
+      }
+    };
+
+    // Состояния оплаты функции сайта (`STATES` в `_worker.js`) — плашками
+    // `data-state`, теми же, что блоки страницы заказа (`landing.js`).
+    const STATES = {
+      new: "waiting", registered: "waiting", paid: "paid", failed: "failed", declined: "failed", cancelled: "failed",
+      expired: "failed", refunded: "refunded", mismatch: "check", stale: "check",
+    };
+    const card = (one) => {
+      const item = document.getElementById("purchase-card").content.cloneNode(true);
+      const at = (name) => item.querySelector(`[data-${name}]`);
+      const state = STATES[one.state] ?? "check";
+      const link = at("open");
+      // Атрибутом, а не `hash`: у ссылки из `<template>` документ без адреса.
+      link.setAttribute("href", `${link.getAttribute("href")}#${one.id}`);
+      link.replaceChildren(described("purchase", one));
+      for (const tag of item.querySelectorAll("[data-state]")) tag.hidden = tag.dataset.state !== state;
+      at("number").textContent = one.id.slice(0, 8);
+      at("day").textContent = day(one.created);
+      at("sum").textContent = drams(one.amount);
+      if (state !== "paid") return item;
+      const text = typeof one.key === "string" ? one.key : null;
+      at("key-there").hidden = text !== null;
+      at("has-key").hidden = text === null;
+      at("test").hidden = one.test !== true;
+      const field = at("key");
+      field.textContent = text ?? "";
+      const [copied, failed] = [at("copied"), at("copy-failed")];
+      at("copy").addEventListener("click", () => {
+        const done = (ok) => {
+          copied.hidden = !ok;
+          failed.hidden = ok;
+          if (!ok) getSelection()?.selectAllChildren(field);
+        };
+        // В самом нажатии, до первого `await`: иначе браузер откажет.
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(field.textContent).then(() => done(true), () => done(false));
+        else done(false);
+      });
+      const linked = vcr(one.receipt?.url) && vcr(one.receipt?.pdf);
+      at("receipt-wait").hidden = linked;
+      at("receipts").hidden = !linked;
+      if (linked) {
+        at("receipt").href = one.receipt.url;
+        at("pdf").href = one.receipt.pdf;
+      }
+      return item;
+    };
+
+    // Заказы этого браузера (`kvartik.orders`), которых в учётной записи нет.
+    // Кому функция уже отказала, второй раз не предлагаются.
+    const refused = new Set();
+    let missing = [];
+
+    // Вошёл ли человек, решает функция: `in`, `out` или `error`.
+    const open = async (said, focus) => {
+      const [me, orders] = await Promise.all([call("me"), call("orders")]);
+      if (me.status === 401 || orders.status === 401) {
+        out(said === null && signedHere() ? "ended" : null, focus);
+        return "out";
+      }
+      if (me.status !== 200 || orders.status !== 200 || !Array.isArray(orders.answer.orders)) {
+        view("error", null, false);
+        return "error";
+      }
+      mark(true);
+      for (const slot of account.querySelectorAll("[data-user]")) {
+        if (slot instanceof HTMLInputElement) slot.value = me.answer.email;
+        else slot.textContent = me.answer.email;
+      }
+      const all = orders.answer.orders.filter((one) => ORDER_ID.test(one?.id));
+      list.replaceChildren(...all.map(card));
+      account.querySelector("[data-empty]").hidden = all.length > 0;
+      const here = new Set(all.map((one) => one.id));
+      missing = remembered().filter((one) => !here.has(one.id) && !refused.has(one.id));
+      forms.browser.hidden = missing.length === 0;
+      forms.browser.querySelector("[data-count]").textContent = String(missing.length);
+      view("in", said, focus);
+      return "in";
+    };
+
+    // Форма: `act` шлёт её и возвращает код отказа или `null`. Второе нажатие,
+    // пока ответа нет, не шлёт ничего.
+    const busy = new Set();
+    const submits = (name, act) => {
+      const form = forms[name];
+      const button = form.querySelector('button[type="submit"]');
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (busy.has(form)) return;
+        // Отказ соседней формы — о прошлом действии: гаснет и он.
+        for (const one of Object.values(forms)) problem(one, null);
+        busy.add(form);
+        button.disabled = true;
+        const code = await act(form.elements);
+        busy.delete(form);
+        button.disabled = false;
+        if (code === null) return;
+        problem(form, code);
+        // Выключенная кнопка фокус потеряла: вернуть, если его никто не взял.
+        if (document.activeElement === document.body) button.focus();
+      });
+      form.querySelector("[data-reveal]")?.addEventListener("change", (event) => {
+        for (const field of form.querySelectorAll("[data-password]")) field.type = event.target.checked ? "text" : "password";
+      });
+    };
+    const address = (fields) => fields.email.value.trim();
+    const short = (field) => [...field.value].length < MIN_PASSWORD;
+
+    submits("login", async (fields) => {
+      if (!address(fields).includes("@")) return "email";
+      const result = await call("login", { email: address(fields), password: fields.password.value });
+      if (result.status !== 200) return refusal(result);
+      // Вход принят, а сессии нет — браузер не взял cookie: ко входу
+      // с отказом, а не молча.
+      return (await open(result.answer.leaked === true ? "leaked" : "", true)) === "out" ? "other" : null;
+    });
+    submits("register", async (fields) => {
+      if (!address(fields).includes("@")) return "email";
+      if (short(fields.password)) return "password";
+      if (!fields.accept.checked) return "accept";
+      const email = address(fields);
+      const result = await call("register", { email, password: fields.password.value, lang, privacy });
+      if (result.status !== 200) return refusal(result);
+      mail(email);
+      forms.again.elements.email.value = email;
+      view("sent");
+      return null;
+    });
+    // «Подтвердите снова» и «Забыли пароль?» — по почте, и ответ — один и тот
+    // же для любой: слова — «если такая есть».
+    for (const [name, path] of [["again", "confirm/again"], ["forgot", "reset"]]) {
+      submits(name, async (fields) => {
+        if (!address(fields).includes("@")) return "email";
+        const email = address(fields);
+        const result = await call(path, { email, lang });
+        if (result.status !== 200) return refusal(result);
+        mail(email);
+        view(name, name);
+        return null;
+      });
+    }
+    submits("confirm", async () => {
+      const result = await call("confirm", { token });
+      if (result.status !== 200) return refusal(result);
+      view("out", "confirmed");
+      return null;
+    });
+    submits("reset", async (fields) => {
+      if (short(fields.password)) return "password";
+      const result = await call("reset/confirm", { token, password: fields.password.value });
+      if (result.status !== 200) return refusal(result);
+      // Сброс закончил все сессии, и сессию этого браузера — тоже.
+      out("reset");
+      return null;
+    });
+    // Отказ вошедшему: сессии больше нет — ко входу, иначе — словами формы.
+    const inside = (result) => {
+      if (result.status !== 401) return refusal(result);
+      out("ended");
+      return null;
+    };
+    submits("change", async (fields) => {
+      if (short(fields.password)) return "password";
+      const result = await call("password", { current: fields.current.value, password: fields.password.value });
+      if (result.status !== 200) return inside(result);
+      view("in", "changed", false);
+      return null;
+    });
+    submits("delete", async (fields) => {
+      const result = await call("delete", { password: fields.password.value });
+      if (result.status !== 200) return inside(result);
+      out(null, false);
+      view("deleted");
+      return null;
+    });
+    submits("logout", async () => {
+      const result = await call("logout", {});
+      if (result.status !== 200) return refusal(result);
+      out(null);
+      return null;
+    });
+    submits("browser", async () => {
+      let worst = null;
+      for (const one of missing) {
+        const result = await call("attach", { order: one.id });
+        if (result.status === 200) continue;
+        if (result.status === 401) return inside(result);
+        const code = refusal(result);
+        if (code === "taken" || code === "not found") refused.add(one.id);
+        worst ??= code;
+      }
+      // Отказ — словами рядом со списком: сама форма могла уйти.
+      const said = worst === null ? "added" : worst === "taken" ? "taken" : worst === "not found" ? "gone" : "other";
+      await open(said, false);
+      return null;
+    });
+    // Кнопки между видами невошедшего: набранная почта — с собой.
+    for (const button of account.querySelectorAll("[data-to]")) {
+      button.addEventListener("click", () => {
+        const to = button.dataset.to;
+        const typed = button.closest("form")?.elements.email?.value;
+        if (typed && forms[to]) forms[to].elements.email.value = typed;
+        view(to);
+      });
+    }
+
+    // Ссылка письма — `#confirm=<токен>` и `#reset=<токен>`. Токен из адреса
+    // уходит сразу: ни в истории, ни на снимке экрана его не будет. Сама
+    // страница почты не подтверждает: ссылку открывают и проверки почтовых
+    // программ.
+    const start = async (focus) => {
+      const link = /^#(confirm|reset)=(.+)$/.exec(location.hash);
+      if (link) {
+        carry(location.hash);
+        token = link[2];
+        history.replaceState(null, "", location.pathname + location.search);
+        view(link[1], null, focus);
+        return;
+      }
+      if (token !== null) return;
+      view("loading", null, false);
+      await open(null, focus);
+    };
+    addEventListener("hashchange", () => start(true));
+    // Возвращённая «Назад» страница — та же, какой ушла (bfcache): вход мог
+    // закончиться, а покупки — остаться на экране.
+    addEventListener("pageshow", (event) => {
+      if (event.persisted) start(false);
+    });
+    // Вышли в другой вкладке — покупки не остаются и в этой.
+    addEventListener("storage", ({ key: record, newValue }) => {
+      const signed = !account.querySelector('[data-view="in"]').hidden;
+      if (signed && (record === null || (record === SIGNED && newValue === null))) start(false);
+    });
+    start(false);
+  }
+
+  // «Купить» у вошедшего: заказ ляжет в «Мои покупки» — это делает функция
+  // сайта по сессии, — и рядом с «Мои заказы» вместо «Войти» — они.
+  const buying = document.querySelector("[data-account-buy]");
+  if (buying) {
+    const signed = (on) => {
+      buying.querySelector("[data-out]").hidden = on;
+      buying.querySelector("[data-in]").hidden = !on;
+      document.querySelector("[data-account-note]").hidden = !on;
+    };
+    const ask = async () => {
+      const { status } = await call("me");
+      if (status === 200) mark(true);
+      if (status === 401) mark(false);
+      signed(status === 200);
+    };
+    // Отметки нет, а вход мог остаться: браузер стёр хранилище сайта, а cookie
+    // живёт. Куда ляжет заказ, решает она, поэтому тот, кто взялся за форму,
+    // узнаёт это до оплаты, — а у остальных вопроса функции нет.
+    document.getElementById("order").addEventListener("focusin", ask, { once: true });
+    const start = () => (signedHere() ? ask() : signed(false));
+    addEventListener("pageshow", (event) => {
+      if (event.persisted) start();
+    });
+    start();
+  }
+
+  // Страница заказа: заказ, сделанный до входа, — к учётной записи по его
+  // номеру (номер и есть доступ к ключу). У заказа, которого нет или который
+  // сорвался, блок прячут стили (`account.css`).
+  const block = document.querySelector("[data-account-order]");
+  if (block) {
+    const id = location.hash.slice(1);
+    const show = (name) => {
+      for (const one of block.querySelectorAll("[data-say]")) one.hidden = one.dataset.say !== name;
+      problem(block, null);
+      block.hidden = false;
+    };
+    // Помнил ли браузер этот заказ до открытия: `landing.js` запомнит его, как
+    // только придёт ответ о заказе, — а этот скрипт выполняется раньше.
+    const own = remembered().some((one) => one.id === id);
+    const ask = async () => {
+      if (!ORDER_ID.test(id)) return;
+      if (!signedHere()) return show("out");
+      if (!own) visit(id, true);
+      const { status, answer } = await call("orders");
+      const mine = status === 200 && Array.isArray(answer.orders) && answer.orders.some((one) => one?.id === id);
+      // Открыт по своему адресу, а не из «Моих покупок», — остаётся в браузере,
+      // как и без входа. Функция не ответила — уйдёт: чей он, неизвестно.
+      if (!mine && (status === 200 || status === 401)) visit(id, false);
+      if (status === 401) {
+        mark(false);
+        return show("out");
+      }
+      if (status !== 200 || !Array.isArray(answer.orders)) return;
+      show(mine ? "in" : "add");
+    };
+    let sending = false;
+    block.querySelector("[data-attach]").addEventListener("click", async () => {
+      if (sending) return;
+      sending = true;
+      problem(block, null);
+      const result = await call("attach", { order: id });
+      sending = false;
+      if (result.status === 200) return show("in");
+      if (result.status === 401) {
+        mark(false);
+        return show("out");
+      }
+      problem(block, refusal(result));
+    });
+    addEventListener("pageshow", (event) => {
+      if (event.persisted) ask();
+    });
+    ask();
+  }
+}

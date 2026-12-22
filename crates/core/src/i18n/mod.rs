@@ -4326,6 +4326,117 @@ strings! {
     OrderKeepWrite;
     OrderError;
 
+    /// Учётная запись покупателя на сайте (задача 179): необязательная, только для
+    /// покупок, и видна она, лишь когда у выкладки есть настройка `ACCOUNTS`
+    /// (`kvartik-sw`, `account.rs`). Программа `/app/` о ней не знает. По-армянски
+    /// — «օգտահաշիվ», а не «հաշիվ»: «հաշիվ» в Kvartik — счёт.
+    /// Пункт меню сайта и кнопка формы входа.
+    AccountSignIn;
+    AccountTitle;
+    /// Под заголовком страницы: зачем она и что купить можно и без неё.
+    AccountAbout;
+    /// Граница local-first: данные программы на сервер не уходят.
+    AccountLocal;
+    AccountLoading;
+    AccountEmail;
+    AccountPassword;
+    AccountForgot;
+    AccountNewTitle;
+    /// Под полем нового пароля. Шаблоны: от скольких и до скольких знаков.
+    AccountPasswordHint;
+    AccountShowPassword;
+    /// Согласие с политикой при регистрации — флажком, рядом ссылка на текст.
+    AccountConsent;
+    AccountCreate;
+    /// После регистрации — одни и те же слова для любой почты: занятой уходит письмо
+    /// «у вас уже есть учётная запись», и страница этого не выдаёт. Шаблоны:
+    /// почта, сколько часов живёт ссылка, через сколько дней неподтверждённая
+    /// учётная запись удалится.
+    AccountSent;
+    AccountSpam;
+    AccountLetterAgain;
+    /// «Подтвердите снова» — без входа, по почте. Шаблон: писем в сутки.
+    AccountAgainAbout;
+    /// Те же слова для любой почты. Шаблон: почта.
+    AccountAgainSent;
+    AccountForgotAbout;
+    AccountForgotSend;
+    /// Те же слова для любой почты. Шаблон: почта.
+    AccountForgotSent;
+    AccountToSignIn;
+    AccountConfirmTitle;
+    /// Страница по ссылке письма. Сама она почту не подтверждает: ссылку открывают
+    /// и проверки почтовых программ, а завести учётную запись чужой почтой может
+    /// кто угодно. Шаблон: через сколько дней неподтверждённая удалится.
+    AccountConfirmAbout;
+    AccountConfirm;
+    AccountConfirmed;
+    /// Ссылка подтверждения истекла или потрачена. Шаблон: сколько часов живёт.
+    AccountConfirmDead;
+    AccountNewPassword;
+    AccountSavePassword;
+    AccountResetDone;
+    AccountResetDead;
+    /// Шаблон: почта вошедшего.
+    AccountSignedAs;
+    AccountSignOut;
+    AccountEnded;
+    /// Заказы учётной записи: и раздел, и кнопка на «Купить», и ссылка заказа.
+    AccountPurchases;
+    AccountEmpty;
+    /// Строка заказа. Шаблоны: начало номера заказа и день.
+    AccountOrder;
+    /// Состояния заказа — словом на плашке.
+    AccountStatePaid;
+    AccountStateWaiting;
+    AccountStateFailed;
+    AccountStateRefunded;
+    AccountStateCheck;
+    /// Оплачен, а ключа ещё нет: его выдаёт страница заказа, когда спросит о нём.
+    AccountKeyThere;
+    AccountCopyFailed;
+    /// Заказы, которые помнит браузер (`kvartik.orders`), а в учётной записи их нет.
+    /// Шаблон: сколько их.
+    AccountBrowserOrders;
+    AccountAddBrowser;
+    AccountAdded;
+    /// Заказ другой учётной записи.
+    AccountTaken;
+    /// Шаблон: сколько дней хранится неоплаченный заказ.
+    AccountGone;
+    AccountChange;
+    AccountChangeAbout;
+    AccountCurrent;
+    AccountChanged;
+    AccountDelete;
+    AccountDeleteAbout;
+    AccountDeleted;
+    /// Отказ входа — один на все причины: у неподтверждённой учётной записи он
+    /// неотличим от неверного пароля (решение человека 2026-12-22), поэтому
+    /// подсказка о подтверждении — всегда.
+    AccountWrong;
+    AccountPasswordWrong;
+    /// Шаблоны: от скольких и до скольких знаков.
+    AccountPasswordShort;
+    AccountPasswordLeaked;
+    /// После входа паролем, который утёк.
+    AccountLeaked;
+    AccountConsentMissing;
+    AccountPrivacyNew;
+    /// Пауза после неудачных попыток. Шаблон: самая долгая, минут.
+    AccountWait;
+    /// Общий предел сайта. Шаблон: минут.
+    AccountBusy;
+    AccountStale;
+    AccountOther;
+    /// «Купить» у вошедшего. Шаблон: «Мои покупки».
+    AccountBuySigned;
+    /// Страница заказа у невошедшего. Шаблон: «Мои покупки».
+    AccountOrderOut;
+    /// Шаблон: «Мои покупки» — ссылкой.
+    AccountOrderIn;
+    AccountOrderAdd;
+
     /// Страница «Отзывы и предложения» (задача 114): её пишет сборка рядом
     /// со страницей языка (`release::feedback_path`,
     /// `crates/sw/src/landing.rs`), а ведут на неё подвал каждой страницы

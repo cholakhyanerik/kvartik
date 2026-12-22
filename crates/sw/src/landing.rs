@@ -108,6 +108,8 @@ use kvartik_core::tax::{calendar, deadlines, example, rules, turnover};
 
 use super::{digest, legal};
 
+mod account;
+
 /// Происхождение сайта — навсегда (CLAUDE.md, Архитектура). Канонические
 /// адреса страниц, карта сайта и подписка на календарь — с ним, а не
 /// с адресом проверки: страница на предпросмотре называет настоящий сайт.
@@ -974,6 +976,11 @@ fn page_file(path: &str) -> String {
 /// утверждённые тексты — из `legal`, адрес программы — `app` (`/app/`),
 /// `calc` — модуль калькулятора в корне (`wasm::calculator`). Файл на месте
 /// любого из них — ошибка, а не молча затёртый файл.
+///
+/// Рядом, в свою папку `accounts`, — накладка с учётной записью покупателя
+/// (задача 179, `account.rs`): те же страницы с «Войти» и страница
+/// `/account/`. В самом сайте о ней нет ничего — на него накладку кладёт
+/// выкладка, когда учётная запись включена.
 pub fn write(
     staging: &Path,
     site: &Path,
@@ -981,6 +988,7 @@ pub fn write(
     legal: &Path,
     app: &str,
     calc: &Calc,
+    accounts: &Path,
 ) -> Result<String, String> {
     let read = |path: &Path| {
         fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
@@ -1011,6 +1019,7 @@ pub fn write(
     let mut editions = 0;
     let mut guides = 0;
     let mut terms_day = None;
+    let mut privacy_day = None;
     for doc in Legal::ALL {
         // Действующая редакция и прежние (задача 93; условия, п. 11) —
         // каждая на трёх языках, и переводы одной редакции держатся друг
@@ -1034,7 +1043,10 @@ pub fn write(
             if doc == Legal::Terms && day.is_none() {
                 agreed(&texts)?;
                 refunds(&texts)?;
-                terms_day = Some(edition_day(&texts)?);
+                terms_day = Some(edition_day(doc, &texts)?);
+            }
+            if doc == Legal::Privacy && day.is_none() {
+                privacy_day = Some(edition_day(doc, &texts)?);
             }
             for (lang, text) in &texts {
                 let html = legal_page(
@@ -1050,6 +1062,7 @@ pub fn write(
         }
     }
     let terms_day = terms_day.ok_or("нет действующей редакции условий лицензии")?;
+    let privacy_day = privacy_day.ok_or("нет действующей редакции политики")?;
     for lang in Lang::ALL {
         files.push((
             page_file(buy_path(lang)),
@@ -1089,6 +1102,16 @@ pub fn write(
             }
         }
     }
+    let overlay = account::overlay(
+        &files,
+        site,
+        &css_name,
+        &js_name,
+        app,
+        checked,
+        &marks,
+        &privacy_day,
+    )?;
     files.push(("robots.txt".to_owned(), robots()));
     files.push(("sitemap.xml".to_owned(), sitemap(checked)));
     files.push((format!("{INDEXNOW_KEY}.txt"), INDEXNOW_KEY.to_owned()));
@@ -1110,14 +1133,18 @@ pub fn write(
             .iter()
             .map(|(name, bytes)| (name, bytes.as_slice())),
     ) {
-        let target = staging.join(name);
-        if let Some(folder) = target.parent() {
-            fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-        }
-        fs::write(&target, bytes).map_err(|error| format!("{}: {error}", target.display()))?;
+        put_file(&staging.join(name), bytes)?;
+    }
+    // Папка накладки — только её: прежняя сборка в ней — стереть, иначе
+    // выкладка увезла бы и прежние файлы.
+    if accounts.exists() {
+        fs::remove_dir_all(accounts).map_err(|error| format!("{}: {error}", accounts.display()))?;
+    }
+    for (name, text) in &overlay {
+        put_file(&accounts.join(name), text.as_bytes())?;
     }
     Ok(format!(
-        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, для бухгалтеров {}, о налоге {}, «не найдено» {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}",
+        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, для бухгалтеров {}, о налоге {}, «не найдено» {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}, накладка учётной записи: {} файлов в {}",
         Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
@@ -1126,8 +1153,18 @@ pub fn write(
         Lang::ALL.len(),
         Lang::ALL.len(),
         editions * Lang::ALL.len(),
-        MARKS.len()
+        MARKS.len(),
+        overlay.len(),
+        accounts.display()
     ))
+}
+
+/// Записать файл сборки, заведя его папку.
+fn put_file(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(folder) = target.parent() {
+        fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    fs::write(target, bytes).map_err(|error| format!("{}: {error}", target.display()))
 }
 
 /// Какая редакция юридического текста на странице (задача 93; условия,
@@ -1162,13 +1199,14 @@ fn agreed(terms: &[(Lang, legal::Doc)]) -> Result<(), String> {
     Ok(())
 }
 
-/// День действующей редакции условий лицензии — `ГГГГ-ММ-ДД` из строки
-/// редакции русского текста («Редакция от 01.12.2026»): его форма оплаты
-/// шлёт в заказе (`data-terms`), а функция сайта принимает заказ только с
-/// редакцией, что на сайте (`TERMS` в `_worker.js`; ту же строку сверяет тест
-/// `crates/app/tests/server.rs`). Нет дня — сборка останавливается.
-fn edition_day(terms: &[(Lang, legal::Doc)]) -> Result<String, String> {
-    let edition = terms
+/// День действующей редакции текста `doc` — `ГГГГ-ММ-ДД` из строки редакции
+/// русского текста («Редакция от 01.12.2026»): у условий его шлёт в заказе
+/// форма оплаты (`data-terms`), у политики — регистрация покупателя
+/// (`data-privacy`, `account.rs`), а функция сайта принимает только редакцию,
+/// что на сайте (`TERMS` и `PRIVACY` в `_worker.js`; ту же строку сверяет
+/// тест `crates/app/tests/server.rs`). Нет дня — сборка останавливается.
+fn edition_day(doc: Legal, texts: &[(Lang, legal::Doc)]) -> Result<String, String> {
+    let edition = texts
         .iter()
         .filter(|(lang, _)| *lang == Lang::Ru)
         .flat_map(|(_, doc)| doc.blocks.iter())
@@ -1193,8 +1231,8 @@ fn edition_day(terms: &[(Lang, legal::Doc)]) -> Result<String, String> {
     });
     day.ok_or_else(|| {
         format!(
-            "{}.ru.md: в строке редакции {edition:?} нет дня ДД.ММ.ГГГГ — его шлёт форма оплаты",
-            Legal::Terms.name()
+            "{}.ru.md: в строке редакции {edition:?} нет дня ДД.ММ.ГГГГ — его шлёт форма сайта",
+            doc.name()
         )
     })
 }
@@ -5684,6 +5722,18 @@ fn top_at<P: std::fmt::Display>(
     here: &str,
     path: impl Fn(Lang) -> P,
 ) -> String {
+    top_with(lang, app, site_menu(lang, checked), here, path)
+}
+
+/// Начало страницы (`top_at`) с меню `groups`: у страницы учётной записи
+/// (`account.rs`) в нём есть «Войти», которого у остальных страниц сайта нет.
+fn top_with<P: std::fmt::Display>(
+    lang: Lang,
+    app: &str,
+    groups: Vec<MenuGroup>,
+    here: &str,
+    path: impl Fn(Lang) -> P,
+) -> String {
     let text = |key: Key| escape(t(lang, key));
     let home = url(lang);
     let here = here.to_owned();
@@ -5692,7 +5742,7 @@ fn top_at<P: std::fmt::Display>(
         "<li><a href=\"{home}\">{}</a></li>",
         escape(SITE.trim_start_matches("https://"))
     );
-    for group in site_menu(lang, checked) {
+    for group in groups {
         if group.items.is_empty() {
             continue;
         }
@@ -5997,6 +6047,8 @@ mod tests {
     const FONTS_CSS: &str = include_str!("../../app/style/fonts.css");
     const LANDING_CSS: &str = include_str!("../../app/site/landing.css");
     const LANDING_JS: &str = include_str!("../../app/site/landing.js");
+    const ACCOUNT_CSS: &str = include_str!("../../app/site/account.css");
+    const ACCOUNT_JS: &str = include_str!("../../app/site/account.js");
     /// Утверждённые юридические тексты (задача 32) и прежние редакции условий
     /// (задачи 93, 99, 103, 106, 102, 113, 33 и 135) и политики (задачи 106,
     /// 102, 113 и 115) — те, что берёт сборка.
@@ -9788,10 +9840,10 @@ mod tests {
     }
 
     /// Папка во временной папке системы — своя у каждого теста.
-    struct Temp(PathBuf);
+    pub(super) struct Temp(pub(super) PathBuf);
 
     impl Temp {
-        fn new(name: &str) -> Self {
+        pub(super) fn new(name: &str) -> Self {
             let dir =
                 std::env::temp_dir().join(format!("kvartik-landing-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
@@ -9955,11 +10007,13 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    fn sources(temp: &Temp) {
+    pub(super) fn sources(temp: &Temp) {
         temp.put("style/tokens.css", TOKENS_CSS);
         temp.put("style/fonts.css", FONTS_CSS);
         temp.put("site/landing.css", LANDING_CSS);
         temp.put("site/landing.js", LANDING_JS);
+        temp.put("site/account.css", ACCOUNT_CSS);
+        temp.put("site/account.js", ACCOUNT_JS);
         for (name, text) in LEGAL {
             temp.put(&format!("legal/{name}"), text);
         }
@@ -10031,7 +10085,7 @@ mod tests {
         }
     }
 
-    fn build(temp: &Temp) -> Result<String, String> {
+    pub(super) fn build(temp: &Temp) -> Result<String, String> {
         let at = |name: &str| temp.0.join(name);
         write(
             &at("stage"),
@@ -10040,11 +10094,12 @@ mod tests {
             &at("legal"),
             "/app/",
             &CALC,
+            &at("accounts"),
         )
     }
 
     /// Файлы папки со всеми вложенными — путями от неё, по порядку.
-    fn names(dir: &Path) -> Vec<String> {
+    pub(super) fn names(dir: &Path) -> Vec<String> {
         let mut out = Vec::new();
         let mut folders = vec![dir.to_path_buf()];
         while let Some(folder) = folders.pop() {
@@ -10463,7 +10518,7 @@ mod tests {
 
     /// Боковое меню сайта страницы `html` — без языков и «Открыть Kvartik»
     /// внизу: от `<nav class="menu"` до `<div class="menu-foot">`.
-    fn menu_tree(html: &str) -> Option<&str> {
+    pub(super) fn menu_tree(html: &str) -> Option<&str> {
         piece(
             html,
             "<nav class=\"menu\" id=\"menu\" popover",
@@ -10910,7 +10965,7 @@ mod tests {
     /// молча им нельзя. Концы строк — `\n`: копия git на Windows
     /// с `core.autocrlf` отдаёт файл с `\r\n`, и поиск `";\n"` ниже не нашёл
     /// бы конца списка (найдено 2026-12-05).
-    fn worker() -> String {
+    pub(super) fn worker() -> String {
         fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/public/root/_worker.js"),
         )
@@ -10919,7 +10974,7 @@ mod tests {
     }
 
     /// Строки в кавычках из куска текста: `["a", "b"]` — `a`, `b`.
-    fn quoted(text: &str) -> Vec<String> {
+    pub(super) fn quoted(text: &str) -> Vec<String> {
         text.split('"')
             .skip(1)
             .step_by(2)
@@ -10937,7 +10992,8 @@ mod tests {
     fn the_order_form_sends_what_the_server_takes_and_names_every_refusal() {
         let whole = worker();
         // Коды заказов — до раздела учётной записи покупателя (задача 179):
-        // её отказы назовёт страница входа (сессия 2), а не форма «Купить».
+        // её отказы называет страница учётной записи (`account.rs`), а не форма
+        // «Купить».
         let worker = whole
             .split("// --- Учётная запись покупателя")
             .next()
@@ -11225,7 +11281,7 @@ mod tests {
                 )
             })
             .collect();
-        let day = edition_day(&terms).expect("день редакции");
+        let day = edition_day(Legal::Terms, &terms).expect("день редакции");
         assert_eq!(day.len(), 10, "{day}");
         assert!(
             worker().contains(&format!("\nconst TERMS = \"{day}\";")),
@@ -11238,7 +11294,7 @@ mod tests {
                 blocks: vec![legal::Block::Edition("Редакция без дня".to_owned())],
             },
         )];
-        assert!(edition_day(&broken).is_err());
+        assert!(edition_day(Legal::Terms, &broken).is_err());
     }
 
     /// Раздел руководства подачи с якорем `id` — от его заголовка до

@@ -74,7 +74,9 @@ import { REPO, newVersion, own } from "./serve.mjs";
 import { samples, t } from "./strings.mjs";
 import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
-import { accounts, orders } from "../deploy/orders/test.mjs";
+import { accountSite, accounts, orders } from "../deploy/orders/test.mjs";
+import { laid, lay, opened } from "../deploy/accounts.mjs";
+import { KEY, RECEIPT, accountPath, answered, unexpected } from "./account.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -85,6 +87,8 @@ const { values: opt } = parseArgs({
   },
 });
 const DIST = path.resolve(REPO, opt.dist);
+/// Накладка с учётной записью покупателя (задача 179) — рядом со сборкой.
+const DIST_ACCOUNTS = path.resolve(DIST, "../dist-accounts");
 // Своя временная папка (профили Chrome) убирается в конце; названная — нет.
 const WORK = opt.work ? path.resolve(opt.work) : fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-check-"));
 fs.mkdirSync(WORK, { recursive: true });
@@ -3012,7 +3016,10 @@ async function missingPages(browser) {
   const page = await browser.page({ context: true });
   try {
     for (const [lang, at, home] of [["hy", "/no-such-page/", "/"], ["ru", "/ru/no-such-page/", "/ru/"],
-      ["en", "/en/a/b/no-such-page", "/en/"], ["hy", "/app/no-such-page", "/"]]) {
+      ["en", "/en/a/b/no-such-page", "/en/"], ["hy", "/app/no-such-page", "/"],
+      // Учётная запись покупателя выключена — её страниц нет, как любых
+      // других (слово человека 2026-12-22, задача 179).
+      ["hy", "/account/", "/"], ["ru", "/ru/account/", "/ru/"], ["en", "/en/account/", "/en/"]]) {
       const response = await fetch(`${ORIGIN}${at}`);
       checks.check(`404 ${at}: код 404 и без кэша`, response.status === 404
         && /no-cache|no-store/.test(response.headers.get("cache-control") ?? ""),
@@ -3040,10 +3047,128 @@ async function missingPages(browser) {
               footer: text.slice(0, 200) };`));
       }
     }
-    const errors = [...new Set(page.errors)].filter((e) => !/^network: .*\(http:\/\/127\.0\.0\.1:\d+\/.*no-such-page\/?\)$/.test(e));
+    const errors = [...new Set(page.errors)].filter((e) => !/^network: .*\(http:\/\/127\.0\.0\.1:\d+\/.*(no-such-page|account)\/?\)$/.test(e));
     checks.check("404: без ошибок в консоли, кроме самого 404", errors.length === 0, errors.slice(0, 5).join(" | "));
   } finally {
     await page.close();
+  }
+}
+
+/// Учётная запись покупателя (задача 179, сессия 2). Включает её одна
+/// настройка Cloudflare, `ACCOUNTS`, и страницы с нею кладёт на сайт выкладка
+/// (`tools/deploy/accounts.mjs`). Поэтому — оба сайта:
+///
+/// - выключена — сборка как есть: ни в одном файле сайта нет ни адреса
+///   `/account/`, ни «Войти», а «Купить» и страница заказа к адресам учётной
+///   записи не обращаются (что `/account/` — страница 404, — шаг «404»);
+/// - включена — та же сборка с накладкой, на своём порту: полный путь
+///   покупателя на трёх языках (`account.mjs`), а на `/api/…` отвечает функция
+///   этой сборки на базе в памяти.
+async function buyerAccount(browser) {
+  // Что говорит Cloudflare о настройке: есть — включена, другой вид ответа —
+  // остановка, а не догадка.
+  const project = (vars) => ({ success: true, result: { deployment_configs: { production: { env_vars: vars }, preview: {} } } });
+  const refused = (act) => {
+    try { act(); } catch (error) { return error.message; }
+    return null;
+  };
+  const cases = [
+    ["секрет у выкладки всем", () => opened(project({ ACCOUNTS: { type: "secret_text", value: "" } }), "production"), true],
+    ["у предпросмотров его нет", () => opened(project({ ACCOUNTS: { type: "secret_text", value: "" } }), "preview"), false],
+    ["настроек нет вовсе", () => opened(project(null), "production"), false],
+    ["другие секреты", () => opened(project({ LICENSE_KEY: { type: "secret_text", value: "" } }), "production"), false],
+    ["снятый секрет", () => opened(project({ ACCOUNTS: null }), "production"), false],
+    ["переменная on", () => opened(project({ ACCOUNTS: { type: "plain_text", value: "on" } }), "production"), true],
+    ["переменная off", () => opened(project({ ACCOUNTS: { type: "plain_text", value: "off" } }), "production"), false],
+  ].filter(([, act, want]) => act() !== want).map(([name]) => name);
+  const stopped = [
+    () => opened({ success: false, errors: [{ code: 10000 }] }, "production"),
+    () => opened({ success: true, result: {} }, "production"),
+    () => opened(project({ ACCOUNTS: { type: "other" } }), "production"),
+  ].filter((act) => refused(act) === null).length;
+  checks.check("учётная запись: включена, только когда у окружения есть ACCOUNTS, а непонятный ответ Cloudflare останавливает выкладку",
+    cases.length === 0 && stopped === 0, `${cases.join(", ")}; не остановили ${stopped}`);
+
+  const walk = (dir, prefix = "") => fs.readdirSync(path.join(dir, prefix), { withFileTypes: true }).flatMap((e) => {
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    return e.isDirectory() ? walk(dir, rel) : [rel];
+  });
+  const text = (rel) => /\.(html|js|css|xml|txt|webmanifest)$/.test(rel) && rel !== "_worker.js";
+  const signs = ["/account/", "data-account", "api/account", "kvartik.signed",
+    ...["hy", "ru", "en"].flatMap((lang) => [`>${t("AccountSignIn", lang)}<`, t("AccountTitle", lang)])];
+  const found = walk(DIST).filter(text).flatMap((rel) => {
+    const body = fs.readFileSync(path.join(DIST, rel), "utf8");
+    return signs.filter((sign) => body.includes(sign)).map((sign) => `${rel}: ${sign}`);
+  });
+  checks.check("учётная запись выключена: в файлах сайта и программы о ней нет ничего", found.length === 0 && !laid(DIST), found.slice(0, 5).join("; "));
+
+  const on = path.join(WORK, "dist-on");
+  fs.cpSync(DIST, on, { recursive: true });
+  const count = lay(on, DIST_ACCOUNTS);
+  const sw = (dir) => fs.readFileSync(path.join(dir, "app/sw.js"), "utf8");
+  checks.check("учётная запись включена: накладка легла, программа /app/ и карта сайта — те же",
+    laid(on) && count > 40 && sw(on) === sw(DIST)
+      && fs.readFileSync(path.join(on, "sitemap.xml"), "utf8") === fs.readFileSync(path.join(DIST, "sitemap.xml"), "utf8")
+      && walk(path.join(DIST_ACCOUNTS)).every((rel) => !rel.startsWith("app/")), `файлов ${count}`);
+  checks.check("учётная запись: накладка второй раз и накладка другой сборки — отказ",
+    refused(() => lay(on, DIST_ACCOUNTS)) !== null && refused(() => {
+      const strange = path.join(WORK, "dist-strange");
+      fs.cpSync(DIST_ACCOUNTS, strange, { recursive: true });
+      fs.mkdirSync(path.join(strange, "no-such"), { recursive: true });
+      fs.writeFileSync(path.join(strange, "no-such/index.html"), "");
+      lay(DIST, strange);
+    }) !== null && !laid(DIST));
+
+  const site = await accountSite(path.join(DIST, "_worker.js"));
+  const srv = own(on, PORT + 7, SERVED);
+  const origin = `http://127.0.0.1:${PORT + 7}`;
+  const backend = { ...site, order: (one) => site.order(one, { key: KEY, receipt: RECEIPT }) };
+  const tabs = [];
+  const tab = async (origins) => {
+    const page = await browser.page({ context: true });
+    tabs.push(page);
+    return { page, asked: await answered(page, origins, site.visitor()) };
+  };
+  try {
+    // Выключена: «Купить» и страница заказа с открытыми заказами — ни одного
+    // вопроса об учётной записи.
+    const paid = await backend.order({ plan: "standard", seats: null, tin: "07654321", paid: true });
+    const off = await tab([ORIGIN]);
+    await off.page.emulate(360);
+    await off.page.go(`${ORIGIN}/ru/buy/`);
+    const bought = await off.page.waitFor(`return !document.getElementById("order").hidden ? true : null;`);
+    await off.page.go(`${ORIGIN}/ru/buy/order/#${paid}`);
+    const ordered = await off.page.waitFor(`return !document.querySelector('[data-show="paid"]').hidden
+      && !document.querySelector('[data-show="key"]').hidden ? true : null;`);
+    checks.check("учётная запись выключена: «Купить» и страница заказа работают и о ней не спрашивают",
+      bought === true && ordered === true && off.asked.length >= 2 && !off.asked.some((one) => one.includes("/account")), off.asked.join(", "));
+
+    // Включена: полный путь — на трёх языках разом, каждый в своём контексте
+    // браузера и со своей сессией.
+    const langs = await Promise.all(["hy", "ru", "en"].map(async (lang) => {
+      const { page } = await tab([origin]);
+      await accountPath({ page, checks, origin, backend, lang });
+      return page;
+    }));
+    // Компьютер: вход и новая учётная запись рядом, без прокрутки вбок,
+    // и кольцо фокуса на каждой остановке Tab.
+    const [, page] = langs;
+    await page.emulate(1280);
+    await page.go(`${origin}/ru/account/`);
+    checks.check("учётная запись на 1280: вход и новая учётная запись рядом, без прокрутки вбок", await page.waitFor(`
+      const d = document.documentElement;
+      const [login, fresh] = [...document.querySelectorAll('[data-view="out"] .box')].map((b) => b.getBoundingClientRect());
+      return login && login.width > 0 && login.top === fresh.top && login.right < fresh.left
+        && innerWidth === 1280 && d.scrollWidth <= d.clientWidth ? true : null;`));
+    const ring = await rings(page);
+    checks.check("учётная запись: каждая остановка Tab на странице входа — кольцо --focus",
+      ring.ended && ring.controls >= 3 && ring.foreign.length === 0 ? true : ring);
+    const errors = tabs.flatMap(unexpected);
+    checks.check("учётная запись: без ошибок в консоли, кроме отказов самих адресов", errors.length === 0, errors.slice(0, 5).join(" | "));
+  } finally {
+    for (const page of tabs) await page.close();
+    await srv.stop();
+    await site.close();
   }
 }
 
@@ -3130,6 +3255,7 @@ async function main() {
     await trialKeyLinks(browser);
     await landing(browser);
     await missingPages(browser);
+    await buyerAccount(browser);
     await withoutPopover(browser);
     await turnedMidway(browser);
     await indexNow();
