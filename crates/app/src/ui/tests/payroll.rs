@@ -77,6 +77,56 @@ fn first_of_last_month() -> Date {
     Date::new(year, month, 1).expect("первое число месяца")
 }
 
+/// Пока база не открылась, экран говорит «Загрузка…», а не «работников нет»,
+/// и «Добавить работника» не даёт: форма, открытая раньше базы, на
+/// «Сохранить» молча не делала ничего — так тест ниже упал в CI Firefox
+/// (0.0.303), где база открывается дольше.
+#[wasm_bindgen_test]
+async fn the_payroll_screen_waits_for_the_base() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let lang = Lang::Ru;
+    crate::store::device::Device::new().set_ui_lang(lang);
+    // Удаление ждёт упрямого соединения, а открытие базы окном — удаления.
+    let stubborn = crate::store::stubborn(crate::store::DB_NAME).await;
+    js_sys::futures::spawn_local(crate::store::delete_database(crate::store::DB_NAME));
+    let (host, mounted) = mount_at("#/payroll");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, t(lang, Key::PayrollEmployees)).await {
+        wrong.push("экран зарплаты не нарисован".to_owned());
+    }
+    let staff = || {
+        host.query_selector("#payroll .payroll-staff")
+            .ok()
+            .flatten()
+            .and_then(|section| section.text_content())
+            .unwrap_or_default()
+    };
+    for _ in 0..3 {
+        if !staff().contains(t(lang, Key::PartLoading)) {
+            wrong.push(format!("база закрыта, а список говорит «{}»", staff()));
+        }
+        if button(&host, &[t(lang, Key::PayrollAdd)]).is_some() {
+            wrong.push("база закрыта, а «Добавить работника» есть".to_owned());
+        }
+        sleep(100).await;
+    }
+    stubborn.close();
+    if !wait_for(&host, t(lang, Key::PayrollNone)).await {
+        wrong.push("база открылась, а «работников нет» не сказано".to_owned());
+    }
+    if button(&host, &[t(lang, Key::PayrollAdd)]).is_none()
+        || staff().contains(t(lang, Key::PartLoading))
+    {
+        wrong.push(format!("база открылась, а список — «{}»", staff()));
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    assert!(wrong.is_empty(), "зарплата до базы: {wrong:#?}");
+}
+
 /// Работник и зарплата — через экран зарплаты: без имени и дня приёма форма
 /// не сохраняет и говорит словами; у дня приёма — слова о заявке
 /// о регистрации; сохранённый работник с ответом о соцплатеже — в базе;

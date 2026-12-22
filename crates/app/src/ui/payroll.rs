@@ -709,28 +709,27 @@ fn Staff(
 ) -> impl IntoView {
     let lang = ctx.lang;
     let closings = ctx.sources.closings;
+    // `None` — ещё читаются или не прочитались: это не «работников нет».
     let listed = Memo::new(move |_| {
-        closings
-            .with_payroll(|employees, _, _| {
-                let mut live: Vec<Employee> = employees
-                    .iter()
-                    .filter(|employee| !employee.is_deleted())
-                    .cloned()
-                    .collect();
-                // По дню приёма, а в один день — по имени: порядок базы —
-                // по случайному идентификатору.
-                live.sort_by(|a, b| {
-                    (a.data().hired, a.data().name.as_str())
-                        .cmp(&(b.data().hired, b.data().name.as_str()))
-                });
-                let removed: Vec<Employee> = employees
-                    .iter()
-                    .filter(|employee| employee.is_deleted())
-                    .cloned()
-                    .collect();
-                (live, removed)
-            })
-            .unwrap_or_default()
+        closings.with_payroll(|employees, _, _| {
+            let mut live: Vec<Employee> = employees
+                .iter()
+                .filter(|employee| !employee.is_deleted())
+                .cloned()
+                .collect();
+            // По дню приёма, а в один день — по имени: порядок базы —
+            // по случайному идентификатору.
+            live.sort_by(|a, b| {
+                (a.data().hired, a.data().name.as_str())
+                    .cmp(&(b.data().hired, b.data().name.as_str()))
+            });
+            let removed: Vec<Employee> = employees
+                .iter()
+                .filter(|employee| employee.is_deleted())
+                .cloned()
+                .collect();
+            (live, removed)
+        })
     });
     let restore = move |id: RecordId| {
         let Some(store) = ctx.base.get() else {
@@ -765,11 +764,25 @@ fn Staff(
         {move || match editing.get() {
             Some(Editing::New) => view! { <EmployeeForm ctx employee=None editing notice problem /> }.into_any(),
             Some(Editing::Edit(id)) => {
-                let employee = listed.with(|(live, _)| live.iter().find(|employee| employee.id() == id).cloned());
+                let employee = listed.with(|listed| {
+                    let (live, _) = listed.as_ref()?;
+                    live.iter().find(|employee| employee.id() == id).cloned()
+                });
                 view! { <EmployeeForm ctx employee editing notice problem /> }.into_any()
             }
             None => {
-                let (live, removed) = listed.get();
+                // Пока база открывается, списка нет, и «Добавить» — тоже: форма,
+                // открытая раньше базы, на «Сохранить» молча не делала
+                // ничего (CI Firefox, 2026-12-22). Не прочиталось —
+                // почему, говорит экран сверху.
+                let Some((live, removed)) = listed.get() else {
+                    return ctx
+                        .sources
+                        .failure()
+                        .is_none()
+                        .then(|| view! { <p role="status" class="hint">{tr(lang, Key::PartLoading)}</p> })
+                        .into_any();
+                };
                 let empty = live.is_empty();
                 view! {
                     {empty.then(|| view! { <p class="hint">{tr(lang, Key::PayrollNone)}</p> })}

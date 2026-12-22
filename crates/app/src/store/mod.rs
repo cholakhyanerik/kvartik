@@ -887,6 +887,23 @@ pub(crate) async fn delete_database(name: &str) {
     let _ = Settle::new(IdbRequest::from(request)).await;
 }
 
+/// Соединение с базой `name`, которое никому не уступает: пока оно открыто,
+/// удаление базы ждёт, а открытие, поставленное после него, — тоже. Так тест
+/// окна держит базу закрытой, сколько ему нужно.
+#[cfg(all(test, target_arch = "wasm32"))]
+pub(crate) async fn stubborn(name: &str) -> IdbDatabase {
+    let factory = web_sys::window()
+        .and_then(|window| window.indexed_db().ok().flatten())
+        .expect("IndexedDB есть");
+    let request = factory.open(name).expect("открытие поставлено");
+    let request = IdbRequest::from(request);
+    let _ = Settle::new(request.clone()).await;
+    request
+        .result()
+        .expect("упрямое соединение открыто")
+        .unchecked_into()
+}
+
 /// Тесты хранилища; их помощники с папкой автокопии берут и тесты окна.
 #[cfg(all(test, target_arch = "wasm32"))]
 pub(crate) mod tests;
