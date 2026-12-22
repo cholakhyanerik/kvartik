@@ -537,12 +537,20 @@ const described = (id, one) => {
   for (const slot of copy.querySelectorAll("[data-seats]")) slot.textContent = String(one.seats);
   return copy;
 };
+// На кого чек — строкой разметки: ՀՎՀՀ `buyer` или, когда это `null`, частному
+// лицу. Не сказано (функция прежней версии ещё отвечает) — ни одной: назвать
+// физлицом того, чей чек на ՀՎՀՀ, хуже, чем промолчать.
+const receiptFor = (box, buyer) => {
+  const whom = buyer === null ? "person" : /^\d{8}$/.test(buyer ?? "") ? "tin" : null;
+  for (const line of box.querySelectorAll("[data-receipt-for]")) line.hidden = line.dataset.receiptFor !== whom;
+  for (const slot of box.querySelectorAll("[data-receipt-tin]")) slot.textContent = whom === "tin" ? buyer : "";
+};
 
 // Оплата картой на «Купить» (задача 90, сессия 3). Форма спрятана, а кнопка
 // выключена, пока сайт не принимает заказы: на kvartik.com до проверки сайта
 // банком — так (функция сайта отвечает `open: false`), на предпросмотрах —
-// тестовым шлюзом. Заказ — ՀՎՀՀ, тариф, места, язык страницы, редакция
-// условий и ключ продления — телом POST, а не в адресе; ответ — адрес
+// тестовым шлюзом. Заказ — ՀՎՀՀ ключа и чека, тариф, места, язык страницы,
+// редакция условий и ключ продления — телом POST, а не в адресе; ответ — адрес
 // страницы оплаты шлюза, на который страница и уходит. Что не так — абзац
 // `data-problem` с кодом ответа (`|` — несколько кодов), иначе — `other`.
 // Перед заказом — подтверждение ՀՎՀՀ (задача 147, решение человека
@@ -551,29 +559,61 @@ const described = (id, one) => {
 // — и не ложится в базу и в предел частоты неподтверждённым. Подтверждённый
 // номер помнится, пока поле ՀՎՀՀ не тронули: отказ банка или предела не
 // спрашивает его второй раз. Слова — в разметке, здесь — только номер текстом.
+//
+// На кого чек (решение человека 2026-12-21): `buyer_tin` — ՀՎՀՀ покупателя,
+// ИП или организации, или `null` — частному лицу. Есть ՀՎՀՀ у ключа — флажок
+// включён, и в поле тот же номер, и меняется он вслед за ним, пока человек не
+// решил сам: тронул флажок — флажок его, тронул поле — его и поле, и флажок.
+// Подтверждение называет и ՀՎՀՀ чека: в чеке его после оплаты не поменять, —
+// поэтому правка любого из двух спрашивает снова.
 const order = document.getElementById("order");
 if (order) {
   const pay = document.querySelector('button[form="order"]');
   const confirm = order.querySelector("[data-confirm]");
+  const { tin: tinField, business, buyer_tin: buyerField } = order.elements;
+  const digits = (field) => field.value.replace(/\s/g, "");
+  // Восемь цифр, и не восемь нулей: `NO_TIN` — ключ без ՀՎՀՀ (ядро, `license`).
+  const TIN = /^(?!0{8})\d{8}$/;
+  let boxOwn = false;
+  let tinOwn = false;
+  const follow = () => {
+    const tin = TIN.test(digits(tinField)) ? digits(tinField) : "";
+    if (!boxOwn && !tinOwn) business.checked = tin !== "";
+    if (!tinOwn) buyerField.value = tin;
+    order.querySelector("[data-buyer]").hidden = !business.checked;
+  };
+  // Подтверждённое — оба номера: о чём спросили, то и подтвердили.
+  let asked = null;
   let confirmed = null;
   const asking = (on) => {
     confirm.hidden = !on;
     pay.closest("p").hidden = on;
   };
-  order.elements.tin.addEventListener("input", () => {
+  const edited = () => {
     confirmed = null;
     asking(false);
+    follow();
+  };
+  tinField.addEventListener("input", edited);
+  buyerField.addEventListener("input", () => {
+    tinOwn = true;
+    edited();
   });
+  business.addEventListener("change", () => {
+    boxOwn = true;
+    edited();
+  });
+  follow();
   confirm.querySelector("[data-confirm-yes]").addEventListener("click", () => {
-    confirmed = confirm.querySelector("[data-confirm-tin]").textContent;
+    confirmed = asked;
     asking(false);
     pay.focus();
     order.requestSubmit();
   });
   confirm.querySelector("[data-confirm-fix]").addEventListener("click", () => {
     asking(false);
-    order.elements.tin.focus();
-    order.elements.tin.select();
+    tinField.focus();
+    tinField.select();
   });
   const problems = [...order.querySelectorAll("[data-problem]")];
   const say = (code) => {
@@ -592,7 +632,7 @@ if (order) {
     const pro = plan() === "pro";
     const chosen = pro ? order.elements.seats.selectedOptions[0] : order.querySelector('input[name="plan"]:checked');
     toPay.querySelector("[data-to-pay-value]").textContent = chosen?.dataset.sum ?? "";
-    const tin = order.elements.tin.value.replace(/\s/g, "");
+    const tin = digits(tinField);
     const what = toPay.querySelector("[data-to-pay-what]");
     what.hidden = !/^\d{8}$/.test(tin);
     what.replaceChildren(...(what.hidden ? []
@@ -602,7 +642,7 @@ if (order) {
     seats.hidden = plan() !== "pro";
     tally();
   });
-  order.elements.tin.addEventListener("input", tally);
+  tinField.addEventListener("input", tally);
   // Заказы этого браузера — ссылками на их страницы. Раздел и «Мои заказы»
   // над страницей видны, когда заказы есть или сайт их принимает; пусто —
   // словами разметки (задача 173), а пока оплата картой закрыта, раздела нет:
@@ -649,19 +689,25 @@ if (order) {
   order.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (sending) return;
-    const tin = order.elements.tin.value.replace(/\s/g, "");
+    const tin = digits(tinField);
     if (!/^\d{8}$/.test(tin)) return say("tin");
+    // Номер могли вписать и без события ввода (расширение браузера).
+    follow();
+    const buyer = business.checked ? digits(buyerField) : null;
+    if (buyer !== null && !TIN.test(buyer)) return say("buyer_tin");
     const renew = order.elements.renew.value.trim();
     if (renew.length > 200) return say("renew");
     if (!order.elements.accept.checked) return say("accept");
-    if (tin !== confirmed) {
+    if (`${tin} ${buyer}` !== confirmed) {
       say(null);
+      asked = `${tin} ${buyer}`;
       confirm.querySelector("[data-confirm-tin]").textContent = tin;
+      receiptFor(confirm, buyer);
       asking(true);
       confirm.querySelector("[data-confirm-yes]").focus();
       return;
     }
-    const body = { tin, plan: plan(), lang: order.dataset.lang, terms: order.dataset.terms };
+    const body = { tin, buyer_tin: buyer, plan: plan(), lang: order.dataset.lang, terms: order.dataset.terms };
     if (body.plan === "pro") body.seats = Number(order.elements.seats.value);
     if (renew !== "") body.renew = renew;
     say(null);
@@ -781,6 +827,7 @@ if (page) {
       show("key", text !== null);
       if (text !== null) field.textContent = text;
       page.querySelector("[data-test]").hidden = answer.test !== true;
+      receiptFor(page, answer.buyer_tin);
       const receipt = answer.receipt;
       const linked = vcr(receipt?.url) && vcr(receipt?.pdf);
       show("receipt-wait", !linked);

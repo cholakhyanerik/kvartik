@@ -68,11 +68,12 @@
 // включает скрипт страницы, только когда `GET /api/order` ответил `open`.
 //
 // О покупателе — только ՀՎՀՀ — ключ выдаётся на него (условия, п. 4.1,
-// `license::Key`), — тариф, число мест, сумма, язык страницы оплаты и редакция
-// условий, с которой он согласился (предложение агента; решение человека
-// 2026-12-03), а кроме них — ответы шлюза, выданный ключ и последний день
-// ключа, который покупатель продлевает. Ни имени, ни почты, ни телефона, ни
-// IP, ни данных карты — карту вводят на странице шлюза. Неоплаченный заказ
+// `license::Key`), — на кого чек (ՀՎՀՀ покупателя или «частное лицо»; решение
+// человека 2026-12-21), тариф, число мест, сумма, язык страницы оплаты
+// и редакция условий, с которой он согласился (предложение агента; решение
+// человека 2026-12-03), а кроме них — ответы шлюза, выданный ключ и последний
+// день ключа, который покупатель продлевает. Ни имени, ни почты, ни телефона,
+// ни IP, ни данных карты — карту вводят на странице шлюза. Неоплаченный заказ
 // удаляется через `KEEP_UNPAID_MS` после последнего изменения, оплаченный —
 // через `KEEP_PAID_YEARS` лет после конца года оплаты (`keptPaidSince`).
 
@@ -146,6 +147,9 @@ const MAX_SEATS = 100;
 /// ՀՎՀՀ подарочного ключа «Pro» без ИНН (`license::NO_TIN`): проданный ключ —
 /// на ՀՎՀՀ покупателя (условия, п. 4.1).
 const NO_TIN = "00000000";
+/// Покупатель — частное лицо: слово столбца `buyer_tin` заказа. Пусто там
+/// значит другое — о чеке не спрашивали (`receiptTin`).
+const INDIVIDUAL = "individual";
 /// Редакция условий лицензии, с которой соглашается покупатель, — та, что на
 /// сайте (`docs/legal/terms.*.md`, строка редакции; тот же тест). Страница
 /// с прежней — 409: перезагрузить и согласиться с новой.
@@ -155,7 +159,9 @@ const TERMS = "2026-12-01";
 const LANGS = ["hy", "ru", "en"];
 /// Драм по ISO 4217 — валюта заказа и ответа шлюза.
 const DRAM = "051";
-/// Тело заказа — сотня байт; запас — на новые поля.
+/// Тело заказа — сотня байт; остальное — поле ключа, куда вставили не ключ:
+/// 200 букв кириллицей — 400 байт, и ответ на них — «renew», а не «too large»
+/// (самое длинное тело формы — 510 байт).
 const MAX_BODY = 512;
 /// Сколько ждать шлюз. Не ответил — исход неизвестен: заказ ждёт сверки.
 const BANK_MS = 15_000;
@@ -311,21 +317,42 @@ async function capped(request, max) {
   return new TextDecoder().decode(bytes);
 }
 
+/// ՀՎՀՀ ли это — восемь цифр, и не ՀՎՀՀ подарочного ключа. Контрольной цифры
+/// у ՀՎՀՀ нет (`model::Tin::parse` ядра смотрит тоже только цифры).
+function isTin(value) {
+  return typeof value === "string" && /^\d{8}$/.test(value) && value !== NO_TIN;
+}
+
+/// На чей ՀՎՀՀ чек заказа — или `null`: частному лицу. Один ответ и чеку
+/// (`saleBody`), и странице заказа, и «Моим покупкам» (`shown`): разойтись им
+/// нечем. Пусто — заказ сделан до вопроса о чеке (миграция
+/// `0005_buyer_tin.sql`): его чек — на ՀՎՀՀ ключа, как тогда, — и повтор
+/// отправки тем же ключом повтора несёт то же тело.
+export function receiptTin(order) {
+  if (order.buyer_tin === INDIVIDUAL) return null;
+  return order.buyer_tin ?? order.tin;
+}
+
 /// Цена заказа в лумах.
 export function price(plan, seats) {
   return plan === "pro" ? seats * PRO_SEAT_PRICE : PRICE;
 }
 
 /// Заказ из тела запроса страницы «Купить» — или слово, почему его нет.
-/// Тело: `{"tin":"<8 цифр>","plan":"standard"|"pro","seats":<10–100, у
-/// «Pro»>,"lang":"hy"|"ru"|"en","terms":"<редакция условий>","renew":"<ключ>"}`;
-/// `renew` — по желанию: действующий ключ того же тарифа на тот же ՀՎՀՀ,
-/// который покупатель продлевает (условия, п. 4.1), — его подпись проверяет
-/// `create`. Ключ сверх него не нужен: срок сервер считает сам.
+/// Тело: `{"tin":"<8 цифр>","buyer_tin":"<8 цифр>"|null,"plan":"standard"|"pro",
+/// "seats":<10–100, у «Pro»>,"lang":"hy"|"ru"|"en","terms":"<редакция
+/// условий>","renew":"<ключ>"}`; `tin` — на кого ключ, `buyer_tin` — на кого
+/// чек: ՀՎՀՀ покупателя — ИП или организации — или `null`, когда покупает
+/// частное лицо. Без него заказа нет: чек нельзя выписать наугад, а страница
+/// без этого вопроса — прежняя. `renew` — по желанию: действующий ключ того же
+/// тарифа на тот же ՀՎՀՀ, который покупатель продлевает (условия, п. 4.1), —
+/// его подпись проверяет `create`. Ключ сверх него не нужен: срок сервер
+/// считает сам.
 export function orderFrom(input) {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return "json";
-  const { tin, plan, seats = null, lang, terms, renew = null } = input;
-  if (typeof tin !== "string" || !/^\d{8}$/.test(tin) || tin === NO_TIN) return "tin";
+  const { tin, buyer_tin: buyerTin, plan, seats = null, lang, terms, renew = null } = input;
+  if (!isTin(tin)) return "tin";
+  if (buyerTin !== null && !isTin(buyerTin)) return "buyer_tin";
   if (plan !== "standard" && plan !== "pro") return "plan";
   const seated = plan === "pro"
     ? Number.isInteger(seats) && seats >= PRO_SEATS && seats <= MAX_SEATS
@@ -335,7 +362,7 @@ export function orderFrom(input) {
   if (terms !== TERMS) return "terms";
   const renewed = renew === null ? null : parseKey(renew);
   if (renew !== null && (renewed === null || renewed.tin !== tin || renewed.plan !== plan)) return "renew";
-  return { tin, plan, seats, lang, terms, amount: price(plan, seats), renew: renewed };
+  return { tin, buyerTin, plan, seats, lang, terms, amount: price(plan, seats), renew: renewed };
 }
 
 /// Вопрос шлюзу: POST `application/x-www-form-urlencoded` с `userName`
@@ -426,11 +453,12 @@ export function paymentStep(order, answer, now) {
 const READ = "SELECT * FROM orders WHERE id = ?1";
 // Заказ пишется, только если предел частоты (`TIN_ORDERS`, `ORDERS`) не
 // перешагнут: подсчёт и запись — одна инструкция SQLite, двое разом не
-// пройдут оба.
-const INSERT = `INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, renews, state)
-  SELECT ?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new'
-  WHERE (SELECT count(*) FROM orders WHERE tin = ?3 AND created > ?2 - ?11) < ?12
-    AND (SELECT count(*) FROM orders WHERE created > ?2 - ?13) < ?14`;
+// пройдут оба. Предел на ՀՎՀՀ — по ՀՎՀՀ ключа, а не чека: бухгалтер платит
+// за клиентов со своим ՀՎՀՀ в каждом чеке.
+const INSERT = `INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, renews, buyer_tin, state)
+  SELECT ?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'new'
+  WHERE (SELECT count(*) FROM orders WHERE tin = ?3 AND created > ?2 - ?12) < ?13
+    AND (SELECT count(*) FROM orders WHERE created > ?2 - ?14) < ?15`;
 const REGISTERED = "UPDATE orders SET state = 'registered', bank_id = ?2, changed = ?3 WHERE id = ?1 AND state = 'new'";
 const REFUSED = "UPDATE orders SET state = 'failed', bank_error = ?2, changed = ?3 WHERE id = ?1 AND state = 'new'";
 // Сравнение с прежним состоянием: проверку заказа ведут разом возврат
@@ -501,12 +529,13 @@ async function check(env, order, now) {
 }
 
 /// Что видит страница заказа: состояние, ՀՎՀՀ, тариф и места — «ключ „Pro“ на
-/// 25 ИП на ИНН …», — а у оплаченного — ключ, когда он выдан, `test`, если он
-/// подписан парой проб (программа его не примет), и ссылка на чек VCR, когда
+/// 25 ИП на ИНН …», — на кого чек (`buyer_tin`: ՀՎՀՀ или `null` — частному
+/// лицу; `receiptTin`), — а у оплаченного — ключ, когда он выдан, `test`, если
+/// он подписан парой проб (программа его не примет), и ссылка на чек VCR, когда
 /// ՊԵԿ его принял (`receipt`; до того — `null`: «чек ждёт налоговую»). Всё это
-/// и так в ключе, а адрес заказа — доступ к нему (шапка «Ключ лицензии»).
+/// и так в ключе и чеке, а адрес заказа — доступ к ним (шапка «Ключ лицензии»).
 function shown(order) {
-  const out = { state: order.state, tin: order.tin, plan: order.plan, seats: order.seats };
+  const out = { state: order.state, tin: order.tin, buyer_tin: receiptTin(order), plan: order.plan, seats: order.seats };
   if (order.state === "paid") {
     if (typeof order.license === "string") {
       out.key = order.license;
@@ -568,7 +597,7 @@ async function create(request, env, url) {
     const insert = env.ORDERS.prepare(INSERT)
       .bind(id, now, order.tin, order.plan, order.seats, order.amount, order.lang, order.terms, gateway(env),
         order.renew === null ? null : keyText(order.renew.fields, order.renew.signature),
-        TIN_WINDOW_MS, TIN_ORDERS, WINDOW_MS, ORDERS);
+        order.buyerTin ?? INDIVIDUAL, TIN_WINDOW_MS, TIN_ORDERS, WINDOW_MS, ORDERS);
     const { meta } = owner === null
       ? await insert.run()
       : (await env.ORDERS.batch([insert, env.ORDERS.prepare(ATTACH).bind(id, owner.id, now)]))[0];
@@ -1167,21 +1196,20 @@ async function issue(env, order, url, now) {
 // не видели, `resubmit` — отправить снова с новым ключом, `tax_wait`,
 // `unclear`, `issued` — ссылка на чек есть, `stuck`.
 
-/// Позиция чека — ВРЕМЕННО, до ответа ՊԵԿ на заявление Կ/58834-2026 (код
-/// в чеке ՀԴՄ, ՀՎՀՀ покупателя; ответ — до 21.12.2026): код услуги, названия
-/// позиции и ՀՎՀՀ покупателя в чеке — одной этой настройкой (решение
-/// человека 2026-12-03). С 01.01.2027 название и код услуги в каждом чеке
-/// обязательны всем (решение правительства 1727-Ն от 26.11.2026, новый п. 16
-/// приложения 3 к 1976-Ն, arlis 234111, сверено 2026-11-30); чек через API без
-/// кода и сейчас не выписать. Код — кандидат агента 58.29 «Այլ ծրագրային
-/// ապահովման հրատարակման ծառայություններ» (875-Ն; так же — в поиске VCR
-/// `searchByClassifier`, 2026-12-03), запасной — 62.01. ՀՎՀՀ покупателя —
-/// по решению 1976-Ն, приложение 7, п. 2(3) (чек организации или ИП несёт его
-/// ՀՎՀՀ; arlis 230626, сверено 2026-11-30): покупатель ключа называет ՀՎՀՀ
-/// своего ИП. «Pro» — места количеством, по цене за ИП. Название — до 50
+/// Позиция чека: код услуги и её названия — одной этой настройкой (решение
+/// человека 2026-12-03). Код — 58.29 «Այլ ծրագրային ապահովման հրատարակման
+/// ծառայություններ» (875-Ն; так же — в поиске VCR `searchByClassifier`,
+/// 2026-12-03): решение человека 2026-12-21 до ответа Министерства экономики.
+/// ՊԵԿ (№ 3-4/77174-2026 от 21.12.2026) кода не назвал и отослал за ним туда;
+/// назовёт министерство другой — правка `code` и `version` + 1. С 01.01.2027
+/// название и код услуги в каждом чеке обязательны всем (решение
+/// правительства 1727-Ն от 26.11.2026, новый п. 16 приложения 3 к 1976-Ն,
+/// arlis 234111, сверено 2026-11-30); чек через API без кода и сейчас не
+/// выписать. «Pro» — места количеством, по цене за ИП. Название — до 50
 /// знаков, армянское обязательно (OpenAPI VCR; держит тест). Сменилась —
 /// новая `version`: у VCR предложение с тем же `externalId` и другим
-/// содержимым — отказ 409.
+/// содержимым — отказ 409. На кого чек, здесь не решается: это поле заказа
+/// (`receiptTin`), а не часть предложения.
 export const RECEIPT = {
   version: 1,
   code: "58.29",
@@ -1198,7 +1226,6 @@ export const RECEIPT = {
       en: "Kvartik Pro license, 1 IE, 1 year",
     },
   },
-  buyerTin: true,
 };
 /// API VCR — единственный адрес наружу, кроме шлюза банка (решение человека
 /// 2026-11-30); тестовая касса — тот же адрес.
@@ -1433,7 +1460,9 @@ export async function till(env, cls) {
 
 /// Продажа VCR за заказ `order` кассой `register` с ключом повтора `key`:
 /// одна позиция (`RECEIPT`) — у «Pro» количеством мест по цене за ИП, —
-/// оплата безналичная на всю сумму заказа, покупатель — по `RECEIPT.buyerTin`,
+/// оплата безналичная на всю сумму заказа, покупатель — ՀՎՀՀ чека заказа или
+/// частное лицо (`receiptTin`; решение 1976-Ն, приложение 7, п. 2(3): чек ИП
+/// или организации несёт её ՀՎՀՀ — arlis 230626, сверено 2026-11-30),
 /// без почты и телефона (решение «Բ»). Ключ повтора — в комментарии: по нему
 /// сверка списка находит продажу (`listStep`), а номера заказа в чеке нет —
 /// страница чека открыта всем, а номер заказа — доступ к ключу. `null` —
@@ -1442,6 +1471,7 @@ export function saleBody(order, register, key) {
   const quantity = order.plan === "pro" ? order.seats : 1;
   const price = order.plan === "pro" ? PRO_SEAT_PRICE : PRICE;
   if (!Number.isInteger(quantity) || quantity * price !== order.amount) return null;
+  const tin = receiptTin(order);
   return {
     cashier: { id: register.cashier },
     items: [{
@@ -1459,7 +1489,7 @@ export function saleBody(order, register, key) {
       unit: RECEIPT.unit,
     }],
     amount: { nonCash: order.amount / 100 },
-    buyer: RECEIPT.buyerTin ? { type: "business_entity", tin: order.tin } : { type: "individual" },
+    buyer: tin === null ? { type: "individual" } : { type: "business_entity", tin },
     comment: key,
   };
 }
@@ -1908,7 +1938,7 @@ const LETTER_WORDS = {
       "link": "Հաստատել փոստը",
       "after": [
         "Հղումը գործում է 24 ժամ և մեկ անգամ։",
-        "Գաղտնաբառն այն է, որը տրվել է այս փոստի առաջին գրանցման ժամանակ։ Եթե այն չի համընկնում կամ առաջինը դուք չեք գրանցվել, մուտքի էջում սեղմեք «Մոռացե՞լ եք գաղտնաբառը» և սահմանեք ձեր գաղտնաբառը։",
+        "Գաղտնաբառն այն է, որը տրվել է այս փոստի առաջին գրանցման ժամանակ։ Եթե այն չի ընդունվում կամ առաջինը դուք չեք գրանցվել, մուտքի էջում սեղմեք «Մոռացե՞լ եք գաղտնաբառը» և սահմանեք ձեր գաղտնաբառը։",
         "Եթե օգտահաշիվը դուք չեք ստեղծել, ոչինչ մի արեք. առանց հաստատման այն կջնջվի 7 օրից։"
       ]
     },
@@ -1937,7 +1967,7 @@ const LETTER_WORDS = {
     "deleted": {
       "subject": "Kvartik՝ օգտահաշիվը ջնջված է",
       "before": [
-        "Kvartik-ի կայքում այս փոստով օգտահաշիվը ջնջել են՝ մուտքագրելով դրա գաղտնաբառը։ Փոստն ու գաղտնաբառը ջնջված են։",
+        "Kvartik-ի կայքում այս փոստով օգտահաշիվը ջնջել են՝ մուտքագրելով դրա գաղտնաբառը։ Փոստի հասցեն ու գաղտնաբառը ջնջված են կայքից։",
         "Գնված բանալիները շարունակում են աշխատել, իսկ պատվերները մնում են վաճառողի մոտ՝ առանց ձեր փոստի։",
         "Եթե այն դուք չեք ջնջել, գրեք վաճառողին։"
       ]
@@ -1956,7 +1986,7 @@ const LETTER_WORDS = {
     "removed": {
       "subject": "Kvartik՝ օգտահաշիվը ջնջված է",
       "before": [
-        "Kvartik-ի կայքում այս փոստով օգտահաշիվ երեք տարի մուտք չեն գործել, և այն ջնջված է, ինչպես զգուշացրել էինք նամակով։ Փոստն ու գաղտնաբառը ջնջված են։",
+        "Kvartik-ի կայքում այս փոստով օգտահաշիվ երեք տարի մուտք չեն գործել, և այն ջնջված է, ինչպես զգուշացրել էինք նամակով։ Փոստի հասցեն ու գաղտնաբառը ջնջված են կայքից։",
         "Գնված բանալիները շարունակում են աշխատել, իսկ պատվերները մնում են վաճառողի մոտ՝ առանց ձեր փոստի։",
         "Եթե օգտահաշիվ նորից պետք լինի, ստեղծեք նորը։"
       ]
@@ -2002,7 +2032,7 @@ const LETTER_WORDS = {
     "deleted": {
       "subject": "Kvartik: учётная запись удалена",
       "before": [
-        "Учётную запись с этой почтой на сайте Kvartik удалили, введя её пароль. Почта и пароль стёрты.",
+        "Учётную запись с этой почтой на сайте Kvartik удалили, введя её пароль. Адрес почты и пароль стёрты с сайта.",
         "Купленные ключи работают дальше, а заказы остаются у продавца без вашей почты.",
         "Если удалили её не вы, напишите продавцу."
       ]
@@ -2021,7 +2051,7 @@ const LETTER_WORDS = {
     "removed": {
       "subject": "Kvartik: учётная запись удалена",
       "before": [
-        "В учётную запись с этой почтой на сайте Kvartik не входили три года, и она удалена, как мы предупреждали письмом. Почта и пароль стёрты.",
+        "В учётную запись с этой почтой на сайте Kvartik не входили три года, и она удалена, как мы предупреждали письмом. Адрес почты и пароль стёрты с сайта.",
         "Купленные ключи работают дальше, а заказы остаются у продавца без вашей почты.",
         "Понадобится учётная запись снова — заведите новую."
       ]
@@ -2067,7 +2097,7 @@ const LETTER_WORDS = {
     "deleted": {
       "subject": "Kvartik: the account has been deleted",
       "before": [
-        "The account with this email on the Kvartik site was deleted by someone who entered its password. The email and the password have been erased.",
+        "The account with this email on the Kvartik site was deleted by someone who entered its password. The email address and the password have been erased from the site.",
         "The keys you bought keep working, and the orders stay with the seller without your email.",
         "If it wasn’t you who deleted it, write to the seller."
       ]
@@ -2086,7 +2116,7 @@ const LETTER_WORDS = {
     "removed": {
       "subject": "Kvartik: the account has been deleted",
       "before": [
-        "Nobody signed in to the account with this email on the Kvartik site for three years, and it has been deleted, as we warned you by email. The email and the password have been erased.",
+        "Nobody signed in to the account with this email on the Kvartik site for three years, and it has been deleted, as we warned you by email. The email address and the password have been erased from the site.",
         "The keys you bought keep working, and the orders stay with the seller without your email.",
         "If you need an account again, create a new one."
       ]

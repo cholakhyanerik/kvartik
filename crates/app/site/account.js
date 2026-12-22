@@ -5,9 +5,9 @@
 // и их скрипт — те же байт в байт.
 //
 // Идёт после `landing.js` (оба — `defer`, по порядку разметки) и берёт у него
-// `remembered`, `described`, `ORDER_ID`, `ORDERS_KEY` и `KEPT_ORDERS`: обычные
-// скрипты страницы делят имена верхнего уровня. Свои имена — в блоке:
-// одноимённое с `landing.js` остановило бы весь файл.
+// `remembered`, `described`, `receiptFor`, `ORDER_ID`, `ORDERS_KEY`
+// и `KEPT_ORDERS`: обычные скрипты страницы делят имена верхнего уровня. Свои
+// имена — в блоке: одноимённое с `landing.js` остановило бы весь файл.
 //
 // Слов здесь нет: всё, что видит человек, — в разметке на его языке, а скрипт
 // показывает нужный вид (`data-view`), сообщение (`data-said`) и отказ
@@ -84,13 +84,25 @@
       // Хранить запрещено — хранить было нечего.
     }
   };
+  // Учётная запись удалена в этом браузере: страница заказа, открытая рядом,
+  // не зовёт войти в неё за ключом. Снимает отметку следующий вход.
+  const ERASED = "kvartik.erased";
+  const erasedHere = () => {
+    try {
+      return localStorage.getItem(ERASED) !== null;
+    } catch {
+      return false;
+    }
+  };
   const mark = (on, erased = unsure()) => {
     try {
       if (on) {
         localStorage.setItem(SIGNED, "1");
+        localStorage.removeItem(ERASED);
         erasing(false);
         return;
       }
+      if (erased) localStorage.setItem(ERASED, "1");
       const gone = erased ? noted(VISITED).filter((id) => !boughtHere(id)) : null;
       const kept = remembered();
       const left = kept.filter(({ id }) => (erased ? !gone.includes(id) : !leaves(id)));
@@ -234,6 +246,7 @@
         if (navigator.clipboard?.writeText) navigator.clipboard.writeText(field.textContent).then(() => done(true), () => done(false));
         else done(false);
       });
+      receiptFor(item, one.buyer_tin);
       const linked = vcr(one.receipt?.url) && vcr(one.receipt?.pdf);
       at("receipt-wait").hidden = linked;
       at("receipts").hidden = !linked;
@@ -510,18 +523,38 @@
   const block = document.querySelector("[data-account-order]");
   if (block) {
     const id = location.hash.slice(1);
+    // «Как вернуться к ключу»: заказ учётной записи уходит из браузера вместе
+    // с выходом, и «„Купить“ в этом браузере помнит» было бы неправдой, — у него
+    // своя строка (`data-keep-account`), соседняя прячется. Купленный без входа
+    // помнит и браузер — строка прежняя.
+    // А когда неизвестно, где он, — вход кончился раньше, чем функция сказала,
+    // чей заказ, или учётная запись удалена, — нет ни той, ни другой: остаются
+    // адрес страницы и письмо продавцу.
+    const keeps = document.querySelector("[data-keep-account]");
+    const kept = (where) => {
+      keeps.hidden = where !== "account";
+      keeps.previousElementSibling.hidden = where !== "browser";
+    };
     const show = (name) => {
       for (const one of block.querySelectorAll("[data-say]")) one.hidden = one.dataset.say !== name;
       problem(block, null);
       block.hidden = false;
+      if (name === "in") kept("account");
+      else if (name === "add" || !gone) kept("browser");
+      else kept((known || boughtHere(id)) && !erasedHere() ? "account" : null);
     };
     // Помнил ли браузер этот заказ до открытия: `landing.js` запомнит его, как
     // только придёт ответ о заказе, — а этот скрипт выполняется раньше.
     const own = remembered().some((one) => one.id === id);
     // Вход кончился, и этот заказ ушёл вместе с ним, а `landing.js` запомнит
-    // его с первым ответом о нём: ответ пришёл позже — заказ уходит снова.
+    // его с первым ответом о нём: ответ пришёл позже — заказ уходит снова. Так
+    // же — купленный здесь вошедшим и открытый после выхода по своему адресу:
+    // иначе он вернулся бы в «Заказы этого браузера» (ревью 0.0.306).
     let ours = false;
     let gone = false;
+    // Заказ точно в учётной записи: так сказала функция — сейчас или когда его
+    // открывали отсюда в прошлый раз.
+    let known = false;
     document.querySelector("article[data-order]").addEventListener("remembered", () => {
       try {
         if (gone) keep(remembered().filter((one) => one.id !== id));
@@ -542,8 +575,12 @@
     });
     const ask = async () => {
       if (!ORDER_ID.test(id)) return;
-      if (!signedHere()) return show("out");
-      if (!own || noted(VISITED).includes(id)) note(VISITED, id, true);
+      if (!signedHere()) {
+        gone ||= boughtHere(id);
+        return show("out");
+      }
+      known ||= noted(VISITED).includes(id);
+      if (!own || known) note(VISITED, id, true);
       ours = leaves(id);
       const { status, answer } = await call("orders");
       const mine = status === 200 && Array.isArray(answer.orders) && answer.orders.some((one) => one?.id === id);
@@ -559,7 +596,12 @@
         elsewhere();
         return show("out");
       }
-      if (status !== 200 || !Array.isArray(answer.orders)) return;
+      if (status !== 200 || !Array.isArray(answer.orders)) {
+        // Функция молчит, но купленный здесь вошедшим — в учётной записи.
+        if (boughtHere(id)) kept("account");
+        return;
+      }
+      known = mine;
       show(mine ? "in" : "add");
     };
     let sending = false;
@@ -569,7 +611,10 @@
       problem(block, null);
       const result = await call("attach", { order: id });
       sending = false;
-      if (result.status === 200) return show("in");
+      if (result.status === 200) {
+        known = true;
+        return show("in");
+      }
       if (result.status === 401) {
         mark(false);
         elsewhere();

@@ -2608,10 +2608,29 @@ fn what_templates(lang: Lang, id: &str, wrap: (&str, &str)) -> String {
     )
 }
 
+/// На кого чек — «Чек на ИНН (ՀՎՀՀ) …» и «Чек — физлицу», обе строки
+/// спрятаны: какая верна, решает скрипт (`receiptFor` в `site/landing.js`)
+/// и вставляет ՀՎՀՀ текстом. Одна разметка у подтверждения перед оплатой,
+/// страницы заказа и «Моих покупок» (`account.rs`): слова у них не разойдутся.
+/// `class` — вид абзаца, `indent` — отступ разметки.
+fn receipt_for(lang: Lang, class: &str, indent: &str) -> String {
+    let tin = slotted(
+        t(lang, Key::OrderReceiptTin),
+        &["<span data-receipt-tin></span>"],
+    );
+    let person = escape(t(lang, Key::OrderReceiptPerson));
+    [("tin", tin), ("person", person)]
+        .iter()
+        .map(|(whom, words)| {
+            format!("{indent}<p{class} data-receipt-for=\"{whom}\" hidden>{words}</p>\n")
+        })
+        .collect()
+}
+
 /// Форма заказа ключа (задача 90, сессия 3): ՀՎՀՀ, тариф, места у «Pro» —
 /// от `release::PRO_SEATS` до `license::MAX_SEATS` с суммой ядра у каждого
-/// числа, — ключ, который покупатель продлевает (по желанию; ключ — в теле
-/// запроса, а не в адресе), и согласие с условиями — словами `BuyAccept`,
+/// числа, — на кого чек, ключ, который покупатель продлевает (по желанию; ключ —
+/// в теле запроса, а не в адресе), и согласие с условиями — словами `BuyAccept`,
 /// которые сборка сверяет с условиями (`agreed`). Что не так — словами под
 /// формой: код ответа функции сайта ведёт к абзацу `data-problem` (несколько
 /// кодов — через `|`, остальное — `other`), и в скрипте слов нет. Сама форма
@@ -2620,6 +2639,12 @@ fn what_templates(lang: Lang, id: &str, wrap: (&str, &str)) -> String {
 /// выдаётся на ՀՎՀՀ заказа, а выданный не отозвать, поэтому заказ уходит,
 /// только когда покупатель увидел номер крупно и сказал «верный»; слова —
 /// здесь, а скрипт вставляет только сам номер текстом.
+///
+/// На кого чек (решение человека 2026-12-21): флажок «как ИП или организация»
+/// и ՀՎՀՀ покупателя под ним — у ключа есть ՀՎՀՀ, и скрипт включает флажок
+/// и вписывает этот номер, пока человек не поправил его сам; снят флажок —
+/// чек частному лицу. Подтверждение называет и это: после оплаты ՀՎՀՀ в чеке
+/// не поменять.
 fn order_form(lang: Lang, terms_day: &str) -> String {
     let text = |key: Key| escape(t(lang, key));
     let standard = escape(&fill(
@@ -2658,6 +2683,7 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
     ));
     let problems: String = [
         ("tin", Key::BuyProblemTin),
+        ("buyer_tin", Key::BuyProblemBuyerTin),
         ("accept", Key::BuyProblemAccept),
         ("renew", Key::BuyProblemRenew),
         ("terms", Key::BuyProblemTerms),
@@ -2694,6 +2720,10 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
                 <label class="field"><span>{tin}</span>
                   <input name="tin" inputmode="numeric" autocomplete="off" maxlength="8" aria-describedby="order-tin-hint" />
                   <span class="hint" id="order-tin-hint">{tin_hint}</span></label>
+                <label class="choice"><input type="checkbox" name="business" autocomplete="off" /> <span>{business}</span></label>
+                <label class="field" data-buyer hidden><span>{buyer_tin}</span>
+                  <input name="buyer_tin" inputmode="numeric" autocomplete="off" maxlength="8" aria-describedby="order-buyer-hint" />
+                  <span class="hint" id="order-buyer-hint">{buyer_hint}</span></label>
                 <label class="field"><span>{renew}</span>
                   <textarea name="renew" rows="3" autocomplete="off" spellcheck="false" aria-describedby="order-renew-hint"></textarea>
                   <span class="hint" id="order-renew-hint">{hint}</span></label>
@@ -2709,7 +2739,9 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
               <p id="order-confirm-what">{confirm_what}</p>
               <p class="confirm-tin" id="order-confirm-tin" data-confirm-tin></p>
               <p class="hint" id="order-confirm-hint">{confirm_hint}</p>
-              <p class="actions"><button class="button" type="button" data-confirm-yes aria-describedby="order-confirm-what order-confirm-tin order-confirm-hint"><span class="label">{confirm_yes}</span></button> <button class="button secondary" type="button" data-confirm-fix><span class="label">{confirm_fix}</span></button></p>
+              <div id="order-confirm-receipt">
+{confirm_receipt}              </div>
+              <p class="actions"><button class="button" type="button" data-confirm-yes aria-describedby="order-confirm-what order-confirm-tin order-confirm-hint order-confirm-receipt"><span class="label">{confirm_yes}</span></button> <button class="button secondary" type="button" data-confirm-fix><span class="label">{confirm_fix}</span></button></p>
             </div>
           </form>
 "#,
@@ -2719,6 +2751,10 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
         sum_templates = what_templates(lang, "sum", ("", "")),
         tin = text(Key::BuyFormTin),
         tin_hint = text(Key::BuyFormTinHint),
+        business = text(Key::BuyFormBusiness),
+        buyer_tin = text(Key::BuyFormBuyerTin),
+        buyer_hint = text(Key::BuyFormBuyerTinHint),
+        confirm_receipt = receipt_for(lang, "", "                "),
         plan = text(Key::BuyFormPlan),
         seats = text(Key::BuyFormSeats),
         renew = text(Key::BuyFormRenew),
@@ -2757,8 +2793,8 @@ fn mine(lang: Lang) -> String {
 /// блоками `data-show`, а какой показать, решает скрипт по ответу
 /// `/api/order/<номер>` (`site/landing.js`): проверка, нет заказа, ждём банк,
 /// не прошла, возвращена, разберётся продавец, оплачена — ключ с
-/// «Скопировать», у тестового — что программа его не примет, и чек: ссылка
-/// на страницу чека VCR и его PDF, а пока ՊԵԿ его не принял — «чек ждёт
+/// «Скопировать», у тестового — что программа его не примет, и чек: на кого
+/// он (`receipt_for`), ссылка на страницу чека VCR и его PDF, а пока ՊԵԿ его не принял — «чек ждёт
 /// налоговую». И всегда — как вернуться к ключу (решение человека
 /// 2026-12-03): адрес страницы, «Купить» этого браузера, письмо продавцу.
 /// Поисковики её не показывают (`noindex`), и в карте сайта её нет.
@@ -2816,7 +2852,7 @@ fn order_page(
             <p>{enter}</p>
           </div>
           <h2>{receipt_title}</h2>
-          <p data-show="receipt-wait">{receipt_wait}</p>
+{receipt_whom}          <p data-show="receipt-wait">{receipt_wait}</p>
           <p class="actions" data-show="receipt" hidden><a class="button" data-receipt target="_blank" rel="noopener noreferrer"><span class="label">{receipt}</span></a> <a class="button secondary" data-pdf target="_blank" rel="noopener noreferrer"><span class="label">{pdf}</span></a></p>
         </div>
         <section class="keep" aria-labelledby="keep">
@@ -2855,6 +2891,7 @@ fn order_page(
         copy_failed = text(Key::LicenseCopyFailed),
         test = text(Key::OrderTestKey),
         receipt_title = text(Key::OrderReceiptTitle),
+        receipt_whom = receipt_for(lang, "", "          "),
         receipt_wait = text(Key::OrderReceiptWait),
         receipt = text(Key::OrderReceipt),
         pdf = text(Key::OrderReceiptPdf),
@@ -11007,6 +11044,24 @@ mod tests {
             codes.len() > 10,
             "коды ответов функции не нашлись: {codes:?}"
         );
+        // Отказ разбора заказа — словом, которое он возвращает (`orderFrom`):
+        // у ՀՎՀՀ ключа, ՀՎՀՀ чека, ключа продления и редакции — свои слова.
+        let parsed: Vec<String> = worker
+            .split_once("export function orderFrom(")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .map(|(body, _)| body)
+            .unwrap_or_default()
+            .split("return \"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('"').map(|(code, _)| code.to_owned()))
+            .collect();
+        for code in ["tin", "buyer_tin", "renew", "terms"] {
+            assert!(
+                parsed.iter().any(|one| one == code),
+                "разбор заказа не отказывает «{code}»: {parsed:?}"
+            );
+        }
+        let codes: Vec<String> = codes.into_iter().chain(parsed).collect();
         // Коды, которых форма не может вызвать или которые — «другое»: не
         // тот метод, не своя страница, тело больше предела или не JSON,
         // поля, которые форма ставит сама, база.
@@ -11039,6 +11094,9 @@ mod tests {
             }
             for name in [
                 "<input name=\"tin\"",
+                "<input type=\"checkbox\" name=\"business\"",
+                "<label class=\"field\" data-buyer hidden>",
+                "<input name=\"buyer_tin\"",
                 "<input type=\"radio\" name=\"plan\" value=\"standard\" data-sum=\"",
                 "<input type=\"radio\" name=\"plan\" value=\"pro\"",
                 "<select name=\"seats\">",
@@ -11117,7 +11175,8 @@ mod tests {
 
     /// Подтверждение ՀՎՀՀ перед оплатой (задача 147): на каждом языке в форме
     /// заказа — спрятанный блок со словами таблицы строк, пустым местом для
-    /// номера (его вставляет скрипт текстом) и двумя кнопками, которые форму
+    /// номера (его вставляет скрипт текстом), на кого чек — обеими строками,
+    /// спрятанными, — и двумя кнопками, которые форму
     /// не отправляют сами (`type="button"`): отправка мимо подтверждения
     /// унесла бы опечатку в ключ. Слов в скрипте нет — и слов этого блока тоже.
     #[test]
@@ -11135,9 +11194,18 @@ mod tests {
                 wrong.push(format!("{lang:?}: нет спрятанного подтверждения"));
                 continue;
             };
-            let block = &form[at..at + form[at..].find("</div>").expect("конец блока")];
+            // До своего `</div>` — по отступу: внутри блока есть вложенный.
+            let block = &form[at..at
+                + form[at..]
+                    .find("\n            </div>")
+                    .expect("конец блока")];
             if !block.contains("data-confirm-tin></p>") {
                 wrong.push(format!("{lang:?}: место номера не пустое"));
+            }
+            if !block.contains(&receipt_for(lang, "", "                "))
+                || !block.contains("order-confirm-hint order-confirm-receipt\"")
+            {
+                wrong.push(format!("{lang:?}: подтверждение не говорит, на кого чек"));
             }
             for key in [
                 Key::BuyConfirmWhat,
@@ -11255,11 +11323,75 @@ mod tests {
                 format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>"),
                 format!("<a href=\"{}\">{}</a>", buy_path(lang), text(Key::BuyLink)),
                 format!("<li>{}</li>", text(Key::OrderKeepAddress)),
+                receipt_for(lang, "", "          "),
             ] {
                 if !html.contains(&piece) {
                     wrong.push(format!("{lang:?}: нет {piece}"));
                 }
             }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// На кого чек (задача 90, поле ՀՎՀՀ покупателя): на каждом языке — две
+    /// строки словами таблицы, обе спрятаны, место номера одно и пустое, а
+    /// скрипт знает те же две и слов в нём нет. В форме флажок и поле стоят
+    /// под ՀՎՀՀ ключа, во втором шаге, с пустым полем и снятым флажком:
+    /// включает его скрипт, когда у ключа есть ՀՎՀՀ.
+    #[test]
+    fn the_receipt_goes_to_the_tin_or_to_a_person() {
+        let script = include_str!("../../app/site/landing.js");
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let lines = receipt_for(lang, "", "");
+            let (before, after) = t(lang, Key::OrderReceiptTin)
+                .split_once("{}")
+                .expect("место номера");
+            let expected = format!(
+                "<p data-receipt-for=\"tin\" hidden>{}<span data-receipt-tin></span>{}</p>\n<p data-receipt-for=\"person\" hidden>{}</p>\n",
+                escape(before),
+                escape(after),
+                escape(t(lang, Key::OrderReceiptPerson))
+            );
+            if lines != expected {
+                wrong.push(format!("{lang:?}: {lines}"));
+            }
+            let html = buy_sample(lang);
+            let at = |what: &str| html.find(what).unwrap_or(usize::MAX);
+            let (tin, business, buyer, renew) = (
+                at("<input name=\"tin\""),
+                at("name=\"business\" autocomplete=\"off\" /> <span>"),
+                at("<label class=\"field\" data-buyer hidden>"),
+                at("<textarea name=\"renew\""),
+            );
+            if !(tin < business && business < buyer && buyer < renew && renew < usize::MAX) {
+                wrong.push(format!("{lang:?}: чек — не под ՀՎՀՀ ключа"));
+            }
+            for key in [
+                Key::BuyFormBusiness,
+                Key::BuyFormBuyerTin,
+                Key::BuyFormBuyerTinHint,
+                Key::BuyProblemBuyerTin,
+            ] {
+                if !html.contains(&escape(t(lang, key))) {
+                    wrong.push(format!("{lang:?}: на «Купить» нет слов {key:?}"));
+                }
+            }
+            for key in [Key::OrderReceiptPerson, Key::BuyFormBusiness] {
+                if script.contains(t(lang, key)) {
+                    wrong.push(format!("{lang:?}: слова {key:?} — в скрипте"));
+                }
+            }
+        }
+        for whom in ["\"person\"", "\"tin\"", "receiptFor(confirm, buyer)"] {
+            if !script.contains(whom) {
+                wrong.push(format!("скрипт не знает {whom}"));
+            }
+        }
+        // ՀՎՀՀ подарочного ключа чеку не годится, как и ключу.
+        assert_eq!(kvartik_core::license::NO_TIN, "0".repeat(8));
+        if !script.contains("/^(?!0{8})\\d{8}$/") {
+            wrong.push("скрипт берёт в чек восемь нулей".to_owned());
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
@@ -12563,6 +12695,12 @@ mod tests {
             Key::BuyKey,
             Key::BuyKeyByMail,
             Key::BuyFormConsent,
+            Key::BuyFormBusiness,
+            Key::BuyFormBuyerTin,
+            Key::BuyFormBuyerTinHint,
+            Key::BuyProblemBuyerTin,
+            Key::OrderReceiptTin,
+            Key::OrderReceiptPerson,
             Key::BuyMineEmpty,
             Key::GuideStepsOne,
             Key::GuideStepsFew,

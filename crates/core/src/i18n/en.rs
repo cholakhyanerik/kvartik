@@ -1738,6 +1738,9 @@ macro_rules! en {
     (BuyCardNow) => { "The key is digital, with no physical delivery: after you pay by card, the bank’s page brings you back here, the key appears at once, and the receipt link follows." };
     (BuyFormTin) => { "TIN (ՀՎՀՀ) the key is issued to" };
     (BuyFormTinHint) => { "Eight digits. For “Standard”, your entrepreneur’s TIN; for “Pro”, the buyer’s TIN." };
+    (BuyFormBusiness) => { "I’m buying as an IE or organization\u{A0}— TIN (ՀՎՀՀ) on the receipt" };
+    (BuyFormBuyerTin) => { "Buyer’s TIN (ՀՎՀՀ) for the receipt" };
+    (BuyFormBuyerTinHint) => { "Eight digits. If another IE or organization is paying, enter the payer’s TIN: it can’t be changed on the receipt after payment." };
     (BuyFormPlan) => { "Plan" };
     (BuyFormPro) => { "“{}”\u{A0}— {} per entrepreneur, {} to {} entrepreneurs" };
     (BuyFormSeats) => { "How many entrepreneurs" };
@@ -1749,6 +1752,7 @@ macro_rules! en {
     (BuyConfirmYes) => { "The TIN is right\u{A0}— go to payment" };
     (BuyConfirmFix) => { "Fix the TIN" };
     (BuyProblemTin) => { "The TIN (ՀՎՀՀ) is eight digits." };
+    (BuyProblemBuyerTin) => { "The buyer’s TIN (ՀՎՀՀ) for the receipt is eight digits. If you are buying as an individual, clear the checkbox above it." };
     (BuyProblemAccept) => { "To pay, accept the license terms." };
     (BuyProblemRenew) => { "This key can’t be renewed: it must be a Kvartik key of the same plan for the same TIN (ՀՎՀՀ). Check it or leave the field empty." };
     (BuyProblemTerms) => { "The license terms have changed. Reload the page and accept the new ones." };
@@ -1775,6 +1779,8 @@ macro_rules! en {
     (OrderReceiptWait) => { "The receipt is waiting for the tax service: its link will appear here once the SRC (ՊԵԿ) accepts it." };
     (OrderReceipt) => { "Open the receipt" };
     (OrderReceiptPdf) => { "Receipt as PDF" };
+    (OrderReceiptTin) => { "Receipt for TIN (ՀՎՀՀ) {}" };
+    (OrderReceiptPerson) => { "Receipt for an individual" };
     (OrderKeepTitle) => { "How to get back to the key" };
     (OrderKeepAddress) => { "The address of this page opens the key again: bookmark it. Don’t send it to others\u{A0}— anyone with it will see the key." };
     (OrderKeepBrowser) => { "The “{}” page in this browser remembers your orders." };
@@ -1782,6 +1788,7 @@ macro_rules! en {
     (OrderError) => { "Couldn’t reach the site. Reload the page a little later." };
 
     (AccountSignIn) => { "Sign in" };
+    (AccountMenu) => { "Account" };
     (AccountTitle) => { "Buyer account" };
     (AccountAbout) => { "Your orders are here: keys, receipts and payment status, from any device. An account is optional: you can buy a key without one." };
     (AccountLocal) => { "The account is only for purchases on the site. Invoices, the ledger, clients and your profile stay on your device: the app does not send them to the server." };
@@ -1835,7 +1842,7 @@ macro_rules! en {
     (AccountCurrent) => { "Current password" };
     (AccountChanged) => { "The password has been changed." };
     (AccountDelete) => { "Delete the account" };
-    (AccountDeleteAbout) => { "Your email and password are erased at once and can’t be restored. The keys keep working, and the orders stay with the seller without your email. Save the keys: the list of purchases will no longer be here." };
+    (AccountDeleteAbout) => { "Your email address and password are erased from the site at once and can’t be restored. The keys keep working, and the orders stay with the seller without your email. Save the keys: the list of purchases will no longer be here." };
     (AccountDeleted) => { "The account has been deleted. The keys work as before." };
     (AccountWrong) => { "Wrong email or password. If you have just created the account, first confirm your email with the link we sent." };
     (AccountPasswordWrong) => { "The password is wrong." };
@@ -1852,6 +1859,7 @@ macro_rules! en {
     (AccountOrderOut) => { "Sign in to add this order to “{}”: the key and the receipt will open from any device." };
     (AccountOrderIn) => { "This order is in “{}” of your account." };
     (AccountOrderAdd) => { "Add to my account" };
+    (AccountOrderKeep) => { "The order stays in “{}” of your account: sign in, and the key will open on any device." };
 
     (LetterHello) => { "Hello!" };
     (LetterAuto) => { "This email was sent automatically, and replies to it are not read. The seller’s contacts are at the bottom of every page of the Kvartik site." };
@@ -1870,14 +1878,14 @@ macro_rules! en {
     (LetterResetLife) => { "The link works for an hour and only once. After the change you will need to sign in again on all your devices." };
     (LetterResetNotYou) => { "If it wasn’t you, do nothing: the password will stay the same." };
     (LetterDeletedSubject) => { "Kvartik: the account has been deleted" };
-    (LetterDeletedText) => { "The account with this email on the Kvartik site was deleted by someone who entered its password. The email and the password have been erased." };
+    (LetterDeletedText) => { "The account with this email on the Kvartik site was deleted by someone who entered its password. The email address and the password have been erased from the site." };
     (LetterKeysWork) => { "The keys you bought keep working, and the orders stay with the seller without your email." };
     (LetterDeletedNotYou) => { "If it wasn’t you who deleted it, write to the seller." };
     (LetterWarnSubject) => { "Kvartik: the account will be deleted in {} days" };
     (LetterWarnText) => { "Nobody has signed in to the account with this email on the Kvartik site for almost three years. It will be deleted in {} days." };
     (LetterWarnKeep) => { "If you need it, sign in. If you don’t remember the password, press “{}” on the sign-in page, set a new one and sign in." };
     (LetterWarnLet) => { "If you don’t need it, do nothing. The keys you bought work without an account, and the orders will stay with the seller without your email." };
-    (LetterRemovedText) => { "Nobody signed in to the account with this email on the Kvartik site for three years, and it has been deleted, as we warned you by email. The email and the password have been erased." };
+    (LetterRemovedText) => { "Nobody signed in to the account with this email on the Kvartik site for three years, and it has been deleted, as we warned you by email. The email address and the password have been erased from the site." };
     (LetterRemovedNew) => { "If you need an account again, create a new one." };
 
     (FeedbackTitle) => { "Feedback and suggestions" };

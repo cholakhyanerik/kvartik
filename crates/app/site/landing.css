@@ -1494,6 +1494,13 @@ article.buy:not(.ordered) {
   overflow-wrap: anywhere;
 }
 
+/* На кого чек (`receipt_for`): номер — табличными цифрами и полужирным, как
+   у ключа: в подтверждении его тоже сверяют по цифре. */
+[data-receipt-tin] {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Заказы этого браузера — под оплатой, списком ссылок. */
 .mine ul {
   margin: 0;
@@ -2247,6 +2254,22 @@ article.buy:not(.ordered) {
     grid-template-columns: minmax(0, 1fr) 20rem;
     align-items: start;
   }
+}
+
+/* Коробка перевода рядом с формой — 20rem, на телефоне и того уже: в двух
+   столбцах номер счёта и «կազմակերպության» рвались посреди слова (0.0.305),
+   поэтому с формой значение — под своей подписью. Без формы вид прежний. */
+.pay:has(> .pay-main > :not([hidden])) .rows {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.pay:has(> .pay-main > :not([hidden])) .rows dd {
+  text-align: start;
+}
+
+.pay:has(> .pay-main > :not([hidden])) .rows dd + dt {
+  margin-block-start: var(--space-3);
 }
 
 /* Руководства (стр. 9): метки под заголовком, «Коротко» и ответ — одной

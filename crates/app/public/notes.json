@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.306",
+      "date": "2026-12-23",
+      "hy": [
+        "Ծրագրում տեսանելի փոփոխություններ չկան. կայքում պատրաստվում է բանալիների գնումը քարտով, իսկ ծրագրի տվյալները, ինչպես և նախկինում, մնում են ձեր սարքում։"
+      ],
+      "ru": [
+        "Видимых изменений в программе нет: сайт готовится к покупке ключей картой, а данные программы, как и прежде, остаются на вашем устройстве."
+      ],
+      "en": [
+        "There are no visible changes in the app: the site is getting ready for buying keys by card, and the app’s data stays on your device, as before."
+      ]
+    },
+    {
       "version": "0.0.305",
       "date": "2026-12-22",
       "hy": [
@@ -260,22 +273,6 @@
       ],
       "en": [
         "This version changes the kvartik.com site: the “Buy” page and the payment system logos at the bottom of every page. Nothing has changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.286",
-      "date": "2026-12-15",
-      "hy": [
-        "Երկու սարքում երկու անգամ թողարկված հաշվով ակտը փոխանակումից հետո անցնում է այն սարքի թողարկմանը, որտեղից եկել է։",
-        "Նախորդ տարբերակները չեն բացի այս տարբերակի պատճենը և փոխանցման կոդը, ուստի թարմացրեք ծրագիրը բոլոր սարքերում։"
-      ],
-      "ru": [
-        "Акт по счёту, выпущенному дважды на двух устройствах, после обмена переходит к выпуску того устройства, откуда он пришёл.",
-        "Прежние версии не откроют копию и код передачи этой версии, поэтому обновите программу на всех устройствах."
-      ],
-      "en": [
-        "After an exchange, an act for an invoice issued twice on two devices moves to the issue of the device it came from.",
-        "Earlier versions won’t open a backup or transfer code made by this version, so update the app on all your devices."
       ]
     }
   ]

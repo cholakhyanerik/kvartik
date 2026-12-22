@@ -1,6 +1,6 @@
 //! Учётная запись покупателя на сайте (задача 179, сессия 2): страница
-//! `/account/` и то, что появляется с ней на остальных страницах, — «Войти»
-//! в меню и на «Купить», блок «Добавить к учётной записи» у заказа.
+//! `/account/` и то, что появляется с ней на остальных страницах, — «Учётная
+//! запись» в меню, «Войти» на «Купить», блок «Добавить к учётной записи» у заказа.
 //!
 //! Включает учётную запись одна настройка Cloudflare — `ACCOUNTS`
 //! (`_worker.js`, `accountsOpen`), и пока её нет, сайт обязан выглядеть как
@@ -136,26 +136,28 @@ fn item(href: &str, key: Key, lang: Lang) -> String {
     )
 }
 
-/// «Войти» в меню — в группе «Купить», за «Мои заказы».
+/// «Учётная запись» в меню — в группе «Купить», за «Мои заказы». Не «Войти»:
+/// пункт видит и вошедший, а спрашивать функцию, кто он, на каждой странице
+/// сайта нельзя (слово человека 2026-12-22).
 fn in_menu(name: &str, html: &str, lang: Lang) -> Result<String, String> {
     let orders = item(
         &format!("{}#orders", buy_path(lang)),
         Key::SiteMenuOrders,
         lang,
     );
-    let sign_in = item(&path(lang), Key::AccountSignIn, lang);
-    insert(name, html, &orders, &sign_in, true)
+    let own = item(&path(lang), Key::AccountMenu, lang);
+    insert(name, html, &orders, &own, true)
 }
 
-/// Меню сайта с «Войти» — для самой страницы учётной записи: её пункт
+/// Меню сайта с «Учётной записью» — для самой страницы учётной записи: её пункт
 /// открыт, и группа «Купить» раскрыта (`top_with`).
 fn menu(lang: Lang, checked: Option<Date>) -> Vec<MenuGroup> {
     let mut groups = site_menu(lang, checked);
     let orders = format!("{}#orders", buy_path(lang));
     for group in &mut groups {
         if let Some(at) = group.items.iter().position(|item| item.href == orders) {
-            let sign_in = MenuItem::new(t(lang, Key::AccountSignIn), path(lang));
-            group.items.insert(at + 1, sign_in);
+            let own = MenuItem::new(t(lang, Key::AccountMenu), path(lang));
+            group.items.insert(at + 1, own);
         }
     }
     groups
@@ -202,7 +204,10 @@ fn on_buy(name: &str, html: &str, lang: Lang) -> Result<String, String> {
 
 /// Страница заказа: перед «Как вернуться к ключу» — учётная запись. У
 /// невошедшего — «Войти», у вошедшего — «Добавить к учётной записи» или, если
-/// заказ уже там, ссылка на «Мои покупки».
+/// заказ уже там, ссылка на «Мои покупки». А в «Как вернуться к ключу» —
+/// вторая строка вместо «„Купить“ в этом браузере помнит»: заказ учётной
+/// записи уходит из браузера вместе с выходом (`data-keep-account`; какая из
+/// двух верна и верна ли хоть одна, решает скрипт).
 fn on_order(name: &str, html: &str, lang: Lang) -> Result<String, String> {
     let text = |key: Key| escape(t(lang, key));
     let purchases = t(lang, Key::AccountPurchases);
@@ -239,13 +244,23 @@ fn on_order(name: &str, html: &str, lang: Lang) -> Result<String, String> {
         add = text(Key::AccountOrderAdd),
         inside = linked(t(lang, Key::AccountOrderIn), &own),
     );
-    insert(
+    let html = insert(
         name,
         html,
         "        <section class=\"keep\" aria-labelledby=\"keep\">\n",
         &block,
         false,
-    )
+    )?;
+    let buy = format!("<a href=\"{}\">{}</a>", buy_path(lang), text(Key::BuyLink));
+    let browser = format!(
+        "            <li>{}</li>\n",
+        linked(t(lang, Key::OrderKeepBrowser), &buy)
+    );
+    let kept = format!(
+        "            <li data-keep-account hidden>{}</li>\n",
+        linked(t(lang, Key::AccountOrderKeep), &own)
+    );
+    insert(name, &html, &browser, &kept, true)
 }
 
 /// «Заказа на сайте больше нет» — с тем, сколько хранится неоплаченный.
@@ -391,7 +406,7 @@ fn amount(lang: Lang) -> Result<(String, String), String> {
 
 /// Карточка заказа «Моих покупок» — шаблоном: что за ключ, состояние
 /// плашкой, начало номера с днём и суммой, а у оплаченного — ключ
-/// с «Скопировать» и ссылки на чек ՀԴՄ. Номера целиком нет: он — доступ
+/// с «Скопировать», на кого чек ՀԴՄ, и ссылки на него. Номера целиком нет: он — доступ
 /// к ключу, а снимок экрана отправляют и продавцу, и бухгалтеру.
 fn purchase(lang: Lang, sum: &str) -> String {
     let text = |key: Key| escape(t(lang, key));
@@ -427,7 +442,7 @@ fn purchase(lang: Lang, sum: &str) -> String {
                 <p class="hint" data-copied hidden>{copied}</p>
                 <p class="error" data-copy-failed hidden>{copy_failed}</p>
               </div>
-              <p class="hint" data-receipt-wait hidden>{receipt_wait}</p>
+{receipt_whom}              <p class="hint" data-receipt-wait hidden>{receipt_wait}</p>
               <p class="actions" data-receipts hidden><a class="button secondary" data-receipt target="_blank" rel="noopener noreferrer"><span class="label">{receipt}</span></a> <a class="button secondary" data-pdf target="_blank" rel="noopener noreferrer"><span class="label">{pdf}</span></a></p>
             </li>
           </template>
@@ -439,6 +454,7 @@ fn purchase(lang: Lang, sum: &str) -> String {
         copy = text(Key::LicenseCopy),
         copied = text(Key::ReportCopied),
         copy_failed = text(Key::AccountCopyFailed),
+        receipt_whom = receipt_for(lang, " class=\"hint\"", "              "),
         receipt_wait = text(Key::OrderReceiptWait),
         receipt = text(Key::OrderReceipt),
         pdf = text(Key::OrderReceiptPdf),
@@ -869,8 +885,8 @@ mod tests {
     }
 
     /// Пока учётная запись выключена, сайт о ней молчит (слово человека
-    /// 2026-12-22): ни в одном файле самого сайта нет ни её адреса, ни «Войти»,
-    /// ни блоков «Купить» и заказа, ни её скрипта и стилей — всё это только
+    /// 2026-12-22): ни в одном файле самого сайта нет ни её адреса, ни её пункта
+    /// меню, ни «Войти», ни блоков «Купить» и заказа, ни её скрипта и стилей — всё это только
     /// в накладке, а её на сайт кладёт выкладка (`tools/deploy/accounts.mjs`).
     #[test]
     fn the_site_without_the_overlay_does_not_mention_the_account() {
@@ -886,6 +902,7 @@ mod tests {
             ];
             for lang in Lang::ALL {
                 marks.push(format!(">{}<", escape(t(lang, Key::AccountSignIn))));
+                marks.push(format!(">{}<", escape(t(lang, Key::AccountMenu))));
                 marks.push(escape(t(lang, Key::AccountTitle)));
             }
             for mark in marks {
@@ -938,11 +955,11 @@ mod tests {
             if expected.is_some() || !html.ends_with('\n') || !with.ends_with('\n') {
                 wrong.push(format!("{name}: страница сайта в накладке изменена"));
             }
-            let menu = item(&path(lang), Key::AccountSignIn, lang);
+            let menu = item(&path(lang), Key::AccountMenu, lang);
             if added.first().map(|line| format!("{line}\n")) != Some(menu.clone())
                 && !added.iter().any(|line| format!("{line}\n") == menu)
             {
-                wrong.push(format!("{name}: в меню нет «Войти»"));
+                wrong.push(format!("{name}: в меню нет «Учётной записи»"));
             }
             let rich = *name == page_file(buy_path(lang)) || *name == page_file(&order_path(lang));
             if !rich && added.len() != 1 {
@@ -979,7 +996,9 @@ mod tests {
     /// Вставка в меню — то же меню, что сборка написала бы с этим пунктом:
     /// страница заказа накладки и `top_with` с меню учётной записи равны. А у
     /// самой страницы — раскрыта группа «Купить», открыт её пункт, и путь —
-    /// «Купить › Войти».
+    /// «Купить › Учётная запись». «Войти» в меню нет ни на одной странице: его
+    /// видит и вошедший (слово человека 2026-12-22), — а на «Купить» и самой
+    /// странице кнопка «Войти» есть.
     #[test]
     fn sign_in_stands_in_the_buy_group() {
         let checked = rules::armenia().checked();
@@ -997,7 +1016,7 @@ mod tests {
                 wrong.push(format!("{lang:?}: меню со вставкой — не меню сборки"));
             }
             let own = sample(lang);
-            let label = escape(t(lang, Key::AccountSignIn));
+            let label = escape(t(lang, Key::AccountMenu));
             let current = format!(
                 "<li><a href=\"{}\" aria-current=\"page\"><span class=\"label\">{label}</span></a></li>",
                 path(lang)
@@ -1013,6 +1032,77 @@ mod tests {
             );
             if !own.contains(&crumbs) {
                 wrong.push(format!("{lang:?}: нет пути {crumbs}"));
+            }
+            let sign_in = escape(t(lang, Key::AccountSignIn));
+            for name in [
+                page_file(&path(lang)),
+                page_file(buy_path(lang)),
+                page_file(url(lang)),
+            ] {
+                let html = laid(&name);
+                let tree = menu_tree(html).unwrap_or_default();
+                if tree.is_empty() || tree.contains(&format!(">{sign_in}<")) {
+                    wrong.push(format!("{name}: меню пустое или с «Войти»"));
+                }
+            }
+            for (name, button) in [
+                (
+                    page_file(&path(lang)),
+                    format!("type=\"submit\"><span class=\"label\">{sign_in}</span></button>"),
+                ),
+                (
+                    page_file(buy_path(lang)),
+                    format!("data-out><span class=\"label\">{sign_in}</span></a>"),
+                ),
+            ] {
+                if !laid(&name).contains(&button) {
+                    wrong.push(format!("{name}: нет кнопки «Войти»"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// «Как вернуться к ключу» у заказа учётной записи (слово человека
+    /// 2026-12-22): сразу за строкой «„Купить“ в этом браузере помнит» стоит
+    /// вторая, спрятанная, со ссылкой на «Мои покупки», — после выхода первая
+    /// неверна, и скрипт меняет её на соседнюю. Без накладки строка одна.
+    #[test]
+    fn an_order_of_the_account_is_kept_by_the_account() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let name = page_file(&order_path(lang));
+            let buy = format!(
+                "<a href=\"{}\">{}</a>",
+                buy_path(lang),
+                escape(t(lang, Key::BuyLink))
+            );
+            let own = format!(
+                "<a href=\"{}\">{}</a>",
+                path(lang),
+                escape(t(lang, Key::AccountPurchases))
+            );
+            let browser = format!("<li>{}</li>", linked(t(lang, Key::OrderKeepBrowser), &buy));
+            let pair = format!(
+                "{browser}\n            <li data-keep-account hidden>{}</li>\n",
+                linked(t(lang, Key::AccountOrderKeep), &own)
+            );
+            if !laid(&name).contains(&pair) {
+                wrong.push(format!("{name}: нет пары {pair}"));
+            }
+            let site = built().0.iter().find(|(other, _)| *other == name);
+            if !site.is_some_and(|(_, html)| {
+                html.contains(&browser) && !html.contains("data-keep-account")
+            }) {
+                wrong.push(format!("{name}: без накладки — не одна строка"));
+            }
+        }
+        for name in [
+            "\"[data-keep-account]\"",
+            "keeps.previousElementSibling.hidden = where !== \"browser\"",
+        ] {
+            if !ACCOUNT_JS.contains(name) {
+                wrong.push(format!("скрипт не меняет строку: нет {name}"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -1066,6 +1156,8 @@ mod tests {
                 format!("<a class=\"phone\" href=\"{PHONE_LINK}\">{PHONE}</a>"),
                 "<template id=\"purchase\">".to_owned(),
                 "<template id=\"purchase-pro\">".to_owned(),
+                // На кого чек — теми же строками, что на странице заказа.
+                receipt_for(lang, " class=\"hint\"", "              "),
                 format!("<a href=\"{}\" data-open></a>", order_path(lang)),
             ] {
                 if !html.contains(&piece) {
@@ -1564,6 +1656,7 @@ mod tests {
         for name in [
             "remembered",
             "described",
+            "receiptFor",
             "ORDER_ID",
             "ORDERS_KEY",
             "KEPT_ORDERS",
@@ -1623,6 +1716,10 @@ mod tests {
                     main.lines()
                         .skip_while(|line| !line.contains("data-account-"))
                         .take_while(|line| !line.contains("</section>") && !line.contains("lead"))
+                        .chain(
+                            main.lines()
+                                .filter(|line| line.contains("data-keep-account")),
+                        )
                         .collect()
                 };
                 assert!(!new.is_empty(), "{name}: нового нет");

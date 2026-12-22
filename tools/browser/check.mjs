@@ -74,9 +74,9 @@ import { REPO, newVersion, own } from "./serve.mjs";
 import { samples, t } from "./strings.mjs";
 import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
-import { accountSite, accounts, letters, orders } from "../deploy/orders/test.mjs";
+import { accountSite, accounts, letters, orders, receipts } from "../deploy/orders/test.mjs";
 import { laid, lay, opened } from "../deploy/accounts.mjs";
-import { KEY, RECEIPT, accountPath, answered, unexpected } from "./account.mjs";
+import { KEY, RECEIPT, accountPath, receiptPath, answered, unexpected } from "./account.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -84,6 +84,7 @@ const { values: opt } = parseArgs({
     work: { type: "string" },
     lang: { type: "string", default: "ru" },
     port: { type: "string", default: "8810" },
+    only: { type: "string" },
   },
 });
 const DIST = path.resolve(REPO, opt.dist);
@@ -1276,6 +1277,286 @@ async function withoutPopover(browser) {
   }
 }
 
+/// Оплата картой (задача 90, сессия 3). Без базы и шлюза функция сайта
+/// заказов не принимает — форма спрятана, кнопка выключена (выше). Здесь
+/// её ответы подменяет перехват протокола DevTools (`Fetch.enable`):
+/// сайт принимает заказы — форма видна и шлёт ՀՎՀՀ, тариф, места, язык,
+/// редакцию условий и ключ продления, а ответ ведёт на страницу оплаты
+/// шлюза; отказ — словами своего кода; страница заказа — ключ, чек и
+/// «чек ждёт налоговую», а заказ помнит «Купить» этого браузера.
+async function cardPayment(page) {
+  let api = null;
+  const posted = [];
+  page.on((msg) => {
+    if (msg.method !== "Fetch.requestPaused" || api === null) return;
+    const { requestId, request } = msg.params;
+    if (request.method === "POST") posted.push(request.postData ?? "");
+    const { status, body, type = "application/json" } = api(new URL(request.url), request);
+    page.send("Fetch.fulfillRequest", {
+      requestId, responseCode: status, body: Buffer.from(body).toString("base64"),
+      responseHeaders: [{ name: "Content-Type", value: type }, { name: "Cache-Control", value: "no-store" }],
+    }).catch(() => {});
+  });
+  await page.send("Fetch.enable", { patterns: [`${ORIGIN}/api/*`, "https://epg.invalid/*"]
+    .map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
+  const ID = "0123456789abcdef0123456789abcdef";
+  const KEY_TEXT = "AEADW-TESTK-EYKEY";
+  let refuse = null;
+  api = (url, request) => {
+    if (url.origin === "https://epg.invalid") return { status: 200, body: "<!doctype html><title>EPG</title>", type: "text/html" };
+    if (url.pathname === "/api/order" && request.method === "GET") return { status: 200, body: `{"open":true}` };
+    if (url.pathname === "/api/order") {
+      return refuse ?? { status: 200, body: JSON.stringify({ order: ID, pay: "https://epg.invalid/payment_ru.html?mdOrder=x" }) };
+    }
+    return { status: 404, body: `{"error":"not found"}` };
+  };
+  await page.go(`${ORIGIN}/ru/buy/`);
+  checks.check("«Купить» /ru/buy/: сайт принимает заказы — форма видна, кнопка включена, слова о картах сменились", await page.waitFor(`
+    const form = document.getElementById("order");
+    return form && !form.hidden && !document.querySelector('button[form="order"]').disabled
+      && document.getElementById("pay-soon").hidden && !document.getElementById("pay-now").hidden
+      && document.querySelector("[data-pro]").hidden ? true : null;`));
+  // «К оплате» (задача 173, стр. 8): с формой — цена «Стандарта» ядра,
+  // а что за ключ — только когда в поле ИНН восемь цифр; заказы этого
+  // браузера — «Мои заказы» над страницей и пустой список словами.
+  checks.check("«Купить» /ru/buy/: «К оплате» — цена «Стандарта» ядра, «Мои заказы», пустые заказы словами", await page.waitFor(`
+    const box = document.querySelector("[data-to-pay]");
+    const mine = document.getElementById("orders");
+    const empty = mine?.querySelector("[data-empty]");
+    return box && !box.hidden && box.querySelector("[data-to-pay-value]").textContent.replace(/\\D/g, "") === "${PRICE}"
+      && box.querySelector("[data-to-pay-what]").hidden
+      && !mine.hidden && !empty.hidden && empty.textContent === ${JSON.stringify(t("BuyMineEmpty", "ru"))}
+      && !document.querySelector("[data-orders-link]").hidden ? true : null;`));
+  checks.check("«Купить» /ru/buy/: форма — без прокрутки вбок на 360, «Pro» показывает выбор мест", await page.eval(`
+    document.querySelector('input[name="plan"][value="pro"]').click();
+    const d = document.documentElement;
+    return d.scrollWidth <= d.clientWidth && !document.querySelector("[data-pro]").hidden ? true : null;`));
+  // На кого чек (решение человека 2026-12-21): есть у ключа ՀՎՀՀ — флажок
+  // включён, и поле идёт за ним; поправил человек сам — остаётся его.
+  const whom = `const form = document.getElementById("order");
+    const { tin, business, buyer_tin: buyer } = form.elements;
+    const type = (field, value) => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
+    const now = () => [business.checked, !form.querySelector("[data-buyer]").hidden, buyer.value].join();`;
+  const followed = await page.eval(`${whom}
+    const seen = [now()];
+    for (const value of ["0765432", "07654321", "0765432", "00000000", "07654322"]) { type(tin, value); seen.push(now()); }
+    type(buyer, "01234567"); type(tin, "07654321"); seen.push(now());
+    type(tin, "0765"); seen.push(now());
+    business.click(); seen.push(now());
+    type(tin, "07654321"); seen.push(now());
+    business.click(); seen.push(now());
+    return seen;`);
+  checks.check("«Купить» /ru/buy/: на кого чек — без ИНН ключа флажок снят и поле пустое, с ним — включён с тем же номером, а поправленное человеком остаётся",
+    Array.isArray(followed) && followed.join(" | ") === ["false,false,", "false,false,", "true,true,07654321", "false,false,", "false,false,",
+      "true,true,07654322", "true,true,01234567", "true,true,01234567", "false,false,01234567", "false,false,01234567", "true,true,01234567"].join(" | "),
+    JSON.stringify(followed));
+  await page.go("about:blank");
+  await page.go(`${ORIGIN}/ru/buy/`);
+  await page.waitFor(`return document.getElementById("order")?.hidden === false ? true : null;`);
+  const freed = await page.eval(`${whom}
+    type(tin, "07654321"); business.click();
+    const off = now();
+    type(tin, "07654322");
+    const still = now();
+    business.click();
+    return [off, still, now()].join(" | ");`);
+  checks.check("«Купить» /ru/buy/: снятый человеком флажок ИНН ключа не включает, а включённый снова — с нынешним номером",
+    typeof freed === "string" && freed === "false,false,07654321 | false,false,07654322 | true,true,07654322", JSON.stringify(freed));
+  await page.go("about:blank");
+  await page.go(`${ORIGIN}/ru/buy/`);
+  await page.waitFor(`const form = document.getElementById("order");
+    if (form?.hidden !== false) return null;
+    document.querySelector('input[name="plan"][value="pro"]').click(); return true;`);
+  // Без согласия и с неверным ՀՎՀՀ — слова, и запроса нет.
+  checks.check("«Купить» /ru/buy/: неверный ՀՎՀՀ и нет согласия — слова, а заказ не уходит", await page.eval(`
+    const form = document.getElementById("order");
+    const shown = () => [...form.querySelectorAll("[data-problem]")].filter((p) => !p.hidden).map((p) => p.textContent);
+    form.elements.tin.value = "1234";
+    document.querySelector('button[form="order"]').click();
+    const tin = shown();
+    form.elements.tin.value = "07654321";
+    document.querySelector('button[form="order"]').click();
+    const accept = shown();
+    return tin.join() === ${JSON.stringify(t("BuyProblemTin", "ru"))} && accept.join() === ${JSON.stringify(t("BuyProblemAccept", "ru"))}
+      ? true : { tin, accept };`) === true && posted.length === 0);
+  checks.check("«Купить» /ru/buy/: неверный ИНН чека — слова о нём, а заказ не уходит", await page.eval(`
+    const form = document.getElementById("order");
+    const shown = () => [...form.querySelectorAll("[data-problem]")].filter((p) => !p.hidden).map((p) => p.textContent).join();
+    const said = [];
+    for (const value of ["123", "", "00000000"]) {
+      form.elements.buyer_tin.value = value;
+      form.elements.buyer_tin.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector('button[form="order"]').click();
+      said.push(shown());
+    }
+    form.elements.buyer_tin.value = "07654321";
+    return said.every((words) => words === ${JSON.stringify(t("BuyProblemBuyerTin", "ru"))}) ? true : { said };`) === true && posted.length === 0);
+  refuse = { status: 429, body: `{"error":"busy"}` };
+  await page.eval(`const form = document.getElementById("order");
+    form.elements.accept.checked = true; form.elements.seats.value = "25";
+    form.elements.renew.value = "  AAAA-BBBB  "; document.querySelector('button[form="order"]').click(); return true;`);
+  // Подтверждение ՀՎՀՀ перед заказом (задача 147): номер крупно, кнопка
+  // оплаты спрятана, фокус — на «верный», а заказ не ушёл; «Исправить» —
+  // к полю; правка номера спрашивает снова, а отказ функции — нет.
+  // И на кого чек — второй строкой: `buyer` — ՀՎՀՀ или `null`, частному лицу.
+  const asked = (tin, buyer = tin) => {
+    const words = buyer === null ? t("OrderReceiptPerson", "ru") : t("OrderReceiptTin", "ru").replace("{}", buyer);
+    return `const box = document.querySelector("#order [data-confirm]");
+      const whom = [...box.querySelectorAll("[data-receipt-for]")].filter((p) => !p.hidden).map((p) => p.textContent).join();
+      return !box.hidden && box.querySelector("[data-confirm-tin]").textContent === "${tin}" && whom === ${JSON.stringify(words)}
+        && document.querySelector('button[form="order"]').closest("p").hidden
+        && document.activeElement === box.querySelector("[data-confirm-yes]")
+        && document.documentElement.scrollWidth <= document.documentElement.clientWidth ? true : null;`;
+  };
+  checks.check("«Купить» /ru/buy/: перед заказом — ИНН крупно и вопрос, заказ не ушёл",
+    await page.waitFor(asked("07654321")) === true && posted.length === 0, posted.join(" | "));
+  // Кольцо фокуса и у «ИНН верный», «Исправить ИНН» и пяти вопросов —
+  // `--focus`, как у ссылок и полей (живой прогон 2026-12-05).
+  const buyRing = await rings(page);
+  checks.check("«Купить» /ru/buy/: каждая остановка Tab, и «ИНН верный» с «Исправить», — кольцо --focus",
+    buyRing.ended && buyRing.controls >= 7 && buyRing.foreign.length === 0 && posted.length === 0 ? true : buyRing);
+  await page.eval(`document.querySelector("#order [data-confirm-fix]").click(); return true;`);
+  checks.check("«Купить» /ru/buy/: «Исправить ИНН» — к полю, без вопроса и заказа", await page.eval(`
+    return document.querySelector("#order [data-confirm]").hidden
+      && document.activeElement === document.getElementById("order").elements.tin
+      && !document.querySelector('button[form="order"]').closest("p").hidden ? true : null;`) === true && posted.length === 0);
+  await page.eval(`document.querySelector('button[form="order"]').click(); return true;`);
+  await page.waitFor(asked("07654321"));
+  await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
+  checks.check("«Купить» /ru/buy/: отказ функции — словами своего кода, кнопка снова нажимается", await page.waitFor(`
+    const shown = [...document.querySelectorAll("#order [data-problem]")].filter((p) => !p.hidden).map((p) => p.textContent);
+    return shown.join() === ${JSON.stringify(t("BuyProblemBusy", "ru"))} && !document.querySelector('button[form="order"]').disabled
+      && document.querySelector("#order [data-confirm]").hidden ? true : null;`));
+  await page.eval(`const buyer = document.getElementById("order").elements.buyer_tin;
+    buyer.value = "01234567"; buyer.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector('button[form="order"]').click(); return true;`);
+  checks.check("«Купить» /ru/buy/: после подтверждения поправили только ИНН чека — вопрос снова, с ним",
+    await page.waitFor(asked("07654321", "01234567")) === true && posted.length === 1, posted.join(" | "));
+  await page.eval(`const tin = document.getElementById("order").elements.tin;
+    tin.value = "07654322"; tin.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector('button[form="order"]').click(); return true;`);
+  checks.check("«Купить» /ru/buy/: ИНН поправили после подтверждения — вопрос снова, с новым номером",
+    await page.waitFor(asked("07654322", "01234567")) === true && posted.length === 1, posted.join(" | "));
+  await page.eval(`const tin = document.getElementById("order").elements.tin;
+    tin.value = "07654321"; tin.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector('button[form="order"]').click(); return true;`);
+  await page.waitFor(asked("07654321", "01234567"));
+  checks.check("«Купить» /ru/buy/: «К оплате» — сумма ядра за 25 мест «Pro» и ИНН заказа", await page.eval(`
+    const box = document.querySelector("[data-to-pay]");
+    const what = box.querySelector("[data-to-pay-what]");
+    const sum = box.querySelector("[data-to-pay-value]").textContent;
+    return sum.replace(/\\D/g, "") === "${(Number(PRO_PRICE) / Number(PRO_SEATS)) * 25}" && !what.hidden && what.textContent.includes("07654321")
+      ? true : { sum, what: what.textContent };`));
+  refuse = null;
+  await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
+  checks.check("«Купить» /ru/buy/: заказ ушёл телом — ՀՎՀՀ ключа и чека, «Pro» на 25, язык, редакция условий, ключ продления — и страница ушла на шлюз",
+    await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`) === true
+      && (() => {
+        const sent = posted.map((text) => JSON.parse(text));
+        const last = sent.at(-1);
+        return sent.length === 2 && last.tin === "07654321" && last.buyer_tin === "01234567" && last.plan === "pro" && last.seats === 25 && last.lang === "ru"
+          && /^\d{4}-\d\d-\d\d$/.test(last.terms) && last.renew === "AAAA-BBBB";
+      })(), posted.join(" | "));
+  // «Назад» со страницы банка: браузер возвращает «Купить» из bfcache —
+  // той же, какой она ушла, с выключенной кнопкой, — и кнопка оплаты
+  // снова нажимается (`pageshow` с `persisted`; до 0.0.242 — только
+  // после перезагрузки). Без bfcache страница грузится заново, и шаг —
+  // о том же.
+  await page.eval(`history.back(); return true;`);
+  checks.check("«Купить» /ru/buy/: «Назад» со страницы банка — кнопка оплаты снова нажимается", await page.waitFor(`
+    return location.pathname === "/ru/buy/" && !document.getElementById("order").hidden
+      && !document.querySelector('button[form="order"]').disabled
+      && !document.querySelector('button[form="order"]').closest("p").hidden ? true : null;`));
+  // Снятый флажок — частное лицо: так и спросить, и в заказе `null`.
+  await page.go("about:blank");
+  await page.go(`${ORIGIN}/ru/buy/`);
+  await page.waitFor(`const form = document.getElementById("order");
+    if (form?.hidden !== false) return null;
+    form.elements.tin.value = "07654321"; form.elements.tin.dispatchEvent(new Event("input", { bubbles: true }));
+    form.elements.business.click(); form.elements.accept.checked = true;
+    document.querySelector('button[form="order"]').click(); return true;`);
+  const personAsked = await page.waitFor(asked("07654321", null));
+  await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
+  checks.check("«Купить» /ru/buy/: флажок снят — «Чек — физлицу» до оплаты, и в заказе ИНН чека нет",
+    personAsked === true && await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`) === true
+      && posted.length === 3 && JSON.parse(posted.at(-1)).buyer_tin === null && JSON.parse(posted.at(-1)).tin === "07654321", posted.at(-1));
+  // Коробка перевода рядом с открытой формой узкая (дефект 0.0.305): ни
+  // номер счёта, ни слово не рвётся — у каждого слова одна строка.
+  for (const lang of ["hy", "ru", "en"]) {
+    const at = lang === "hy" ? "/buy/" : `/${lang}/buy/`;
+    for (const width of [360, 1280]) {
+      await page.emulate(width);
+      await page.go(`${ORIGIN}${at}`);
+      await page.waitFor(`return document.getElementById("order")?.hidden === false && document.readyState === "complete" ? true : null;`);
+      await page.eval(`await document.fonts.ready; return true;`);
+      checks.check(`«Купить» ${at} на ${width} с открытой оплатой: в коробке перевода ни номер счёта, ни слово не рвутся`, await page.eval(`
+        const box = document.querySelector(".transfer");
+        const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        const broken = [];
+        let words = 0;
+        while (walk.nextNode()) {
+          for (const word of walk.currentNode.data.matchAll(/\\S+/g)) {
+            const range = document.createRange();
+            range.setStart(walk.currentNode, word.index);
+            range.setEnd(walk.currentNode, word.index + word[0].length);
+            words += 1;
+            if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size !== 1) broken.push(word[0]);
+          }
+        }
+        const d = document.documentElement;
+        return words > 10 && broken.length === 0 && d.scrollWidth <= d.clientWidth ? true : { words, broken, scroll: d.scrollWidth };`));
+    }
+  }
+  await page.emulate(360);
+  // Страница заказа: оплачен, ключ тестовый, чек ещё ждёт налоговую.
+  let receipt = null;
+  let buyer = "01234567";
+  const whomLine = `[...document.querySelectorAll("[data-order] [data-receipt-for]")].filter((p) => p.getClientRects().length > 0).map((p) => p.textContent).join()`;
+  api = (url) => (url.pathname === `/api/order/${ID}`
+    ? { status: 200, body: JSON.stringify({ state: "paid", tin: "07654321", buyer_tin: buyer, plan: "pro", seats: 25, key: KEY_TEXT, test: true, receipt }) }
+    : { status: 404, body: `{"error":"not found"}` });
+  await page.go(`${ORIGIN}/ru/buy/order/#${ID}`);
+  checks.check("страница заказа: ключ, «Pro» на 25 ИП и ИНН, тестовый ключ назван, чек ждёт налоговую", await page.waitFor(`
+    const at = (name) => document.querySelector('[data-show="' + name + '"]');
+    return !at("paid").hidden && at("loading").hidden && !at("key").hidden && at("key-wait").hidden
+      && document.querySelector("[data-key]").textContent === ${JSON.stringify(KEY_TEXT)}
+      && document.querySelector("[data-what]").textContent.includes("25") && document.querySelector("[data-what]").textContent.includes("07654321")
+      && !document.querySelector("[data-test]").hidden && !at("receipt-wait").hidden && at("receipt").hidden
+      && document.documentElement.scrollWidth <= document.documentElement.clientWidth ? true : null;`));
+  checks.check("страница заказа: чек — на другой ИНН, назван его номер",
+    await page.eval(`return ${whomLine};`) === t("OrderReceiptTin", "ru").replace("{}", "01234567"), await page.eval(`return ${whomLine};`));
+  const orderRing = await rings(page);
+  checks.check("страница заказа: каждая остановка Tab, и «Скопировать ключ», — кольцо --focus",
+    orderRing.ended && orderRing.controls >= 1 && orderRing.foreign.length === 0 ? true : orderRing);
+  receipt = { url: "https://vcr.am/r/1/s", pdf: "https://vcr.am/r/1/s/pdf" };
+  buyer = null;
+  await page.reload();
+  checks.check("страница заказа: чек принят — ссылки на чек и его PDF на VCR", await page.waitFor(`
+    const at = (name) => document.querySelector('[data-show="' + name + '"]');
+    return !at("receipt").hidden && at("receipt-wait").hidden
+      && document.querySelector("[data-receipt]").href === "https://vcr.am/r/1/s"
+      && document.querySelector("[data-pdf]").href === "https://vcr.am/r/1/s/pdf" ? true : null;`));
+  const person = await page.eval(`return ${whomLine};`);
+  // Функция прежней версии о чеке не скажет — и страница не говорит ничего.
+  buyer = undefined;
+  await page.reload();
+  await page.waitFor(`return document.querySelector('[data-show="receipt"]').getClientRects().length > 0 ? true : null;`);
+  checks.check("страница заказа: частному лицу — «Чек — физлицу», а не сказано — ни слова",
+    person === t("OrderReceiptPerson", "ru") && await page.eval(`return ${whomLine};`) === "", `${person} | ${await page.eval(`return ${whomLine};`)}`);
+  await page.go(`${ORIGIN}/ru/buy/order/#${"f".repeat(32)}`);
+  checks.check("страница заказа: неизвестный заказ — «такого нет»", await page.waitFor(`
+    return !document.querySelector('[data-show="none"]').hidden ? true : null;`));
+  api = (url) => (url.pathname === "/api/order" ? { status: 200, body: `{"open":false}` } : { status: 404, body: "{}" });
+  await page.go(`${ORIGIN}/ru/buy/`);
+  checks.check("«Купить» /ru/buy/: этот браузер помнит заказ — ссылкой на его страницу; приёма нет — форма спрятана", await page.waitFor(`
+    const link = document.querySelector(".mine:not([hidden]) a");
+    return link?.pathname === "/ru/buy/order/" && link.hash === "#${ID}" && link.textContent.includes("07654321")
+      && document.getElementById("order").hidden && document.querySelector('button[form="order"]').disabled ? true : null;`));
+  api = null;
+  await page.send("Fetch.disable");
+  await page.eval(`localStorage.removeItem("kvartik.orders"); return true;`);
+}
+
 async function landing(browser) {
   const page = await browser.page({ context: true });
   // Отказы CSP — с первого байта страницы (задача 118): у страниц языков
@@ -1606,174 +1887,8 @@ async function landing(browser) {
         return e.scrollWidth <= e.clientWidth
           && document.querySelector("article.buy .faq")?.innerText.includes(${JSON.stringify(t("LicenseDevicesData", lang))}) ? true : null;`));
     }
-    // Оплата картой (задача 90, сессия 3). Без базы и шлюза функция сайта
-    // заказов не принимает — форма спрятана, кнопка выключена (выше). Здесь
-    // её ответы подменяет перехват протокола DevTools (`Fetch.enable`):
-    // сайт принимает заказы — форма видна и шлёт ՀՎՀՀ, тариф, места, язык,
-    // редакцию условий и ключ продления, а ответ ведёт на страницу оплаты
-    // шлюза; отказ — словами своего кода; страница заказа — ключ, чек и
-    // «чек ждёт налоговую», а заказ помнит «Купить» этого браузера.
-    {
-      let api = null;
-      const posted = [];
-      page.on((msg) => {
-        if (msg.method !== "Fetch.requestPaused" || api === null) return;
-        const { requestId, request } = msg.params;
-        if (request.method === "POST") posted.push(request.postData ?? "");
-        const { status, body, type = "application/json" } = api(new URL(request.url), request);
-        page.send("Fetch.fulfillRequest", {
-          requestId, responseCode: status, body: Buffer.from(body).toString("base64"),
-          responseHeaders: [{ name: "Content-Type", value: type }, { name: "Cache-Control", value: "no-store" }],
-        }).catch(() => {});
-      });
-      await page.send("Fetch.enable", { patterns: [`${ORIGIN}/api/*`, "https://epg.invalid/*"]
-        .map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
-      const ID = "0123456789abcdef0123456789abcdef";
-      const KEY_TEXT = "AEADW-TESTK-EYKEY";
-      let refuse = null;
-      api = (url, request) => {
-        if (url.origin === "https://epg.invalid") return { status: 200, body: "<!doctype html><title>EPG</title>", type: "text/html" };
-        if (url.pathname === "/api/order" && request.method === "GET") return { status: 200, body: `{"open":true}` };
-        if (url.pathname === "/api/order") {
-          return refuse ?? { status: 200, body: JSON.stringify({ order: ID, pay: "https://epg.invalid/payment_ru.html?mdOrder=x" }) };
-        }
-        return { status: 404, body: `{"error":"not found"}` };
-      };
-      await page.go(`${ORIGIN}/ru/buy/`);
-      checks.check("«Купить» /ru/buy/: сайт принимает заказы — форма видна, кнопка включена, слова о картах сменились", await page.waitFor(`
-        const form = document.getElementById("order");
-        return form && !form.hidden && !document.querySelector('button[form="order"]').disabled
-          && document.getElementById("pay-soon").hidden && !document.getElementById("pay-now").hidden
-          && document.querySelector("[data-pro]").hidden ? true : null;`));
-      // «К оплате» (задача 173, стр. 8): с формой — цена «Стандарта» ядра,
-      // а что за ключ — только когда в поле ИНН восемь цифр; заказы этого
-      // браузера — «Мои заказы» над страницей и пустой список словами.
-      checks.check("«Купить» /ru/buy/: «К оплате» — цена «Стандарта» ядра, «Мои заказы», пустые заказы словами", await page.waitFor(`
-        const box = document.querySelector("[data-to-pay]");
-        const mine = document.getElementById("orders");
-        const empty = mine?.querySelector("[data-empty]");
-        return box && !box.hidden && box.querySelector("[data-to-pay-value]").textContent.replace(/\\D/g, "") === "${PRICE}"
-          && box.querySelector("[data-to-pay-what]").hidden
-          && !mine.hidden && !empty.hidden && empty.textContent === ${JSON.stringify(t("BuyMineEmpty", "ru"))}
-          && !document.querySelector("[data-orders-link]").hidden ? true : null;`));
-      checks.check("«Купить» /ru/buy/: форма — без прокрутки вбок на 360, «Pro» показывает выбор мест", await page.eval(`
-        document.querySelector('input[name="plan"][value="pro"]').click();
-        const d = document.documentElement;
-        return d.scrollWidth <= d.clientWidth && !document.querySelector("[data-pro]").hidden ? true : null;`));
-      // Без согласия и с неверным ՀՎՀՀ — слова, и запроса нет.
-      checks.check("«Купить» /ru/buy/: неверный ՀՎՀՀ и нет согласия — слова, а заказ не уходит", await page.eval(`
-        const form = document.getElementById("order");
-        const shown = () => [...form.querySelectorAll("[data-problem]")].filter((p) => !p.hidden).map((p) => p.textContent);
-        form.elements.tin.value = "1234";
-        document.querySelector('button[form="order"]').click();
-        const tin = shown();
-        form.elements.tin.value = "07654321";
-        document.querySelector('button[form="order"]').click();
-        const accept = shown();
-        return tin.join() === ${JSON.stringify(t("BuyProblemTin", "ru"))} && accept.join() === ${JSON.stringify(t("BuyProblemAccept", "ru"))}
-          ? true : { tin, accept };`) === true && posted.length === 0);
-      refuse = { status: 429, body: `{"error":"busy"}` };
-      await page.eval(`const form = document.getElementById("order");
-        form.elements.accept.checked = true; form.elements.seats.value = "25";
-        form.elements.renew.value = "  AAAA-BBBB  "; document.querySelector('button[form="order"]').click(); return true;`);
-      // Подтверждение ՀՎՀՀ перед заказом (задача 147): номер крупно, кнопка
-      // оплаты спрятана, фокус — на «верный», а заказ не ушёл; «Исправить» —
-      // к полю; правка номера спрашивает снова, а отказ функции — нет.
-      const asked = (tin) => `const box = document.querySelector("#order [data-confirm]");
-        return !box.hidden && box.querySelector("[data-confirm-tin]").textContent === "${tin}"
-          && document.querySelector('button[form="order"]').closest("p").hidden
-          && document.activeElement === box.querySelector("[data-confirm-yes]")
-          && document.documentElement.scrollWidth <= document.documentElement.clientWidth ? true : null;`;
-      checks.check("«Купить» /ru/buy/: перед заказом — ИНН крупно и вопрос, заказ не ушёл",
-        await page.waitFor(asked("07654321")) === true && posted.length === 0, posted.join(" | "));
-      // Кольцо фокуса и у «ИНН верный», «Исправить ИНН» и пяти вопросов —
-      // `--focus`, как у ссылок и полей (живой прогон 2026-12-05).
-      const buyRing = await rings(page);
-      checks.check("«Купить» /ru/buy/: каждая остановка Tab, и «ИНН верный» с «Исправить», — кольцо --focus",
-        buyRing.ended && buyRing.controls >= 7 && buyRing.foreign.length === 0 && posted.length === 0 ? true : buyRing);
-      await page.eval(`document.querySelector("#order [data-confirm-fix]").click(); return true;`);
-      checks.check("«Купить» /ru/buy/: «Исправить ИНН» — к полю, без вопроса и заказа", await page.eval(`
-        return document.querySelector("#order [data-confirm]").hidden
-          && document.activeElement === document.getElementById("order").elements.tin
-          && !document.querySelector('button[form="order"]').closest("p").hidden ? true : null;`) === true && posted.length === 0);
-      await page.eval(`document.querySelector('button[form="order"]').click(); return true;`);
-      await page.waitFor(asked("07654321"));
-      await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
-      checks.check("«Купить» /ru/buy/: отказ функции — словами своего кода, кнопка снова нажимается", await page.waitFor(`
-        const shown = [...document.querySelectorAll("#order [data-problem]")].filter((p) => !p.hidden).map((p) => p.textContent);
-        return shown.join() === ${JSON.stringify(t("BuyProblemBusy", "ru"))} && !document.querySelector('button[form="order"]').disabled
-          && document.querySelector("#order [data-confirm]").hidden ? true : null;`));
-      await page.eval(`const tin = document.getElementById("order").elements.tin;
-        tin.value = "07654322"; tin.dispatchEvent(new Event("input", { bubbles: true }));
-        document.querySelector('button[form="order"]').click(); return true;`);
-      checks.check("«Купить» /ru/buy/: ИНН поправили после подтверждения — вопрос снова, с новым номером",
-        await page.waitFor(asked("07654322")) === true && posted.length === 1, posted.join(" | "));
-      await page.eval(`const tin = document.getElementById("order").elements.tin;
-        tin.value = "07654321"; tin.dispatchEvent(new Event("input", { bubbles: true }));
-        document.querySelector('button[form="order"]').click(); return true;`);
-      await page.waitFor(asked("07654321"));
-      checks.check("«Купить» /ru/buy/: «К оплате» — сумма ядра за 25 мест «Pro» и ИНН заказа", await page.eval(`
-        const box = document.querySelector("[data-to-pay]");
-        const what = box.querySelector("[data-to-pay-what]");
-        const sum = box.querySelector("[data-to-pay-value]").textContent;
-        return sum.replace(/\\D/g, "") === "${(Number(PRO_PRICE) / Number(PRO_SEATS)) * 25}" && !what.hidden && what.textContent.includes("07654321")
-          ? true : { sum, what: what.textContent };`));
-      refuse = null;
-      await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
-      checks.check("«Купить» /ru/buy/: заказ ушёл телом — ՀՎՀՀ, «Pro» на 25, язык, редакция условий, ключ продления — и страница ушла на шлюз",
-        await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`) === true
-          && (() => {
-            const sent = posted.map((text) => JSON.parse(text));
-            const last = sent.at(-1);
-            return sent.length === 2 && last.tin === "07654321" && last.plan === "pro" && last.seats === 25 && last.lang === "ru"
-              && /^\d{4}-\d\d-\d\d$/.test(last.terms) && last.renew === "AAAA-BBBB";
-          })(), posted.join(" | "));
-      // «Назад» со страницы банка: браузер возвращает «Купить» из bfcache —
-      // той же, какой она ушла, с выключенной кнопкой, — и кнопка оплаты
-      // снова нажимается (`pageshow` с `persisted`; до 0.0.242 — только
-      // после перезагрузки). Без bfcache страница грузится заново, и шаг —
-      // о том же.
-      await page.eval(`history.back(); return true;`);
-      checks.check("«Купить» /ru/buy/: «Назад» со страницы банка — кнопка оплаты снова нажимается", await page.waitFor(`
-        return location.pathname === "/ru/buy/" && !document.getElementById("order").hidden
-          && !document.querySelector('button[form="order"]').disabled
-          && !document.querySelector('button[form="order"]').closest("p").hidden ? true : null;`));
-      // Страница заказа: оплачен, ключ тестовый, чек ещё ждёт налоговую.
-      let receipt = null;
-      api = (url) => (url.pathname === `/api/order/${ID}`
-        ? { status: 200, body: JSON.stringify({ state: "paid", tin: "07654321", plan: "pro", seats: 25, key: KEY_TEXT, test: true, receipt }) }
-        : { status: 404, body: `{"error":"not found"}` });
-      await page.go(`${ORIGIN}/ru/buy/order/#${ID}`);
-      checks.check("страница заказа: ключ, «Pro» на 25 ИП и ИНН, тестовый ключ назван, чек ждёт налоговую", await page.waitFor(`
-        const at = (name) => document.querySelector('[data-show="' + name + '"]');
-        return !at("paid").hidden && at("loading").hidden && !at("key").hidden && at("key-wait").hidden
-          && document.querySelector("[data-key]").textContent === ${JSON.stringify(KEY_TEXT)}
-          && document.querySelector("[data-what]").textContent.includes("25") && document.querySelector("[data-what]").textContent.includes("07654321")
-          && !document.querySelector("[data-test]").hidden && !at("receipt-wait").hidden && at("receipt").hidden
-          && document.documentElement.scrollWidth <= document.documentElement.clientWidth ? true : null;`));
-      const orderRing = await rings(page);
-      checks.check("страница заказа: каждая остановка Tab, и «Скопировать ключ», — кольцо --focus",
-        orderRing.ended && orderRing.controls >= 1 && orderRing.foreign.length === 0 ? true : orderRing);
-      receipt = { url: "https://vcr.am/r/1/s", pdf: "https://vcr.am/r/1/s/pdf" };
-      await page.reload();
-      checks.check("страница заказа: чек принят — ссылки на чек и его PDF на VCR", await page.waitFor(`
-        const at = (name) => document.querySelector('[data-show="' + name + '"]');
-        return !at("receipt").hidden && at("receipt-wait").hidden
-          && document.querySelector("[data-receipt]").href === "https://vcr.am/r/1/s"
-          && document.querySelector("[data-pdf]").href === "https://vcr.am/r/1/s/pdf" ? true : null;`));
-      await page.go(`${ORIGIN}/ru/buy/order/#${"f".repeat(32)}`);
-      checks.check("страница заказа: неизвестный заказ — «такого нет»", await page.waitFor(`
-        return !document.querySelector('[data-show="none"]').hidden ? true : null;`));
-      api = (url) => (url.pathname === "/api/order" ? { status: 200, body: `{"open":false}` } : { status: 404, body: "{}" });
-      await page.go(`${ORIGIN}/ru/buy/`);
-      checks.check("«Купить» /ru/buy/: этот браузер помнит заказ — ссылкой на его страницу; приёма нет — форма спрятана", await page.waitFor(`
-        const link = document.querySelector(".mine:not([hidden]) a");
-        return link?.pathname === "/ru/buy/order/" && link.hash === "#${ID}" && link.textContent.includes("07654321")
-          && document.getElementById("order").hidden && document.querySelector('button[form="order"]').disabled ? true : null;`));
-      api = null;
-      await page.send("Fetch.disable");
-      await page.eval(`localStorage.removeItem("kvartik.orders"); return true;`);
-    }
+    // Оплата картой — своей функцией: её зовёт и `--only card`.
+    await cardPayment(page);
     // Кто подготовил страницу о налоге и руководство (задача 158): сразу под
     // ответом — строка словами `LandingAuthorByline` ссылкой на блок «Кто
     // делает Kvartik» страницы своего языка, с целью касания не ниже пальца,
@@ -2856,6 +2971,7 @@ async function siteFunction() {
   checks.check("функция сайта: вопрос о пробном периоде прежней версии — 404, а не день пробного периода",
     trial.status === 404 && text === `{"error":"not found"}`, `${trial.status} ${text}`);
   await orders(checks, path.join(DIST, "_worker.js"));
+  await receipts(checks, path.join(DIST, "_worker.js"));
   // Учётная запись покупателя (задача 179) — на той же функции сборки.
   await accounts(checks, path.join(DIST, "_worker.js"));
   await letters(checks, path.join(DIST, "_worker.js"));
@@ -3060,8 +3176,9 @@ async function missingPages(browser) {
 /// (`tools/deploy/accounts.mjs`). Поэтому — оба сайта:
 ///
 /// - выключена — сборка как есть: ни в одном файле сайта нет ни адреса
-///   `/account/`, ни «Войти», а «Купить» и страница заказа к адресам учётной
-///   записи не обращаются (что `/account/` — страница 404, — шаг «404»);
+///   `/account/`, ни её пункта меню, ни «Войти», а «Купить» и страница заказа
+///   к адресам учётной записи не обращаются (что `/account/` — страница 404, —
+///   шаг «404»);
 /// - включена — та же сборка с накладкой, на своём порту: полный путь
 ///   покупателя на трёх языках (`account.mjs`), а на `/api/…` отвечает функция
 ///   этой сборки на базе в памяти.
@@ -3096,7 +3213,7 @@ async function buyerAccount(browser) {
   });
   const text = (rel) => /\.(html|js|css|xml|txt|webmanifest)$/.test(rel) && rel !== "_worker.js";
   const signs = ["/account/", "data-account", "api/account", "kvartik.signed",
-    ...["hy", "ru", "en"].flatMap((lang) => [`>${t("AccountSignIn", lang)}<`, t("AccountTitle", lang)])];
+    ...["hy", "ru", "en"].flatMap((lang) => [`>${t("AccountSignIn", lang)}<`, `>${t("AccountMenu", lang)}<`, t("AccountTitle", lang)])];
   const found = walk(DIST).filter(text).flatMap((rel) => {
     const body = fs.readFileSync(path.join(DIST, rel), "utf8");
     return signs.filter((sign) => body.includes(sign)).map((sign) => `${rel}: ${sign}`);
@@ -3151,6 +3268,10 @@ async function buyerAccount(browser) {
       await accountPath({ page, checks, origin, backend, lang });
       return page;
     }));
+    // На кого чек: три покупки вошедшего до кассы и обратно — в форме, в чеке,
+    // на странице заказа и в «Моих покупках» одно и то же.
+    const { page: buyer } = await tab([origin]);
+    await receiptPath({ page: buyer, checks, origin, backend, lang: "ru" });
     // Компьютер: вход и новая учётная запись рядом, без прокрутки вбок,
     // и кольцо фокуса на каждой остановке Tab.
     const [, page] = langs;
@@ -3236,6 +3357,34 @@ async function siteIcons() {
   }
   checks.check(`значок корня: ссылки на новые имена и ни одной на прежние в <head> каждой страницы сайта (${pages.length})`,
     pages.length >= 30 && without.length === 0, without.join(" "));
+}
+
+/// Одни шаги, без полного прогона: `--only card` — «Купить» с открытой
+/// оплатой и страница заказа, `--only account` — учётная запись покупателя.
+/// Для работы над этими страницами и для поломок (CLAUDE.md, Правило 2):
+/// прогоны с разными `--port` и `--work` идут рядом. CI и конец задачи —
+/// только полный прогон.
+const ONLY = {
+  card: async (browser) => {
+    const page = await browser.page({ context: true });
+    await page.emulate(360);
+    await cardPayment(page);
+    const errors = [...new Set(page.errors)].filter((e) => !/^network: .*\/api\//.test(e));
+    checks.check("«Купить» с открытой оплатой: без ошибок в консоли", errors.length === 0, errors.slice(0, 5).join(" | "));
+  },
+  account: buyerAccount,
+};
+
+async function some(name) {
+  if (!Object.hasOwn(ONLY, name)) throw new Error(`--only: ${Object.keys(ONLY).join(" или ")}`);
+  const srv = own(DIST, PORT, SERVED);
+  const browser = await Browser.launch({ work: WORK, name: "check", port: PORT + 500 });
+  try {
+    await ONLY[name](browser);
+  } finally {
+    browser.close();
+    await srv.stop();
+  }
 }
 
 async function main() {
@@ -3335,7 +3484,7 @@ async function main() {
 }
 
 try {
-  await main();
+  await (opt.only ? some(opt.only) : main());
 } catch (e) {
   checks.check("проверка дошла до конца", false, e.stack);
 }

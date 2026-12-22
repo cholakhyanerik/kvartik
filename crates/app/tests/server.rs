@@ -107,6 +107,13 @@ fn the_server_prices_are_the_core_prices() {
 fn the_server_refuses_the_gift_tin_and_knows_the_window_languages() {
     let worker = root("_worker.js");
     assert_eq!(text(&worker, "NO_TIN"), NO_TIN);
+    // Тот же ՀՎՀՀ не годится и чеку, а «частное лицо» в базе — словом, которое
+    // ՀՎՀՀ быть не может: пусто там значит «не спрашивали» (миграция 0005).
+    let individual = text(&worker, "INDIVIDUAL");
+    assert!(!individual.is_empty() && !individual.contains(|c: char| c.is_ascii_digit()));
+    let migration = root("../../../../tools/deploy/orders/migrations/0005_buyer_tin.sql");
+    assert!(migration.contains(&format!("`{individual}`")));
+    assert!(migration.ends_with("ALTER TABLE orders ADD COLUMN buyer_tin TEXT;\n"));
     let codes: Vec<String> = Lang::ALL
         .iter()
         .map(|lang| format!("\"{}\"", lang.code()))

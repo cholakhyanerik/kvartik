@@ -180,14 +180,14 @@ try {
       db.prepare("DELETE FROM sessions WHERE account = (SELECT id FROM accounts WHERE email = ?1)").run(email);
       db.exec("DELETE FROM attempts");
     },
-    order: async ({ plan, seats, tin, email, own }) => {
+    order: async ({ plan, seats, tin, buyer = tin, email, own }) => {
       const id = crypto.randomBytes(16).toString("hex");
       made += 1;
       const now = Date.now() + made;
       db.prepare(`INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, state, checked, paid,
-          receipt, receipt_url, key_by, key_issued, key_until, license)
-        VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, 'ru', '2026-12-01', 'epg.invalid', 'paid', ?2, ?2, 'issued', ?7, 'test', '2026-12-22', '2027-12-21', ?8)`)
-        .run(id, now, tin, plan, seats, plan === "pro" ? seats * 1_200_000 : 2_400_000, RECEIPT, KEY);
+          receipt, receipt_url, key_by, key_issued, key_until, license, buyer_tin)
+        VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, 'ru', '2026-12-01', 'epg.invalid', 'paid', ?2, ?2, 'issued', ?7, 'test', '2026-12-22', '2027-12-21', ?8, ?9)`)
+        .run(id, now, tin, plan, seats, plan === "pro" ? seats * 1_200_000 : 2_400_000, RECEIPT, KEY, buyer ?? "individual");
       const link = db.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)");
       if (email !== undefined) link.run(id, other, now);
       if (own !== undefined) link.run(id, db.prepare("SELECT id FROM accounts WHERE email = ?1").get(own).id, now);
@@ -208,8 +208,8 @@ try {
       // и `test.mjs`); остальное идёт к wrangler.
       await answered(page, [ORIGIN], async (request) => {
         if (request.method !== "POST" || new URL(request.url).pathname !== "/api/order") return null;
-        const { tin } = await request.json();
-        const id = await backend.order({ plan: "standard", seats: null, tin, own: email });
+        const { tin, buyer_tin: buyer } = await request.json();
+        const id = await backend.order({ plan: "standard", seats: null, tin, buyer, own: email });
         return Response.json({ order: id, pay: `${BANK}/pay`, signed: true });
       });
       const own = { ...backend, letter: (kind, to) => letter(kind, to, lang) };

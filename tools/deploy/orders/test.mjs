@@ -12,7 +12,10 @@
 // пределы и пауза, заказы учётной записи, смена и сброс пароля, удаление
 // и уборка по расписанию — с настоящим хэшем и письмами-заглушками. И сами
 // письма (`letters`): слова каждого вида на трёх языках, запрос сервису писем,
-// его отказы и молчание, без секретов — ни одного запроса.
+// его отказы и молчание, без секретов — ни одного запроса. И на кого чек
+// (`receipts`, задача 90): покупка с ՀՎՀՀ чека, с другим и частным лицом от
+// заказа до продажи в кассе, страницы заказа и «Моих покупок», и миграция
+// на базе, где заказы уже есть.
 //
 //   node tools/deploy/orders/test.mjs [путь к _worker.js]
 //
@@ -66,9 +69,15 @@ function d1(db) {
   };
 }
 
-/// Новая база в памяти со всеми миграциями по порядку имён, как применяет их
-/// `wrangler d1 migrations apply`.
-async function database() {
+const MIGRATIONS = path.join(HERE, "migrations");
+/// Имена миграций по порядку, как применяет их `wrangler d1 migrations apply`.
+const migrations = () => fs.readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort();
+const migrate = (db, names) => {
+  for (const name of names) db.exec(fs.readFileSync(path.join(MIGRATIONS, name), "utf8"));
+};
+
+/// Новая база в памяти с миграциями `names` — по умолчанию со всеми.
+async function database(names = migrations()) {
   let DatabaseSync;
   try {
     ({ DatabaseSync } = await import("node:sqlite"));
@@ -79,10 +88,7 @@ async function database() {
   // Внешние ключи D1 соблюдает в каждом запросе (docs Cloudflare, D1,
   // «Define foreign keys», 2026-12-21), а SQLite — только с этой настройкой.
   db.exec("PRAGMA foreign_keys = ON");
-  const dir = path.join(HERE, "migrations");
-  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) {
-    db.exec(fs.readFileSync(path.join(dir, name), "utf8"));
-  }
+  migrate(db, names);
   return { raw: db, d1: d1(db) };
 }
 
@@ -94,6 +100,8 @@ const VCR = "https://vcr.am/api/v1/";
 /// или ошибка.
 const MAIL = "https://api.cloudflare.com/";
 const TIN = "07654321";
+/// ՀՎՀՀ другого покупателя: бухгалтер платит за чужой ИП.
+const FIRM = "01234567";
 // Редакция условий — из строки редакции русского текста: та же, что сверяет
 // с `_worker.js` тест `crates/app/tests/server.rs`.
 const TERMS = (() => {
@@ -140,6 +148,20 @@ function gateway() {
   return { state, fetch };
 }
 
+/// Касса VCR-подмена: тестовая, с кассиром и отделом налога с оборота, чек
+/// каждой продажи принят сразу.
+function desk() {
+  let sale = 9000;
+  return (call) => {
+    if (call.path === "whoami") return { status: 200, body: { mode: "sandbox" } };
+    if (call.path === "cashiers") return { status: 200, body: [{ internalId: 1, name: {} }] };
+    if (call.path === "departments") return { status: 200, body: [{ internalId: 3, taxRegime: "turnover_tax" }] };
+    if (call.path !== "sales" || call.method !== "POST") return undefined;
+    sale += 1;
+    return { status: 200, body: { saleId: sale, receiptUrl: `https://vcr.am/r/${sale}/s` } };
+  };
+}
+
 /// Ответ статуса того вида, что у тестового шлюза (2026-12-03).
 function status(order, orderStatus, extra = {}) {
   return {
@@ -180,7 +202,7 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
   const ctx = { waitUntil: (promise) => after.push(promise) };
   const settled = async () => { while (after.length > 0) await after.shift(); };
   const get = (address, to = env) => worker.fetch(new Request(`${ORIGIN}${address}`), to, ctx);
-  const standard = { tin: TIN, plan: "standard", lang: "hy", terms: TERMS };
+  const standard = { tin: TIN, buyer_tin: TIN, plan: "standard", lang: "hy", terms: TERMS };
   try {
     checks.check("заказы: редакция условий из docs/legal/terms.ru.md прочитана", /^\d{4}-\d\d-\d\d$/.test(TERMS), TERMS);
 
@@ -190,6 +212,10 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
     const wrongInput = [
       [null, "json"], [[], "json"], [{ ...standard, tin: "7654321" }, "tin"], [{ ...standard, tin: 7654321 }, "tin"],
       [{ ...standard, tin: "00000000" }, "tin"], [{ ...standard, plan: "month" }, "plan"],
+      [{ ...standard, buyer_tin: "7654321" }, "buyer_tin"], [{ ...standard, buyer_tin: 7654321 }, "buyer_tin"],
+      [{ ...standard, buyer_tin: "0765432a" }, "buyer_tin"], [{ ...standard, buyer_tin: "00000000" }, "buyer_tin"],
+      [{ ...standard, buyer_tin: "" }, "buyer_tin"], [{ ...standard, buyer_tin: "individual" }, "buyer_tin"],
+      [{ ...standard, buyer_tin: undefined }, "buyer_tin"], [{ ...standard, buyer_tin: `${TIN}\n` }, "buyer_tin"],
       [{ ...standard, seats: 1 }, "seats"], [{ ...standard, plan: "pro" }, "seats"], [{ ...standard, plan: "pro", seats: 9 }, "seats"],
       [{ ...standard, plan: "pro", seats: 101 }, "seats"], [{ ...standard, plan: "pro", seats: 10.5 }, "seats"],
       [{ ...standard, plan: "pro", seats: "10" }, "seats"], [{ ...standard, lang: "am" }, "lang"],
@@ -230,14 +256,15 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
         && first.plan === "standard" && first.seats === null && first.amount === 2_400_000 && first.terms === TERMS
         && first.lang === "hy" && first.gateway === "epg.example" && first.receipt === "none" && first.paid === null,
       JSON.stringify(first));
-    // Столбцы — ровно эти: о покупателе только ՀՎՀՀ (решение человека
-    // 2026-12-02 — только то, без чего не выдать ключ и чек). Новый столбец —
-    // сюда сознательно, а если он о покупателе — в отчёт человеку.
+    // Столбцы — ровно эти: о покупателе только ՀՎՀՀ — ключа и чека (решения
+    // человека 2026-12-02 — только то, без чего не выдать ключ и чек, —
+    // и 2026-12-21 о чеке). Новый столбец — сюда сознательно, а если он
+    // о покупателе — в отчёт человеку.
     const columns = raw.prepare("SELECT name FROM pragma_table_info('orders')").all().map((c) => c.name).join();
     checks.check("заказы: в базе — только утверждённые столбцы, о покупателе — только ՀՎՀՀ",
       columns === "id,created,changed,tin,plan,seats,amount,lang,terms,gateway,state,bank_id,bank_status,action_code,"
         + "bank_error,checked,paid,receipt,receipt_key,receipt_tries,receipt_sent,sale_id,receipt_url,receipt_error,"
-        + "receipt_checked,renews,key_by,key_issued,key_until,license,receipt_first", columns);
+        + "receipt_checked,renews,key_by,key_issued,key_until,license,receipt_first,buyer_tin", columns);
 
     // Отказы — до базы и до шлюза.
     const asked = bank.state.asked.length;
@@ -262,6 +289,10 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
       ["пустой заказ", await ask({}), 400],
       ["ИНН подарочного ключа", await ask({ ...standard, tin: "00000000" }), 400],
       ["прежняя редакция условий", await ask({ ...standard, terms: "2026-11-28" }), 409],
+      ["без ответа, на кого чек", await ask({ ...standard, buyer_tin: undefined }), 400],
+      ["ИНН чека не из восьми цифр", await ask({ ...standard, buyer_tin: "123" }), 400],
+      // Самое длинное тело формы — ещё не «too large»: ответ о поле ключа.
+      ["200 букв вместо ключа", await ask({ ...standard, plan: "pro", seats: 100, renew: "я".repeat(200) }), 400],
       ["без базы", await ask(standard, {}, { ...env, ORDERS: undefined }), 503],
       ["без пароля шлюза", await ask(standard, {}, { ...env, EPG_PASSWORD: undefined }), 503],
       ["шлюз не https", await ask(standard, {}, { ...env, EPG_URL: "http://epg.example/payment/rest/" }), 503],
@@ -1271,7 +1302,15 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
   const outbox = [];
   const env = {
     ORDERS: db, EPG_URL: EPG, EPG_USER: "test-user", EPG_PASSWORD: "не-настоящий-пароль", ACCOUNTS: "test", OUTBOX: outbox,
+    VCR_KEY: "sandbox-key-site",
   };
+  // Оплаченные через шлюз-подмену заказы: касса-подмена выписывает им чек.
+  const paidOrders = new Set();
+  bank.state.status = (params) => {
+    const order = raw.prepare("SELECT * FROM orders WHERE bank_id = ?1").get(params.orderId ?? "");
+    return order && paidOrders.has(order.id) ? status(order, 2) : undefined;
+  };
+  bank.state.vcr = desk();
   const native = globalThis.fetch;
   globalThis.fetch = (url, init) => {
     if (String(url).startsWith(MAIL)) throw new Error("проверка послала бы настоящее письмо");
@@ -1313,12 +1352,13 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
       await settled();
       return (raw.prepare("SELECT confirmed FROM accounts WHERE email = ?1").get(email)?.confirmed ?? null) !== null;
     },
-    order: async ({ plan, seats, tin, paid, email }, { key, receipt }) => {
+    order: async ({ plan, seats, tin, buyer = tin, paid, email }, { key, receipt }) => {
       // Прежние заказы — на два часа в прошлое: предел частоты считает
       // последние минуты, а проверке он не нужен.
       raw.exec("UPDATE orders SET created = created - 7200000");
       const response = await worker.fetch(new Request(`${ORIGIN}/api/order`, {
-        method: "POST", body: JSON.stringify({ tin, plan, lang: "ru", terms: TERMS, ...(seats === null ? {} : { seats }) }),
+        method: "POST",
+        body: JSON.stringify({ tin, buyer_tin: buyer, plan, lang: "ru", terms: TERMS, ...(seats === null ? {} : { seats }) }),
         headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json" },
       }), env, ctx);
       const { order } = await response.json();
@@ -1331,6 +1371,15 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
       }
       if (email !== undefined) raw.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)").run(order, other, now);
       return order;
+    },
+    /// Покупатель заплатил на странице банка: шлюз ответит «оплачен».
+    pay: async (id) => { paidOrders.add(id); },
+    /// Покупатель продажи, что ушла в кассу за заказ `id`, — или `null`: ещё не
+    /// ушла. По ключу повтора: он в заказе и в комментарии продажи.
+    buyer: async (id) => {
+      await settled();
+      const { receipt_key: key } = raw.prepare("SELECT receipt_key FROM orders WHERE id = ?1").get(id);
+      return bank.state.sold.find((call) => call.path === "sales" && call.body.comment === key)?.body.buyer ?? null;
     },
     /// Сессии учётной записи кончились — как по сроку или смене пароля
     /// на другом устройстве. И предел попыток — заново: полный путь на трёх
@@ -1347,6 +1396,132 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
       fs.rmSync(work, { recursive: true, force: true });
     },
   };
+}
+
+/// На кого чек (задача 90, решение человека 2026-12-21): ՀՎՀՀ покупателя-ИП
+/// или организации обязан быть в чеке (решение 1976-Ն, приложение 7, п. 2(3)),
+/// а частному лицу ՀՎՀՀ не приписывают. Полный путь — заказ, оплата шлюзом,
+/// продажа в кассе, страница заказа и «Мои покупки», — и все говорят одно.
+export async function receipts(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-receipts-"));
+  const copy = path.join(work, "worker.mjs");
+  fs.copyFileSync(workerFile, copy);
+  const site = await import(pathToFileURL(copy).href);
+  const worker = site.default;
+  // Заполненная база: заказы — до миграции `buyer_tin`, учётная запись есть.
+  const added = migrations().findIndex((name) => name.startsWith("0005_"));
+  const { raw, d1: db } = await database(migrations().slice(0, added));
+  const bank = gateway();
+  bank.state.register = () => ({ errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/pay" });
+  bank.state.status = (params) => {
+    const order = raw.prepare("SELECT * FROM orders WHERE bank_id = ?1").get(params.orderId ?? "");
+    return order ? status(order, 2) : undefined;
+  };
+  bank.state.vcr = desk();
+  const env = {
+    ORDERS: db, EPG_URL: EPG, EPG_USER: "test-user", EPG_PASSWORD: "не-настоящий-пароль", ACCOUNTS: "test", OUTBOX: [],
+    VCR_KEY: "sandbox-key-receipts",
+  };
+  const native = globalThis.fetch;
+  globalThis.fetch = bank.fetch;
+  const after = [];
+  const ctx = { waitUntil: (promise) => after.push(promise) };
+  const settled = async () => { while (after.length > 0) await after.shift(); };
+  const token = "s".repeat(43);
+  const headers = { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json", Cookie: `__Host-kv_session=${token}` };
+  const get = async (address) => (await worker.fetch(new Request(`${ORIGIN}${address}`, { headers }), env, ctx)).json();
+  const row = (id) => raw.prepare("SELECT * FROM orders WHERE id = ?1").get(id);
+  const sold = (id) => bank.state.sold.find((call) => call.path === "sales" && call.body.comment === row(id).receipt_key)?.body;
+  const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+  try {
+    const now = Date.now();
+    raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
+      VALUES ('buyer', 'buyer@example.com', 'AA==', 'AA==', 'scrypt:16384:8:5:32', 'hy', '2026-11-22', ?1, ?1)`).run(now);
+    raw.prepare("INSERT INTO sessions (id, account, created, until) VALUES (?1, 'buyer', ?2, ?3)")
+      .run(createHash("sha256").update(token).digest("hex"), now, now + 3600_000);
+    // Прежние заказы: чек одного уже выписан, другого — отправлен без ответа,
+    // третьего — ещё не начат, четвёртый не оплачен.
+    const old = [["a", "paid", "issued"], ["b", "paid", "sending"], ["c", "paid", "none"], ["d", "registered", "none"]];
+    for (const [letter, state, receipt] of old) {
+      const id = letter.repeat(32);
+      raw.prepare(`INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, state, bank_id, checked, paid, receipt,
+          receipt_key, receipt_sent, receipt_first, receipt_tries, receipt_url)
+        VALUES (?1, ?2, ?2, ?3, 'standard', NULL, 2400000, 'ru', ?4, 'epg.example', ?5, ?6, ?2, ?7, ?8, ?9, ?10, ?10, 1, ?11)`)
+        .run(id, now - 7200_000, TIN, TERMS, state, crypto.randomUUID(), state === "paid" ? now - 60_000 : null, receipt,
+          receipt === "sending" ? "key-before" : null, receipt === "none" ? null : now - 60_000,
+          receipt === "issued" ? "https://vcr.am/r/1/s" : null);
+      raw.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, 'buyer', ?2)").run(id, now);
+    }
+    const before = raw.prepare("SELECT * FROM orders ORDER BY id").all();
+    migrate(raw, migrations().slice(added));
+    const migrated = raw.prepare("SELECT * FROM orders ORDER BY id").all();
+    checks.check("миграция ՀՎՀՀ чека: на заполненной базе — один новый столбец, пустой, а прежние записи и их связи те же",
+      added === 4 && before.length === 4
+        && same(migrated.map(({ buyer_tin: buyer, ...rest }) => [buyer, rest]), before.map((one) => [null, one]))
+        && Object.keys(migrated[0]).length === Object.keys(before[0]).length + 1
+        && raw.prepare("SELECT count(*) AS n FROM account_orders").get().n === 4, JSON.stringify(migrated[0]));
+    // «sending» тем же ключом повтора — и то же тело: чек прежнего заказа, где
+    // о покупателе не спрашивали, — на ՀՎՀՀ ключа.
+    const ages = [];
+    for (const letter of ["a", "b", "c", "d"]) {
+      const id = letter.repeat(32);
+      const page = await get(`/api/order/${id}`);
+      await settled();
+      const buyer = sold(id)?.buyer ?? null;
+      if (page.buyer_tin !== TIN || (letter !== "a" && !same(buyer, { type: "business_entity", tin: TIN }))) {
+        ages.push(`${letter}: страница ${page.buyer_tin}, чек ${JSON.stringify(buyer)}`);
+      }
+    }
+    checks.check("заказ до миграции: чек — на ՀՎՀՀ ключа, как прежде, и страница называет его, а не «физлицо»",
+      ages.length === 0 && row("b".repeat(32)).receipt_key === "key-before", ages.join("; "));
+
+    // Три покупки: чек на ՀՎՀՀ ключа, на другой ՀՎՀՀ и частному лицу.
+    const cases = [
+      ["ՀՎՀՀ ключа", { buyer_tin: TIN }, TIN, { type: "business_entity", tin: TIN }],
+      ["другой ՀՎՀՀ", { buyer_tin: FIRM }, FIRM, { type: "business_entity", tin: FIRM }],
+      ["частное лицо", { buyer_tin: null }, null, { type: "individual" }],
+      ["«Pro», другой ՀՎՀՀ", { buyer_tin: FIRM, plan: "pro", seats: 12 }, FIRM, { type: "business_entity", tin: FIRM }],
+    ];
+    const wrong = [];
+    for (const [name, fields, tin, buyer] of cases) {
+      raw.exec("UPDATE orders SET created = created - 7200000");
+      const response = await worker.fetch(new Request(`${ORIGIN}/api/order`, {
+        method: "POST", headers, body: JSON.stringify({ tin: TIN, plan: "standard", lang: "ru", terms: TERMS, ...fields }),
+      }), env, ctx);
+      const { order: id } = await response.json();
+      const first = await get(`/api/order/${id}`);
+      await settled();
+      const page = await get(`/api/order/${id}`);
+      const mine = (await get("/api/account/orders")).orders.find((one) => one.id === id);
+      const sale = sold(id);
+      const ok = response.status === 200 && first.state === "paid" && site.parseKey(first.key)?.tin === TIN
+        && [first, page, mine].every((one) => one?.buyer_tin === tin && one.tin === TIN)
+        && same(sale?.buyer, buyer) && sale.items[0].offer.externalId === `kvartik-${fields.plan ?? "standard"}-v1`
+        && typeof page.receipt?.url === "string" && row(id).buyer_tin === (tin ?? "individual");
+      if (!ok) wrong.push(`${name}: ${response.status}, страница ${JSON.stringify(page)}, покупки ${JSON.stringify(mine)}, чек ${JSON.stringify(sale?.buyer)}, база ${row(id).buyer_tin}`);
+    }
+    checks.check("на кого чек: ՀՎՀՀ ключа, другой ՀՎՀՀ и частное лицо — продажа в кассе, страница заказа и «Мои покупки» говорят одно, а ключ — на ՀՎՀՀ ключа",
+      wrong.length === 0 && cases.length === 4, wrong.join("; "));
+    checks.check("на кого чек: позиция чека — прежней версии, покупателя в настройке позиции нет",
+      site.RECEIPT.version === 1 && site.RECEIPT.code === "58.29" && !("buyerTin" in site.RECEIPT), JSON.stringify(site.RECEIPT));
+
+    // Предел — по ՀՎՀՀ ключа: бухгалтер платит за шестерых подряд, а шестой
+    // заказ на один ключ не спасут шесть разных ՀՎՀՀ чека.
+    raw.exec("DELETE FROM orders");
+    const order = async (tin, buyer) => (await worker.fetch(new Request(`${ORIGIN}/api/order`, {
+      method: "POST", headers, body: JSON.stringify({ tin, buyer_tin: buyer, plan: "standard", lang: "ru", terms: TERMS }),
+    }), env, ctx)).status;
+    const clients = [];
+    for (let i = 1; i <= 6; i++) clients.push(await order(`0000002${i}`, FIRM));
+    const oneKey = [];
+    for (let i = 1; i <= 6; i++) oneKey.push(await order(TIN, `0000003${i}`));
+    checks.check("предел частоты — по ՀՎՀՀ ключа, а не чека: шесть клиентов одного плательщика — можно, шестой заказ на один ключ — 429",
+      clients.join() === "200,200,200,200,200,200" && oneKey.join() === "200,200,200,200,200,429", `${clients.join()} ${oneKey.join()}`);
+  } finally {
+    globalThis.fetch = native;
+    raw.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
 }
 
 export async function accounts(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
@@ -1617,7 +1792,7 @@ export async function accounts(checks, workerFile = path.join(REPO, "crates/app/
     bank.state.register = () => ({
       errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/epg/merchants/kvartik_com/payment_hy.html",
     });
-    const orderBody = { tin: TIN, plan: "standard", lang: "hy", terms: TERMS };
+    const orderBody = { tin: TIN, buyer_tin: TIN, plan: "standard", lang: "hy", terms: TERMS };
     const orderRequest = (cookieToken) => worker.fetch(new Request(`${ORIGIN}/api/order`, {
       method: "POST", body: JSON.stringify(orderBody),
       headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json",
@@ -2560,6 +2735,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   };
   const file = process.argv[2] ? path.resolve(process.argv[2]) : undefined;
   await orders(checks, file);
+  await receipts(checks, file);
   await accounts(checks, file);
   await letters(checks, file);
   const failed = results.filter((ok) => !ok).length;
