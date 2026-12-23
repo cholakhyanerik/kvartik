@@ -1106,6 +1106,22 @@ const KEYED = `UPDATE orders SET key_by = ?2, key_issued = ?3, key_until = ?4, l
   WHERE id = ?1 AND state = 'paid' AND license IS NULL
     AND (SELECT max(key_until) FROM orders WHERE tin = ?6 AND plan = ?7 AND key_by = ?2 AND license IS NOT NULL) IS ?8`;
 const RECHECKED = "UPDATE orders SET checked = ?2 WHERE id = ?1 AND state = 'paid'";
+// Взять вопрос банку об оплаченном заказе без ключа: отметка «спрашивали»
+// (миграция `0007_bank_asks.sql`) и разрешение спросить — одна инструкция, и двое
+// разом спрашивают один раз. Отметка — не `checked`: тот значит «банк
+// подтвердил», и записанный при отказе выдал бы ключ без подтверждённой оплаты
+// следующему же вопросу. Держит она, пока моложе `CHECK_EVERY_MS`, — кроме
+// заказа, чей `checked` стал меньше, чем был при вопросе: сама функция его только
+// увеличивает, а назад ставит продавец, чтобы банк спросили сразу. Больше прежнего
+// — подтвердил банк, и отметки это не снимает: иначе ответ медленнее пяти секунд
+// пускал бы вопрос вне очереди (ревью 0.0.308). Взят ли вопрос, говорит строка
+// `RETURNING`, как у `CLAIM`: рано — не вернётся ни одной.
+const ASK_AGAIN = `INSERT INTO bank_asks (order_id, at, checked)
+  SELECT id, ?2, checked FROM orders
+    WHERE id = ?1 AND state = 'paid' AND license IS NULL AND coalesce(checked, 0) <= ?2 - ${CHECK_EVERY_MS}
+  ON CONFLICT (order_id) DO UPDATE SET at = excluded.at, checked = excluded.checked
+    WHERE bank_asks.at <= excluded.at - ${CHECK_EVERY_MS} OR coalesce(excluded.checked, 0) < coalesce(bank_asks.checked, 0)
+  RETURNING at`;
 const UNDONE = `UPDATE orders SET state = ?2, bank_status = ?3, checked = ?4, changed = ?4
   WHERE id = ?1 AND state = 'paid' AND license IS NULL`;
 
@@ -1129,10 +1145,20 @@ async function renewedUntil(order, cls) {
 /// отмена (3), и ключ получил бы тот, кому деньги вернули (ревью сессии 2).
 /// Возвращает заказ, каким он стал, и можно ли выдавать: шлюз молчит или
 /// ответил не о нём — нельзя, заказ ждёт; заказ другого шлюза не спросить —
-/// тоже ждёт.
+/// тоже ждёт. Молчит он или не подтвердил — спросить снова можно не раньше чем
+/// через `CHECK_EVERY_MS` (`mayAsk`): страницу заказа открывает кто угодно, у
+/// кого есть её адрес, и каждый её запрос был бы вопросом банку паролем магазина
+/// (ревью 0.0.307; решение человека 2026-12-23). До того ключа нет, а `soon`
+/// говорит, что банк этим запросом не спрашивали.
 async function stillPaid(env, order, now) {
   if (now - (order.checked ?? 0) < CHECK_EVERY_MS) return { order, ok: true };
   if (order.gateway !== gateway(env)) return { order, ok: false };
+  if (!(await mayAsk(env, order, now))) {
+    // Спрашивал только что другой запрос: подтвердил ли банк ему, говорит сам
+    // заказ (выдан и ключ — его отдаст `issue`: второго она не запишет).
+    const fresh = (await read(env, order.id)) ?? order;
+    return { order: fresh, ok: fresh.state === "paid" && now - (fresh.checked ?? 0) < CHECK_EVERY_MS, soon: true };
+  }
   const by = order.bank_id === null ? { orderNumber: order.id } : { orderId: order.bank_id };
   const answer = await bank(env, "getOrderStatusExtended.do", { ...by, language: "en" });
   if (answer === null || bankError(answer) !== 0 || answer.orderNumber !== order.id) return { order, ok: false };
@@ -1145,6 +1171,19 @@ async function stillPaid(env, order, now) {
   const { meta } = await env.ORDERS.prepare(UNDONE).bind(order.id, state, answer.orderStatus, now).run();
   if (meta.changes === 1) return { order: { ...order, state, bank_status: answer.orderStatus, checked: now, changed: now }, ok: false };
   return { order: (await read(env, order.id)) ?? order, ok: false };
+}
+
+/// Можно ли спросить банк об оплаченном заказе `order` — и отметка, что
+/// спросили (`ASK_AGAIN`). Не записалась она — спросить: без отметки ключ всё
+/// равно выдаст только ответ банка, а сбой не должен оставить оплатившего без
+/// него.
+async function mayAsk(env, order, now) {
+  try {
+    return (await env.ORDERS.prepare(ASK_AGAIN).bind(order.id, now).first()) !== null;
+  } catch (error) {
+    console.error(`заказ ${order.id}: отметка о вопросе банку — ${error}`);
+    return true;
+  }
 }
 
 // Почему ключа нет — отметкой повода «key_held» (миграция `0006_notices.sql`):
@@ -1175,7 +1214,8 @@ async function issue(env, order, url, now) {
   }
   const paid = await stillPaid(env, order, now);
   if (!paid.ok) {
-    if (paid.order.state === "paid") await keyHeld(env, order, "банк не подтвердил оплату ещё раз, когда открывали страницу заказа");
+    // Банк этим запросом не спрашивали — причину запишет тот, кто спросил.
+    if (paid.order.state === "paid" && !paid.soon) await keyHeld(env, order, "банк не подтвердил оплату ещё раз, когда открывали страницу заказа");
     return paid.order;
   }
   order = paid.order;
@@ -1712,6 +1752,9 @@ function receiptLinks(url) {
 //   подряд — пауза от минуты, растущая до 15, и параллельные запросы её не
 //   обходят; счётчик — по SHA-256 почты, и у почты без учётной записи тоже.
 //   По IP — правило зоны (шаг человека к запуску, как у заказов).
+// - Писем «подтвердите почту» — не больше `CONFIRMS_PER_DAY` за сутки на весь
+//   сайт (решение человека 2026-12-23): дальше регистрация и «отправить снова»
+//   отказывают до записи и письма, одинаково для любой почты.
 // - Письма — одной функцией (`letter`) за одним интерфейсом (`mailer`): сервис
 //   отправки — Cloudflare Email Sending (сессия 3; решение человека
 //   2026-12-21), и его замена — правка одной функции. Уходят они, только
@@ -1768,6 +1811,19 @@ const NO_SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
 /// каждая стоит хэша или письма, а сайт маленький.
 const ATTEMPTS = 30;
 const ATTEMPT_WINDOW_MS = 10 * 60_000;
+/// Писем «подтвердите почту» — с регистрации и «отправить снова» — на весь сайт
+/// за сутки, не больше (решение человека 2026-12-23): поток выдуманных почт,
+/// попыткой в 20 с, — 4 320 писем в сутки: он съел бы дневную квоту сервиса,
+/// а с ней — письма покупателям, и испортил бы домену репутацию. Письма
+/// продавцу он не остановит: почта, подтверждённая у Cloudflare, в квоту не
+/// входит (docs Cloudflare, Email Service, «Limits», 2026-12-23).
+///
+/// Считаются просьбы, а не письма: просьба, по которой письма нет или оно «у вас
+/// уже есть», место занимает тоже. Иначе по тому, когда регистрация закрылась,
+/// было бы видно, есть ли у продавца почта, названная последней. Столько же
+/// просьб сброса в сутки шлют письмо и неподтверждённой учётной записи
+/// (`resetLater`), а подтверждённой — любая.
+const CONFIRMS_PER_DAY = 200;
 /// После стольких неудачных входов подряд — пауза: первая `PAUSE_MS`, каждая
 /// следующая вдвое, но не дольше `MAX_PAUSE_MS`. Неудача старше `FAILS_FORGET_MS`
 /// счёт не продолжает.
@@ -1955,6 +2011,34 @@ async function attempt(env, kind, now) {
 
 function busy() {
   return reply(429, { error: "busy" }, { "Retry-After": String(ATTEMPT_WINDOW_MS / 1000) });
+}
+
+// Просьба письма «подтвердите» — регистрация или «отправить снова» — попытка
+// вида `register`, но пределов у неё два: за `ATTEMPT_WINDOW_MS` и за сутки.
+// Подсчёт обоих и запись — одна инструкция. Попытки этого вида живут сутки
+// (`accountChores`).
+const SIGNUP = `INSERT INTO attempts (kind, at) SELECT 'register', ?1
+  WHERE (SELECT count(*) FROM attempts WHERE kind = 'register' AND at > ?1 - ?2) < ?3
+    AND (SELECT count(*) FROM attempts WHERE kind = 'register' AND at > ?1 - ?4) < ?5`;
+
+/// Взять место письма «подтвердите» из обоих пределов сайта: `false` — места нет.
+async function signup(env, now) {
+  const { meta } = await env.ORDERS.prepare(SIGNUP).bind(now, ATTEMPT_WINDOW_MS, ATTEMPTS, DAY_MS, CONFIRMS_PER_DAY).run();
+  return meta.changes === 1;
+}
+
+/// Попыток вида `kind` за сутки — у видов, которые столько живут: `register`
+/// и `reset`.
+async function today(env, kind, now) {
+  const { n } = await env.ORDERS.prepare("SELECT count(*) AS n FROM attempts WHERE kind = ?1 AND at > ?2 - ?3").bind(kind, now, DAY_MS).first();
+  return n;
+}
+
+/// Мест больше нет до завтра: отказ один для любой почты, а продавцу — письмо,
+/// одно в сутки (`tellSeller`); отметка о нём — после ответа.
+function full(env, ctx, now) {
+  later(ctx, env.ORDERS.prepare(SIGNUPS_FULL).bind(now).run());
+  return reply(429, { error: "full" }, { "Retry-After": String(DAY_MS / 1000) });
 }
 
 // Попытка пароля по почте — до хэша и одной инструкцией: счёт неудач подряд
@@ -2410,7 +2494,7 @@ async function register(request, env, url, ctx, now) {
   if (!LANGS.includes(input.lang)) return reply(400, { error: "lang" });
   if (input.privacy !== PRIVACY) return reply(409, { error: "privacy" });
   if (leaked(request)) return reply(400, { error: "leaked" });
-  if (!(await attempt(env, "register", now))) return busy();
+  if (!(await signup(env, now))) return (await today(env, "register", now)) >= CONFIRMS_PER_DAY ? full(env, ctx, now) : busy();
   later(ctx, registered(env, url, { email, password, lang: input.lang }, now));
   return reply(200, { sent: true });
 }
@@ -2461,16 +2545,17 @@ async function confirm(request, env, now) {
 /// «подтвердите» снова, без входа — до подтверждения его нет (решение человека
 /// 2026-12-22). Ответ — один и тот же для любой почты, и когда предел писем
 /// (раз в минуту, пять в сутки) письма не пустил: отказ сказал бы, что такая
-/// учётная запись есть. Предел сайта — общий с регистрацией: это те же письма
-/// на почту, которую назвал вызывающий, и больше `ATTEMPTS` их за окно не
-/// становится (решение человека 2026-12-22 об остаточном риске писем).
+/// учётная запись есть. Пределы сайта — общие с регистрацией (`signup`): это те
+/// же письма на почту, которую назвал вызывающий, и больше `ATTEMPTS` их за окно
+/// (решение человека 2026-12-22 об остаточном риске писем) и `CONFIRMS_PER_DAY`
+/// за сутки не становится.
 async function confirmAgain(request, env, url, ctx, now) {
   const { input, out } = await accountBody(request);
   if (out) return out;
   const email = emailFrom(input.email);
   if (email === null) return reply(400, { error: "email" });
   if (!LANGS.includes(input.lang)) return reply(400, { error: "lang" });
-  if (!(await attempt(env, "register", now))) return busy();
+  if (!(await signup(env, now))) return (await today(env, "register", now)) >= CONFIRMS_PER_DAY ? full(env, ctx, now) : busy();
   later(ctx, confirmLater(env, url, email, input.lang, now));
   return reply(200, { sent: true });
 }
@@ -2619,10 +2704,20 @@ async function reset(request, env, url, ctx, now) {
 
 /// Сброс после ответа: новая ссылка — письмом, если предел писем позволяет,
 /// а прежние — прочь, когда оно ушло: сервис писем отказал — ссылка прошлого
-/// письма ещё действует (ревью 0.0.305).
+/// письма ещё действует (ревью 0.0.305). Подтверждённой учётной записи сброс
+/// предела сайта за сутки не знает, а неподтверждённой письмо уходит, только
+/// пока просьб сброса за сутки — чьих угодно — не больше `CONFIRMS_PER_DAY`:
+/// иначе заведённые на выдуманные почты учётные записи получали бы по пять
+/// писем в день сбросом, мимо предела «подтвердите». Страница об этом не узнаёт
+/// ничего: ответ прежний, а счёт просьб от почт не зависит.
 async function resetLater(env, url, email, lang, now) {
   const account = await env.ORDERS.prepare(BY_EMAIL).bind(email).first();
-  if (account === null || !(await letterAllowed(env, account.id, "reset", now))) return;
+  if (account === null) return;
+  if (account.confirmed === null && (await today(env, "reset", now)) > CONFIRMS_PER_DAY) {
+    console.error(`письмо «reset» не отправлено: просьб сброса за сутки больше ${CONFIRMS_PER_DAY}, а почта не подтверждена`);
+    return;
+  }
+  if (!(await letterAllowed(env, account.id, "reset", now))) return;
   const token = await newLink(env, account.id, "reset", now, RESET_MS);
   if (await letter(env, url, { to: email, kind: "reset", lang, link: accountLink(url, lang, `#reset=${token}`) })) {
     await env.ORDERS.prepare("DELETE FROM tokens WHERE account = ?1 AND kind = 'reset' AND id != ?2").bind(account.id, await sha256(token)).run();
@@ -2797,7 +2892,9 @@ export async function accountChores(env, now) {
     env.ORDERS.prepare(`DELETE FROM ${UNCONFIRMED}`).bind(now - UNCONFIRMED_MS),
     env.ORDERS.prepare("DELETE FROM sessions WHERE until <= ?1").bind(now),
     env.ORDERS.prepare("DELETE FROM tokens WHERE until <= ?1").bind(now),
-    env.ORDERS.prepare("DELETE FROM attempts WHERE at <= ?1").bind(now - ATTEMPT_WINDOW_MS),
+    // Просьбы писем — `register` и `reset` — считаются и за сутки.
+    env.ORDERS.prepare("DELETE FROM attempts WHERE at <= CASE WHEN kind IN ('register', 'reset') THEN ?2 ELSE ?1 END")
+      .bind(now - ATTEMPT_WINDOW_MS, now - DAY_MS),
     env.ORDERS.prepare("DELETE FROM letters WHERE at <= ?1").bind(now - DAY_MS),
     env.ORDERS.prepare("DELETE FROM failures WHERE last <= ?1 AND until <= ?2").bind(now - FAILS_FORGET_MS, now),
   ]);
@@ -2841,14 +2938,16 @@ export async function accountChores(env, now) {
 // оплачен, а ключа нет `KEY_LATE_MS` и страницу заказа не открывали;
 // `key_held` — открывали, а сервер ключа не выдал (`keyHeld`); `no_receipt` —
 // а чека нет `RECEIPT_LATE_MS`; `stuck` — чек, который сервер больше не
-// отправляет; `till` — касса не работает ни для кого (`till`). На заказ
+// отправляет; `till` — касса не работает ни для кого (`till`); `signups` —
+// регистрация закрыта до завтра (`full`). На заказ
 // и повод письмо одно; отметка — таблица `notices` (миграция
 // `0006_notices.sql`), и ставит её та же инструкция, что выбирает повод: две
 // сверки разом одного письма не пошлют. Чек, отправленный заново рукой и снова
 // отвергнутый, — новый повод: отправка позже письма (`since`), — а «чека нет»
 // у такого считается от письма о «stuck». Сбой кассы — один повод на всех,
 // пока его видят хотя бы раз в `SELLER_PAUSE_MS`, и об отдельных заказах «чека
-// нет» тогда не пишется.
+// нет» тогда не пишется. О закрытой регистрации письмо — одно в сутки,
+// и только пока отметке меньше суток: вчерашняя закрытая — уже не новость.
 //
 // Что в письме — решение человека 2026-12-23: начало номера заказа, день,
 // сумма, повод, слова банка или VCR и что делать. Целого номера (он — доступ
@@ -2877,7 +2976,8 @@ const MAX_SELLER_WORDS = 300;
 
 // Заказы, которым нужен человек, и касса: `since` — с какого момента повод;
 // письмо раньше него — о прошлом разе. `?1` — сейчас. Частей — пять, больше
-// D1 в одном `UNION` не берёт (`pitfalls/cloudflare.md`).
+// D1 в одном `UNION` не берёт (`pitfalls/cloudflare.md`): поводы без заказа —
+// касса и закрытая регистрация — поэтому одной частью.
 const NEEDS = `WITH needs (id, order_id, reason, since) AS (
     SELECT id || ':' || state, id, state, changed FROM orders WHERE state IN ('mismatch', 'stale')
     UNION ALL
@@ -2893,7 +2993,7 @@ const NEEDS = `WITH needs (id, order_id, reason, since) AS (
       WHERE late <= ?1 - ${RECEIPT_LATE_MS}
         AND NOT EXISTS (SELECT 1 FROM notices WHERE id = 'till' AND seen > ?1 - ${SELLER_PAUSE_MS})
     UNION ALL
-    SELECT id, NULL, 'till', since FROM notices WHERE id = 'till' AND seen = ?1
+    SELECT id, NULL, reason, since FROM notices WHERE (id = 'till' AND seen = ?1) OR (id = 'signups' AND since > ?1 - ${DAY_MS})
   )`;
 const UNTOLD = `FROM needs LEFT JOIN notices AS had ON had.id = needs.id
   WHERE (had.sent IS NULL OR had.sent < needs.since)`;
@@ -2920,6 +3020,11 @@ const TOLD = "UPDATE notices SET sent = ?2, tries = 0 WHERE id = ?1";
 const TILL_FAILS = `INSERT INTO notices (id, reason, words, since, seen) VALUES ('till', 'till', ?2, ?1, ?1)
   ON CONFLICT (id) DO UPDATE SET since = CASE WHEN seen > ?1 - ${SELLER_PAUSE_MS} THEN since ELSE ?1 END,
     tries = CASE WHEN seen > ?1 - ${SELLER_PAUSE_MS} THEN tries ELSE 0 END, words = excluded.words, seen = ?1`;
+// Регистрации отказано: повод новеет, только когда и прошлому, и письму о нём —
+// сутки. Сколько бы раз ни отказали за день, запись — одна.
+const SIGNUPS_FULL = `INSERT INTO notices (id, reason, since) VALUES ('signups', 'signups', ?1)
+  ON CONFLICT (id) DO UPDATE SET since = excluded.since, tries = 0
+  WHERE max(notices.since, coalesce(notices.sent, 0)) <= excluded.since - ${DAY_MS}`;
 
 /// Состояние чека словами — почему его ещё нет.
 const RECEIPT_WAITS = {
@@ -2930,13 +3035,20 @@ const RECEIPT_WAITS = {
   unclear: "ответ VCR неясен, сверка ищет продажу в его списке",
 };
 
+/// Сколько таких писем будет — у поводов без заказа.
+const SELLER_ONCE = {
+  till: "О сбое кассы письмо одно, пока он не кончится.",
+  signups: "О закрытой регистрации письмо одно в сутки.",
+};
+
 /// Чужие слова — одной строкой, не длиннее предела и без точки в конце: она
 /// своя.
 function oneLine(words) {
   return String(words).replace(/[\s\p{Cc}]+/gu, " ").slice(0, MAX_SELLER_WORDS).replace(/^ |[. ]+$/g, "");
 }
 
-/// Письмо продавцу о поводе `reason`: заказ `order` (у кассы — `null`), `words`
+/// Письмо продавцу о поводе `reason`: заказ `order` (у кассы и регистрации —
+/// `null`), `words`
 /// — причина, которой нет в заказе, `nth` — какое это письмо за сутки. Тема,
 /// текст и HTML — как у `letterWords`.
 export function sellerWords({ reason, words = null, nth = 1 }, order) {
@@ -2971,6 +3083,9 @@ export function sellerWords({ reason, words = null, nth = 1 }, order) {
     till: () => ["касса VCR не выписывает чеки", "Касса VCR не работает, и чека ждут все оплаченные заказы. Ключи выдаются как обычно.",
       words === null ? [] : [`Причина: ${oneLine(words)}.`],
       "Проверьте в кабинете VCR ключ кассы (не истёк ли, не отозван ли), кассира и отдел с налогом с оборота, а в Cloudflare — секрет VCR_KEY у Worker'а kvartik-orders и у сайта. Заработает — чеки выпишутся сами, а о тех, что успели застрять, придут свои письма."],
+    signups: () => ["регистрация на сайте закрыта до завтра",
+      `За сутки на сайте ${CONFIRMS_PER_DAY} раз попросили письмо «подтвердите почту». Это предел: новых учётных записей сайт сегодня не заводит и письма этого больше не шлёт, а страница предлагает прийти завтра. Купить ключ без учётной записи, войти и сменить пароль можно, как всегда.`, [],
+      "Посмотрите, кто регистрировался (запрос — в инструкции). Есть заказы — это покупатели, и предел можно поднять. Почты подтверждены, а заказов нет — это может быть один человек со многими адресами: предел не поднимайте. Не подтверждены — выдуманные: удалятся через 7 дней сами, а места освобождаются через сутки. Поток не кончается — найдите в панели Cloudflare его IP и закройте или выключите учётную запись."],
   }[reason]();
   const about = order === null ? [] : [`Заказ ${number} от ${yerevanDay(order.created).split("-").reverse().join(".")}, ${drams(order.amount)}.`];
   return laidOut("ru", `Kvartik: ${number === null ? "" : `заказ ${number}\u00a0— `}${subject}`, [
@@ -2978,7 +3093,7 @@ export function sellerWords({ reason, words = null, nth = 1 }, order) {
     "Подробно и с запросами к базе — в репозитории, .claude/rules/features/deploy.md, «Письма продавцу».",
     ...(nth < SELLER_LETTERS ? []
       : [`Это письмо — последнее за сутки: их не больше ${SELLER_LETTERS}. Остальные заказы, которым нужен человек, покажет первый запрос той же инструкции.`]),
-    `${order === null ? "О сбое кассы письмо одно, пока он не кончится." : "Об этом заказе и поводе письмо одно."} Его отправила сверка заказов kvartik.com, отвечать не нужно.`,
+    `${SELLER_ONCE[reason] ?? "Об этом заказе и поводе письмо одно."} Его отправила сверка заказов kvartik.com, отвечать не нужно.`,
   ], null, []);
 }
 

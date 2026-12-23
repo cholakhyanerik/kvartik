@@ -563,6 +563,7 @@ fn page(
                     leaked.clone(),
                     ("accept", text(Key::AccountConsentMissing)),
                     ("privacy", text(Key::AccountPrivacyNew)),
+                    ("full", text(Key::AccountFull)),
                 ],
             ),
             Key::AccountCreate,
@@ -600,7 +601,7 @@ fn page(
             ),
         ),
     );
-    let letter = |name: &str, title: Key, about: String, done: Key, send: Key| {
+    let letter = |name: &str, title: Key, about: String, done: Key, send: Key, own: &[_]| {
         view(
             name,
             &boxed(
@@ -619,7 +620,7 @@ fn page(
                         lang,
                         name,
                         &email_field(lang),
-                        &problems(lang, std::slice::from_ref(&email)),
+                        &problems(lang, own),
                         send,
                         &back
                     )
@@ -633,6 +634,7 @@ fn page(
         one(Key::AccountAgainAbout, LETTERS_PER_DAY),
         Key::AccountAgainSent,
         Key::AccountLetterAgain,
+        &[email.clone(), ("full", text(Key::AccountAgainFull))],
     );
     let letter_forgot = letter(
         "forgot",
@@ -640,6 +642,7 @@ fn page(
         text(Key::AccountForgotAbout),
         Key::AccountForgotSent,
         Key::AccountForgotSend,
+        std::slice::from_ref(&email),
     );
 
     // По ссылкам писем: подтвердить почту и задать новый пароль.
@@ -1249,6 +1252,9 @@ mod tests {
             if body.contains("paused(") {
                 codes.push("wait".to_owned());
             }
+            if body.contains("full(") {
+                codes.push("full".to_owned());
+            }
             codes
         };
         // Форма → функции, чьи отказы она получает.
@@ -1332,6 +1338,52 @@ mod tests {
             if ACCOUNT_JS.contains(code) || server().contains(&format!("error: \"{code}\"")) {
                 wrong.push(format!("код «{code}» выдаёт почту"));
             }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Писем «подтвердите почту» за сутки больше нет (решение человека
+    /// 2026-12-23): и регистрация, и «отправить снова» говорят это своими
+    /// словами — сегодня не получится, приходите завтра, а купить ключ можно
+    /// и без учётной записи, — а не «через десять минут». У остальных форм таких
+    /// слов нет: предел — только на эти письма.
+    #[test]
+    fn the_page_says_that_the_letters_of_the_day_are_over() {
+        let mut wrong = Vec::new();
+        for (lang, today, tomorrow, without) in [
+            (Lang::Am, "Այսօր", "վաղը", "առանց օգտահաշվի"),
+            (Lang::Ru, "Сегодня", "завтра", "без учётной записи"),
+            (Lang::En, "today", "tomorrow", "without an account"),
+        ] {
+            let html = sample(lang);
+            for (name, key) in [
+                ("register", Some(Key::AccountFull)),
+                ("again", Some(Key::AccountAgainFull)),
+                ("login", None),
+                ("forgot", None),
+                ("change", None),
+                ("delete", None),
+            ] {
+                let form = form_of(html, name);
+                let said = form
+                    .split_once("data-problem=\"full\" hidden>")
+                    .and_then(|(_, rest)| rest.split_once("</p>"))
+                    .map(|(words, _)| words);
+                if said != key.map(|key| escape(t(lang, key))).as_deref() {
+                    wrong.push(format!("{lang:?}: у формы {name} — {said:?}"));
+                }
+                for word in [today, tomorrow, without] {
+                    if said.is_some_and(|said| !said.contains(word)) {
+                        wrong.push(format!("{lang:?}: у формы {name} нет «{word}»"));
+                    }
+                }
+            }
+        }
+        // Обе просьбы — из одного предела, и отказ у него один.
+        let server = server();
+        let gate = "if (!(await signup(env, now))) return (await today(env, \"register\", now)) >= CONFIRMS_PER_DAY ? full(env, ctx, now) : busy();";
+        if server.matches(gate).count() != 2 {
+            wrong.push("регистрация и «снова» спрашивают предел не одинаково".to_owned());
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }

@@ -22,9 +22,9 @@
 // называет `wrangler whoami`). Ни токена, ни адреса прогон не печатает. Путь идёт по языкам по очереди на одной ширине — по три письма на
 // язык, — ссылку письма сценарий ждёт файлом `<работа>/<вид>-<язык>.link`
 // (её кладёт тот, кто читает ящик), а `--other` шлёт ещё три вида, которых
-// в пути нет, на каждом языке и шесть писем продавцу о заказах, которым нужен
-// человек (задача 180), — настоящей сверкой повода и отметки на базе
-// в памяти: всего 24 письма. `--skip-path` — без пути, только `--other`:
+// в пути нет, на каждом языке и семь писем продавцу — о заказах, которым нужен
+// человек (задача 180), и о закрытой на сутки регистрации, — настоящей
+// сверкой повода и отметки на базе в памяти: всего 25 писем. `--skip-path` — без пути, только `--other`:
 // прогон частями, чтобы сбой в середине не стоил всех писем заново.
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -35,7 +35,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { Browser, Checks, kill, sleep, spawnTree } from "./cdp.mjs";
 import { REPO } from "./serve.mjs";
-import { BANK, KEY, RECEIPT, accountPath, answered, unexpected } from "./account.mjs";
+import { BANK, KEY, RECEIPT, accountPath, answered, fullPath, unexpected } from "./account.mjs";
 import { lay } from "../deploy/accounts.mjs";
 import { database as memory } from "../deploy/orders/test.mjs";
 
@@ -175,7 +175,13 @@ async function letter(kind, to, lang) {
     }
     return null;
   }
-  for (let i = 0; i < 50; i++) {
+  return stubbed(kind, to, 50);
+}
+
+/// Ссылка письма-заглушки вида `kind` на `to` из журнала — или `null`: за
+/// `tries` взглядов через 0,2 с его там нет.
+async function stubbed(kind, to, tries) {
+  for (let i = 0; i < tries; i++) {
     const found = [...fs.readFileSync(LOG, "utf8").matchAll(/письмо-заглушка, наружу не ушло: (\w+) \w+ → (\S+) (\S+)/g)]
       .filter(([, own, email]) => own === kind && email === to).at(-1);
     if (found) return found[3];
@@ -204,6 +210,19 @@ try {
     confirmed: async (email) => (db.prepare("SELECT confirmed FROM accounts WHERE email = ?1").get(email)?.confirmed ?? null) !== null,
     expire: async (email) => {
       db.prepare("DELETE FROM sessions WHERE account = (SELECT id FROM accounts WHERE email = ?1)").run(email);
+      db.exec("DELETE FROM attempts");
+    },
+    full: async (email) => {
+      const now = Date.now();
+      db.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
+        VALUES (?1, ?2, 'AA==', 'AA==', 'scrypt:16384:8:5:32', 'hy', '2026-11-22', ?3, ?3)`).run(crypto.randomBytes(16).toString("hex"), email, now);
+      const ask = db.prepare("INSERT INTO attempts (kind, at) VALUES ('register', ?1)");
+      db.exec("BEGIN");
+      for (let i = 0; i < 200; i += 1) ask.run(now - 3600_000);
+      db.exec("COMMIT");
+    },
+    reopen: async (email) => {
+      db.prepare("DELETE FROM accounts WHERE email = ?1").run(email);
       db.exec("DELETE FROM attempts");
     },
     order: async ({ plan, seats, tin, buyer = tin, email, own }) => {
@@ -247,6 +266,14 @@ try {
     // Настоящие письма — на один адрес: языки по очереди.
     if (real === null) await Promise.all(LANGS.map(walk));
     else for (const lang of LANGS) await walk(lang);
+    // Предел писем за сутки — один на сайт: после путей, по одному языку. С
+    // настоящими письмами его не закрывают: сброс слал бы письмо сверх счёта.
+    for (const lang of real === null ? LANGS : []) {
+      const page = await browser.page({ context: true });
+      const shots = opt.shots ? path.join(path.resolve(opt.shots), `${lang}-${width}`) : null;
+      await fullPath({ page, checks, origin: ORIGIN, backend: { ...backend, letter: (kind, to) => stubbed(kind, to, 15) }, lang, width, tag: " (wrangler)", shots, wait: Number(opt.wait) });
+      await page.close();
+    }
   }
   if (real !== null && opt.other) {
     fs.copyFileSync(path.join(SITE, "_worker.js"), path.join(WORK, "worker.mjs"));
@@ -281,9 +308,12 @@ try {
     for (const trouble of [undefined, undefined, undefined, undefined, undefined, "401 Invalid API key"]) {
       checks.check("письмо продавцу сервис принял", (await tellSeller({ ORDERS: d1, ...real.secrets }, now, trouble)) === 1);
     }
+    // Регистрация закрыта до завтра — отметкой, какую ставит отказ.
+    raw.prepare("INSERT INTO notices (id, reason, since) VALUES ('signups', 'signups', ?)").run(now);
+    checks.check("письмо продавцу о закрытой регистрации сервис принял", (await tellSeller({ ORDERS: d1, ...real.secrets }, now)) === 1);
     const told = raw.prepare("SELECT reason FROM notices WHERE sent IS NOT NULL ORDER BY reason").all().map((one) => one.reason).join();
-    checks.check("письма продавцу: шесть поводов — по одному письму, седьмого нет",
-      told === "mismatch,no_key,no_receipt,stale,stuck,till" && (await tellSeller({ ORDERS: d1, ...real.secrets }, now)) === 0, told);
+    checks.check("письма продавцу: семь поводов — по одному письму, восьмого нет",
+      told === "mismatch,no_key,no_receipt,signups,stale,stuck,till" && (await tellSeller({ ORDERS: d1, ...real.secrets }, now)) === 0, told);
     raw.close();
   }
   const left = db.prepare("SELECT (SELECT count(*) FROM accounts) AS accounts, (SELECT count(*) FROM sessions) AS sessions").get();

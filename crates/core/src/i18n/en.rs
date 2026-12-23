@@ -1854,6 +1854,8 @@ macro_rules! en {
     (AccountPrivacyNew) => { "The privacy policy has been updated. Reload the page and accept the new one." };
     (AccountWait) => { "Too many attempts in a row. Wait up to {} minutes and try again." };
     (AccountBusy) => { "There are too many such requests on the site right now. Try again in {} minutes." };
+    (AccountFull) => { "You can’t create an account today: the day’s confirmation emails have run out. Try again tomorrow. You can buy a key without an account." };
+    (AccountAgainFull) => { "We can’t send the email today: the day’s confirmation emails have run out. Try again tomorrow. You can buy a key without an account." };
     (AccountStale) => { "The password was changed just now. Sign in again." };
     (AccountOther) => { "That didn’t work. Try again in a minute." };
     (AccountBuySigned) => { "You are signed in: the order will go to “{}”." };

@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.308",
+      "date": "2026-12-23",
+      "hy": [
+        "Ծրագրում տեսանելի փոփոխություններ չկան. փոխվել է միայն կայքի սերվերը, որը պատրաստվում է ընդունել քարտով վճարվող բանալիների պատվերները։ Ծրագրի տվյալները, ինչպես և նախկինում, մնում են ձեր սարքում։"
+      ],
+      "ru": [
+        "Видимых изменений в программе нет: изменился только сервер сайта, который готовится принимать заказы ключей с оплатой картой. Данные программы, как и прежде, остаются на вашем устройстве."
+      ],
+      "en": [
+        "There are no visible changes in the app: only the site’s server has changed, as it gets ready to take key orders paid by card. The app’s data stays on your device, as before."
+      ]
+    },
+    {
       "version": "0.0.307",
       "date": "2026-12-23",
       "hy": [
@@ -257,22 +270,6 @@
       ],
       "en": [
         "The CBA rate hint now arrives without reloading the page even where the app is still being set up to work offline, for example in Instagram’s built-in browser."
-      ]
-    },
-    {
-      "version": "0.0.288",
-      "date": "2026-12-15",
-      "hy": [
-        "Կանգնեցված և նույն ամսում նորից գործարկված կրկնությունն այլևս երկրորդ անգամ չի ստեղծում այդ ամսի սևագիրը։",
-        "Եթե սևագիրը փոխվել է այլ ներդիրում, մինչ ձևը բաց էր, ձևը դրա վրա չի գրում, այլ ասում է այդ մասին և թույլ է տալիս նորից բացել սևագիրը։"
-      ],
-      "ru": [
-        "Повтор счёта, остановленный и запущенный снова в том же месяце, больше не создаёт черновик этого месяца второй раз.",
-        "Если черновик изменили в другой вкладке, пока форма была открыта, форма не пишет поверх, а говорит об этом и даёт открыть черновик заново."
-      ],
-      "en": [
-        "A repeating invoice that was stopped and started again in the same month no longer makes that month’s draft a second time.",
-        "If a draft was changed in another tab while its form was open, the form no longer writes over it: it says so and lets you open the draft again."
       ]
     }
   ]

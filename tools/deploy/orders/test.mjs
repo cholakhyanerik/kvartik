@@ -17,7 +17,9 @@
 // заказа до продажи в кассе, страницы заказа и «Моих покупок», и миграция
 // на базе, где заказы уже есть. И письма продавцу о заказах, которым нужен
 // человек (`seller`, задача 180): поводы, повтор, предел, сбой кассы, и запросы
-// инструкции человеку из `.claude/rules/features/deploy.md`.
+// инструкции человеку из `.claude/rules/features/deploy.md`. И предел писем
+// «подтвердите почту» за сутки (`signups`, задача 179): двухсотое уходит,
+// двести первой просьбе — отказ, а сбросу пароля он не мешает.
 //
 //   node tools/deploy/orders/test.mjs [путь к _worker.js]
 //
@@ -212,6 +214,15 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
   const settled = async () => { while (after.length > 0) await after.shift(); };
   const get = (address, to = env) => worker.fetch(new Request(`${ORIGIN}${address}`), to, ctx);
   const standard = { tin: TIN, buyer_tin: TIN, plan: "standard", lang: "hy", terms: TERMS };
+  // Часы функции стоят, пока идёт `work`, а `at(мс)` ставит их на столько позже
+  // начала: пять секунд проходят ровно и без ожидания.
+  const frozen = async (work) => {
+    const clock = Date.now;
+    const start = clock();
+    const at = (ms) => { Date.now = () => start + ms; };
+    at(0);
+    try { return await work(at); } finally { Date.now = clock; }
+  };
   try {
     checks.check("заказы: редакция условий из docs/legal/terms.ru.md прочитана", /^\d{4}-\d\d-\d\d$/.test(TERMS), TERMS);
 
@@ -661,17 +672,216 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
     const undoneBody = await (await get(`/api/order/${undone.id}`)).json();
     bank.state.status = paidStatus;
     const quietPaid = keyed("2".repeat(32), { tin: "00000006" });
-    bank.state.down = true;
-    const quietBody = await (await get(`/api/order/${quietPaid.id}`)).json();
-    bank.state.down = false;
-    const askedBefore = bank.state.asked.length;
-    const laterBody = await (await get(`/api/order/${quietPaid.id}`)).json();
-    const againBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+    // Между «молчит» и «подтвердил» — пять секунд (решение человека 2026-12-23):
+    // раньше банк не спрашивают, и ключа нет, хоть он уже и ответил бы.
+    const { soonBody, askedSoon, quietBody, askedBefore, laterBody, againBody } = await frozen(async (at) => {
+      bank.state.down = true;
+      const quietBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+      bank.state.down = false;
+      const askedBefore = bank.state.asked.length;
+      at(4_999);
+      const soonBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+      const askedSoon = bank.state.asked.length - askedBefore;
+      at(5_000);
+      const laterBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+      const againBody = await (await get(`/api/order/${quietPaid.id}`)).json();
+      return { soonBody, askedSoon, quietBody, askedBefore, laterBody, againBody };
+    });
     checks.check("ключ: давно записанную оплату шлюз подтверждает снова — возврат: refunded без ключа, молчит — ждать, подтвердил — ключ",
       undoneBody.state === "refunded" && !("key" in undoneBody) && row(undone.id).state === "refunded"
         && row(undone.id).license === null && quietBody.state === "paid" && !("key" in quietBody)
+        && soonBody.state === "paid" && !("key" in soonBody) && askedSoon === 0
         && typeof laterBody.key === "string" && againBody.key === laterBody.key && bank.state.asked.length === askedBefore + 1,
       `${JSON.stringify(undoneBody)} ${JSON.stringify(quietBody)} ${JSON.stringify(laterBody)} ${bank.state.asked.length - askedBefore}`);
+    // Молчащий банк (решение человека 2026-12-23): что бы он ни ответил, кроме
+    // подтверждения, страница спрашивает его не чаще раза в пять секунд,
+    // и ключа до подтверждения нет; возврат покупателя — тот же вопрос.
+    const unsure = [
+      ["молчит", null],
+      ["ошибка шлюза", () => ({ errorCode: "7", errorMessage: "System error" })],
+      ["не JSON", () => "<html>"],
+      ["переадресация", () => ({ redirect: true })],
+      ["о чужом заказе", (o) => status(o, 2, { orderNumber: "f".repeat(32) })],
+      ["ещё не оплачен", (o) => status(o, 0)],
+      ["одобрен, но не списан", (o) => status(o, 1)],
+      ["не та сумма", (o) => status(o, 2, { amount: 100 })],
+    ];
+    const often = [];
+    for (const [i, [name, answerFor]] of unsure.entries()) {
+      const order = keyed(`a${i}`.repeat(16), { tin: `0000010${i}` });
+      await frozen(async (at) => {
+        const before = bank.state.asked.length;
+        const seen = [];
+        bank.state.down = answerFor === null;
+        bank.state.status = () => answerFor(order);
+        for (const [ms, address] of [[0, ""], [1, ""], [1_000, "/back"], [2_500, ""], [4_999, ""], [5_000, ""], [5_001, "/back"], [9_999, ""], [10_000, ""]]) {
+          at(ms);
+          const answer = await get(`/api/order/${order.id}${address}`);
+          if (address === "" && "key" in (await answer.json())) often.push(`${name}: ключ на ${ms} мс`);
+          seen.push(bank.state.asked.length - before);
+        }
+        if (seen.join() !== "1,1,1,1,1,2,2,2,3") often.push(`${name}: вопросов ${seen.join()}`);
+        if (row(order.id).checked !== null || row(order.id).license !== null) often.push(`${name}: в заказе ${JSON.stringify(row(order.id))}`);
+        bank.state.down = false;
+        bank.state.status = paidStatus;
+        at(15_000);
+        const confirmed = await (await get(`/api/order/${order.id}`)).json();
+        if (typeof confirmed.key !== "string" || bank.state.asked.length - before !== 4) often.push(`${name}: подтвердил — ${JSON.stringify(confirmed)}`);
+      });
+    }
+    bank.state.down = false;
+    bank.state.status = paidStatus;
+    checks.check("ключ: банк молчит или не подтверждает — страница и возврат спрашивают его не чаще раза в пять секунд, и ключа нет; подтвердил — ключ",
+      often.length === 0 && unsure.length === 8, often.join("; "));
+
+    // Два запроса разом: банк спрошен один раз. Пока он думает, второй ответ —
+    // без ключа и без вопроса; подтвердил — ключ один и тот же.
+    const twice = [];
+    for (const [i, [name, confirms]] of [["подтверждает", true], ["молчит", false]].entries()) {
+      const order = keyed(`b${i}`.repeat(16), { tin: `0000011${i}` });
+      const before = bank.state.asked.length;
+      let answerNow;
+      const thinking = new Promise((resolve) => { answerNow = resolve; });
+      bank.state.status = async (params) => { await thinking; return confirms ? paidStatus(params) : "<html>"; };
+      const first = get(`/api/order/${order.id}`);
+      const second = await (await get(`/api/order/${order.id}`)).json();
+      answerNow();
+      const firstBody = await (await first).json();
+      bank.state.status = confirms ? paidStatus : () => "<html>";
+      const [third, fourth] = await Promise.all([get(`/api/order/${order.id}`), get(`/api/order/${order.id}/back`)]);
+      const thirdBody = await third.json();
+      const asked = bank.state.asked.length - before;
+      // Не спрашивавший причины продавцу не пишет: её знает тот, кто спросил.
+      const held = raw.prepare("SELECT count(*) AS n FROM notices WHERE order_id = ?1").get(order.id).n;
+      if (held !== (confirms ? 0 : 1)) twice.push(`${name}: отметок продавцу ${held}`);
+      if (asked !== 1 || "key" in second || fourth.status !== 303
+        || (confirms ? typeof firstBody.key !== "string" || thirdBody.key !== firstBody.key : "key" in firstBody || "key" in thirdBody)) {
+        twice.push(`${name}: вопросов ${asked}, ${JSON.stringify([firstBody, second, thirdBody])}`);
+      }
+    }
+    // Опоздавший прочёл заказ до подтверждения, а дошёл до вопроса после: банк
+    // второй раз не спрашивается, а ключ — тот, что уже выдан.
+    bank.state.status = paidStatus;
+    const slow = keyed("b7".repeat(16), { tin: "00000117" });
+    const slowBefore = bank.state.asked.length;
+    const slowPrepare = db.prepare;
+    let ahead = null;
+    db.prepare = (sql) => {
+      const statement = slowPrepare(sql);
+      if (sql !== "SELECT * FROM orders WHERE id = ?1") return statement;
+      return { bind: (...args) => ({ first: async () => {
+        const stale = await statement.bind(...args).first();
+        db.prepare = slowPrepare;
+        ahead = await (await get(`/api/order/${slow.id}`)).json();
+        return stale;
+      } }) };
+    };
+    const slowBody = await (await get(`/api/order/${slow.id}`)).json();
+    db.prepare = slowPrepare;
+    if (bank.state.asked.length - slowBefore !== 1 || typeof ahead?.key !== "string" || slowBody.key !== ahead.key) {
+      twice.push(`опоздавший: вопросов ${bank.state.asked.length - slowBefore}, ${JSON.stringify([ahead, slowBody])}`);
+    }
+    // Так же, но подтвердивший ключа ещё не записал: опоздавший выдаёт сам —
+    // подтверждению меньше пяти секунд.
+    const between = keyed("b8".repeat(16), { tin: "00000118" });
+    db.prepare = (sql) => {
+      const statement = slowPrepare(sql);
+      if (sql !== "SELECT * FROM orders WHERE id = ?1") return statement;
+      return { bind: (...args) => ({ first: async () => {
+        const stale = await statement.bind(...args).first();
+        db.prepare = slowPrepare;
+        raw.prepare("UPDATE orders SET checked = ?2 WHERE id = ?1").run(between.id, Date.now());
+        return stale;
+      } }) };
+    };
+    const betweenBefore = bank.state.asked.length;
+    const betweenBody = await (await get(`/api/order/${between.id}`)).json();
+    db.prepare = slowPrepare;
+    if (bank.state.asked.length !== betweenBefore || typeof betweenBody.key !== "string") {
+      twice.push(`между подтверждением и ключом: вопросов ${bank.state.asked.length - betweenBefore}, ${JSON.stringify(betweenBody)}`);
+    }
+    // Банк отвечает дольше пяти секунд. Первый подтверждён, а ключа ещё не
+    // записал; второй спросил через пять секунд и ждёт; третий через секунду
+    // после него вопроса вне очереди не получает.
+    const crawl = keyed("b9".repeat(16), { tin: "00000119" });
+    await frozen(async (at) => {
+      const before = bank.state.asked.length;
+      const answers = [];
+      // На лишний, третий вопрос — ответ сразу: проверка краснеет, а не висит.
+      bank.state.status = (params) => (answers.length === 2 ? paidStatus(params)
+        : new Promise((resolve) => answers.push(() => resolve(paidStatus(params)))));
+      let write;
+      const writing = new Promise((resolve) => { write = resolve; });
+      db.prepare = (sql) => {
+        const statement = slowPrepare(sql);
+        if (!sql.startsWith("SELECT max(key_until) AS last")) return statement;
+        return { bind: (...args) => ({ first: async () => { await writing; return statement.bind(...args).first(); } }) };
+      };
+      const until = async (done) => { for (let i = 0; i < 200 && !done(); i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+      const one = get(`/api/order/${crawl.id}`);
+      await until(() => answers.length === 1);
+      at(5_000);
+      const two = get(`/api/order/${crawl.id}`);
+      await until(() => answers.length === 2);
+      answers[0]();
+      await until(() => row(crawl.id).checked !== null);
+      at(6_000);
+      // Ответ третьего или лишний вопрос банку — что раньше: с вопросом он ждал
+      // бы записи ключа, которую держит эта проверка.
+      let answered = false;
+      const late = get(`/api/order/${crawl.id}`).then((response) => { answered = true; return response; });
+      await until(() => answered || bank.state.asked.length - before > 2);
+      const asked = bank.state.asked.length - before;
+      answers[1]();
+      write();
+      const [oneBody, twoBody, three] = await Promise.all([one, two, late].map(async (one) => (await one).json()));
+      db.prepare = slowPrepare;
+      bank.state.status = paidStatus;
+      if (asked !== 2 || "key" in three || typeof oneBody.key !== "string" || twoBody.key !== oneBody.key) {
+        twice.push(`банк отвечает шесть секунд: вопросов ${asked}, ${JSON.stringify([oneBody, twoBody, three])}`);
+      }
+    });
+    checks.check("ключ: два запроса разом — один вопрос банку: второй ждёт без ключа, а опоздавший получает уже выданный",
+      twice.length === 0, twice.join("; "));
+
+    // Отметка «спрашивали» — своя таблица: заказов миграция не меняет, о
+    // покупателе в ней ничего, с заказом она и уходит. Нет её вовсе —
+    // оплативший без ключа не остаётся, а без ответа банка ключа нет и тогда.
+    {
+      const names = migrations().filter((name) => !name.startsWith("0007_"));
+      const bare = await database(names);
+      const now = Date.now();
+      const add = bare.raw.prepare(`INSERT INTO orders (id, created, changed, tin, plan, seats, amount, lang, terms, gateway, state, bank_id, paid)
+        VALUES (?1, ?2, ?2, '00000120', 'standard', NULL, 2400000, 'hy', ?3, 'epg.example', 'paid', ?4, ?2)`);
+      for (const letter of ["c", "d"]) add.run(letter.repeat(32), now - 3600_000, TERMS, crypto.randomUUID());
+      const own = { ...env, ORDERS: bare.d1 };
+      const journal = [];
+      const logs = console.error;
+      console.error = (line) => journal.push(String(line));
+      bank.state.status = (params) => {
+        const o = bare.raw.prepare("SELECT * FROM orders WHERE bank_id = ?1").get(params.orderId ?? "");
+        return o && !bank.state.quiet ? status(o, 2) : "<html>";
+      };
+      bank.state.quiet = true;
+      const untold = await (await get(`/api/order/${"c".repeat(32)}`, own)).json();
+      bank.state.quiet = false;
+      const told = await (await get(`/api/order/${"c".repeat(32)}`, own)).json();
+      console.error = logs;
+      const before = JSON.stringify(bare.raw.prepare("SELECT * FROM orders ORDER BY id").all());
+      migrate(bare.raw, migrations().filter((name) => name.startsWith("0007_")));
+      const same = JSON.stringify(bare.raw.prepare("SELECT * FROM orders ORDER BY id").all()) === before;
+      const columns = bare.raw.prepare("SELECT name FROM pragma_table_info('bank_asks')").all().map((c) => c.name).join();
+      await get(`/api/order/${"d".repeat(32)}`, own);
+      const marked = bare.raw.prepare("SELECT order_id, checked FROM bank_asks").all();
+      bare.raw.prepare("DELETE FROM orders WHERE id = ?1").run("d".repeat(32));
+      const left = bare.raw.prepare("SELECT count(*) AS n FROM bank_asks").get().n;
+      bare.raw.close();
+      bank.state.status = paidStatus;
+      checks.check("ключ: отметка «спрашивали» — своей таблицей: заказов миграция не меняет, с заказом отметка уходит; нет таблицы — ключ всё равно только по ответу банка",
+        !("key" in untold) && typeof told.key === "string" && journal.some((line) => line.includes("отметка о вопросе банку")) && same
+          && columns === "order_id,at,checked" && marked.length === 1 && marked[0].order_id === "d".repeat(32) && marked[0].checked === null && left === 0,
+        `${JSON.stringify([untold, told])} ${same} ${columns} ${JSON.stringify(marked)} ${left}`);
+    }
     checks.check("ключ: неоплаченному и mismatch — ключа нет, а возвращённому — не показывается",
       !("key" in unpaidBody) && !("key" in mismatchBody) && !("key" in refundedBody) && row("0".repeat(32)).license === null,
       `${JSON.stringify(unpaidBody)} ${JSON.stringify(mismatchBody)} ${JSON.stringify(refundedBody)}`);
@@ -1419,6 +1629,22 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
     expire: async (email) => {
       await settled();
       raw.prepare("DELETE FROM sessions WHERE account = (SELECT id FROM accounts WHERE email = ?1)").run(email);
+      raw.exec("DELETE FROM attempts");
+    },
+    /// Писем «подтвердите почту» за сутки больше нет, а `email` — подтверждённая
+    /// учётная запись: письмо сброса ей уходит и тогда.
+    full: async (email) => {
+      await settled();
+      const now = Date.now();
+      raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
+        VALUES (?1, ?2, 'AA==', 'AA==', 'scrypt:16384:8:5:32', 'hy', '2026-11-22', ?3, ?3)`).run(crypto.randomUUID().replaceAll("-", ""), email, now);
+      const ask = raw.prepare("INSERT INTO attempts (kind, at) VALUES ('register', ?1)");
+      for (let i = 0; i < 200; i += 1) ask.run(now - 3600_000);
+    },
+    /// И снова есть, а этой учётной записи больше нет.
+    reopen: async (email) => {
+      await settled();
+      raw.prepare("DELETE FROM accounts WHERE email = ?1").run(email);
       raw.exec("DELETE FROM attempts");
     },
     close: async () => {
@@ -2754,6 +2980,265 @@ export async function letters(checks, workerFile = path.join(REPO, "crates/app/p
   }
 }
 
+// --- Предел писем «подтвердите почту» за сутки (задача 179) ---
+
+/// Регистрация и «отправить снова» — вместе не больше 200 просьб за сутки на
+/// весь сайт (решение человека 2026-12-23): дальше — отказ до записи и письма,
+/// одинаковый для любой почты, — а сброс пароля, вход и удаление работают, и
+/// продавцу об этом — одно письмо в сутки. Часы — свои: сутки проходят без
+/// ожидания. Двести просьб — попытками в базе, а не двумястами хэшами: каждую
+/// из них функция пишет одной и той же строкой.
+export async function signups(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-signups-"));
+  const copy = path.join(work, "worker.mjs");
+  fs.copyFileSync(workerFile, copy);
+  const site = await import(pathToFileURL(copy).href);
+  const PRIVACY = /const PRIVACY = "([\d-]+)"/.exec(fs.readFileSync(workerFile, "utf8"))[1];
+  const SELLER = /const SELLER_EMAIL = "([^"]+)"/.exec(fs.readFileSync(workerFile, "utf8"))[1];
+  const [MIN, HOUR, DAY] = [60_000, 3600_000, 24 * 3600_000];
+  const native = globalThis.fetch;
+  globalThis.fetch = async (address) => { throw new Error(`проверка пошла в сеть: ${address}`); };
+  const clock = Date.now;
+  const T = clock();
+  let now = T;
+  Date.now = () => now;
+  const bases = [];
+  /// Своя база и ящик на каждую проверку.
+  const place = async () => {
+    const { raw, d1: db } = await database();
+    bases.push(raw);
+    const outbox = [];
+    const env = { ORDERS: db, ACCOUNTS: "test", OUTBOX: outbox };
+    const after = [];
+    const ctx = { waitUntil: (promise) => after.push(promise) };
+    const settled = async () => { while (after.length > 0) await after.shift(); };
+    const asked = [];
+    const prepare = db.prepare;
+    db.prepare = (sql) => { asked.push(sql); return prepare(sql); };
+    const call = async (name, body, cookie = null) => {
+      asked.length = 0;
+      const response = await site.default.fetch(new Request(`${ORIGIN}/api/account/${name}`, {
+        method: "POST", body: JSON.stringify(body),
+        headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json",
+          ...(cookie === null ? {} : { Cookie: `__Host-kv_session=${cookie}` }) },
+      }), env, ctx);
+      const got = { status: response.status, body: await response.text(), token: sessionOf(response), after: response.headers.get("Retry-After") };
+      await settled();
+      // Что видит вызывающий, и что функция спросила у базы.
+      return { ...got, seen: JSON.stringify([got.status, got.body, [...response.headers].sort(), asked]) };
+    };
+    const at = {
+      raw, env, outbox, call,
+      one: (sql, ...args) => raw.prepare(sql).get(...args),
+      register: (email) => call("register", { email, password: "предел-пароль-1", lang: "ru", privacy: PRIVACY }),
+      again: (email) => call("confirm/again", { email, lang: "ru" }),
+      reset: (email) => call("reset", { email, lang: "ru" }),
+      confirm: (email) => call("confirm", { token: linkToken(at.letters("confirm", email).at(-1), "confirm") }),
+      letters: (kind, to) => outbox.filter((one) => one.kind === kind && (to === undefined || one.to === to)),
+      /// `count` просьб вида `kind`, все — `ago` назад.
+      fill: (kind, count, ago) => {
+        const add = raw.prepare("INSERT INTO attempts (kind, at) VALUES (?1, ?2)");
+        for (let i = 0; i < count; i += 1) add.run(kind, now - ago);
+      },
+      told: () => outbox.filter((one) => one.to === SELLER && one.words !== undefined).map((one) => one.words),
+      run: () => site.reconcile(env, now),
+    };
+    return at;
+  };
+  try {
+    const at = await place();
+    // Двое до предела: почта одного подтверждена, другого — ещё нет.
+    await at.register("known@example.com");
+    const confirmed = (await at.confirm("known@example.com")).status;
+    await at.register("waiting@example.com");
+    now += 2 * MIN;
+    at.fill("register", 197, HOUR);
+    await at.run();
+    const quiet = at.told().length;
+    const last = await at.register("last@example.com");
+    await at.run();
+    checks.check("предел писем: двухсотое «подтвердите» за сутки уходит, и продавцу писать ещё не о чем",
+      confirmed === 200 && last.status === 200 && last.body === `{"sent":true}` && at.letters("confirm", "last@example.com").length === 1
+        && at.one("SELECT count(*) AS n FROM attempts WHERE kind = 'register'").n === 200 && quiet === 0 && at.told().length === 0,
+      `${last.status} ${last.body} ${at.one("SELECT count(*) AS n FROM attempts").n} ${at.told().length}`);
+
+    now += 11 * MIN;
+    const before = [at.outbox.length, at.one("SELECT count(*) AS n FROM accounts").n, at.one("SELECT count(*) AS n FROM tokens").n].join();
+    const refused = [];
+    for (const email of ["new@example.com", "waiting@example.com", "known@example.com", "last@example.com"]) {
+      refused.push([`регистрация ${email}`, await at.register(email)], [`снова ${email}`, await at.again(email)]);
+    }
+    const [, sample] = refused[0];
+    const strange = refused.filter(([, got]) => got.status !== 429 || got.body !== `{"error":"full"}` || got.after !== "86400" || got.seen !== sample.seen);
+    checks.check("предел писем: двести первая просьба — отказ «full» до записи и письма: у новой почты, неподтверждённой и подтверждённой, у регистрации и «отправить снова» — один и тот же, и вопросы к базе одни",
+      strange.length === 0 && refused.length === 8
+        && before === [at.outbox.length, at.one("SELECT count(*) AS n FROM accounts").n, at.one("SELECT count(*) AS n FROM tokens").n].join(),
+      `${strange.map(([name, got]) => `${name}: ${got.seen}`).join("; ")} ${before} → ${at.outbox.length}`);
+    // Ошибка в самой просьбе по-прежнему называется своим словом.
+    const short = await at.call("register", { email: "new@example.com", password: "коротко", lang: "ru", privacy: PRIVACY });
+
+    // Предел — на письма «подтвердите», а не на учётные записи: сброс, вход,
+    // смена и удаление подтверждённой, и сброс неподтверждённой — как были.
+    const steps = [];
+    const step = (name, ok) => { if (!ok) steps.push(name); };
+    step("пароль короче — «password»", short.status === 400 && short.body === `{"error":"password"}`);
+    step("сброс", (await at.reset("known@example.com")).status === 200 && at.letters("reset", "known@example.com").length === 1);
+    step("новый пароль", (await at.call("reset/confirm", { token: linkToken(at.letters("reset", "known@example.com").at(-1), "reset"), password: "предел-пароль-2" })).status === 200);
+    step("сброс неподтверждённой", (await at.reset("waiting@example.com")).status === 200 && at.letters("reset", "waiting@example.com").length === 1);
+    const inside = await at.call("login", { email: "known@example.com", password: "предел-пароль-2" });
+    step("вход", inside.status === 200 && inside.token !== null);
+    step("смена пароля", (await at.call("password", { current: "предел-пароль-2", password: "предел-пароль-3" }, inside.token)).status === 200);
+    step("удаление с письмом", (await at.call("delete", { password: "предел-пароль-3" }, inside.token)).status === 200 && at.letters("deleted", "known@example.com").length === 1);
+    step("подтвердить почту прежней ссылкой", (await at.confirm("last@example.com")).status === 200);
+    step("регистрация всё ещё закрыта", (await at.register("new@example.com")).body === `{"error":"full"}`);
+    checks.check("предел писем: регистрация закрыта, а сброс пароля, вход, смена, удаление с письмом и ссылка прежнего письма работают",
+      steps.length === 0, steps.join(", "));
+
+    // Сутки — скользящие, и сверка просьб раньше срока не забывает: место
+    // появляется ровно через сутки после первых просьб.
+    at.raw.exec("INSERT INTO attempts (kind, at) VALUES ('login', 0)");
+    now = T + 2 * MIN - HOUR + DAY - 1;
+    await at.run();
+    const early = await at.register("new@example.com");
+    const kept = at.one("SELECT count(*) AS n FROM attempts WHERE kind = 'register'").n;
+    const logins = at.one("SELECT count(*) AS n FROM attempts WHERE kind = 'login'").n;
+    now += 1;
+    await at.run();
+    const left = at.one("SELECT count(*) AS n FROM attempts WHERE kind = 'register'").n;
+    const open = await at.register("new@example.com");
+    checks.check("предел писем: место появляется через сутки после первых просьб, а до того их не забывает и сверка; попытки входа она убирает, как прежде",
+      early.body === `{"error":"full"}` && kept === 200 && logins === 0 && left === 3 && open.status === 200 && at.letters("confirm", "new@example.com").length === 1,
+      `${early.body} ${kept} ${logins} ${left} ${open.status}`);
+
+    // Предел за десять минут — прежний и со своим словом; кончились оба —
+    // страница говорит «завтра», а не «через десять минут».
+    const crowd = await place();
+    crowd.fill("register", 30, MIN);
+    const busy = await crowd.register("crowd@example.com");
+    crowd.fill("register", 170, HOUR);
+    const both = await crowd.again("crowd@example.com");
+    // Последнее место — одно и для двоих разом.
+    const race = await place();
+    race.fill("register", 199, HOUR);
+    const raced = (await Promise.all([race.register("a@example.com"), race.register("b@example.com")])).map((got) => got.status).sort().join();
+    checks.check("предел писем: тридцать за десять минут — прежний «busy»; кончились оба предела — «full»; последнее место из двух просьб разом берёт одна",
+      busy.status === 429 && busy.body === `{"error":"busy"}` && busy.after === "600" && both.body === `{"error":"full"}` && raced === "200,429"
+        && race.one("SELECT count(*) AS n FROM accounts").n === 1, `${busy.body} ${both.body} ${raced}`);
+
+    // Сбросом предел не обойти: учётные записи на выдуманные почты уже есть,
+    // и по пять писем в день каждой слал бы он.
+    const flood = await place();
+    for (const email of ["first@example.com", "second@example.com", "real@example.com"]) await flood.register(email);
+    await flood.confirm("real@example.com");
+    flood.fill("reset", 199, HOUR);
+    // Сверка прежних просьб не забывает: они считаются за сутки.
+    await flood.run();
+    const allowed = await flood.reset("first@example.com");
+    const silent = await flood.reset("second@example.com");
+    const unknown = await flood.reset("nobody@example.com");
+    const real = await flood.reset("real@example.com");
+    checks.check("предел писем: просьб сброса за сутки больше двухсот — письмо только подтверждённой учётной записи, а ответ у всех один",
+      flood.letters("reset", "first@example.com").length === 1 && flood.letters("reset", "second@example.com").length === 0
+        && flood.letters("reset", "real@example.com").length === 1
+        && [allowed, silent, unknown, real].every((got) => got.status === 200 && got.body === `{"sent":true}` && got.after === null),
+      `${flood.letters("reset").map((one) => one.to).join()} ${[allowed, silent, unknown, real].map((got) => got.body).join()}`);
+
+    // Продавцу — одно письмо в сутки, сколько бы раз ни отказали: сверка
+    // каждые пять минут, отказ — каждый час.
+    now = T;
+    const shop = await place();
+    const hours = async (from, to, refuse = true) => {
+      for (now = from; now < to; now += 5 * MIN) {
+        if (refuse && (now - from) % HOUR === 0) {
+          shop.raw.exec("DELETE FROM attempts");
+          shop.fill("register", 200, HOUR);
+          await shop.register("new@example.com");
+        }
+        await shop.run();
+      }
+    };
+    await hours(T, T + DAY);
+    const day = shop.told().length;
+    const [letter] = shop.told();
+    await hours(T + DAY, T + 2 * DAY);
+    const next = shop.told().length;
+    // Отказов больше нет — и писем тоже.
+    await hours(T + 2 * DAY, T + 4 * DAY, false);
+    const calm = shop.told().length;
+    checks.check("предел писем: продавцу — одно письмо в сутки, со словами, что закрыто, что работает и что делать; нет отказов — нет и писем",
+      day === 1 && next === 2 && calm === 2 && letter.subject === "Kvartik: регистрация на сайте закрыта до завтра"
+        && ["200 раз", "без учётной записи", "Что сделать. ", "одно в сутки", "«Письма продавцу»"].every((words) => letter.text.includes(words))
+        && !/@|undefined|null|http/.test(`${letter.subject}${letter.text}${letter.html}`), `${day} ${next} ${calm} ${JSON.stringify(letter)}`);
+
+    // Письмо не уходит — повтор реже и реже, а через сутки шлётся уже ничего:
+    // регистрация давно открыта.
+    now = T;
+    const deaf = await place();
+    const tries = [];
+    deaf.outbox.refuse = (one) => { if (one.to === SELLER) tries.push(Math.round((now - T) / HOUR)); return one.to === SELLER; };
+    deaf.fill("register", 200, HOUR);
+    await deaf.register("new@example.com");
+    for (; now < T + 3 * DAY; now += 5 * MIN) await deaf.run();
+    // Наутро сервис ожил, а регистрация закрыта снова: письмо — сразу, а не через
+    // восемь часов вчерашней паузы. Ушло оно на три часа позже отказа — и
+    // следующее не раньше чем через сутки после него, а не после отказа.
+    now = T;
+    const late = await place();
+    const sent = [];
+    let works = false;
+    late.outbox.refuse = (one) => {
+      if (one.to === SELLER && works) sent.push(Math.round((now - T) / HOUR));
+      return one.to === SELLER && !works;
+    };
+    for (; now < T + 80 * HOUR; now += 30 * MIN) {
+      works = now >= T + 27 * HOUR && now < T + 80 * HOUR;
+      if (now >= T + 24 * HOUR || now === T) {
+        late.raw.exec("DELETE FROM attempts");
+        late.fill("register", 200, HOUR);
+        await late.register("new@example.com");
+      }
+      await late.run();
+    }
+    // И без сервиса писем сверка идёт, а повод виден в журнале.
+    now = T;
+    const mute = await place();
+    mute.fill("register", 200, HOUR);
+    await mute.register("new@example.com");
+    const said = [];
+    const logs = console.error;
+    console.error = (line) => said.push(String(line));
+    const bare = await site.reconcile({ ORDERS: mute.env.ORDERS }, now);
+    console.error = logs;
+    checks.check("предел писем: письмо продавцу не уходит — повтор через 1, 2, 4 и 8 часов, а через сутки — ни одного; без секретов — строка журнала",
+      tries.join() === "0,1,3,7,15,23" && bare.told === 0 && said.length === 1 && said[0].includes("поводов 1"), `${tries.join()} ${said.join(" | ")}`);
+    checks.check("предел писем: новый день — письмо продавцу без вчерашней паузы, а следующее — не раньше чем через сутки после ушедшего",
+      sent.join() === "27,51,75", sent.join());
+
+    // Запрос инструкции: кто регистрировался за сутки — доменами, без почт.
+    const query = await place();
+    now = clock();
+    for (const email of ["a@mail.example", "b@mail.example", "c@shop.example", "d@shop.example"]) await query.register(email);
+    for (const email of ["c@shop.example", "d@shop.example"]) await query.confirm(email);
+    // У одного из подтверждённых — два заказа: считается учётная запись.
+    for (const id of ["1".repeat(32), "2".repeat(32)]) {
+      query.raw.prepare(`INSERT INTO orders (id, created, changed, tin, plan, amount, lang, terms, gateway, state)
+        VALUES (?1, ?2, ?2, '${TIN}', 'standard', 2400000, 'ru', '${TERMS}', 'epg.example', 'paid')`).run(id, now);
+      query.raw.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, (SELECT id FROM accounts WHERE email = 'c@shop.example'), ?2)").run(id, now);
+    }
+    query.raw.prepare("UPDATE accounts SET created = ?1 WHERE email = 'b@mail.example'").run(now - 2 * DAY);
+    const listed = query.raw.prepare(manual("Регистрации за сутки")).all();
+    checks.check("инструкция человеку (deploy.md): «Регистрации за сутки» — сколько учётных записей с каждого домена, сколько подтверждено и сколько с заказом, без почт",
+      JSON.stringify(listed.map((one) => ({ ...one })).sort((a, b) => a.domain.localeCompare(b.domain)))
+        === JSON.stringify([{ domain: "mail.example", accounts: 1, confirmed: 0, with_orders: 0 }, { domain: "shop.example", accounts: 2, confirmed: 2, with_orders: 1 }]),
+      JSON.stringify(listed));
+  } finally {
+    Date.now = clock;
+    globalThis.fetch = native;
+    for (const raw of bases) raw.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
 // --- Письма продавцу о заказах, которым нужен человек (задача 180) ---
 
 /// Запрос инструкции человеку из `.claude/rules/features/deploy.md` — блок SQL
@@ -3400,6 +3885,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   await receipts(checks, file);
   await accounts(checks, file);
   await letters(checks, file);
+  await signups(checks, file);
   await seller(checks, file);
   const failed = results.filter((ok) => !ok).length;
   console.log(`итог: ${results.length - failed} из ${results.length}`);

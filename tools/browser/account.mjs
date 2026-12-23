@@ -19,6 +19,8 @@
 //   на `tin`), `paid` — оплачен, с ключом и чеком;
 // - `confirmed(email)` — подтверждена ли почта;
 // - `expire(email)` — сессии учётной записи кончились;
+// - `full(email)` — писем «подтвердите почту» за сутки больше нет, а `email` —
+//   подтверждённая учётная запись; `reopen(email)` — снова есть, её больше нет;
 // - `refuse(id)`, `told(id)`, `resend(id)` — только у функции в Node: касса
 //   отвергает чек заказа, письма продавцу о нём и чек заново запросом из
 //   инструкции (задача 180).
@@ -575,6 +577,67 @@ export async function accountPath({ page, checks, origin, backend, lang, width =
     return page.waitFor(`return !document.querySelector('[data-show="paid"]').hidden
       && document.querySelector("article[data-order] [data-key]").textContent === ${j(KEY)} ? true : null;`, wait);
   })());
+}
+
+/// Писем «подтвердите почту» за сутки больше нет (решение человека 2026-12-23):
+/// регистрация и «Отправить письмо снова» говорят это словами языка — приходите
+/// завтра, а купить можно и без учётной записи, — и письма нет, а «Забыли
+/// пароль?» подтверждённой учётной записи шлёт ссылку, как всегда. Предел один
+/// на сайт, поэтому путь идёт не рядом с другими, а после них.
+export async function fullPath({ page, checks, origin, backend, lang, width = 360, tag = "", shots = null, wait = 20_000 }) {
+  const w = (key) => t(key, lang).replace(/\s+/g, " ");
+  const j = JSON.stringify;
+  const check = (step, ok, detail) => checks.check(`учётная запись ${root(lang)}account/ на ${width}${tag}: ${step}`, ok, detail);
+  const known = `full-${lang}-${width}@example.com`;
+  const late = `late-${lang}-${width}@example.com`;
+  // Форма `name` отправлена с почтой `email`; в ответ — какой вид открыт, что
+  // сказано и что отказано, — когда страница ответила.
+  const send = async (name, email) => {
+    await page.eval(`const form = document.querySelector('form[data-form="${name}"]');
+      form.elements.email.value = ${j(email)};
+      if (form.elements.password) form.elements.password.value = ${j(PASSWORD)};
+      if (form.elements.accept) form.elements.accept.checked = true;
+      form.querySelector('button[type="submit"]').click(); return true;`);
+    return page.waitFor(`const a = document.querySelector("article[data-account]");
+      const shown = (e) => e.getClientRects().length > 0;
+      const text = (name) => [...a.querySelectorAll(name)].filter(shown).map((e) => e.textContent.replace(/\\s+/g, " ").trim()).join(" | ");
+      const button = a.querySelector('form[data-form="${name}"] button[type="submit"]');
+      const [refused, said] = [text("[data-problem]"), text("[data-said]")];
+      if (button.disabled || (refused === "" && said === "")) return null;
+      const d = document.documentElement;
+      return { view: [...a.querySelectorAll("[data-view]")].filter((v) => !v.hidden).map((v) => v.dataset.view).join(), refused, said,
+        wide: d.scrollWidth <= d.clientWidth && innerWidth === ${width} };`, wait);
+  };
+  const to = async (view) => {
+    await page.eval(`[...document.querySelectorAll('[data-to="${view}"]')].find((b) => b.getClientRects().length > 0).click(); return true;`);
+  };
+  await page.emulate(width);
+  if (shots !== null) await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await page.go("about:blank");
+  await page.go(`${origin}${root(lang)}account/`);
+  await page.waitFor(`return document.querySelector('[data-view="out"]')?.hidden === false ? true : null;`, wait);
+  await backend.full(known);
+  try {
+    const refused = await send("register", late);
+    if (shots !== null) await page.shot(`${shots}/19-full.png`);
+    check("писем за сутки больше нет — регистрация отказывает словами: сегодня не получится, завтра, купить можно и без неё",
+      refused?.view === "out" && refused.refused === w("AccountFull") && refused.said === "" && refused.wide === true, j(refused));
+    // «Отправить письмо снова» — кнопкой из отказа входа.
+    await page.eval(`document.querySelector('form[data-form="login"] [data-problem="wrong"]').hidden = false; return true;`);
+    await to("again");
+    const again = await send("again", late);
+    if (shots !== null) await page.shot(`${shots}/20-again-full.png`);
+    check("и «Отправить письмо снова» — тоже, своими словами",
+      again?.view === "again" && again.refused === w("AccountAgainFull") && again.said === "" && again.wide === true, j(again));
+    await to("out");
+    await to("forgot");
+    const forgot = await send("forgot", known);
+    const [reset, letter] = [await backend.letter("reset", known), await backend.letter("confirm", late)];
+    check("письма «подтвердите» нет, а «Забыли пароль?» шлёт ссылку, как всегда",
+      forgot?.view === "forgot" && forgot.refused === "" && forgot.said !== "" && reset !== null && letter === null, j({ forgot, reset: reset !== null, letter: letter !== null }));
+  } finally {
+    await backend.reopen(known);
+  }
 }
 
 /// На кого чек (задача 90) — три покупки вошедшего на собранном сайте: чек на

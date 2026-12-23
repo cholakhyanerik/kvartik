@@ -74,9 +74,9 @@ import { REPO, newVersion, own } from "./serve.mjs";
 import { samples, t } from "./strings.mjs";
 import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
-import { accountSite, accounts, letters, orders, receipts, seller } from "../deploy/orders/test.mjs";
+import { accountSite, accounts, letters, orders, receipts, seller, signups } from "../deploy/orders/test.mjs";
 import { laid, lay, opened } from "../deploy/accounts.mjs";
-import { KEY, RECEIPT, accountPath, receiptPath, answered, unexpected } from "./account.mjs";
+import { KEY, RECEIPT, accountPath, fullPath, receiptPath, answered, unexpected } from "./account.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -3049,6 +3049,8 @@ async function siteFunction() {
   // Учётная запись покупателя (задача 179) — на той же функции сборки.
   await accounts(checks, path.join(DIST, "_worker.js"));
   await letters(checks, path.join(DIST, "_worker.js"));
+  // Писем «подтвердите почту» — не больше двухсот за сутки на весь сайт.
+  await signups(checks, path.join(DIST, "_worker.js"));
   // Письма продавцу о заказах, которым нужен человек (задача 180).
   await seller(checks, path.join(DIST, "_worker.js"));
 }
@@ -3351,6 +3353,12 @@ async function buyerAccount(browser) {
     for (const lang of ["ru", "hy", "en"]) {
       const { page: buyer } = await tab([origin]);
       await receiptPath({ page: buyer, checks, origin, backend, lang });
+    }
+    // Предел писем «подтвердите почту» за сутки — один на сайт, поэтому после
+    // остальных: слова отказа на трёх языках, на телефоне и на компьютере.
+    const { page: late } = await tab([origin]);
+    for (const lang of ["ru", "hy", "en"]) {
+      for (const width of [360, 1280]) await fullPath({ page: late, checks, origin, backend, lang, width });
     }
     // Компьютер: вход и новая учётная запись рядом, без прокрутки вбок,
     // и кольцо фокуса на каждой остановке Tab.
