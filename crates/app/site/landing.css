@@ -2178,10 +2178,16 @@ article.buy:not(.ordered) {
   font-variant-numeric: tabular-nums;
 }
 
+/* Реквизиты в коробке перевода: значение — под своей подписью, а рядом
+   с ней — только в широкой коробке без формы оплаты. Решает ширина самой
+   коробки, а не окна: в двух столбцах номер счёта и «կազմակերպության»
+   рвались посреди слова и на телефоне, и на планшете, и рядом с меню на
+   1024 (до 0.0.307), а с формой коробка — 20rem и на компьютере (0.0.306). */
+.transfer {
+  container-type: inline-size;
+}
+
 .rows {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
@@ -2191,8 +2197,27 @@ article.buy:not(.ordered) {
 
 .rows dd {
   margin: 0;
-  text-align: end;
   overflow-wrap: anywhere;
+}
+
+.rows dd + dt {
+  margin-block-start: var(--space-3);
+}
+
+@container (min-width: 22rem) {
+  .pay:not(:has(> .pay-main > :not([hidden]))) .rows {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .pay:not(:has(> .pay-main > :not([hidden]))) .rows dd {
+    text-align: end;
+  }
+
+  .pay:not(:has(> .pay-main > :not([hidden]))) .rows dd + dt {
+    margin-block-start: 0;
+  }
 }
 
 .legal .form-steps {
@@ -2254,22 +2279,6 @@ article.buy:not(.ordered) {
     grid-template-columns: minmax(0, 1fr) 20rem;
     align-items: start;
   }
-}
-
-/* Коробка перевода рядом с формой — 20rem, на телефоне и того уже: в двух
-   столбцах номер счёта и «կազմակերպության» рвались посреди слова (0.0.305),
-   поэтому с формой значение — под своей подписью. Без формы вид прежний. */
-.pay:has(> .pay-main > :not([hidden])) .rows {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-
-.pay:has(> .pay-main > :not([hidden])) .rows dd {
-  text-align: start;
-}
-
-.pay:has(> .pay-main > :not([hidden])) .rows dd + dt {
-  margin-block-start: var(--space-3);
 }
 
 /* Руководства (стр. 9): метки под заголовком, «Коротко» и ответ — одной

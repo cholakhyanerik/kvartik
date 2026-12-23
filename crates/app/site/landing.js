@@ -750,8 +750,9 @@ if (order) {
 // адреса, состояние, ключ и чек — у `/api/order/<номер>`. Пока банк не
 // ответил, ключ готовится или чек ждёт налоговую, страница спрашивает снова
 // сама — не больше `ASKS` раз и только на виду, — потом стоит: в покое ни
-// таймеров, ни вопросов (CLAUDE.md, Правило 1). Ключ и ссылки — текстом
-// и атрибутом, ссылка на чек — только на страницу VCR.
+// таймеров, ни вопросов (CLAUDE.md, Правило 1). Чек, с которым разбирается
+// продавец (`receipt_stuck`), сам не придёт — и спрашивать нечего. Ключ
+// и ссылки — текстом и атрибутом, ссылка на чек — только на страницу VCR.
 const page = document.querySelector("article[data-order]");
 if (page) {
   const id = location.hash.slice(1);
@@ -830,13 +831,15 @@ if (page) {
       receiptFor(page, answer.buyer_tin);
       const receipt = answer.receipt;
       const linked = vcr(receipt?.url) && vcr(receipt?.pdf);
-      show("receipt-wait", !linked);
+      const stuck = !linked && answer.receipt_stuck === true;
+      show("receipt-wait", !linked && !stuck);
+      show("receipt-stuck", stuck);
       show("receipt", linked);
       if (linked) {
         page.querySelector("[data-receipt]").href = receipt.url;
         page.querySelector("[data-pdf]").href = receipt.pdf;
       }
-      again = text === null || !linked;
+      again = text === null || !(linked || stuck);
     }
     if (again && asked < ASKS) setTimeout(ask, name === "paid" ? 10_000 : 5_000);
   };

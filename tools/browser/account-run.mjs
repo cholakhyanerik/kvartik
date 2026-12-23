@@ -16,11 +16,16 @@
 // Настоящие письма — только рукой, со слова человека: `--letters <файл>` вне
 // репозитория, строка 1 — токен Email Sending, строка 2 — адрес, подтверждённый
 // у Cloudflare (на Workers Free письма идут только на такие), строка 3, если
-// токен не видит своего аккаунта, — его номер. Ни токена, ни адреса прогон не
-// печатает. Путь идёт по языкам по очереди на одной ширине — по три письма на
+// токен не видит своего аккаунта, — его номер. Токен с одним правом Email
+// Sending его не видит (вживую 2026-12-23: `/accounts` — 200 и пустой список),
+// и вместо третьей строки годится переменная `CLOUDFLARE_ACCOUNT_ID` (номер
+// называет `wrangler whoami`). Ни токена, ни адреса прогон не печатает. Путь идёт по языкам по очереди на одной ширине — по три письма на
 // язык, — ссылку письма сценарий ждёт файлом `<работа>/<вид>-<язык>.link`
 // (её кладёт тот, кто читает ящик), а `--other` шлёт ещё три вида, которых
-// в пути нет, на каждом языке: всего 18 писем.
+// в пути нет, на каждом языке и шесть писем продавцу о заказах, которым нужен
+// человек (задача 180), — настоящей сверкой повода и отметки на базе
+// в памяти: всего 24 письма. `--skip-path` — без пути, только `--other`:
+// прогон частями, чтобы сбой в середине не стоил всех писем заново.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +37,7 @@ import { Browser, Checks, kill, sleep, spawnTree } from "./cdp.mjs";
 import { REPO } from "./serve.mjs";
 import { BANK, KEY, RECEIPT, accountPath, answered, unexpected } from "./account.mjs";
 import { lay } from "../deploy/accounts.mjs";
+import { database as memory } from "../deploy/orders/test.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -44,6 +50,7 @@ const { values: opt } = parseArgs({
     wait: { type: "string", default: "20000" },
     letters: { type: "string" },
     other: { type: "boolean", default: false },
+    "skip-path": { type: "boolean", default: false },
   },
 });
 if (!opt.work) throw new Error("нужна --work: короткая папка вне рабочей копии");
@@ -67,12 +74,12 @@ async function realLetters() {
   if (!path.relative(REPO, file).startsWith("..") && !path.isAbsolute(path.relative(REPO, file))) throw new Error("файл с токеном — вне репозитория");
   const [token, to, own] = fs.readFileSync(file, "utf8").split(/\r?\n/).map((line) => line.trim());
   if (!token || !/^[^\s@]+@[^\s@]+$/.test(to ?? "")) throw new Error("в файле нужны токен и адрес — первой и второй строкой");
-  let account = own || null;
+  let account = own || process.env.CLOUDFLARE_ACCOUNT_ID || null;
   if (account === null) {
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts", { headers: { Authorization: `Bearer ${token}` } });
     const answer = await response.json().catch(() => null);
     if (answer?.success !== true) throw new Error(`Cloudflare токена не принял: ${response.status}, код ${answer?.errors?.[0]?.code}`);
-    if (answer.result.length !== 1) throw new Error(`токен видит аккаунтов: ${answer.result.length} — номер нужен третьей строкой файла`);
+    if (answer.result.length !== 1) throw new Error(`токен видит аккаунтов: ${answer.result.length} — номер нужен третьей строкой файла или в CLOUDFLARE_ACCOUNT_ID`);
     account = answer.result[0].id;
   }
   if (!/^[0-9a-f]{32}$/.test(account)) throw new Error("номер аккаунта — 32 шестнадцатеричных знака");
@@ -85,6 +92,17 @@ fs.rmSync(WORK, { recursive: true, force: true });
 fs.mkdirSync(WORK, { recursive: true });
 fs.cpSync(DIST, SITE, { recursive: true });
 lay(SITE, path.resolve(DIST, "../dist-accounts"));
+/// Адрес сайта — им и ведут ссылки настоящих писем, а не `localhost`: ящик
+/// судит о письме и по ссылке, и письма прогона должны быть теми же, что пошлёт
+/// сайт. Открывает её сценарий на своём адресе: токен тот же.
+const LIVE = "https://kvartik.com";
+if (real !== null) {
+  const file = path.join(SITE, "_worker.js");
+  const code = fs.readFileSync(file, "utf8");
+  const from = "url === null ? `https://${SITE}` : url.origin";
+  if (code.split(from).length !== 2) throw new Error("в _worker.js не нашлось места адреса ссылок");
+  fs.writeFileSync(file, code.replace(from, () => JSON.stringify(LIVE)));
+}
 // Дата рантайма — та же, что у выкладки: `node:crypto` без флага.
 const settings = fs.readFileSync(path.join(REPO, "tools/deploy/wrangler.toml"), "utf8");
 const day = /^compatibility_date = "([\d-]+)"/m.exec(settings)[1];
@@ -143,7 +161,14 @@ async function letter(kind, to, lang) {
     const file = path.join(WORK, `${kind}-${lang}.link`);
     console.log(`жду ссылку письма «${kind}» (${lang}) — строкой в ${file}`);
     for (let i = 0; i < 1200; i++) {
-      if (fs.existsSync(file)) return fs.readFileSync(file, "utf8").trim();
+      if (fs.existsSync(file)) {
+        // Ящик читают минуты, а путь дальше просит «подтвердите» снова: предел
+        // «раз в минуту» считается отсюда, как у заглушки, — иначе ушло бы ещё
+        // письмо сверх трёх.
+        db.prepare("UPDATE letters SET at = ?1").run(Date.now());
+        const link = fs.readFileSync(file, "utf8").trim();
+        return link.startsWith(`${LIVE}/`) ? ORIGIN + link.slice(LIVE.length) : link;
+      }
       const failed = /письмо «\w+» не отправлено.*/.exec(fs.readFileSync(LOG, "utf8"));
       if (failed) throw new Error(failed[0]);
       await sleep(1000);
@@ -160,6 +185,7 @@ async function letter(kind, to, lang) {
 }
 
 let browser;
+let db;
 try {
   for (let i = 0; ; i++) {
     try { if ((await fetch(`${ORIGIN}/account/`)).status === 200) break; } catch {}
@@ -168,7 +194,7 @@ try {
   }
   const me = await fetch(`${ORIGIN}/api/account/me`, { headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN } });
   checks.check("wrangler: учётная запись включена, без cookie — «не вошёл»", me.status === 401, `${me.status} ${await me.text()}`);
-  const db = database();
+  db = database();
   const other = "0".repeat(32);
   db.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
     VALUES (?1, 'other@example.com', 'AA==', 'AA==', 'scrypt:16384:8:5:32', 'hy', '2026-11-22', ?2, ?2)`).run(other, Date.now());
@@ -195,7 +221,7 @@ try {
     },
   };
   browser = await Browser.launch({ work: WORK, name: "account", port: PORT + 500 });
-  for (const width of opt.widths.split(",").map(Number)) {
+  for (const width of opt["skip-path"] ? [] : opt.widths.split(",").map(Number)) {
     // Предел сайта — 30 попыток каждого вида за десять минут: шести полным
     // путям подряд его мало, а сам он проверен в `test.mjs`.
     db.exec("DELETE FROM attempts");
@@ -224,7 +250,7 @@ try {
   }
   if (real !== null && opt.other) {
     fs.copyFileSync(path.join(SITE, "_worker.js"), path.join(WORK, "worker.mjs"));
-    const { mailer } = await import(pathToFileURL(path.join(WORK, "worker.mjs")).href);
+    const { mailer, tellSeller } = await import(pathToFileURL(path.join(WORK, "worker.mjs")).href);
     for (const lang of LANGS) {
       for (const kind of ["already", "warn", "removed"]) {
         const link = kind === "removed" ? null : `https://kvartik.com${{ hy: "", ru: "/ru", en: "/en" }[lang]}/account/`;
@@ -232,6 +258,33 @@ try {
         checks.check(`письмо «${kind}» (${lang}) сервис принял`, sent === true, String(sent));
       }
     }
+    // Письма продавцу уходят на его адрес из функции — тот же, что
+    // подтверждён для прогона, иначе письмо ушло бы кому не просили.
+    const seller = /const SELLER_EMAIL = "([^"]+)"/.exec(fs.readFileSync(path.join(WORK, "worker.mjs"), "utf8"))[1];
+    if (seller !== real.to.toLowerCase()) throw new Error("адрес продавца в функции — не адрес прогона");
+    const { raw, d1 } = await memory();
+    const now = Date.now();
+    const minutes = (count) => now - count * 60_000;
+    for (const [at, fields] of [
+      { state: "mismatch", bank_status: 2, action_code: 0 },
+      { state: "stale", created: minutes(4 * 24 * 60), changed: now, bank_status: 1, action_code: -100 },
+      { state: "paid", paid: minutes(11) },
+      { state: "paid", paid: minutes(61), license: KEY, receipt: "tax_wait", sale_id: "5122" },
+      { state: "paid", paid: minutes(61), license: KEY, receipt: "stuck", receipt_error: "409 SRC 31: buyer TIN not found", sale_id: "5123" },
+    ].entries()) {
+      const order = { created: minutes(70), changed: minutes(61), tin: "07654321", plan: "standard", amount: 2_400_000, lang: "ru", terms: "2026-12-01",
+        gateway: "epg.invalid", receipt: "issued", ...fields, id: `${at + 1}0abcdef`.padEnd(32, "0") };
+      const names = Object.keys(order);
+      raw.prepare(`INSERT INTO orders (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...Object.values(order));
+    }
+    // Касса — последней: пока её сбой виден, о заказах без чека не пишется.
+    for (const trouble of [undefined, undefined, undefined, undefined, undefined, "401 Invalid API key"]) {
+      checks.check("письмо продавцу сервис принял", (await tellSeller({ ORDERS: d1, ...real.secrets }, now, trouble)) === 1);
+    }
+    const told = raw.prepare("SELECT reason FROM notices WHERE sent IS NOT NULL ORDER BY reason").all().map((one) => one.reason).join();
+    checks.check("письма продавцу: шесть поводов — по одному письму, седьмого нет",
+      told === "mismatch,no_key,no_receipt,stale,stuck,till" && (await tellSeller({ ORDERS: d1, ...real.secrets }, now)) === 0, told);
+    raw.close();
   }
   const left = db.prepare("SELECT (SELECT count(*) FROM accounts) AS accounts, (SELECT count(*) FROM sessions) AS sessions").get();
   checks.check("после удалений в базе — только чужая учётная запись, сессий нет", left.accounts === 1 && left.sessions === 0, JSON.stringify(left));

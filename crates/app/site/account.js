@@ -248,7 +248,9 @@
       });
       receiptFor(item, one.buyer_tin);
       const linked = vcr(one.receipt?.url) && vcr(one.receipt?.pdf);
-      at("receipt-wait").hidden = linked;
+      const stuck = !linked && one.receipt_stuck === true;
+      at("receipt-wait").hidden = linked || stuck;
+      at("receipt-stuck").hidden = !stuck;
       at("receipts").hidden = !linked;
       if (linked) {
         at("receipt").href = one.receipt.url;

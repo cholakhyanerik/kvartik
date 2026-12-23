@@ -2795,7 +2795,8 @@ fn mine(lang: Lang) -> String {
 /// не прошла, возвращена, разберётся продавец, оплачена — ключ с
 /// «Скопировать», у тестового — что программа его не примет, и чек: на кого
 /// он (`receipt_for`), ссылка на страницу чека VCR и его PDF, а пока ՊԵԿ его не принял — «чек ждёт
-/// налоговую». И всегда — как вернуться к ключу (решение человека
+/// налоговую»; чек, который сам не выпишется, — «с чеком разберётся
+/// продавец» и его почта (с 0.0.307), без причины отказа. И всегда — как вернуться к ключу (решение человека
 /// 2026-12-03): адрес страницы, «Купить» этого браузера, письмо продавцу.
 /// Поисковики её не показывают (`noindex`), и в карте сайта её нет.
 fn order_page(
@@ -2853,6 +2854,7 @@ fn order_page(
           </div>
           <h2>{receipt_title}</h2>
 {receipt_whom}          <p data-show="receipt-wait">{receipt_wait}</p>
+          <p data-show="receipt-stuck" hidden>{receipt_stuck}</p>
           <p class="actions" data-show="receipt" hidden><a class="button" data-receipt target="_blank" rel="noopener noreferrer"><span class="label">{receipt}</span></a> <a class="button secondary" data-pdf target="_blank" rel="noopener noreferrer"><span class="label">{pdf}</span></a></p>
         </div>
         <section class="keep" aria-labelledby="keep">
@@ -2893,6 +2895,7 @@ fn order_page(
         receipt_title = text(Key::OrderReceiptTitle),
         receipt_whom = receipt_for(lang, "", "          "),
         receipt_wait = text(Key::OrderReceiptWait),
+        receipt_stuck = linked(t(lang, Key::OrderReceiptStuck), &mail),
         receipt = text(Key::OrderReceipt),
         pdf = text(Key::OrderReceiptPdf),
         keep_title = text(Key::OrderKeepTitle),
@@ -11288,6 +11291,7 @@ mod tests {
                 "key-wait",
                 "key",
                 "receipt-wait",
+                "receipt-stuck",
                 "receipt",
             ]) {
                 if !html.contains(&format!("data-show=\"{view}\"")) {
@@ -11304,6 +11308,13 @@ mod tests {
                 format!(
                     "<p data-show=\"receipt-wait\">{}</p>",
                     text(Key::OrderReceiptWait)
+                ),
+                format!(
+                    "<p data-show=\"receipt-stuck\" hidden>{}</p>",
+                    linked(
+                        t(lang, Key::OrderReceiptStuck),
+                        &format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>")
+                    )
                 ),
                 format!("<span class=\"label\">{}</span>", text(Key::OrderReceipt)),
                 format!(
@@ -12701,6 +12712,7 @@ mod tests {
             Key::BuyProblemBuyerTin,
             Key::OrderReceiptTin,
             Key::OrderReceiptPerson,
+            Key::OrderReceiptStuck,
             Key::BuyMineEmpty,
             Key::GuideStepsOne,
             Key::GuideStepsFew,

@@ -1777,6 +1777,7 @@ macro_rules! en {
     (OrderEnter) => { "Enter the key in the app: “{}”, then “{}”." };
     (OrderReceiptTitle) => { "Receipt" };
     (OrderReceiptWait) => { "The receipt is waiting for the tax service: its link will appear here once the SRC (ՊԵԿ) accepts it." };
+    (OrderReceiptStuck) => { "The seller will sort out the receipt: its link will appear right here. Questions: {}." };
     (OrderReceipt) => { "Open the receipt" };
     (OrderReceiptPdf) => { "Receipt as PDF" };
     (OrderReceiptTin) => { "Receipt for TIN (ՀՎՀՀ) {}" };

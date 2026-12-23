@@ -186,7 +186,11 @@ const CHECK_EVERY_MS = 5_000;
 /// 50 (Free)» (docs Cloudflare, D1 и Workers «Limits», 2026-12-03). Заказ —
 /// вопрос шлюзу и запись, плюс выбор и два удаления: 3 + 15 × 2 = 33; чеки
 /// (`RECEIPT_BATCH`, сессия 3) — выбор, три вопроса о кассе при первом
-/// вызове и не больше трёх на чек: 33 + 1 + 3 + 3 × 3 = 46.
+/// вызове и не больше трёх на чек: 33 + 1 + 3 + 3 × 3 = 46; письмо продавцу
+/// (`tellSeller`, задача 180) — не больше одного за сверку: выбор, письмо
+/// и отметка, 49; учётные записи — ещё вопрос (`ACCOUNTS_BUSY`), 50. Касса
+/// отказала после двух выписанных чеков — 51: лишним окажется этот вопрос,
+/// последний, и его сбой ловит `chores`.
 const BATCH = 15;
 /// Шлюз не дал окончательного ответа за столько — заказ «stale»: человек
 /// смотрит его в кабинете шлюза, а сверка больше не спрашивает.
@@ -532,8 +536,11 @@ async function check(env, order, now) {
 /// 25 ИП на ИНН …», — на кого чек (`buyer_tin`: ՀՎՀՀ или `null` — частному
 /// лицу; `receiptTin`), — а у оплаченного — ключ, когда он выдан, `test`, если
 /// он подписан парой проб (программа его не примет), и ссылка на чек VCR, когда
-/// ՊԵԿ его принял (`receipt`; до того — `null`: «чек ждёт налоговую»). Всё это
-/// и так в ключе и чеке, а адрес заказа — доступ к ним (шапка «Ключ лицензии»).
+/// ՊԵԿ его принял (`receipt`; до того — `null`: «чек ждёт налоговую»). Чек
+/// «stuck» сам не выпишется — с ним разбирается продавец, и страница говорит
+/// это (`receipt_stuck`), а причины отказа не называет: она — продавцу
+/// (`tellSeller`). Всё это и так в ключе и чеке, а адрес заказа — доступ к ним
+/// (шапка «Ключ лицензии»).
 function shown(order) {
   const out = { state: order.state, tin: order.tin, buyer_tin: receiptTin(order), plan: order.plan, seats: order.seats };
   if (order.state === "paid") {
@@ -542,6 +549,7 @@ function shown(order) {
       if (order.key_by === "test") out.test = true;
     }
     out.receipt = order.receipt === "issued" && typeof order.receipt_url === "string" ? receiptLinks(order.receipt_url) : null;
+    if (order.receipt === "stuck") out.receipt_stuck = true;
   }
   return out;
 }
@@ -717,16 +725,20 @@ async function api(request, env, url, ctx) {
 /// окончательного ответа за `STALE_MS` и заказы другого шлюза — `stale`;
 /// неоплаченные старше `KEEP_UNPAID_MS` и оплаченные старше `keptPaidSince`
 /// — удаляются, первыми и отдельно: сбой сверки не держит срок хранения ՀՎՀՀ;
-/// потом — чеки оплаченных, не больше `RECEIPT_BATCH`, и уборка учётных
-/// записей покупателей (`accountChores`, задача 179; ей шлюз не нужен).
-/// Возвращает, сколько спрошено, ушло в `stale`, удалено, записано ответов
-/// о чеках, а с базой — и сколько учётных записей предупреждено, удалено
-/// и не подтверждено за срок.
+/// потом — чеки оплаченных, не больше `RECEIPT_BATCH`, письмо продавцу
+/// о заказе, которому нужен человек (`tellSeller`, задача 180), и уборка
+/// учётных записей покупателей (`accountChores`, задача 179); двум последним
+/// шлюз не нужен. Возвращает, сколько спрошено, ушло в `stale`, удалено,
+/// записано ответов о чеках, а с базой — и сколько писем ушло продавцу
+/// и сколько учётных записей предупреждено, удалено и не подтверждено за срок.
 export async function reconcile(env, now) {
   const done = { checked: 0, stale: 0, forgotten: 0, receipts: 0 };
   if (!configured(env)) {
-    // Учётным записям шлюз не нужен — только база.
-    if (env.ORDERS) await chores(env, now, done);
+    // Письму продавцу и учётным записям шлюз не нужен — только база.
+    if (env.ORDERS) {
+      await told(env, now, done);
+      await chores(env, now, done);
+    }
     return done;
   }
   for (const [sql, since, what] of [
@@ -744,7 +756,9 @@ export async function reconcile(env, now) {
   for (const order of results) {
     try {
       if (now - order.created > STALE_MS || order.gateway !== here) {
-        done.stale += (await env.ORDERS.prepare(STALE).bind(order.id, now, order.state).run()).meta.changes;
+        const { meta } = await env.ORDERS.prepare(STALE).bind(order.id, now, order.state).run();
+        done.stale += meta.changes;
+        if (meta.changes === 1) console.error(`заказ ${order.id}: окончательного ответа банка нет — «stale»: решает человек`);
       } else {
         await check(env, order, now);
         done.checked += 1;
@@ -756,18 +770,33 @@ export async function reconcile(env, now) {
   }
   // Чеки оплаченных заказов (сессия 3): покупатель, не открывший страницу
   // заказа, тоже получает чек — деньги списаны. Давно не спрошенные — первыми.
+  const desk = {};
   if (typeof env.VCR_KEY === "string" && env.VCR_KEY !== "") {
     const due = await env.ORDERS.prepare(RECEIPTS_DUE).bind(RECEIPT_BATCH).all();
     for (const order of due.results) {
       try {
-        if (await receipt(env, order, now)) done.receipts += 1;
+        if (await receipt(env, order, now, desk)) done.receipts += 1;
       } catch (error) {
         console.error(`заказ ${order.id}: чек — ${error}`);
       }
+      // Касса не работает ни для кого — остальные ждут следующей сверки
+      // и своих отправок не тратят.
+      if (desk.trouble !== undefined) break;
     }
   }
+  await told(env, now, done, desk.trouble);
   await chores(env, now, done);
   return done;
+}
+
+/// Письмо продавцу в сверке (`tellSeller`, задача 180): его сбой не держит
+/// ни заказы, ни чеки, ни учётные записи.
+async function told(env, now, done, trouble) {
+  try {
+    done.told = await tellSeller(env, now, trouble);
+  } catch (error) {
+    console.error(`сверка: письмо продавцу — ${error}`);
+  }
 }
 
 /// Уборка учётных записей (задача 179) в сверке — последней: её сбой не
@@ -1118,14 +1147,37 @@ async function stillPaid(env, order, now) {
   return { order: (await read(env, order.id)) ?? order, ok: false };
 }
 
+// Почему ключа нет — отметкой повода «key_held» (миграция `0006_notices.sql`):
+// письмо продавцу шлёт сверка, а причину знает только этот вызов. Та же
+// причина второй раз не пишется: страница спрашивает заказ каждые секунды.
+const KEY_HELD = `INSERT INTO notices (id, order_id, reason, words) VALUES (?1 || ':key_held', ?1, 'key_held', ?2)
+  ON CONFLICT (id) DO UPDATE SET words = excluded.words WHERE words IS NOT excluded.words`;
+
+/// Ключа заказу `order` сейчас нет, и причина — `words`. Сбой отметки странице
+/// не мешает.
+async function keyHeld(env, order, words) {
+  try {
+    await env.ORDERS.prepare(KEY_HELD).bind(order.id, words).run();
+  } catch (error) {
+    console.error(`заказ ${order.id}: отметка о ключе — ${error}`);
+  }
+}
+
 /// Выдать ключ оплаченному заказу `order` на сайте `url`. Возвращает заказ,
 /// каким он стал; ключа не вышло — заказ прежний, и его выдаст следующий
-/// вопрос.
+/// вопрос, а продавцу через `KEY_LATE_MS` — письмо.
 async function issue(env, order, url, now) {
   const by = keySigner(order, url, env);
-  if (by === null) return order;
+  if (by === null) {
+    // На адресе проверки настоящего ключа и не бывает — это не сбой.
+    if (url.hostname === SITE) await keyHeld(env, order, "у сайта нет секрета LICENSE_KEY");
+    return order;
+  }
   const paid = await stillPaid(env, order, now);
-  if (!paid.ok) return paid.order;
+  if (!paid.ok) {
+    if (paid.order.state === "paid") await keyHeld(env, order, "банк не подтвердил оплату ещё раз, когда открывали страницу заказа");
+    return paid.order;
+  }
   order = paid.order;
   const named = await renewedUntil(order, by.cls);
   for (let attempt = 0; attempt < ISSUE_TRIES; attempt += 1) {
@@ -1137,6 +1189,7 @@ async function issue(env, order, url, now) {
     const signature = await signed(by.seed, by.public, signedBytes(fields));
     if (signature === null) {
       console.error(`заказ ${order.id}: ключ не подписан — секрет не той пары или не семя`);
+      await keyHeld(env, order, "сайт не смог подписать ключ: секрет LICENSE_KEY — не той пары или не семя");
       return order;
     }
     const text = keyText(fields, signature);
@@ -1295,12 +1348,21 @@ export function receiptPlan(order, now) {
 /// (`receipt_first`) повтор не сдвигает: окно того же ключа и сверка списка
 /// продаж считаются от него — иначе продажа первой отправки, сохранённая
 /// при невидимом 500, выпала бы из сверки, и новый ключ дал бы второй чек
-/// (ревью сессии 3). После `MAX_RECEIPT_TRIES` отправок — «stuck» с причиной
-/// и `null`. Возвращает ключ для `Idempotency-Key`.
+/// (ревью сессии 3). Номер продажи прежнего ключа с новым ключом уходит: по
+/// нему продавец искал бы не ту продажу (ревью задачи 180). После
+/// `MAX_RECEIPT_TRIES` отправок — «stuck» с причиной и `null`, а если ответа
+/// последней не видели — сначала сверка списка продаж (`unclear`): VCR мог её
+/// принять, и чек, отправленный продавцом заново, стал бы вторым (там же).
+/// Возвращает ключ для `Idempotency-Key`.
 export async function claimReceipt(db, order, now) {
   const plan = receiptPlan(order, now);
   if (plan.act !== "send") return null;
   const same = "WHERE id = ?1 AND state = 'paid' AND receipt = ?4 AND receipt_key IS ?5 AND receipt_sent IS ?6";
+  if (order.receipt_tries >= MAX_RECEIPT_TRIES && plan.key !== null) {
+    await db.prepare(`UPDATE orders SET receipt = 'unclear', receipt_checked = ?2, changed = ?3 ${same}`)
+      .bind(order.id, null, now, order.receipt, order.receipt_key, order.receipt_sent).run();
+    return null;
+  }
   if (order.receipt_tries >= MAX_RECEIPT_TRIES) {
     console.error(`заказ ${order.id}: чек — ${order.receipt_tries} отправок без чека, «stuck»: решает человек`);
     await db.prepare(`UPDATE orders SET receipt = 'stuck', receipt_error = ?2, changed = ?3 ${same}`)
@@ -1313,6 +1375,7 @@ export async function claimReceipt(db, order, now) {
   const { meta } = await db.prepare(`UPDATE orders SET receipt = 'sending', receipt_key = ?2,
       receipt_tries = receipt_tries + 1, receipt_sent = ?3,
       receipt_first = CASE WHEN receipt_key IS ?2 THEN coalesce(receipt_first, ?3) ELSE ?3 END,
+      sale_id = CASE WHEN receipt_key IS ?2 THEN sale_id ELSE NULL END,
       changed = ?3 ${same}`)
     .bind(order.id, key, now, order.receipt, order.receipt_key, order.receipt_sent).run();
   return meta.changes === 1 ? key : null;
@@ -1432,21 +1495,28 @@ const tills = new Map();
 /// режима: боевому заказу — только `production`, тестовому — только
 /// `sandbox`. Кассир — место владельца кассы (без имени), а нет его — первый;
 /// отдел — с режимом `turnover_tax`: налог с оборота — режим отдела, и он
-/// печатается в чеке (OpenAPI VCR, 2026-12-03).
-export async function till(env, cls) {
+/// печатается в чеке (OpenAPI VCR, 2026-12-03). Касса не работает ни для
+/// одного заказа — ключ не принят (401, 403) или не той кассы, нет кассира или
+/// отдела — причина словами в `desk.trouble`: о ней — письмо продавцу
+/// (`tellSeller`). Молчание VCR — не она: следующая сверка спросит снова.
+export async function till(env, cls, desk = {}) {
   if (typeof env.VCR_KEY !== "string" || env.VCR_KEY === "") return null;
   const wanted = cls === "server" ? "production" : "sandbox";
   let found = tills.get(env.VCR_KEY);
   if (found === undefined) {
     const who = await vcr(env, "GET", "whoami");
+    if (refusedKey(who)) desk.trouble = receiptError(who.status, who.body);
     if (who?.status !== 200 || !["production", "sandbox"].includes(who.body?.mode)) return null;
     const people = await vcr(env, "GET", "cashiers");
     const desks = await vcr(env, "GET", "departments");
+    const refusal = [people, desks].find(refusedKey);
+    if (refusal !== undefined) desk.trouble = receiptError(refusal.status, refusal.body);
     if (people?.status !== 200 || !Array.isArray(people.body) || desks?.status !== 200 || !Array.isArray(desks.body)) return null;
     const cashier = people.body.find((one) => Object.keys(one?.name ?? {}).length === 0) ?? people.body[0];
     const department = desks.body.find((one) => one?.taxRegime === "turnover_tax");
     if (!Number.isInteger(cashier?.internalId) || !Number.isInteger(department?.internalId)) {
       console.error("чек: у кассы VCR нет кассира или отдела налога с оборота");
+      desk.trouble = Number.isInteger(cashier?.internalId) ? "у кассы нет отдела с налогом с оборота (turnover_tax)" : "у кассы нет кассира";
       return null;
     }
     found = { mode: who.body.mode, cashier: cashier.internalId, department: department.internalId };
@@ -1455,7 +1525,25 @@ export async function till(env, cls) {
   }
   if (found.mode === wanted) return found;
   console.error(`чек: касса VCR — ${found.mode}, а заказу этого шлюза нужна ${wanted}: чека нет`);
+  if (cls === "server") desk.trouble = `ключ — кассы ${found.mode}, а настоящим заказам нужна ${wanted}`;
   return null;
+}
+
+/// Касса не приняла ключ API: неверный, истёк или отозван (401) — или ей
+/// нельзя выписывать чеки: закрыта, не активирована (403; OpenAPI VCR).
+function refusedKey(answer) {
+  return answer?.status === 401 || answer?.status === 403;
+}
+
+/// Ответ VCR о продаже. Ключ кассы не принят — его могли сменить: касса
+/// спрашивается заново, и, пока ключ не работает, `till` не даёт отправлять
+/// вовсе, не тратя отправок, — а причина — в `desk` (`till`).
+function heard(env, answer, desk) {
+  if (refusedKey(answer)) {
+    tills.delete(env.VCR_KEY);
+    desk.trouble = receiptError(answer.status, answer.body);
+  }
+  return answer;
 }
 
 /// Продажа VCR за заказ `order` кассой `register` с ключом повтора `key`:
@@ -1466,12 +1554,14 @@ export async function till(env, cls) {
 /// без почты и телефона (решение «Բ»). Ключ повтора — в комментарии: по нему
 /// сверка списка находит продажу (`listStep`), а номера заказа в чеке нет —
 /// страница чека открыта всем, а номер заказа — доступ к ключу. `null` —
-/// сумма заказа не сходится с позицией.
+/// сумма заказа не сходится с позицией или ՀՎՀՀ чека — не ՀՎՀՀ: его мог
+/// вписать в базу продавец, отправляя чек заново (`features/deploy.md`).
 export function saleBody(order, register, key) {
   const quantity = order.plan === "pro" ? order.seats : 1;
   const price = order.plan === "pro" ? PRO_SEAT_PRICE : PRICE;
   if (!Number.isInteger(quantity) || quantity * price !== order.amount) return null;
   const tin = receiptTin(order);
+  if (tin !== null && !isTin(tin)) return null;
   return {
     cashier: { id: register.cashier },
     items: [{
@@ -1514,8 +1604,9 @@ export function listStep(order, answer, now) {
 /// Один шаг чека заказа `order` (`receiptPlan`): продажа, опрос или сверка
 /// списка — кассой его класса (`till`). Возвращает, записан ли ответ. Без
 /// ключа VCR, не оплаченному и, кроме отправки, раньше `RECEIPT_EVERY_MS`
-/// после прошлого вопроса — ничего.
-export async function receipt(env, order, now) {
+/// после прошлого вопроса — ничего. Касса не работает — причина в `desk`
+/// (`till`).
+export async function receipt(env, order, now, desk = {}) {
   if (order.state !== "paid" || typeof env.VCR_KEY !== "string" || env.VCR_KEY === "") return false;
   const plan = receiptPlan(order, now);
   if (plan.act === "none") return false;
@@ -1529,29 +1620,25 @@ export async function receipt(env, order, now) {
     await db.prepare(TOUCHED).bind(order.id, now).run();
     return false;
   };
-  const register = await till(env, keyClass(order.gateway));
+  const register = await till(env, keyClass(order.gateway), desk);
   if (register === null) return skip();
   if (plan.act === "send") {
     // Тело — до ключа: заказ, чья сумма не сходится с позицией, ключа не тратит.
     if (saleBody(order, register, "") === null) {
-      console.error(`заказ ${order.id}: сумма не сходится с позицией чека — чека нет`);
+      console.error(`заказ ${order.id}: сумма не сходится с позицией чека или ՀՎՀՀ чека — не ՀՎՀՀ: чека нет`);
       return skip();
     }
     const key = await claimReceipt(db, order, now);
     if (key === null) return false;
-    const answer = await vcr(env, "POST", "sales", { body: saleBody(order, register, key), key });
-    // Ключ кассы не принят — его могли сменить: касса спрашивается заново,
-    // и, пока ключ не работает, `till` не даёт отправлять вовсе, не тратя
-    // отправок.
-    if (answer?.status === 401 || answer?.status === 403) tills.delete(env.VCR_KEY);
+    const answer = heard(env, await vcr(env, "POST", "sales", { body: saleBody(order, register, key), key }), desk);
     return saveReceipt(db, order, key, answer, Date.now());
   }
   if (plan.act === "poll") {
-    const answer = await vcr(env, "GET", `sales/${encodeURIComponent(plan.sale)}`);
+    const answer = heard(env, await vcr(env, "GET", `sales/${encodeURIComponent(plan.sale)}`), desk);
     if (await saveReceipt(db, order, order.receipt_key, answer, now, true)) return true;
   } else {
     const since = new Date((order.receipt_first ?? order.receipt_sent) - 60_000).toISOString();
-    const answer = await vcr(env, "GET", `sales?createdGte=${encodeURIComponent(since)}&sortOrder=asc&limit=100`);
+    const answer = heard(env, await vcr(env, "GET", `sales?createdGte=${encodeURIComponent(since)}&sortOrder=asc&limit=100`), desk);
     const step = listStep(order, answer, now);
     if (step !== null) {
       const { meta } = await db.prepare(LISTED).bind(order.id, step.receipt, step.sale_id ?? null, step.receipt_url ?? null,
@@ -2136,17 +2223,22 @@ export function letterWords({ kind, lang, link }) {
   const words = LETTER_WORDS[lang] ?? LETTER_WORDS.hy;
   const own = words[kind];
   if ((own.link === undefined) !== (link === null)) throw new Error("ссылка не того письма");
-  const before = [words.hello, ...own.before];
-  const after = [...(own.after ?? []), words.auto];
+  return laidOut(LETTER_WORDS[lang] ? lang : "hy", own.subject, [words.hello, ...own.before],
+    link === null ? null : { words: own.link, href: link }, [...(own.after ?? []), words.auto]);
+}
+
+/// Письмо абзацами `before` и `after` со ссылкой `link` (`{ words, href }` или
+/// `null`) между ними: тема, текст и HTML одними словами.
+function laidOut(lang, subject, before, link, after) {
   const html = (list) => list.map((one) => `<p>${escaped(one)}</p>\n`).join("");
   return {
-    subject: own.subject,
-    text: `${[...before, ...(link === null ? [] : [`${own.link}\n${link}`]), ...after].join("\n\n")}\n`,
+    subject,
+    text: `${[...before, ...(link === null ? [] : [`${link.words}\n${link.href}`]), ...after].join("\n\n")}\n`,
     html: `<!DOCTYPE html>
-<html lang="${LETTER_WORDS[lang] ? lang : "hy"}">
-<head><meta charset="utf-8"><title>${escaped(own.subject)}</title></head>
+<html lang="${lang}">
+<head><meta charset="utf-8"><title>${escaped(subject)}</title></head>
 <body style="font-family:sans-serif;line-height:1.5">
-${html(before)}${link === null ? "" : `<p><a href="${escaped(link)}">${escaped(own.link)}</a></p>\n`}${html(after)}</body>
+${html(before)}${link === null ? "" : `<p><a href="${escaped(link.href)}">${escaped(link.words)}</a></p>\n`}${html(after)}</body>
 </html>
 `,
   };
@@ -2190,7 +2282,7 @@ async function cloudflareEmail(env, letter) {
     method: "POST",
     headers: { Authorization: `Bearer ${env.EMAIL_TOKEN}`, "Content-Type": "application/json" },
     // `Auto-Submitted` (RFC 3834) — чтобы автоответчики не отвечали.
-    body: JSON.stringify({ from: EMAIL_FROM, to: letter.to, ...letterWords(letter), headers: { "Auto-Submitted": "auto-generated" } }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: letter.to, ...(letter.words ?? letterWords(letter)), headers: { "Auto-Submitted": "auto-generated" } }),
     // Переадресация унесла бы токен и почту по чужому адресу.
     redirect: "manual",
     signal: AbortSignal.timeout(EMAIL_MS),
@@ -2216,7 +2308,8 @@ async function cloudflareEmail(env, letter) {
 /// — реализация здесь, и только здесь; другой сервис (Resend, Amazon SES) —
 /// другая функция вместо `cloudflareEmail`. Письмо —
 /// `{ to, kind, lang, link }`: почта, вид (`LETTERS`), язык и ссылка на
-/// страницу учётной записи (у `deleted` и `removed` — `null`).
+/// страницу учётной записи (у `deleted` и `removed` — `null`), — а у письма
+/// продавцу (`tellSeller`) слова готовые — `words`.
 export function mailer(env, url) {
   // Тесты: письмо — в список `OUTBOX`. Настройки выкладки — строки, и список
   // там не встанет.
@@ -2257,9 +2350,9 @@ const LETTER_AGAIN_MS = 1000;
 /// Отправить письмо — одна функция для всех: ушло ли оно. Сбой — `false`, не
 /// исключение; в журнал — только имя ошибки: в её словах бывает кусок ответа
 /// с почтой. Письмо без ссылки — «удалена»: почты в базе уже нет, и послать
-/// его потом некому, — поэтому сейчас не вышло — ещё один заход.
-async function letter(env, url, message) {
-  for (let left = message.link === null ? 1 : 0; ; left -= 1) {
+/// его потом некому, — поэтому сейчас не вышло — ещё один заход (`again`).
+async function letter(env, url, message, again = message.link === null ? 1 : 0) {
+  for (let left = again; ; left -= 1) {
     let sent = null;
     try {
       sent = await mailer(env, url).send(message);
@@ -2734,6 +2827,187 @@ export async function accountChores(env, now) {
     if (!(await letter(env, null, { to: one.email, kind: "removed", lang: one.lang, link: null }))) break;
   }
   return done;
+}
+
+// --- Письма продавцу (задача 180 — 2026-12-23) ---
+//
+// Заказ, которому нужен человек, сам не дойдёт до конца: оплата не сошлась,
+// банк не ответил, ключа или чека нет. Раньше об этом говорила только строка
+// журнала, и продавец о ней не знал. Сверка по расписанию шлёт ему письмо —
+// тем же сервисом, что письма учётной записи (`mailer`), и только с его
+// секретами: нет их — письма нет, остаётся строка в журнале.
+//
+// Поводы (`NEEDS`): `mismatch` и `stale` — состояния оплаты; `no_key` —
+// оплачен, а ключа нет `KEY_LATE_MS` и страницу заказа не открывали;
+// `key_held` — открывали, а сервер ключа не выдал (`keyHeld`); `no_receipt` —
+// а чека нет `RECEIPT_LATE_MS`; `stuck` — чек, который сервер больше не
+// отправляет; `till` — касса не работает ни для кого (`till`). На заказ
+// и повод письмо одно; отметка — таблица `notices` (миграция
+// `0006_notices.sql`), и ставит её та же инструкция, что выбирает повод: две
+// сверки разом одного письма не пошлют. Чек, отправленный заново рукой и снова
+// отвергнутый, — новый повод: отправка позже письма (`since`), — а «чека нет»
+// у такого считается от письма о «stuck». Сбой кассы — один повод на всех,
+// пока его видят хотя бы раз в `SELLER_PAUSE_MS`, и об отдельных заказах «чека
+// нет» тогда не пишется.
+//
+// Что в письме — решение человека 2026-12-23: начало номера заказа, день,
+// сумма, повод, слова банка или VCR и что делать. Целого номера (он — доступ
+// к ключу), ключа, данных карты и почты покупателя нет. Язык — русский: письмо
+// читает только продавец, поэтому слова здесь, а не в таблице строк. Что
+// делать по каждому поводу, с запросами к базе, —
+// `.claude/rules/features/deploy.md`, «Письма продавцу».
+
+/// Кому — почта продавца (`release::EMAIL`; сверяет тест
+/// `crates/app/tests/server.rs`): она же в подвале сайта.
+const SELLER_EMAIL = "cholakhyanerik@gmail.com";
+/// Оплаченному ключ выдаёт страница заказа сразу; нет его столько — письмо.
+const KEY_LATE_MS = 10 * 60_000;
+/// Чек обычно приходит за секунды; нет его столько — письмо.
+const RECEIPT_LATE_MS = 60 * 60_000;
+/// Письмо, которое не ушло, — снова не раньше, а дальше вдвое реже, до восьми
+/// часов: сервис мог принять его и не ответить, и каждый час продавцу приходило
+/// бы то же (ревью задачи 180). И столько же сбой кассы, о котором не слышно,
+/// считается ещё тем же.
+const SELLER_PAUSE_MS = 60 * 60_000;
+/// Писем продавцу за сутки — не больше: сбой не должен завалить ящик, а об
+/// остальных скажет последнее письмо.
+const SELLER_LETTERS = 20;
+/// Слова VCR в письме — не длиннее и одной строкой.
+const MAX_SELLER_WORDS = 300;
+
+// Заказы, которым нужен человек, и касса: `since` — с какого момента повод;
+// письмо раньше него — о прошлом разе. `?1` — сейчас. Частей — пять, больше
+// D1 в одном `UNION` не берёт (`pitfalls/cloudflare.md`).
+const NEEDS = `WITH needs (id, order_id, reason, since) AS (
+    SELECT id || ':' || state, id, state, changed FROM orders WHERE state IN ('mismatch', 'stale')
+    UNION ALL
+    SELECT orders.id || ':' || coalesce(held.reason, 'no_key'), orders.id, coalesce(held.reason, 'no_key'), paid
+      FROM orders LEFT JOIN notices AS held ON held.id = orders.id || ':key_held'
+      WHERE state = 'paid' AND license IS NULL AND paid <= ?1 - ${KEY_LATE_MS}
+    UNION ALL
+    SELECT id || ':stuck', id, 'stuck', coalesce(receipt_sent, paid) FROM orders WHERE state = 'paid' AND receipt = 'stuck'
+    UNION ALL
+    SELECT id || ':no_receipt', id, 'no_receipt', late FROM (
+        SELECT id, max(paid, coalesce((SELECT sent FROM notices WHERE notices.id = orders.id || ':stuck'), 0)) AS late FROM orders
+        WHERE state = 'paid' AND receipt IN ('none', 'resubmit', 'sending', 'tax_wait', 'unclear'))
+      WHERE late <= ?1 - ${RECEIPT_LATE_MS}
+        AND NOT EXISTS (SELECT 1 FROM notices WHERE id = 'till' AND seen > ?1 - ${SELLER_PAUSE_MS})
+    UNION ALL
+    SELECT id, NULL, 'till', since FROM notices WHERE id = 'till' AND seen = ?1
+  )`;
+const UNTOLD = `FROM needs LEFT JOIN notices AS had ON had.id = needs.id
+  WHERE (had.sent IS NULL OR had.sent < needs.since)`;
+// Сколько других писем за сутки — попытками, и тех, об исходе которых сервис не
+// сказал: предел — на письма, а не на удачи и не на поводы. Больше шести
+// попыток в сутки у повода не бывает (пауза), а старые — не сегодняшние.
+const TODAY = `(SELECT coalesce(sum(min(max(tries, 1), 6)), 0) FROM notices WHERE tried > ?1 - ${DAY_MS} AND notices.id != needs.id)`;
+// Взять один повод — отметкой попытки: касса — первой, «ключ не забрали» —
+// последним (там делать нечего, а предел за сутки общий), потом ни разу не
+// пробованные, потом давно не пробованные. Второй заход — не раньше
+// `SELLER_PAUSE_MS`, следующие — вдвое реже, а сверх предела за сутки — ни
+// одного. Поля заказа для письма — здесь же: у сверки на счету каждый
+// подзапрос (`BATCH`).
+const TELL = `${NEEDS}
+  INSERT INTO notices (id, order_id, reason, since, tried, tries, nth)
+  SELECT needs.id, needs.order_id, needs.reason, needs.since, ?1, 1, ${TODAY} + 1 ${UNTOLD}
+    AND (had.tried IS NULL OR had.tried <= ?1 - (${SELLER_PAUSE_MS} << min(max(had.tries - 1, 0), 3))) AND ${TODAY} < ${SELLER_LETTERS}
+  ORDER BY needs.reason != 'till', needs.reason = 'no_key', coalesce(had.tried, 0), needs.since, needs.id LIMIT 1
+  ON CONFLICT (id) DO UPDATE SET since = excluded.since, tried = excluded.tried, nth = excluded.nth, tries = tries + 1
+  RETURNING id, reason, words, since, nth, (SELECT json_object('id', id, 'created', created, 'changed', changed, 'amount', amount,
+    'gateway', gateway, 'bank_status', bank_status, 'action_code', action_code, 'bank_error', bank_error,
+    'receipt', receipt, 'receipt_error', receipt_error, 'sale_id', sale_id) FROM orders WHERE orders.id = notices.order_id) AS about`;
+const TOLD = "UPDATE notices SET sent = ?2, tries = 0 WHERE id = ?1";
+const TILL_FAILS = `INSERT INTO notices (id, reason, words, since, seen) VALUES ('till', 'till', ?2, ?1, ?1)
+  ON CONFLICT (id) DO UPDATE SET since = CASE WHEN seen > ?1 - ${SELLER_PAUSE_MS} THEN since ELSE ?1 END,
+    tries = CASE WHEN seen > ?1 - ${SELLER_PAUSE_MS} THEN tries ELSE 0 END, words = excluded.words, seen = ?1`;
+
+/// Состояние чека словами — почему его ещё нет.
+const RECEIPT_WAITS = {
+  none: "в VCR его ещё не отправляли",
+  resubmit: "VCR его не взял, сверка отправит снова",
+  sending: "отправлен, а ответа VCR не видели",
+  tax_wait: "продажа у VCR есть, а ՊԵԿ чек ещё не принял",
+  unclear: "ответ VCR неясен, сверка ищет продажу в его списке",
+};
+
+/// Чужие слова — одной строкой, не длиннее предела и без точки в конце: она
+/// своя.
+function oneLine(words) {
+  return String(words).replace(/[\s\p{Cc}]+/gu, " ").slice(0, MAX_SELLER_WORDS).replace(/^ |[. ]+$/g, "");
+}
+
+/// Письмо продавцу о поводе `reason`: заказ `order` (у кассы — `null`), `words`
+/// — причина, которой нет в заказе, `nth` — какое это письмо за сутки. Тема,
+/// текст и HTML — как у `letterWords`.
+export function sellerWords({ reason, words = null, nth = 1 }, order) {
+  const number = order === null ? null : order.id.slice(0, 8);
+  const bank = order === null ? "" : [["orderStatus", order.bank_status], ["actionCode", order.action_code], ["errorCode", order.bank_error]]
+    .filter(([, value]) => value !== null).map(([name, value]) => `${name} ${value}`).join(", ");
+  const answered = [bank === "" ? "Ответа банка в заказе нет." : `Последний ответ банка: ${bank}.`];
+  const vcr = order === null ? [] : [
+    ...(order.receipt_error === null ? [] : [`Ответ VCR: ${oneLine(order.receipt_error)}.`]),
+    ...(order.sale_id === null ? [] : [`Номер продажи у VCR: ${oneLine(order.sale_id)}.`]),
+  ];
+  const [subject, happened, codes, act] = {
+    mismatch: () => ["оплата не сошлась",
+      "Банк ответил об оплате, но не та сумма, валюта или номер заказа. Ключ и чек по этому заказу сервер не выдаст.", answered,
+      "Найдите платёж в кабинете банка по дню и сумме. Деньги списаны — верните их письмом в банк или выдайте ключ и чек сами. Не списаны — делать ничего не нужно."],
+    stale: () => (order.changed - order.created > STALE_MS
+      ? ["банк не дал ответа об оплате",
+        "Банк трое суток не даёт окончательного ответа об оплате, и сверка его больше не спрашивает. Ключа и чека нет.", answered,
+        "Найдите заказ в кабинете банка. Оплачен — верните его в сверку запросом из инструкции: ключ и чек выдадутся сами. Не оплачен — делать ничего не нужно."]
+      : ["банк не дал ответа об оплате",
+        `Заказ заведён у другого шлюза (${order.gateway}), и сверка его не спрашивает. Ключа и чека нет.`, answered,
+        "Найдите заказ в кабинете того шлюза. Оплачен — выдайте ключ и чек сами: этот сервер о нём уже не спросит. Не оплачен — делать ничего не нужно."]),
+    no_key: () => ["оплачен, а ключ не забрали",
+      "Оплачен больше 10 минут назад, а ключа нет. Похоже, покупатель не вернулся со страницы банка: ключ выдаётся, когда открывают страницу заказа.", [],
+      "Ничего, пока покупатель не напишет. Напишет — сверьте ՀՎՀՀ, день, сумму и последние цифры карты и пришлите ему адрес страницы заказа (запрос — в инструкции): ключ выдастся на ней сам."],
+    key_held: () => ["оплачен, а ключа нет", `Оплачен больше 10 минут назад, а ключа нет: ${oneLine(words ?? "причины сервер не записал")}.`, [],
+      "Проверьте секрет LICENSE_KEY у сайта и платёж в кабинете банка. Исправите — ключ выдастся сам, когда страницу заказа откроют снова."],
+    no_receipt: () => ["чека нет больше часа", `Оплачен больше часа назад, а чека нет: ${RECEIPT_WAITS[order.receipt] ?? order.receipt}.`, vcr,
+      "Найдите продажу в кабинете VCR. Сверка пробует сама каждые пять минут, поэтому второй чек руками не выписывайте. Не отправляли вовсе — проверьте секрет VCR_KEY у Worker'а kvartik-orders."],
+    stuck: () => ["чек не выписан", "Чек не выписан, и сам он уже не выпишется. На ключ это не влияет, а страница заказа говорит покупателю, что с чеком разберётесь вы.", vcr,
+      "Найдите продажу в кабинете VCR по ключу в комментарии (он — в первом запросе инструкции). Чек там есть — впишите ссылку на него в заказ. Продажа ждёт ՊԵԿ — ничего не отправляйте. Отвергнута или её нет — исправьте причину и отправьте чек заново запросом из инструкции, а в кабинете VCR по этой оплате не выписывайте: чеков стало бы два."],
+    till: () => ["касса VCR не выписывает чеки", "Касса VCR не работает, и чека ждут все оплаченные заказы. Ключи выдаются как обычно.",
+      words === null ? [] : [`Причина: ${oneLine(words)}.`],
+      "Проверьте в кабинете VCR ключ кассы (не истёк ли, не отозван ли), кассира и отдел с налогом с оборота, а в Cloudflare — секрет VCR_KEY у Worker'а kvartik-orders и у сайта. Заработает — чеки выпишутся сами, а о тех, что успели застрять, придут свои письма."],
+  }[reason]();
+  const about = order === null ? [] : [`Заказ ${number} от ${yerevanDay(order.created).split("-").reverse().join(".")}, ${drams(order.amount)}.`];
+  return laidOut("ru", `Kvartik: ${number === null ? "" : `заказ ${number}\u00a0— `}${subject}`, [
+    ...about, happened, ...codes, `Что сделать. ${act}`,
+    "Подробно и с запросами к базе — в репозитории, .claude/rules/features/deploy.md, «Письма продавцу».",
+    ...(nth < SELLER_LETTERS ? []
+      : [`Это письмо — последнее за сутки: их не больше ${SELLER_LETTERS}. Остальные заказы, которым нужен человек, покажет первый запрос той же инструкции.`]),
+    `${order === null ? "О сбое кассы письмо одно, пока он не кончится." : "Об этом заказе и поводе письмо одно."} Его отправила сверка заказов kvartik.com, отвечать не нужно.`,
+  ], null, []);
+}
+
+/// Сумма заказа из лумов — «24 000 ֏».
+function drams(amount) {
+  return `${String(amount / 100).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}\u00a0֏`;
+}
+
+/// Одно письмо продавцу за сверку в момент `now`: взять повод (`TELL`),
+/// отправить и отметить. `trouble` — почему касса не работает, если это
+/// увидела эта сверка. Писем слать нечем — строка журнала, и отметок нет:
+/// появятся секреты — письма уйдут. Возвращает, сколько ушло.
+export async function tellSeller(env, now, trouble) {
+  const db = env.ORDERS;
+  if (trouble !== undefined) await db.prepare(TILL_FAILS).bind(now, oneLine(trouble)).run();
+  if (!mailing(env)) {
+    const { waiting } = await db.prepare(`${NEEDS} SELECT count(*) AS waiting ${UNTOLD}`).bind(now).first();
+    if (waiting > 0) console.error(`продавцу: нужен человек — поводов ${waiting}, а писем слать нечем: нет секретов писем`);
+    return 0;
+  }
+  const one = await db.prepare(TELL).bind(now).first();
+  if (one === null) return 0;
+  const order = one.about === null ? null : JSON.parse(one.about);
+  const message = { to: SELLER_EMAIL, kind: `продавцу: ${one.reason}`, lang: "ru", link: null, words: sellerWords(one, order) };
+  if (!(await letter(env, null, message, 0))) return 0;
+  // Чек могли отправить заново уже после начала этой сверки (`since` позже
+  // `now`): отметка — не раньше повода, иначе письмо о нём ушло бы второй раз.
+  await db.prepare(TOLD).bind(one.id, Math.max(now, one.since ?? 0)).run();
+  return 1;
 }
 
 export default {

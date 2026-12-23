@@ -18,7 +18,10 @@
 //   `email` — чей он, `buyer` — на кого чек (`null` — частному лицу, без него —
 //   на `tin`), `paid` — оплачен, с ключом и чеком;
 // - `confirmed(email)` — подтверждена ли почта;
-// - `expire(email)` — сессии учётной записи кончились.
+// - `expire(email)` — сессии учётной записи кончились;
+// - `refuse(id)`, `told(id)`, `resend(id)` — только у функции в Node: касса
+//   отвергает чек заказа, письма продавцу о нём и чек заново запросом из
+//   инструкции (задача 180).
 import { t } from "./strings.mjs";
 
 const PASSWORD = "длинный пароль 1";
@@ -643,4 +646,58 @@ export async function receiptPath({ page, checks, origin, backend, lang, width =
       [...card.querySelectorAll("[data-receipt-for]")].filter((p) => p.getClientRects().length > 0).map((p) => p.textContent).join()]);`, wait);
   check("«Мои покупки» — о каждом то же, что его страница и чек", j(mine) === j(made), j(mine));
   await shot("purchases");
+  if (backend.refuse === undefined) return;
+
+  // Чек, который налоговая отвергла (задача 180): ключ на месте, покупателю —
+  // что с чеком разберётся продавец, на странице заказа и в «Моих покупках»
+  // одними словами и без причины; продавцу — одно письмо; отправил чек заново
+  // запросом из инструкции — ссылка на том же месте.
+  await page.go("about:blank");
+  await page.go(`${origin}${root(lang)}buy/`);
+  await page.waitFor(`const form = document.getElementById("order");
+    if (form?.hidden !== false) return null;
+    form.elements.tin.value = ${j(tinOf(3))};
+    form.elements.tin.dispatchEvent(new Event("input", { bubbles: true }));
+    form.elements.accept.checked = true; form.requestSubmit(); return true;`, wait);
+  await page.waitFor(`return document.querySelector("[data-confirm]").hidden ? null : true;`, wait);
+  await page.eval(`document.querySelector("[data-confirm-yes]").click(); return true;`);
+  await page.waitFor(`return location.origin === ${j(BANK)} ? true : null;`, wait);
+  await page.go(`${origin}${root(lang)}buy/`);
+  const id = await page.eval(`return JSON.parse(localStorage.getItem("kvartik.orders"))[0].id;`);
+  backend.refuse(id);
+  await backend.pay(id);
+  const order = async () => {
+    await page.go("about:blank");
+    await page.go(`${origin}${root(lang)}buy/order/#${id}`);
+    return page.waitFor(`const at = (name) => document.querySelector('[data-show="' + name + '"]').getClientRects().length > 0;
+      if (!at("paid") || !at("key")) return null;
+      const said = ["receipt-wait", "receipt-stuck", "receipt"].filter(at);
+      return { said, words: document.querySelector('[data-show="receipt-stuck"]').textContent, text: document.querySelector("main").textContent };`, wait);
+  };
+  const list = async () => {
+    await page.go(`${origin}${root(lang)}account/`);
+    return page.waitFor(`const card = [...document.querySelectorAll(".purchase")].find((one) => one.querySelector("[data-open]").hash === ${j(`#${id}`)});
+      if (!card) return null;
+      const at = (name) => card.querySelector("[data-" + name + "]").getClientRects().length > 0;
+      return { said: ["receipt-wait", "receipt-stuck", "receipts"].filter(at), words: card.querySelector("[data-receipt-stuck]").textContent, key: at("key"), text: card.textContent };`, wait);
+  };
+  await order();
+  await backend.buyer(id);
+  const [held, card] = [await order(), await list()];
+  await shot("stuck-purchases");
+  const mail = await page.eval(`return document.querySelector("footer a[href^='mailto:']").getAttribute("href").replace("mailto:", "").split("?")[0];`);
+  const words = w("OrderReceiptStuck", mail);
+  check("чек отвергнут — страница заказа и «Мои покупки» говорят, что разберётся продавец, без причины, а ключ на месте",
+    held?.said.join() === "receipt-stuck" && held.words === words && card?.said.join() === "receipt-stuck" && card.words === words && card.key === true
+      && ![held.text, card.text].some((text) => /409|SRC 31/.test(text)), j({ held: { ...held, text: undefined }, card: { ...card, text: undefined }, words }));
+  await order();
+  await shot("stuck-order");
+  const letters = await backend.told(id);
+  check("продавцу — ровно одно письмо, с началом номера и ответом кассы", letters.length === 1
+    && letters[0].text.includes(id.slice(0, 8)) && !letters[0].text.includes(id) && letters[0].text.includes("SRC 31"), j(letters));
+  check("об обычных покупках продавцу — ни одного письма", (await Promise.all(made.map(([one]) => backend.told(one)))).flat().length === 0);
+  await backend.resend(id);
+  const [fixed, after] = [await order(), await list()];
+  check("чек отправлен заново запросом из инструкции — ссылка на странице заказа и в «Моих покупках»",
+    fixed?.said.join() === "receipt" && after?.said.join() === "receipts", j({ fixed: fixed?.said, after: after?.said }));
 }

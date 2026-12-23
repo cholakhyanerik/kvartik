@@ -27,7 +27,7 @@ use kvartik_core::license::{
 };
 use kvartik_core::model::date::Date;
 use kvartik_core::model::money::Currency;
-use kvartik_core::release::{PRICE, PRO_PRICE, PRO_SEATS, buy_path};
+use kvartik_core::release::{EMAIL, PRICE, PRO_PRICE, PRO_SEATS, buy_path};
 
 /// Файл корня сайта — текстом с концами строк `\n`: git на Windows с
 /// `core.autocrlf` (по умолчанию у Git for Windows) вынимает его с `\r\n`,
@@ -212,6 +212,14 @@ fn the_function_serves_only_the_wasm_and_the_orders() {
         root("_routes.json").trim(),
         r#"{"version":1,"include":["/app/*.wasm","/api/*"],"exclude":[]}"#
     );
+}
+
+/// Письма продавцу о заказах, которым нужен человек (задача 180), — на почту
+/// продавца, что стоит в подвале сайта.
+#[test]
+fn the_seller_is_told_at_the_address_of_the_site() {
+    let worker = root("_worker.js");
+    assert_eq!(text(&worker, "SELLER_EMAIL"), EMAIL);
 }
 
 /// Настоящих писем (задача 179, сессия 3) не шлёт ни одна проверка: секретов

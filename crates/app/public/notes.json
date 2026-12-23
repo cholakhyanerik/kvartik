@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.307",
+      "date": "2026-12-23",
+      "hy": [
+        "Ծրագրում տեսանելի փոփոխություններ չկան. կայքի «Գնել» էջում փոխանցման հաշվեհամարը հեռախոսում այժմ երևում է մեկ տողով, իսկ ծրագրի տվյալները, ինչպես և նախկինում, մնում են ձեր սարքում։"
+      ],
+      "ru": [
+        "Видимых изменений в программе нет: на сайте, на «Купить», номер счёта для перевода на телефоне теперь виден одной строкой, а данные программы, как и прежде, остаются на вашем устройстве."
+      ],
+      "en": [
+        "There are no visible changes in the app: on the site’s “Buy” page the account number for a transfer now fits on one line on a phone, and the app’s data stays on your device, as before."
+      ]
+    },
+    {
       "version": "0.0.306",
       "date": "2026-12-23",
       "hy": [
@@ -260,19 +273,6 @@
       "en": [
         "A repeating invoice that was stopped and started again in the same month no longer makes that month’s draft a second time.",
         "If a draft was changed in another tab while its form was open, the form no longer writes over it: it says so and lets you open the draft again."
-      ]
-    },
-    {
-      "version": "0.0.287",
-      "date": "2026-12-15",
-      "hy": [
-        "Այս տարբերակի փոփոխությունները kvartik.com կայքում են. «Գնել» էջը և վճարային համակարգերի պատկերանշանները յուրաքանչյուր էջի ներքևում։ Ծրագրում ամեն ինչ նույնն է։"
-      ],
-      "ru": [
-        "Изменения этой версии — на сайте kvartik.com: страница «Купить» и логотипы платёжных систем внизу каждой страницы. В программе всё как было."
-      ],
-      "en": [
-        "This version changes the kvartik.com site: the “Buy” page and the payment system logos at the bottom of every page. Nothing has changed in the app."
       ]
     }
   ]

@@ -15,7 +15,9 @@
 // его отказы и молчание, без секретов — ни одного запроса. И на кого чек
 // (`receipts`, задача 90): покупка с ՀՎՀՀ чека, с другим и частным лицом от
 // заказа до продажи в кассе, страницы заказа и «Моих покупок», и миграция
-// на базе, где заказы уже есть.
+// на базе, где заказы уже есть. И письма продавцу о заказах, которым нужен
+// человек (`seller`, задача 180): поводы, повтор, предел, сбой кассы, и запросы
+// инструкции человеку из `.claude/rules/features/deploy.md`.
 //
 //   node tools/deploy/orders/test.mjs [путь к _worker.js]
 //
@@ -37,9 +39,16 @@ const REPO = path.resolve(HERE, "../../..");
 /// (`total_changes()` до и после): SQLite в `changes` их не считает, а D1
 /// считает (проверено локально, wrangler 4.149.0, 2026-12-21, задача 179), —
 /// иначе проверка «ровно одно изменение» проходила бы здесь и ломалась на
-/// сайте.
+/// сайте. И частей в `UNION` — не больше пяти: D1 отказывает словами «too many
+/// terms in compound SELECT» (там же, 2026-12-23, задача 180), а SQLite берёт
+/// пятьсот.
+const COMPOUND = 5;
 function d1(db) {
   const total = () => Number(db.prepare("SELECT total_changes() AS n").get().n);
+  const taken = (sql) => {
+    if ((sql.match(/\bUNION\b/g) ?? []).length >= COMPOUND) throw new Error("D1_ERROR: too many terms in compound SELECT: SQLITE_ERROR");
+    return sql;
+  };
   const statement = (sql, args = []) => ({
     bind: (...bound) => statement(sql, bound),
     first: async () => db.prepare(sql).get(...args) ?? null,
@@ -53,7 +62,7 @@ function d1(db) {
     },
   });
   return {
-    prepare: (sql) => statement(sql),
+    prepare: (sql) => statement(taken(sql)),
     batch: async (list) => {
       db.exec("BEGIN");
       try {
@@ -77,7 +86,7 @@ const migrate = (db, names) => {
 };
 
 /// Новая база в памяти с миграциями `names` — по умолчанию со всеми.
-async function database(names = migrations()) {
+export async function database(names = migrations()) {
   let DatabaseSync;
   try {
     ({ DatabaseSync } = await import("node:sqlite"));
@@ -1295,7 +1304,8 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-account-site-"));
   const copy = path.join(work, "worker.mjs");
   fs.copyFileSync(workerFile, copy);
-  const worker = (await import(pathToFileURL(copy).href)).default;
+  const site = await import(pathToFileURL(copy).href);
+  const worker = site.default;
   const { raw, d1: db } = await database();
   const bank = gateway();
   bank.state.register = () => ({ errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/pay" });
@@ -1310,7 +1320,14 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
     const order = raw.prepare("SELECT * FROM orders WHERE bank_id = ?1").get(params.orderId ?? "");
     return order && paidOrders.has(order.id) ? status(order, 2) : undefined;
   };
-  bank.state.vcr = desk();
+  // Чеки заказов `refused` налоговая отвергает (задача 180).
+  const refused = new Set();
+  const register = desk();
+  bank.state.vcr = (call) => {
+    const order = call.method === "POST" ? raw.prepare("SELECT id FROM orders WHERE receipt_key = ?1").get(call.body?.comment ?? "") : undefined;
+    return order !== undefined && refused.has(order.id)
+      ? { status: 409, body: { error: "SRC 31: buyer TIN not found", pending: { type: "sale", id: 6100, mayResubmit: false } } } : register(call);
+  };
   const native = globalThis.fetch;
   globalThis.fetch = (url, init) => {
     if (String(url).startsWith(MAIL)) throw new Error("проверка послала бы настоящее письмо");
@@ -1380,6 +1397,21 @@ export async function accountSite(workerFile = path.join(REPO, "crates/app/publi
       await settled();
       const { receipt_key: key } = raw.prepare("SELECT receipt_key FROM orders WHERE id = ?1").get(id);
       return bank.state.sold.find((call) => call.path === "sales" && call.body.comment === key)?.body.buyer ?? null;
+    },
+    /// Касса отвергает чек заказа `id`.
+    refuse: (id) => { refused.add(id); },
+    /// Письма продавцу о заказе `id` — после часа сверок по расписанию.
+    told: async (id) => {
+      await settled();
+      const now = Date.now();
+      for (let i = 0; i <= 12; i += 1) await site.reconcile(env, now + i * 5 * 60_000);
+      return outbox.filter((one) => one.words?.subject.includes(id.slice(0, 8))).map((one) => one.words);
+    },
+    /// Продавец исправил причину и отправил чек заново — запросом инструкции.
+    resend: async (id) => {
+      refused.delete(id);
+      raw.exec(manual("Чек заново на другой ՀՎՀՀ").replaceAll("01234567", id.slice(0, 8)).replace("ՀՎՀՀ' AS", `${FIRM}' AS`));
+      await site.reconcile(env, Date.now());
     },
     /// Сессии учётной записи кончились — как по сроку или смене пароля
     /// на другом устройстве. И предел попыток — заново: полный путь на трёх
@@ -2722,6 +2754,636 @@ export async function letters(checks, workerFile = path.join(REPO, "crates/app/p
   }
 }
 
+// --- Письма продавцу о заказах, которым нужен человек (задача 180) ---
+
+/// Запрос инструкции человеку из `.claude/rules/features/deploy.md` — блок SQL
+/// с заголовком `-- <name>`: проверка исполняет ровно то, что вставит человек.
+function manual(name) {
+  const text = fs.readFileSync(path.join(REPO, ".claude/rules/features/deploy.md"), "utf8").replaceAll("\r\n", "\n");
+  const found = [...text.matchAll(/```sql\n([\s\S]*?)```/g)].map(([, sql]) => sql).filter((sql) => sql.trim().startsWith(`-- ${name}\n`));
+  if (found.length !== 1) throw new Error(`в deploy.md запросов «${name}»: ${found.length}`);
+  return found[0];
+}
+
+/// Письма продавцу (`tellSeller`): каждый повод — ровно одно, обычная покупка
+/// — ни одного; повтор неушедшего, предел за сутки, сбой кассы — одним
+/// письмом, без секретов — ни письма, ни отметки, и ни одного сбоя сверки.
+/// Время — параметром сверки: сутки проходят без ожидания. Письма — в список
+/// (`OUTBOX`), а запрос сервису — подменой `fetch`.
+export async function seller(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-seller-"));
+  const copy = path.join(work, "worker.mjs");
+  fs.copyFileSync(workerFile, copy);
+  const site = await import(pathToFileURL(copy).href);
+  // Боевой класс: шлюз заказа боевой, сайт свой, ключ сервера — пары 08…08.
+  const seed = "08".repeat(32);
+  const pair = await crypto.subtle.importKey("pkcs8", Buffer.from(`302e020100300506032b657004220420${seed}`, "hex"), { name: "Ed25519" }, true, ["sign"]);
+  const known = Buffer.from((await crypto.subtle.exportKey("jwk", pair)).x, "base64url").toString("hex");
+  let text = fs.readFileSync(copy, "utf8");
+  for (const [from, to] of [[/const LIVE_GATEWAYS = \[[^\]]*\];/g, `const LIVE_GATEWAYS = ["epg.example"];`],
+    [/const SERVER_PUBLIC = (?:null|"[0-9a-f]{64}");/g, `const SERVER_PUBLIC = "${known}";`],
+    [/const SITE = "kvartik\.com";/g, `const SITE = "kvartik.example";`]]) {
+    if ((text.match(from) ?? []).length !== 1) throw new Error(`в _worker.js нет «${from.source}» ровно один раз`);
+    text = text.replace(from, to);
+  }
+  fs.writeFileSync(path.join(work, "live.mjs"), text);
+  const live = await import(pathToFileURL(path.join(work, "live.mjs")).href);
+  const SELLER = /const SELLER_EMAIL = "([^"]+)"/.exec(text)[1];
+
+  const native = globalThis.fetch;
+  const said = { log: console.log, error: console.error };
+  const journal = [];
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+  const T = Date.now();
+  const bases = [];
+  let keys = 0;
+  /// Своя база, банк, касса и ящик на каждую проверку: отметки соседних
+  /// не мешают. `module` — функция сайта, `key` — ключ кассы.
+  const place = async ({ module = site, names } = {}) => {
+    const { raw, d1: db } = await database(names);
+    bases.push(raw);
+    const bank = gateway();
+    // Касса помнится функцией по ключу: у каждой проверки ключ свой.
+    keys += 1;
+    const outbox = [];
+    const env = { ORDERS: db, EPG_URL: EPG, EPG_USER: "test-user", EPG_PASSWORD: "не-настоящий-пароль", VCR_KEY: `sandbox-seller-${keys}`,
+      LICENSE_KEY: seed, OUTBOX: outbox };
+    const register = desk();
+    bank.state.vcr = register;
+    bank.state.register = () => ({ errorCode: 0, orderId: crypto.randomUUID(), formUrl: "https://epg.example/pay" });
+    bank.state.status = (params) => {
+      const order = raw.prepare("SELECT * FROM orders WHERE bank_id = ?1").get(params.orderId ?? "");
+      return order ? status(order, 2) : undefined;
+    };
+    const quiet = async (act) => {
+      globalThis.fetch = bank.fetch;
+      console.log = (...words) => journal.push(words.join(" "));
+      console.error = console.log;
+      try { return await act(); } finally { Object.assign(console, said); globalThis.fetch = native; }
+    };
+    const after = [];
+    const ctx = { waitUntil: (promise) => after.push(promise) };
+    const at = {
+      raw, db, env, bank, outbox, register,
+      row: (id) => raw.prepare("SELECT * FROM orders WHERE id = ?1").get(id),
+      put: (id, fields = {}) => {
+        const o = { created: T - HOUR, changed: T - HOUR, plan: "standard", seats: null, amount: 2_400_000, state: "paid", bank_id: crypto.randomUUID(),
+          paid: T - HOUR, checked: T - HOUR, license: "AEADW-ТОТ-САМЫЙ-КЛЮЧ", receipt: "issued", receipt_url: "https://vcr.am/r/1/s",
+          receipt_error: null, receipt_sent: null, sale_id: null, bank_status: 2, action_code: 0, gateway: "epg.example", buyer_tin: FIRM, ...fields };
+        const columns = Object.keys(o);
+        raw.prepare(`INSERT INTO orders (id, tin, lang, terms, ${columns.join(", ")}) VALUES (?, '${TIN}', 'ru', '${TERMS}', ${columns.map(() => "?").join(", ")})`)
+          .run(id, ...columns.map((name) => o[name]));
+        return id;
+      },
+      run: (now) => quiet(() => module.reconcile(env, now)),
+      page: async (address, init) => {
+        const answer = await quiet(() => module.default.fetch(new Request(`${ORIGIN}${address}`, init), env, ctx));
+        await quiet(async () => { while (after.length > 0) await after.shift(); });
+        return answer;
+      },
+      subjects: () => outbox.map((one) => one.words.subject),
+    };
+    return at;
+  };
+  /// Сверка каждые пять минут от `from` до `to`.
+  const every5 = async (at, from, to) => { for (let now = from; now <= to; now += 5 * MIN) await at.run(now); };
+  const id = (letter) => `0${letter}234567`.padEnd(32, letter);
+  try {
+    // Обычная покупка: заказ, банк, ключ, чек — и сутки сверок без письма.
+    {
+      const at = await place();
+      const made = await at.page("/api/order", { method: "POST", body: JSON.stringify({ tin: TIN, buyer_tin: FIRM, plan: "standard", lang: "ru", terms: TERMS }),
+        headers: { "Sec-Fetch-Site": "same-origin", Origin: ORIGIN, "Content-Type": "application/json" } });
+      const { order } = await made.json();
+      await at.page(`/api/order/${order}/back`);
+      const page = await (await at.page(`/api/order/${order}`)).json();
+      await every5(at, T, T + 3 * HOUR);
+      await at.run(T + 2 * DAY);
+      checks.check("письма продавцу: обычная покупка — ключ и чек на месте, и ни одного письма и отметки",
+        typeof page.key === "string" && typeof page.receipt?.url === "string" && !("receipt_stuck" in page) && at.outbox.length === 0
+          && at.raw.prepare("SELECT count(*) AS n FROM notices").get().n === 0, `${JSON.stringify(page)} ${at.subjects().join(" | ")}`);
+    }
+
+    // Каждый повод — ровно одно письмо, в срок и со своими словами. Рядом
+    // стоят здоровые заказы: о них — ни слова.
+    const KEY_TEXT = "AEADW-ТОТ-САМЫЙ-КЛЮЧ";
+    const reasons = [
+      ["mismatch", { state: "mismatch", license: null, paid: null, receipt: "none", receipt_url: null }, "оплата не сошлась", ["orderStatus 2", "actionCode 0"]],
+      ["stale", { state: "stale", license: null, paid: null, receipt: "none", receipt_url: null, created: T - 4 * DAY, bank_status: 1, action_code: -100 },
+        "банк не дал ответа об оплате", ["трое суток", "orderStatus 1", "actionCode -100", "верните его в сверку"]],
+      ["stale другого шлюза", { state: "stale", license: null, paid: null, receipt: "none", receipt_url: null, gateway: "old.example", bank_status: null, action_code: null },
+        "банк не дал ответа об оплате", ["другого шлюза (old.example)", "Ответа банка в заказе нет", "выдайте ключ и чек сами"]],
+      ["no_key", { license: null, paid: T - 10 * MIN }, "оплачен, а ключ не забрали", ["не вернулся со страницы банка"]],
+      ["no_receipt", { receipt: "tax_wait", receipt_url: null, paid: T - 60 * MIN, sale_id: "5122" },
+        "чека нет больше часа", ["ՊԵԿ чек ещё не принял", "Номер продажи у VCR: 5122"]],
+      ["stuck", { receipt: "stuck", receipt_url: null, receipt_error: "409 [src_409] Buyer <b>TIN</b>\n01234567 not found.", sale_id: "5123", receipt_sent: T - 30 * MIN },
+        "чек не выписан", ["Ответ VCR: 409 [src_409] Buyer <b>TIN</b> 01234567 not found.", "Номер продажи у VCR: 5123"]],
+    ];
+    const wrong = [];
+    for (const [name, fields, subject, words] of reasons) {
+      const at = await place();
+      // Опрос продажи, которую ՊԵԿ ещё не принял.
+      at.bank.state.vcr = (call) => (/^sales\/\d+$/.test(call.path) ? { status: 200, body: { srcStatus: "pending", receiptUrl: null } } : at.register(call));
+      const order = at.put(id("a"), fields);
+      at.put(id("b"));
+      at.put(id("c"), { state: "declined", license: null, paid: null, receipt: "none", receipt_url: null, changed: T });
+      at.put(id("d"), { state: "refunded", license: null, receipt: "none", receipt_url: null });
+      // За мгновение до срока письма нет.
+      const early = fields.paid !== undefined && fields.paid !== null ? (await at.run(T - 1), at.outbox.length) : 0;
+      const before = JSON.stringify(at.row(order));
+      const done = await at.run(T);
+      const first = at.outbox.length;
+      await every5(at, T + 5 * MIN, T + 3 * HOUR);
+      for (let day = 1; day <= 5; day += 1) await at.run(T + day * DAY);
+      const [letter] = at.outbox;
+      const parts = letter === undefined ? [] : Object.values(letter.words);
+      const all = parts.join("\n");
+      const miss = [
+        [`писем ${at.outbox.length}, а до срока ${early}, первой сверкой ${first}`, at.outbox.length === 1 && early === 0 && first === 1 && done.told === 1],
+        ["кому", letter?.to === SELLER && letter.lang === "ru" && letter.link === null],
+        ["тема", letter?.words.subject === `Kvartik: заказ 0a234567\u00a0— ${subject}`],
+        ["день и сумма", letter?.words.text.includes("Заказ 0a234567 от ") && /от \d\d\.\d\d\.\d{4}, 24\u00a0000\u00a0֏\./.test(letter.words.text)],
+        ["слова", words.every((one) => letter?.words.text.includes(one))],
+        ["что делать", letter?.words.text.includes("Что сделать. ") && letter.words.text.includes(".claude/rules/features/deploy.md, «Письма продавцу»")],
+        ["лишнее", ![order, order.slice(0, 9), KEY_TEXT, at.row(order).bank_id, "@", "http", "undefined", "null"].some((secret) => all.includes(secret))],
+        ["разметка в чужих словах", !letter?.words.html.includes("<b>")],
+        ["заказ сменился", name === "no_receipt" || JSON.stringify(at.row(order)) === before],
+      ].filter(([, ok]) => !ok).map(([what]) => what);
+      if (miss.length > 0) wrong.push(`${name}: ${miss.join("; ")} — ${at.subjects().join(" | ")}`);
+    }
+    checks.check("письма продавцу: mismatch, stale, ключа нет 10 минут, чека нет час и «stuck» — ровно по одному за пять суток сверок; начало номера, день, сумма, ответ банка или VCR, что делать — и ни целого номера, ни ключа, ни почты",
+      wrong.length === 0 && reasons.length === 6, wrong.join("; "));
+
+    // Два повода одного заказа — два письма, по одному за сверку.
+    {
+      const at = await place();
+      at.put(id("a"), { license: null, receipt: "stuck", receipt_url: null });
+      const counts = [];
+      for (const now of [T, T + 5 * MIN, T + 10 * MIN, T + 5 * HOUR]) { await at.run(now); counts.push(at.outbox.length); }
+      checks.check("письма продавцу: у заказа два повода — два письма, «ключ не забрали» — вторым, и за одну сверку — не больше одного",
+        counts.join() === "1,2,2,2" && new Set(at.subjects()).size === 2 && at.subjects()[0].endsWith("чек не выписан"), `${counts.join()} ${at.subjects().join(" | ")}`);
+    }
+
+    // Почему ключа нет, говорит сама выдача: нет секрета, чужая пара, банк
+    // молчит, — и второй раз ту же причину не пишет.
+    {
+      const held = [];
+      for (const [name, secret, words, silent] of [
+        ["нет секрета", undefined, "нет секрета LICENSE_KEY", false],
+        ["чужая пара", "07".repeat(32), "не той пары", false],
+        ["банк молчит", seed, "банк не подтвердил оплату ещё раз", true],
+      ]) {
+        const at = await place({ module: live });
+        at.env.LICENSE_KEY = secret;
+        const order = at.put(id("a"), { license: null, paid: T - 9 * MIN });
+        at.bank.state.down = silent;
+        for (let i = 0; i < 3; i += 1) await at.page(`/api/order/${order}`);
+        at.bank.state.down = false;
+        await at.run(T);
+        const none = at.outbox.length;
+        await at.run(T + MIN);
+        await at.run(T + 6 * MIN);
+        if (none !== 0 || at.outbox.length !== 1 || !at.outbox[0].words.text.includes(words)) held.push(`${name}: ${none} ${at.outbox.map((one) => one.words.text.slice(0, 300)).join(" | ")}`);
+        // Исправили — страница выдаёт ключ, и письма больше нет.
+        at.env.LICENSE_KEY = seed;
+        at.raw.exec("UPDATE orders SET checked = 0");
+        const fixed = await (await at.page(`/api/order/${order}`)).json();
+        await at.run(T + 2 * HOUR);
+        if (typeof fixed.key !== "string" || at.outbox.length !== 1) held.push(`${name}: после починки ${JSON.stringify(fixed)} ${at.outbox.length}`);
+        // Исправилось раньше десяти минут — письма нет вовсе.
+        at.raw.exec("UPDATE notices SET sent = NULL, tried = NULL");
+        await at.run(T + 3 * HOUR);
+        if (at.outbox.length !== 1) held.push(`${name}: ключ выдан, а письмо ушло`);
+      }
+      checks.check("письма продавцу: почему ключа нет — нет секрета, не та пара, банк молчит — сказано словами; исправили — ключ выдан, второго письма нет",
+        held.length === 0, held.join("; "));
+      // А на адресе проверки настоящего ключа и не бывает: это не сбой.
+      const preview = await place({ module: live });
+      preview.env.LICENSE_KEY = undefined;
+      const order = preview.put(id("a"), { license: null, paid: T - MIN });
+      globalThis.fetch = preview.bank.fetch;
+      await live.default.fetch(new Request(`https://3f2a.kvartik.pages.dev/api/order/${order}`), preview.env, { waitUntil() {} });
+      globalThis.fetch = native;
+      checks.check("письма продавцу: на адресе проверки ключа и не бывает — причиной это не записано",
+        preview.raw.prepare("SELECT count(*) AS n FROM notices").get().n === 0);
+    }
+
+    // «Не забрали», а потом открыли — и сервер ключа не выдал: это другой
+    // повод, и о нём — своё письмо.
+    {
+      const at = await place({ module: live });
+      at.env.LICENSE_KEY = undefined;
+      const order = at.put(id("a"), { license: null });
+      await at.run(T);
+      await at.page(`/api/order/${order}`);
+      await every5(at, T + 5 * MIN, T + 3 * HOUR);
+      checks.check("письма продавцу: «ключ не забрали», а потом сервер его не выдал — второе письмо, с причиной",
+        at.outbox.length === 2 && at.subjects()[0].endsWith("ключ не забрали") && at.outbox[1].words.text.includes("нет секрета LICENSE_KEY"), at.subjects().join(" | "));
+    }
+
+    // Не ушло: заказ и чеки идут своим чередом, повтор — через час, ушло —
+    // больше не шлётся.
+    {
+      const at = await place();
+      at.put(id("a"), { receipt: "stuck", receipt_url: null });
+      const waiting = at.put(id("b"), { receipt: "none", receipt_url: null, paid: T - MIN });
+      let tries = 0;
+      let works = false;
+      at.outbox.refuse = () => { tries += 1; return !works; };
+      const done = await at.run(T);
+      const kept = [done.told, done.receipts, at.row(waiting).receipt, tries];
+      await every5(at, T + 5 * MIN, T + 59 * MIN);
+      const hour = tries;
+      await at.run(T + 60 * MIN);
+      const again = tries;
+      works = true;
+      await every5(at, T + 65 * MIN, T + 4 * HOUR);
+      checks.check("письма продавцу: не ушло — сверка и чек соседнего заказа идут, повтор не чаще раза в час, а ушедшее больше не шлётся",
+        kept.join() === "0,1,issued,1" && hour === 1 && again === 2 && tries === 3 && at.outbox.length === 1, `${kept.join()} ${hour} ${again} ${tries} ${at.outbox.length}`);
+    }
+
+    // Сервис писем не берёт их сутки: попытки — через час, а дальше вдвое
+    // реже, до восьми часов, и в пределе за сутки — не больше двадцати поводов.
+    {
+      const at = await place();
+      const tries = [];
+      at.put(id("a"), { receipt: "stuck", receipt_url: null });
+      let now = T;
+      at.outbox.refuse = () => { tries.push(Math.round((now - T) / HOUR)); return true; };
+      for (; now < T + 32 * HOUR; now += 5 * MIN) await at.run(now);
+      const many = await place();
+      for (let i = 0; i < 25; i += 1) many.put(`${i.toString(16).padStart(8, "0")}${"e".repeat(24)}`, { receipt: "stuck", receipt_url: null });
+      let asked = 0;
+      many.outbox.refuse = () => { asked += 1; return true; };
+      await every5(many, T, T + 20 * HOUR);
+      // Касса не чинится сутками, письмо о ней не уходит, а потом новый сбой:
+      // о нём — без прежней паузы в восемь часов.
+      const till = await place();
+      const held = [];
+      till.put(id("a"), { receipt: "none", receipt_url: null, paid: T - MIN });
+      till.outbox.refuse = () => { held.push(1); return true; };
+      till.bank.state.vcr = () => ({ status: 401, body: { error: "Invalid API key" } });
+      await every5(till, T, T + 8 * HOUR);
+      const first = held.length;
+      till.raw.exec("UPDATE notices SET seen = seen - 7200000");
+      await every5(till, T + 8 * HOUR + 5 * MIN, T + 9 * HOUR);
+      checks.check("письма продавцу: сервис не берёт — попытки через 1, 2, 4 и 8 часов, и неудачные считаются в предел за сутки, а новый сбой кассы прежней паузы не ждёт",
+        tries.join() === "0,1,3,7,15,23,31" && asked <= 25 && first === 4 && held.length === 5, `${tries.join()} ${asked} ${first} ${held.length}`);
+    }
+
+    // Общий предел: двадцать пять чеков разом — двадцать писем за сутки,
+    // двадцатое говорит, что последнее; остальные — на следующие сутки.
+    {
+      const at = await place();
+      for (let i = 0; i < 25; i += 1) at.put(`${i.toString(16).padStart(8, "0")}${"e".repeat(24)}`, { receipt: "stuck", receipt_url: null, receipt_sent: T - HOUR + i });
+      await every5(at, T, T + 5 * HOUR);
+      const day = at.outbox.length;
+      const last = at.outbox.map((one) => one.words.text.includes("последнее за сутки: их не больше 20"));
+      await at.run(T + 23 * HOUR);
+      const still = at.outbox.length;
+      await every5(at, T + DAY + 5 * MIN, T + DAY + 8 * HOUR);
+      checks.check("письма продавцу: предел — двадцать за сутки, и двадцатое говорит, что оно последнее; остальные приходят на следующие, и каждый заказ — один раз",
+        day === 20 && last.indexOf(true) === 19 && last.filter(Boolean).length === 1 && still === 20 && at.outbox.length === 25
+          && new Set(at.subjects()).size === 25, `${day} ${last.indexOf(true)} ${still} ${at.outbox.length}`);
+    }
+
+    // Касса: одно письмо на сбой, а не на заказ, — и на каждый вид сбоя.
+    {
+      const refused = (status) => () => ({ status, body: { error: "Invalid API key", code: "bad_key" } });
+      const only = (path, answer) => (at) => (call) => (call.path === path ? answer : at.register(call));
+      const kinds = [
+        ["ключ не принят, 401", site, () => refused(401), "401 [bad_key] Invalid API key"],
+        ["касса закрыта, 403", site, () => refused(403), "403 [bad_key] Invalid API key"],
+        ["кассиров не даёт", site, only("cashiers", { status: 403, body: { error: "closed" } }), "403 closed"],
+        ["нет кассира", site, only("cashiers", { status: 200, body: [] }), "у кассы нет кассира"],
+        ["нет отдела", site, only("departments", { status: 200, body: [{ internalId: 1, taxRegime: "vat" }] }), "у кассы нет отдела с налогом с оборота (turnover_tax)"],
+        ["касса не та", live, (at) => at.register, "ключ — кассы sandbox, а настоящим заказам нужна production"],
+        ["продажу не берёт", site, (at) => (call) => (call.method === "POST" ? refused(403)() : at.register(call)), "403 [bad_key] Invalid API key"],
+      ];
+      const miss = [];
+      for (const [name, module, broken, words] of kinds) {
+        const at = await place({ module });
+        const orders = [];
+        for (const letter of "abcdef") orders.push(at.put(id(letter), { receipt: "none", receipt_url: null, paid: T - 30 * MIN }));
+        at.bank.state.vcr = broken(at);
+        const done = await at.run(T);
+        const first = at.outbox.length;
+        // Касса отказала одному — остальные своих отправок не тратят.
+        const posts = at.bank.state.sold.filter((call) => call.method === "POST").length;
+        if (posts > 1) miss.push(`${name}: отправок за сверку ${posts}`);
+        await every5(at, T + 5 * MIN, T + 2 * HOUR);
+        const letter = at.outbox[0]?.words;
+        const own = at.subjects().filter((one) => one === "Kvartik: касса VCR не выписывает чеки").length;
+        const rest = at.subjects().filter((one) => one.includes("чека нет больше часа")).length;
+        // Продажи, которых касса не берёт десять раз, — уже «stuck»: это
+        // заказы, которые руками, и о каждом — своё письмо.
+        const stuck = orders.filter((order) => at.row(order).receipt === "stuck").length;
+        if (first !== 1 || done.told !== 1 || own !== 1 || rest !== 0 || at.outbox.length !== 1 + at.subjects().filter((one) => one.includes("чек не выписан")).length
+          || !letter?.text.includes(`Причина: ${words}.`) || letter.text.includes("Заказ 0") || (name !== "продажу не берёт" && (stuck !== 0 || at.outbox.length !== 1))) {
+          miss.push(`${name}: ${first} ${own} ${rest} ${stuck} ${at.subjects().join(" | ")} ${letter?.text.slice(0, 260)}`);
+        }
+        if (name !== "ключ не принят, 401") continue;
+        // Починили — чеки выписались сами; новый сбой на другой день — новое.
+        at.bank.state.vcr = at.register;
+        at.raw.exec("UPDATE orders SET receipt_checked = NULL");
+        await every5(at, T + 2 * HOUR + 5 * MIN, T + 3 * HOUR + 30 * MIN);
+        const issued = orders.filter((order) => at.row(order).receipt === "issued").length;
+        const quietAfter = at.outbox.length;
+        at.env.VCR_KEY = "sandbox-seller-new";
+        at.bank.state.vcr = broken(at);
+        at.put(id("9"), { receipt: "none", receipt_url: null, paid: T + DAY - MIN });
+        await every5(at, T + DAY, T + DAY + HOUR);
+        if (issued !== 6 || quietAfter !== 1 || at.outbox.length !== 2 || at.subjects()[1] !== at.subjects()[0]) {
+          miss.push(`после починки: чеков ${issued}, писем ${quietAfter}, после нового сбоя ${at.outbox.length} ${at.subjects().join(" | ")}`);
+        }
+      }
+      checks.check("письма продавцу: касса не принимает ключ, закрыта, без кассира или отдела, не та — одно письмо на сбой при шести ждущих заказах, без «чека нет» о каждом; заработала — чеки выписались, новый сбой — новое письмо",
+        miss.length === 0 && kinds.length === 7, miss.join("; "));
+      // О кассе — раньше, чем о заказах; а не ушло письмо и касса уже
+      // работает — шлётся о заказах, а о ней нет.
+      const order = [];
+      for (const refuse of [false, true]) {
+        const at = await place();
+        for (const letter of "abc") at.put(id(letter), { receipt: "stuck", receipt_url: null });
+        at.put(id("d"), { receipt: "none", receipt_url: null, paid: T - MIN });
+        at.bank.state.vcr = refused(401);
+        if (refuse) at.outbox.refuse = () => true;
+        await at.run(T);
+        delete at.outbox.refuse;
+        at.bank.state.vcr = at.register;
+        await every5(at, T + 5 * MIN, T + 5 * HOUR);
+        order.push(at.subjects().map((one) => (one.includes("касса") ? "касса" : "чек")).join());
+      }
+      checks.check("письма продавцу: о кассе — раньше заказов; не ушло, а касса уже работает — о ней не шлётся",
+        order.join(" | ") === "касса,чек,чек,чек | чек,чек,чек", order.join(" | "));
+      // Ключ истёк, а ждут только продажи, которые касса уже взяла: она
+      // отвечает 401 на опрос и на список — это тоже сбой кассы.
+      const polled = [];
+      for (const [name, fields] of [["опрос", { receipt: "tax_wait", sale_id: "6200" }], ["список", { receipt: "unclear", receipt_key: "k-1" }]]) {
+        const at = await place();
+        const sent = { receipt_url: null, receipt_sent: T - 20 * MIN, paid: T - 20 * MIN, ...fields };
+        at.put(id("a"), sent);
+        at.bank.state.vcr = (call) => (/^sales(\/|\?)/.test(call.path) ? { status: 200, body: { srcStatus: "pending", data: [], hasMore: true } } : at.register(call));
+        await at.run(T - 5 * MIN);
+        at.bank.state.vcr = refused(401);
+        await every5(at, T, T + 3 * HOUR);
+        if (at.subjects().join() !== "Kvartik: касса VCR не выписывает чеки") polled.push(`${name}: ${at.subjects().join(" | ")}`);
+      }
+      checks.check("письма продавцу: ключ кассы истёк, а ждут только взятые ею продажи — письмо о кассе, а не о каждом чеке",
+        polled.length === 0, polled.join("; "));
+      // VCR просто молчит — это не сбой кассы, а чек без ответа: через час
+      // о каждом заказе.
+      const silent = await place();
+      silent.put(id("a"), { receipt: "none", receipt_url: null, paid: T });
+      silent.bank.state.vcr = () => undefined;
+      await every5(silent, T, T + 55 * MIN);
+      const early = silent.outbox.length;
+      await every5(silent, T + HOUR, T + 3 * HOUR);
+      checks.check("письма продавцу: VCR молчит — письма о кассе нет, а о заказе — одно, через час",
+        early === 0 && silent.subjects().join() === "Kvartik: заказ 0a234567\u00a0— чека нет больше часа", `${early} ${silent.subjects().join(" | ")}`);
+    }
+
+    // Без секретов писем: ни запроса, ни отметки, строка журнала без номера,
+    // а сверка и чеки — как были. Появились секреты — письмо уходит сервисом.
+    {
+      const at = await place();
+      const { OUTBOX, ...bare } = at.env;
+      const order = at.put(id("a"), { receipt: "stuck", receipt_url: null });
+      const waiting = at.put(id("b"), { receipt: "none", receipt_url: null, paid: T - MIN });
+      at.env = bare;
+      const asked = [];
+      let busy = false;
+      const call = at.bank.fetch;
+      at.bank.fetch = async (address, init) => {
+        if (!String(address).startsWith(MAIL)) return call(address, init);
+        asked.push({ address: String(address), init, body: JSON.parse(init.body) });
+        return busy ? mailed(null, { status: 503, success: false, code: 10100 }) : mailed({ delivered: [SELLER] });
+      };
+      const quiet = async (env, now) => {
+        globalThis.fetch = at.bank.fetch;
+        console.log = (...words) => journal.push(words.join(" "));
+        console.error = console.log;
+        try { return await site.reconcile(env, now); } finally { Object.assign(console, said); globalThis.fetch = native; }
+      };
+      const from = journal.length;
+      const done = await quiet(bare, T);
+      const line = journal.slice(from).filter((one) => one.startsWith("продавцу: "));
+      const marks = at.raw.prepare("SELECT count(*) AS n FROM notices").get().n;
+      const secrets = { ...bare, EMAIL_ACCOUNT: "0123456789abcdef0123456789abcdef", EMAIL_TOKEN: "not-a-real-token" };
+      const none = asked.length;
+      const told = await quiet(secrets, T + 5 * MIN);
+      await quiet(secrets, T + 2 * HOUR);
+      const [one] = asked;
+      const sent = asked.length;
+      // Сервис занят — один запрос за сверку, без второго захода: повтор есть
+      // у самой сверки, через час.
+      busy = true;
+      at.put(id("c"), { receipt: "stuck", receipt_url: null });
+      await quiet(secrets, T + 3 * HOUR);
+      checks.check("письма продавцу: сервис писем занят — один запрос за сверку", asked.length === sent + 1, `${asked.length - sent}`);
+      checks.check("письма продавцу: без секретов писем — ни запроса, ни отметки, строка журнала без номера заказа, а чек соседнего выписан; с секретами — одно письмо тем же сервисом",
+        done.told === 0 && done.receipts === 1 && at.row(waiting).receipt === "issued" && marks === 0 && none === 0
+          && line.length === 1 && line[0].includes("поводов 1") && !line[0].includes(order.slice(0, 8))
+          && told.told === 1 && sent === 1 && one.address.endsWith("/email/sending/send") && one.body.to === SELLER
+          && one.body.from.address === "no-reply@kvartik.com" && one.body.subject.includes("заказ 0a234567") && one.init.redirect === "manual"
+          && Object.keys(one.body).sort().join() === "from,headers,html,subject,text,to",
+        `${JSON.stringify(done)} ${marks} ${none} ${line.join(" | ")} ${JSON.stringify(told)} ${sent}`);
+    }
+
+    // Две сверки разом — одно письмо: повод берёт одна.
+    {
+      const at = await place();
+      at.put(id("a"), { receipt: "stuck", receipt_url: null });
+      globalThis.fetch = at.bank.fetch;
+      const both = await Promise.all([site.reconcile(at.env, T), site.reconcile(at.env, T + 1)]);
+      globalThis.fetch = native;
+      checks.check("письма продавцу: две сверки разом — одно письмо",
+        at.outbox.length === 1 && both.map((one) => one.told).sort().join() === "0,1", `${at.outbox.length} ${JSON.stringify(both)}`);
+    }
+
+    // Отметок нет вовсе (миграция не легла) или база отметок упала — сверка,
+    // чеки и страница заказа работают.
+    {
+      const at = await place({ names: migrations().filter((name) => !name.startsWith("0006_")) });
+      const order = at.put(id("a"), { receipt: "none", receipt_url: null, paid: T - MIN });
+      const keyless = at.put(id("b"), { license: null, paid: T - 2 * HOUR });
+      const done = await at.run(T);
+      at.bank.state.down = true;
+      const page = await at.page(`/api/order/${keyless}`);
+      checks.check("письма продавцу: таблицы отметок нет — сверка, чек и страница заказа без ключа работают, письма нет",
+        done.receipts === 1 && at.row(order).receipt === "issued" && !("told" in done) && at.outbox.length === 0 && page.status === 200,
+        `${JSON.stringify(done)} ${page.status}`);
+    }
+
+    // Миграция: прежние заказы — те же, а удалённый по сроку заказ уносит
+    // свои отметки.
+    {
+      const at = await place({ names: migrations().filter((name) => !name.startsWith("0006_")) });
+      for (const letter of "abc") at.put(id(letter), { receipt: letter === "a" ? "stuck" : "issued" });
+      const before = JSON.stringify(at.raw.prepare("SELECT * FROM orders ORDER BY id").all());
+      migrate(at.raw, migrations().filter((name) => name.startsWith("0006_")));
+      const same = JSON.stringify(at.raw.prepare("SELECT * FROM orders ORDER BY id").all()) === before;
+      await at.run(T);
+      const marked = at.raw.prepare("SELECT order_id, reason FROM notices").all();
+      at.raw.prepare("DELETE FROM orders WHERE id = ?1").run(id("a"));
+      checks.check("письма продавцу: миграция прежних заказов не меняет, а отметка уходит вместе с заказом",
+        same && marked.length === 1 && marked[0].order_id === id("a") && marked[0].reason === "stuck"
+          && at.raw.prepare("SELECT count(*) AS n FROM notices").get().n === 0, `${same} ${JSON.stringify(marked)}`);
+    }
+
+    // Десять отправок, и ответа последней не видели: сначала сверка списка —
+    // VCR мог её принять, и чек, отправленный продавцом заново, стал бы вторым.
+    {
+      const miss = [];
+      for (const [name, accepted] of [["принята", true], ["её нет", false]]) {
+        const at = await place();
+        const order = at.put(id("a"), { receipt: "resubmit", receipt_url: null, paid: T - 20 * MIN, sale_id: "7000" });
+        at.raw.prepare("UPDATE orders SET receipt_tries = 9 WHERE id = ?1").run(order);
+        let key = null;
+        at.bank.state.vcr = (call) => {
+          if (call.method === "POST") { key = call.idempotency; return { status: 504, text: "<html>504</html>" }; }
+          if (call.path.startsWith("sales?")) {
+            return { status: 200, body: { data: accepted ? [{ id: 7001, comment: key, srcStatus: "accepted", receiptUrl: "https://vcr.am/r/7001/s" }] : [], hasMore: false } };
+          }
+          return at.register(call);
+        };
+        await at.run(T);
+        const sending = at.row(order);
+        await at.run(T + MIN);
+        const after = at.row(order).receipt;
+        await every5(at, T + 5 * MIN, T + 3 * HOUR);
+        const last = at.row(order);
+        const posts = at.bank.state.sold.filter((call) => call.method === "POST").length;
+        if (sending.receipt !== "sending" || sending.sale_id !== null || after !== "unclear" || posts !== 1
+          || (accepted ? last.receipt !== "issued" || at.outbox.length !== 0 : last.receipt !== "stuck" || at.outbox.length !== 1)) {
+          miss.push(`${name}: ${sending.receipt} ${sending.sale_id} ${after} ${last.receipt} отправок ${posts}, писем ${at.outbox.length}`);
+        }
+      }
+      checks.check("чек: десятая отправка без ответа — сначала сверка списка, а «stuck» — только когда продажи там нет; номер прежней продажи с новым ключом уходит",
+        miss.length === 0, miss.join("; "));
+      const at = await place();
+      const order = at.put(id("a"), { receipt: "none", receipt_url: null, paid: T - MIN, buyer_tin: "ՀՎՀՀ" });
+      await at.run(T);
+      checks.check("чек: ՀՎՀՀ чека в базе — не ՀՎՀՀ: продажа не уходит, отправка не тратится",
+        at.bank.state.sold.every((call) => call.method !== "POST") && at.row(order).receipt_tries === 0, JSON.stringify(at.row(order)));
+    }
+
+    // Инструкция человеку: запросы из `deploy.md` — те, что исполняет он.
+    {
+      const miss = [];
+      const need = (what, ok) => { if (!ok) miss.push(what); };
+      const own = (sql, order) => sql.replaceAll("01234567", order.slice(0, 8));
+      const at = await place();
+      const other = at.put(id("b"), { receipt: "stuck", receipt_url: null });
+      const list = at.put(id("a"), { state: "mismatch", license: null, receipt: "none", receipt_url: null });
+      at.put(id("c"));
+      const listed = at.raw.prepare(manual("Заказы, которым нужен человек")).all();
+      need(`список: ${JSON.stringify(listed)}`, listed.map((one) => one.number).sort().join() === "0a234567,0b234567" && listed.every((one) => one.amount === 24000));
+      const page = at.raw.prepare(own(manual("Адрес страницы заказа"), other)).all();
+      need(`адрес: ${JSON.stringify(page)}`, page.length === 1 && page[0].page === `https://kvartik.com/ru/buy/order/#${other}`);
+      at.raw.exec(own(manual("Деньги вернули"), list));
+      need("деньги вернули", at.row(list).state === "refunded" && at.row(other).state === "paid");
+      // Чек заново: на другой ՀՎՀՀ, частному лицу и тот же самый — и каждый
+      // раз одна новая продажа с новым ключом повтора.
+      for (const [name, query, change, buyer] of [
+        ["другой ՀՎՀՀ", "Чек заново на другой ՀՎՀՀ", (sql) => sql.replace("ՀՎՀՀ' AS", `${TIN}' AS`), { type: "business_entity", tin: TIN }],
+        ["частному лицу", "Чек заново на другой ՀՎՀՀ", (sql) => sql.replace("ՀՎՀՀ' AS", "individual' AS"), { type: "individual" }],
+        ["тот же", "Чек заново тому же", (sql) => sql, { type: "business_entity", tin: FIRM }],
+      ]) {
+        const one = await place();
+        const rejected = () => ({ status: 409, body: { error: "SRC 31: buyer TIN not found", pending: { type: "sale", id: 6100, mayResubmit: false } } });
+        one.bank.state.vcr = (call) => (call.method === "POST" ? rejected() : one.register(call));
+        const order = one.put(id("a"), { receipt: "none", receipt_url: null, paid: T - MIN });
+        await one.run(T);
+        const stuck = one.row(order);
+        await every5(one, T + 5 * MIN, T + HOUR);
+        const sales = () => one.bank.state.sold.filter((call) => call.method === "POST");
+        const alone = sales().length;
+        const letters = one.outbox.length;
+        const answer = await (await one.page(`/api/order/${order}`)).json();
+        need(`${name}: «stuck» ${stuck.receipt} продаж ${alone} писем ${letters}`, stuck.receipt === "stuck" && alone === 1 && letters === 1);
+        need(`${name}: страница ${JSON.stringify(answer)}`, answer.receipt === null && answer.receipt_stuck === true && typeof answer.key === "string"
+          && !/SRC|409|6100/.test(JSON.stringify(answer)));
+        // Снова отказ — снова письмо; потом чек.
+        one.raw.exec(own(change(manual(query)), order));
+        await one.run(T + 2 * HOUR);
+        await every5(one, T + 2 * HOUR + 5 * MIN, T + 4 * HOUR);
+        need(`${name}: отвергнут снова — продаж ${sales().length}, писем ${one.outbox.length}`, sales().length === 2 && one.outbox.length === 2);
+        one.bank.state.vcr = one.register;
+        one.raw.exec(own(change(manual(query)), order));
+        await every5(one, T + 5 * HOUR, T + 7 * HOUR);
+        const listed = at.raw.prepare(manual("Заказы, которым нужен человек")).all()[0];
+        need(`список называет ключ повтора и на кого чек: ${JSON.stringify(listed)}`, "receipt_key" in listed && listed.receipt_for === FIRM);
+        const last = sales().at(-1);
+        const after = await (await one.page(`/api/order/${order}`)).json();
+        need(`${name}: чек ${JSON.stringify(last?.body.buyer)}, продаж ${sales().length}, писем ${one.outbox.length}, страница ${JSON.stringify(after)}`,
+          sales().length === 3 && JSON.stringify(last.body.buyer) === JSON.stringify(buyer) && one.outbox.length === 2
+            && new Set(sales().map((call) => call.idempotency)).size === 3 && one.row(order).license === stuck.license
+            && typeof after.receipt?.url === "string" && !("receipt_stuck" in after) && after.buyer_tin === (buyer.tin ?? null));
+      }
+      // Заглушку не заменили — запрос не меняет ничего.
+      const still = JSON.stringify(at.row(other));
+      for (const name of ["Чек уже есть: вписать ссылку", "Чек заново на другой ՀՎՀՀ"]) at.raw.exec(own(manual(name), other));
+      for (const name of ["Чек заново тому же", "Вернуть заказ в сверку", "Деньги вернули"]) at.raw.exec(manual(name));
+      need("незаменённая заглушка меняет заказ", JSON.stringify(at.row(other)) === still);
+      at.raw.exec(own(manual("Чек уже есть: вписать ссылку"), other).replace("vcr.am/r/…", "vcr.am/r/7/s"));
+      const linked = await (await at.page(`/api/order/${other}`)).json();
+      need(`ссылка: ${JSON.stringify(linked.receipt)}`, linked.receipt?.url === "https://vcr.am/r/7/s" && !("receipt_stuck" in linked));
+      const old = at.put(id("d"), { state: "stale", license: null, paid: null, receipt: "none", receipt_url: null, created: T - 4 * DAY });
+      at.raw.exec(own(manual("Вернуть заказ в сверку"), old));
+      const back = await (await at.page(`/api/order/${old}`)).json();
+      need(`в сверку: ${JSON.stringify(back)}`, back.state === "paid" && typeof back.key === "string" && at.row(old).receipt === "issued");
+      checks.check("инструкция человеку (deploy.md): список, адрес страницы, чек заново — на другой ՀՎՀՀ, частному лицу и прежнему, — вписать ссылку, вернуть в сверку и «деньги вернули» делают, что обещано; чек заново — одна новая продажа, а снова отвергнутый — новое письмо",
+        miss.length === 0, miss.join("; "));
+    }
+
+    // Чек, отправленный заново рукой, ՊԵԿ не берёт: письмо «чека нет» — через
+    // час после письма о «stuck», а не с первой же сверкой, — и одно.
+    {
+      const at = await place();
+      const order = at.put(id("a"), { receipt: "stuck", receipt_url: null, paid: T - 5 * HOUR, receipt_sent: T - 4 * HOUR });
+      at.bank.state.vcr = (call) => (call.method === "POST" ? { status: 502, body: { error: "SRC", pending: { id: 6300, mayResubmit: false } } }
+        : call.path === "sales/6300" ? { status: 200, body: { srcStatus: "pending" } } : at.register(call));
+      await at.run(T);
+      at.raw.exec(manual("Чек заново тому же").replaceAll("01234567", order.slice(0, 8)));
+      await every5(at, T + 5 * MIN, T + 55 * MIN);
+      const soon = at.outbox.length;
+      await every5(at, T + HOUR, T + 5 * HOUR);
+      checks.check("письма продавцу: чек, отправленный заново рукой, ждёт ՊԵԿ — «чека нет» одним письмом и через час, а не сразу",
+        soon === 1 && at.outbox.length === 2 && at.subjects()[1].endsWith("чека нет больше часа"), `${soon} ${at.subjects().join(" | ")}`);
+    }
+
+    // Бюджет Workers Free: сверка с пятнадцатью заказами, тремя чеками новой
+    // кассой и письмом — не больше 50 подзапросов.
+    {
+      const at = await place();
+      for (let i = 0; i < 20; i += 1) {
+        at.put(`7${i.toString(16).padStart(31, "0")}`, { state: "registered", license: null, paid: null, receipt: "none", receipt_url: null, checked: null });
+      }
+      for (let i = 0; i < 5; i += 1) at.put(`8${i.toString(16).padStart(31, "0")}`, { receipt: "none", receipt_url: null, paid: T - MIN });
+      at.put(id("a"), { receipt: "stuck", receipt_url: null });
+      at.bank.state.status = () => ({ errorCode: "7", errorMessage: "System error" });
+      let queries = 0;
+      const plain = at.db.prepare;
+      at.env.ORDERS = { ...at.db, prepare: (sql) => { queries += 1; return plain(sql); } };
+      const done = await at.run(T);
+      const used = queries + at.bank.state.asked.length + at.bank.state.sold.length + at.outbox.length;
+      checks.check("письма продавцу: сверка под завязку с письмом — не больше 50 подзапросов",
+        done.checked === 15 && done.receipts === 3 && done.told === 1 && used <= 50, `${JSON.stringify(done)} ${used}`);
+    }
+
+    const leaks = journal.filter((line) => line.includes("@") || line.includes("not-a-real-token") || /AEADW/.test(line));
+    checks.check("письма продавцу: ни почты, ни ключа, ни токена — в журнале ни строкой", journal.length > 0 && leaks.length === 0, leaks.slice(0, 3).join(" | "));
+  } finally {
+    Object.assign(console, said);
+    globalThis.fetch = native;
+    for (const raw of bases) raw.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
 // Сам по себе: `node tools/deploy/orders/test.mjs [путь к _worker.js]`.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const results = [];
@@ -2738,6 +3400,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   await receipts(checks, file);
   await accounts(checks, file);
   await letters(checks, file);
+  await seller(checks, file);
   const failed = results.filter((ok) => !ok).length;
   console.log(`итог: ${results.length - failed} из ${results.length}`);
   process.exit(failed === 0 ? 0 : 1);

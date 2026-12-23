@@ -74,7 +74,7 @@ import { REPO, newVersion, own } from "./serve.mjs";
 import { samples, t } from "./strings.mjs";
 import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
-import { accountSite, accounts, letters, orders, receipts } from "../deploy/orders/test.mjs";
+import { accountSite, accounts, letters, orders, receipts, seller } from "../deploy/orders/test.mjs";
 import { laid, lay, opened } from "../deploy/accounts.mjs";
 import { KEY, RECEIPT, accountPath, receiptPath, answered, unexpected } from "./account.mjs";
 
@@ -1277,6 +1277,25 @@ async function withoutPopover(browser) {
   }
 }
 
+/// Слова коробки перевода «Купить», которые встали в две строки, — выражением
+/// для страницы: сколько слов всего, какие порвались, едет ли страница вбок
+/// и открыта ли форма оплаты.
+const BROKEN_WORDS = `
+  const walk = document.createTreeWalker(document.querySelector(".transfer"), NodeFilter.SHOW_TEXT);
+  const broken = [];
+  let words = 0;
+  while (walk.nextNode()) {
+    for (const word of walk.currentNode.data.matchAll(/\\S+/g)) {
+      const range = document.createRange();
+      range.setStart(walk.currentNode, word.index);
+      range.setEnd(walk.currentNode, word.index + word[0].length);
+      words += 1;
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size !== 1) broken.push(word[0]);
+    }
+  }
+  const d = document.documentElement;
+  return { words, broken, scroll: d.scrollWidth > d.clientWidth, form: !document.getElementById("order").hidden };`;
+
 /// Оплата картой (задача 90, сессия 3). Без базы и шлюза функция сайта
 /// заказов не принимает — форма спрятана, кнопка выключена (выше). Здесь
 /// её ответы подменяет перехват протокола DevTools (`Fetch.enable`):
@@ -1481,32 +1500,30 @@ async function cardPayment(page) {
     personAsked === true && await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`) === true
       && posted.length === 3 && JSON.parse(posted.at(-1)).buyer_tin === null && JSON.parse(posted.at(-1)).tin === "07654321", posted.at(-1));
   // Коробка перевода рядом с открытой формой узкая (дефект 0.0.305): ни
-  // номер счёта, ни слово не рвётся — у каждого слова одна строка.
-  for (const lang of ["hy", "ru", "en"]) {
-    const at = lang === "hy" ? "/buy/" : `/${lang}/buy/`;
-    for (const width of [360, 1280]) {
-      await page.emulate(width);
-      await page.go(`${ORIGIN}${at}`);
-      await page.waitFor(`return document.getElementById("order")?.hidden === false && document.readyState === "complete" ? true : null;`);
-      await page.eval(`await document.fonts.ready; return true;`);
-      checks.check(`«Купить» ${at} на ${width} с открытой оплатой: в коробке перевода ни номер счёта, ни слово не рвутся`, await page.eval(`
-        const box = document.querySelector(".transfer");
-        const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-        const broken = [];
-        let words = 0;
-        while (walk.nextNode()) {
-          for (const word of walk.currentNode.data.matchAll(/\\S+/g)) {
-            const range = document.createRange();
-            range.setStart(walk.currentNode, word.index);
-            range.setEnd(walk.currentNode, word.index + word[0].length);
-            words += 1;
-            if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size !== 1) broken.push(word[0]);
-          }
-        }
-        const d = document.documentElement;
-        return words > 10 && broken.length === 0 && d.scrollWidth <= d.clientWidth ? true : { words, broken, scroll: d.scrollWidth };`));
+  // номер счёта, ни слово не рвётся — у каждого слова одна строка. И без
+  // формы (kvartik.com до запуска оплаты картой) — тоже: на телефоне, на
+  // планшете в два столбца и рядом с меню на 1024 (дефект 0.0.306).
+  const paying = api;
+  for (const open of [true, false]) {
+    api = open ? paying : (url, request) => (url.pathname === "/api/order" && request.method === "GET"
+      ? { status: 200, body: `{"open":false}` } : { status: 404, body: `{"error":"not found"}` });
+    // Заказы этого браузера показывают свой раздел и без формы — а у нового
+    // покупателя их нет, и коробка перевода стоит рядом с картой.
+    if (!open) await page.eval(`localStorage.removeItem("kvartik.orders"); return true;`);
+    for (const lang of ["hy", "ru", "en"]) {
+      const at = lang === "hy" ? "/buy/" : `/${lang}/buy/`;
+      for (const width of open ? [360, 1280] : [360, 640, 768, 1024, 1280]) {
+        await page.emulate(width);
+        await page.go(`${ORIGIN}${at}`);
+        await page.waitFor(`return document.getElementById("order")?.hidden === ${!open} && document.readyState === "complete" ? true : null;`);
+        await page.eval(`await document.fonts.ready; return true;`);
+        const broken = await page.eval(BROKEN_WORDS);
+        checks.check(`«Купить» ${at} на ${width} с ${open ? "открытой" : "закрытой"} оплатой: в коробке перевода ни номер счёта, ни слово не рвутся`,
+          broken?.words > 10 && broken.broken.length === 0 && !broken.scroll && broken.form === open, JSON.stringify(broken));
+      }
     }
   }
+  api = paying;
   await page.emulate(360);
   // Страница заказа: оплачен, ключ тестовый, чек ещё ждёт налоговую.
   let receipt = null;
@@ -1537,6 +1554,13 @@ async function cardPayment(page) {
       && document.querySelector("[data-receipt]").href === "https://vcr.am/r/1/s"
       && document.querySelector("[data-pdf]").href === "https://vcr.am/r/1/s/pdf" ? true : null;`));
   const person = await page.eval(`return ${whomLine};`);
+  await stuckReceipt(page, (body) => {
+    const plain = api;
+    api = (url) => (url.pathname === `/api/order/${ID}`
+      ? { status: 200, body: JSON.stringify({ state: "paid", tin: "07654321", buyer_tin: "01234567", plan: "standard", seats: null, key: KEY_TEXT, receipt: null, ...body }) }
+      : { status: 404, body: `{"error":"not found"}` });
+    return () => { api = plain; };
+  }, ID, KEY_TEXT);
   // Функция прежней версии о чеке не скажет — и страница не говорит ничего.
   buyer = undefined;
   await page.reload();
@@ -1555,6 +1579,56 @@ async function cardPayment(page) {
   api = null;
   await page.send("Fetch.disable");
   await page.eval(`localStorage.removeItem("kvartik.orders"); return true;`);
+}
+
+/// Чек, который сам не выпишется (`receipt_stuck`, задача 180): страница
+/// заказа говорит не «чек ждёт налоговую», а что с чеком разберётся продавец,
+/// ссылка появится здесь же, и даёт его почту, — на трёх языках, на телефоне
+/// и компьютере. Ключ на виду, причины отказа нет, и страница больше не
+/// спрашивает сама: ждать нечего. `answer` ставит ответ функции о заказе.
+async function stuckReceipt(page, answer, id, key) {
+  const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.__timers = [];
+    const plain = window.setTimeout;
+    window.setTimeout = (act, ms, ...rest) => { window.__timers.push(ms); return plain(act, ms, ...rest); };` });
+  const seen = `
+    const at = (name) => document.querySelector('[data-show="' + name + '"]');
+    const shown = (one) => one.getClientRects().length > 0;
+    if (!shown(at("paid"))) return null;
+    const d = document.documentElement;
+    return { stuck: shown(at("receipt-stuck")), wait: shown(at("receipt-wait")), link: shown(at("receipt")),
+      words: at("receipt-stuck").textContent, mail: at("receipt-stuck").querySelector("a")?.getAttribute("href"),
+      key: shown(document.querySelector("[data-key]")) && document.querySelector("[data-key]").textContent,
+      again: window.__timers.filter((ms) => ms >= 5000).length, scroll: d.scrollWidth > d.clientWidth, text: document.querySelector("main").textContent };`;
+  const EMAIL = /const SELLER_EMAIL = "([^"]+)"/.exec(fs.readFileSync(path.join(DIST, "_worker.js"), "utf8"))[1];
+  try {
+    for (const lang of ["hy", "ru", "en"]) {
+      const at = `${lang === "hy" ? "" : `/${lang}`}/buy/order/`;
+      const words = t("OrderReceiptStuck", lang).replace("{}", EMAIL);
+      for (const width of [360, 1280]) {
+        await page.emulate(width);
+        const undo = answer({ receipt_stuck: true, receipt_error: "409 SRC 31" });
+        await page.go("about:blank");
+        await page.go(`${ORIGIN}${at}#${id}`);
+        const got = await page.waitFor(seen);
+        undo();
+        checks.check(`страница заказа ${at} на ${width}: чек не выписан — «${t("OrderReceiptStuck", lang).split(":")[0].split(".")[0]}…», почта продавца и ключ, без причины и без новых вопросов`,
+          got?.stuck === true && !got.wait && !got.link && got.words === words && got.mail === `mailto:${EMAIL}` && got.key === key
+            && got.again === 0 && !got.scroll && !/409|SRC 31/.test(got.text), JSON.stringify({ ...got, text: undefined }));
+      }
+      // Чек ещё ждёт налоговую — слова прежние, и страница спросит снова.
+      const undo = answer({});
+      await page.go("about:blank");
+      await page.go(`${ORIGIN}${at}#${id}`);
+      const waits = await page.waitFor(seen);
+      undo();
+      checks.check(`страница заказа ${at}: чек ждёт налоговую — слова прежние, о продавце нет, и страница спросит снова`,
+        waits?.wait === true && !waits.stuck && waits.again === 1 && waits.text.includes(t("OrderReceiptWait", lang)), JSON.stringify({ ...waits, text: undefined }));
+    }
+  } finally {
+    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await page.emulate(360);
+  }
 }
 
 async function landing(browser) {
@@ -2975,6 +3049,8 @@ async function siteFunction() {
   // Учётная запись покупателя (задача 179) — на той же функции сборки.
   await accounts(checks, path.join(DIST, "_worker.js"));
   await letters(checks, path.join(DIST, "_worker.js"));
+  // Письма продавцу о заказах, которым нужен человек (задача 180).
+  await seller(checks, path.join(DIST, "_worker.js"));
 }
 
 // Заранее сжатый wasm (задача 109) — та же функция сайта в Node, с хранилищем
@@ -3269,9 +3345,13 @@ async function buyerAccount(browser) {
       return page;
     }));
     // На кого чек: три покупки вошедшего до кассы и обратно — в форме, в чеке,
-    // на странице заказа и в «Моих покупках» одно и то же.
-    const { page: buyer } = await tab([origin]);
-    await receiptPath({ page: buyer, checks, origin, backend, lang: "ru" });
+    // на странице заказа и в «Моих покупках» одно и то же. И четвёртая, чек
+    // которой отвергла налоговая: слова покупателю, одно письмо продавцу и чек
+    // после запроса из инструкции (задача 180) — на каждом языке.
+    for (const lang of ["ru", "hy", "en"]) {
+      const { page: buyer } = await tab([origin]);
+      await receiptPath({ page: buyer, checks, origin, backend, lang });
+    }
     // Компьютер: вход и новая учётная запись рядом, без прокрутки вбок,
     // и кольцо фокуса на каждой остановке Tab.
     const [, page] = langs;

@@ -443,6 +443,7 @@ fn purchase(lang: Lang, sum: &str) -> String {
                 <p class="error" data-copy-failed hidden>{copy_failed}</p>
               </div>
 {receipt_whom}              <p class="hint" data-receipt-wait hidden>{receipt_wait}</p>
+              <p class="hint" data-receipt-stuck hidden>{receipt_stuck}</p>
               <p class="actions" data-receipts hidden><a class="button secondary" data-receipt target="_blank" rel="noopener noreferrer"><span class="label">{receipt}</span></a> <a class="button secondary" data-pdf target="_blank" rel="noopener noreferrer"><span class="label">{pdf}</span></a></p>
             </li>
           </template>
@@ -456,6 +457,10 @@ fn purchase(lang: Lang, sum: &str) -> String {
         copy_failed = text(Key::AccountCopyFailed),
         receipt_whom = receipt_for(lang, " class=\"hint\"", "              "),
         receipt_wait = text(Key::OrderReceiptWait),
+        receipt_stuck = linked(
+            t(lang, Key::OrderReceiptStuck),
+            &format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>"),
+        ),
         receipt = text(Key::OrderReceipt),
         pdf = text(Key::OrderReceiptPdf),
     )
@@ -1615,6 +1620,16 @@ mod tests {
                     "{lang:?}: нет плашки {tag} для {state}"
                 );
             }
+            // Чек, который сам не выпишется, — теми же словами, что на
+            // странице заказа, и с почтой продавца.
+            let stuck = format!(
+                "<p class=\"hint\" data-receipt-stuck hidden>{}</p>",
+                linked(
+                    t(lang, Key::OrderReceiptStuck),
+                    &format!("<a href=\"mailto:{EMAIL}\">{EMAIL}</a>")
+                )
+            );
+            assert!(html.contains(&stuck), "{lang:?}: нет {stuck}");
         }
     }
 
