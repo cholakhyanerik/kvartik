@@ -691,8 +691,9 @@ fn byline(lang: Lang) -> String {
 /// «Где ваши данные» (задача 134): устройство → копия под паролем → папка
 /// облака — карточками по порядку (`<ol>`), а стрелки между ними рисует
 /// оформление (`.flow`, без картинки и скрипта: CSP), на телефоне — столбцом.
-/// Под ними — что уходит с устройства (только вопросы ИИ-помощнику) и
-/// исходный код, где это видно. Отзывы (задача 120) лягут рядом — между этим
+/// Под ними — что уходит с устройства (только вопросы ИИ-помощнику), что
+/// человек сам оставляет на сайте (заказ ключа и учётная запись) и исходный
+/// код, где это видно. Отзывы (задача 120) лягут рядом — между этим
 /// блоком и ценами.
 fn data(lang: Lang) -> String {
     let text = |key: Key| escape(t(lang, key));
@@ -720,11 +721,13 @@ fn data(lang: Lang) -> String {
         <ol class="flow">
 {steps}        </ol>
         <p>{leaves}</p>
+        <p>{order}</p>
         <p>{source}</p>
       </section>
 "#,
         title = text(Key::LandingDataTitle),
         leaves = text(Key::LandingDataLeaves),
+        order = text(Key::LandingDataOrder),
         source = linked(
             t(lang, Key::LandingDataSource),
             &format!(
@@ -5368,6 +5371,7 @@ fn landing_faq(lang: Lang, checked: Option<Date>) -> Vec<Faq> {
             answer: vec![
                 Part::Text(text(Key::LandingDataDeviceText)),
                 Part::Text(text(Key::LandingDataLeaves)),
+                Part::Text(text(Key::LandingDataOrder)),
                 Part::Link {
                     template: t(lang, Key::LandingFaqPrivacy),
                     href: Legal::Privacy.path(lang).to_owned(),
@@ -6092,7 +6096,7 @@ mod tests {
     /// Утверждённые юридические тексты (задача 32) и прежние редакции условий
     /// (задачи 93, 99, 103, 106, 102, 113, 33 и 135) и политики (задачи 106,
     /// 102, 113 и 115) — те, что берёт сборка.
-    const LEGAL: [(&str, &str); 42] = [
+    const LEGAL: [(&str, &str); 48] = [
         (
             "terms.hy.md",
             include_str!("../../../docs/legal/terms.hy.md"),
@@ -6104,6 +6108,18 @@ mod tests {
         (
             "terms.en.md",
             include_str!("../../../docs/legal/terms.en.md"),
+        ),
+        (
+            "terms.2026-12-01.hy.md",
+            include_str!("../../../docs/legal/terms.2026-12-01.hy.md"),
+        ),
+        (
+            "terms.2026-12-01.ru.md",
+            include_str!("../../../docs/legal/terms.2026-12-01.ru.md"),
+        ),
+        (
+            "terms.2026-12-01.en.md",
+            include_str!("../../../docs/legal/terms.2026-12-01.en.md"),
         ),
         (
             "terms.2026-11-28.hy.md",
@@ -6212,6 +6228,18 @@ mod tests {
         (
             "privacy.en.md",
             include_str!("../../../docs/legal/privacy.en.md"),
+        ),
+        (
+            "privacy.2026-11-22.hy.md",
+            include_str!("../../../docs/legal/privacy.2026-11-22.hy.md"),
+        ),
+        (
+            "privacy.2026-11-22.ru.md",
+            include_str!("../../../docs/legal/privacy.2026-11-22.ru.md"),
+        ),
+        (
+            "privacy.2026-11-22.en.md",
+            include_str!("../../../docs/legal/privacy.2026-11-22.en.md"),
         ),
         (
             "privacy.2026-11-21.hy.md",
@@ -9339,8 +9367,8 @@ mod tests {
         let mut wrong = Vec::new();
         let refund_words = [
             (Lang::Am, "վերադարձ"),
-            (Lang::Ru, "Возврат"),
-            (Lang::En, "Refund"),
+            (Lang::Ru, "возврат денег"),
+            (Lang::En, "refunds"),
         ];
         for lang in Lang::ALL {
             let html = buy_sample(lang);
@@ -10351,12 +10379,12 @@ mod tests {
             .find(|(name, _)| *name == "terms.en.md")
             .expect("текст есть");
         assert!(
-            terms.contains("December 1, 2026"),
+            terms.contains("December 24, 2026"),
             "в условиях — та редакция, что ждёт тест"
         );
         edition.put(
             "legal/terms.en.md",
-            &terms.replace("December 1, 2026", "December 2, 2026"),
+            &terms.replace("December 24, 2026", "December 25, 2026"),
         );
         let error = build(&edition).expect_err("слов согласия нет в условиях");
         assert!(
@@ -10450,6 +10478,7 @@ mod tests {
                 format!("<h2 id=\"faq\">{}</h2>", text(Key::BuyFaq)),
                 format!("<p>{}</p>", text(Key::LandingDataDeviceText)),
                 format!("<p>{}</p>", text(Key::LandingDataLeaves)),
+                format!("<p>{}</p>", text(Key::LandingDataOrder)),
                 format!(
                     "<a href=\"{}\">{}</a>",
                     Legal::Privacy.path(lang),
@@ -10980,6 +11009,7 @@ mod tests {
             for piece in [
                 format!("<h2 id=\"data\">{}</h2>", text(Key::LandingDataTitle)),
                 format!("<p>{}</p>", text(Key::LandingDataLeaves)),
+                format!("<p>{}</p>", text(Key::LandingDataOrder)),
                 format!(
                     "<a href=\"{SOURCE}\">{}</a>",
                     text(Key::LandingDataSourceLink)

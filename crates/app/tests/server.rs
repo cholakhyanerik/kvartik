@@ -20,7 +20,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use kvartik_core::ai::frame::SITE;
-use kvartik_core::i18n::Lang;
+use kvartik_core::i18n::{self, Lang};
 use kvartik_core::license::{
     DOMAIN, Key, MAX_SEATS, NO_TIN, PUBLIC_KEY, PUBLIC_KEY_BYTES, Plan, SERVER_KEY, TERM_MONTHS,
     TRUSTED, renewal_last, term_last,
@@ -187,6 +187,28 @@ fn the_server_takes_the_privacy_edition_of_the_site() {
     let worker = root("_worker.js");
     let failures = edition_failures("privacy", text(&worker, "PRIVACY"));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// И соглашается человек с той же редакцией: её день — в словах флажка
+/// (`Key::AccountConsent`), на каждом языке. Разойдись он с политикой — в базе
+/// стоял бы один день, а согласие называло бы другой.
+#[test]
+fn the_account_consent_names_the_privacy_edition() {
+    let worker = root("_worker.js");
+    let edition = text(&worker, "PRIVACY");
+    let [year, month, day] = edition.split('-').collect::<Vec<_>>()[..] else {
+        panic!("редакция — ГГГГ-ММ-ДД, а не {edition}");
+    };
+    let short = format!("{day}.{month}.{year}");
+    let long = format!(" {}, {year}", day.trim_start_matches('0'));
+    let wrong: Vec<String> = [(Lang::Am, &short), (Lang::Ru, &short), (Lang::En, &long)]
+        .into_iter()
+        .filter(|(lang, want)| !i18n::t(*lang, i18n::Key::AccountConsent).contains(want.as_str()))
+        .map(|(lang, want)| {
+            format!("{lang:?}: в словах согласия нет дня редакции политики «{want}»")
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// С возврата покупателя функция ведёт на страницу заказа его языка

@@ -1235,7 +1235,7 @@ macro_rules! en {
     (AboutLicensesFailed) => { "The license texts didn't load. Check your internet connection and open them again." };
     (AboutLegal) => { "Terms and privacy" };
     (LegalTerms) => { "License terms" };
-    (LegalPrivacy) => { "Privacy policy" };
+    (LegalPrivacy) => { "Privacy and personal data processing policy" };
     (LegalEditions) => { "Earlier editions:" };
     (LegalOldEdition) => { "This is an earlier edition." };
     (LegalCurrentEdition) => { "Current edition" };
@@ -1485,6 +1485,7 @@ macro_rules! en {
     (LandingDataCloud) => { "Your cloud folder" };
     (LandingDataCloudText) => { "In Chrome and Edge on a computer, you can choose a OneDrive, Google Drive or Dropbox folder, and after changes the backup goes there on its own. In other browsers, the backup file goes wherever you save it." };
     (LandingDataLeaves) => { "Your data doesn't leave your device, except questions to the AI assistant: your browser sends them straight to the AI provider you chose, with your key." };
+    (LandingDataOrder) => { "When you buy a key by card, you send the site the TIN (ՀՎՀՀ) and the plan of the order yourself: the order has no data from the app. An account on the site, if you create one, keeps your email, a hash of your password and your orders, also without data from the app." };
     (LandingDataSource) => { "The source code can be {}: check that your data stays on your device." };
     (LandingDataSourceLink) => { "read on GitHub" };
     (LandingFaqWhere) => { "Where is my data stored?" };
@@ -1709,10 +1710,10 @@ macro_rules! en {
     (BuyCardTitle) => { "Card payment" };
     (BuyCard) => { "Pay by card" };
     (BuyCardSoon) => { "Payment by ArCa, Visa and Mastercard cards isn’t open yet: the key is bought by bank transfer, see the steps below." };
-    (BuyRefund) => { "Refunds: license terms, section\u{A0}6" };
+    (BuyRefund) => { "Order cancellation and refunds: license terms, section\u{A0}6" };
     (BuyHow) => { "How to buy" };
     (BuyStepWrite) => { "Write to {} with the plan, the TIN (ՀՎՀՀ) of your IE or organization, its name, where to send the key, and the words accepting the license terms:" };
-    (BuyAccept) => { "I accept the Kvartik license terms in the edition of December 1, 2026" };
+    (BuyAccept) => { "I accept the Kvartik license terms in the edition of December 24, 2026" };
     (BuyWrite) => { "Write an email" };
     (BuyMailSubject) => { "Kvartik key" };
     (BuyMailBody) => { "Plan (“{}” or “{}”):\nTIN (ՀՎՀՀ) of the IE or organization:\nName:\nWhere to send the key:\n\n{}" };
@@ -1800,7 +1801,7 @@ macro_rules! en {
     (AccountNewTitle) => { "New account" };
     (AccountPasswordHint) => { "{} to {} characters: a phrase of several words is the safest." };
     (AccountShowPassword) => { "Show the password" };
-    (AccountConsent) => { "I accept the Kvartik privacy policy" };
+    (AccountConsent) => { "I accept the Kvartik privacy policy in the edition of December 24, 2026 and consent to the processing of my data for the account" };
     (AccountCreate) => { "Create an account" };
     (AccountSent) => { "We have sent an email to {}. Open its link within {} hours, then sign in. Without confirmation the account will be deleted in {} days." };
     (AccountSpam) => { "No email after a few minutes? Check your spam folder." };
@@ -1843,7 +1844,7 @@ macro_rules! en {
     (AccountCurrent) => { "Current password" };
     (AccountChanged) => { "The password has been changed." };
     (AccountDelete) => { "Delete the account" };
-    (AccountDeleteAbout) => { "Your email address and password are erased from the site at once and can’t be restored. The keys keep working, and the orders stay with the seller without your email. Save the keys: the list of purchases will no longer be here." };
+    (AccountDeleteAbout) => { "Your email address and password are erased from the site at once, and the account can’t be restored. The keys keep working, and the orders stay with the seller without your email. Save the keys: the list of purchases will no longer be here." };
     (AccountDeleted) => { "The account has been deleted. The keys work as before." };
     (AccountWrong) => { "Wrong email or password. If you have just created the account, first confirm your email with the link we sent." };
     (AccountPasswordWrong) => { "The password is wrong." };

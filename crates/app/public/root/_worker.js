@@ -153,7 +153,7 @@ const INDIVIDUAL = "individual";
 /// Редакция условий лицензии, с которой соглашается покупатель, — та, что на
 /// сайте (`docs/legal/terms.*.md`, строка редакции; тот же тест). Страница
 /// с прежней — 409: перезагрузить и согласиться с новой.
-const TERMS = "2026-12-01";
+const TERMS = "2026-12-24";
 /// Языки страницы оплаты шлюза — у магазина есть все три (тест 2026-11-30);
 /// коды — `i18n::Lang::code`.
 const LANGS = ["hy", "ru", "en"];
@@ -1858,7 +1858,7 @@ const MAX_LISTED = 100;
 /// Редакция политики конфиденциальности, с которой соглашается заводящий
 /// учётную запись, — та, что на сайте (`docs/legal/privacy.*.md`; тест
 /// `crates/app/tests/server.rs`). Страница с прежней — 409.
-const PRIVACY = "2026-11-22";
+const PRIVACY = "2026-12-24";
 /// Страница учётной записи своего языка — адрес навсегда (запись 179): на неё
 /// ведут ссылки писем, токен — во фрагменте адреса, мимо журнала и `Referer`.
 /// Её пишет сборка (`kvartik-sw`, `landing::account`), а на сайт она
@@ -2345,6 +2345,39 @@ const EMAIL_MS = 10_000;
 /// Ответ сервиса — номер письма и адреса; больше — не он.
 const MAX_EMAIL_ANSWER = 16 * 1024;
 
+/// Отказы сервиса, причина которых — не адрес покупателя: письма не уходят
+/// и другим, а страница уже сказала «отправлено», — и продавцу о них письмо
+/// (`mailRefused`; решение человека 2026-12-23). Коды — таблицы ошибок сервиса
+/// (docs Cloudflare, Email Service, «REST API» и «Limits», сверено
+/// 2026-12-23): по коду HTTP, а у 403 — ещё и по коду сервиса. Что код значит —
+/// и что сделать. Здесь нет: 400 — адрес в списке отказов (10205) или само
+/// письмо, — и 5xx: это сбой сервиса, а не отказ. У 429 код один
+/// и у дневной квоты, и у всплеска скорости: который из двух, ответ не говорит,
+/// и слова этого не решают.
+const MAIL_REFUSALS = {
+  401: ["Токен писем Cloudflare не принял: он отозван, истёк или не тот.",
+    "Это письмо отправил Worker kvartik-orders, и его токен сейчас работает: проверьте токен у сайта. Выпустите новый с одним правом Email Sending: Edit, положите его секретом EMAIL_TOKEN и сайту (Workers & Pages → kvartik → Production), и Worker'у, а потом выложите сайт через CI («Re-run all jobs»)."],
+  403: ["Cloudflare запретил отправку. Код сервиса незнакомый: что он значит — в документации Cloudflare, Email Service → REST API, «Error responses».",
+    "Посмотрите в панели Cloudflare домен kvartik.com: Compute → Email Service → Email Sending, — и тариф: Workers & Pages → Plans."],
+  10102: ["У токена писем нет права отправлять письма.",
+    "Это письмо отправил Worker kvartik-orders, и у его токена право есть: проверьте токен у сайта. Выпустите новый с одним правом Email Sending: Edit, положите его секретом EMAIL_TOKEN и сайту (Workers & Pages → kvartik → Production), и Worker'у, а потом выложите сайт через CI («Re-run all jobs»)."],
+  10105: ["Аккаунту Cloudflare сервис писем недоступен.", "Проверьте тариф: Workers & Pages → Plans — нужен Paid."],
+  10203: ["Отправка писем выключена у домена или у всего аккаунта Cloudflare.",
+    "Включите её: Compute → Email Service → Email Sending → kvartik.com."],
+  10204: ["Домен kvartik.com не настроен для отправки писем.",
+    "Посмотрите Compute → Email Service → Email Sending → kvartik.com: домен должен быть Enabled, а записи DNS — Configured."],
+  10207: ["Cloudflare приостановил отправку писем у всего аккаунта — так бывает, когда ящики возвращают письма или люди на них жалуются.",
+    "Посмотрите журнал отправки (Compute → Email Service → Email Sending → Activity log) — кому шли письма и чем кончились, — и напишите в поддержку Cloudflare. Пока отправку не вернут, не уйдёт ничего."],
+  10208: ["Тариф Cloudflare пускает письма только на подтверждённые адреса аккаунта: ваш — подтверждён, а покупателям не уходит ни одно.",
+    "Подключите Workers Paid: Workers & Pages → Plans → Paid."],
+  404: ["Сервис не нашёл аккаунт Cloudflare или домен.",
+    "Проверьте секрет EMAIL_ACCOUNT у сайта и у Worker'а kvartik-orders — номер аккаунта, 32 знака, — и что домен kvartik.com есть в Compute → Email Service → Email Sending."],
+  409: ["Домен kvartik.com в сервисе писем ещё настраивается.",
+    "Дождитесь, пока в Compute → Email Service → Email Sending домен станет Enabled, а записи DNS — Configured."],
+  429: ["Сервис ограничил отправку: это или дневная квота аккаунта, или слишком много писем подряд — который из двух случаев, ответ не говорит.",
+    "Посмотрите, сколько писем ушло за сутки: Compute → Email Service → Email Sending → Activity log. Единицы — скорее всплеск, делать ничего не нужно. Сотни — похоже на квоту: посмотрите, кому они шли (запрос — в инструкции). Покупателям — попросите квоту поднять: Manage account → Settings → Limits → Request increase. Одному человеку на многие адреса — не поднимайте: закройте его IP, а не помогло — выключите на сайте учётные записи. Как — в инструкции."],
+};
+
 /// Настроен ли сервис писем: оба секрета на месте.
 function emailing(env) {
   return typeof env.EMAIL_TOKEN === "string" && env.EMAIL_TOKEN !== "" && /^[0-9a-f]{32}$/.test(env.EMAIL_ACCOUNT ?? "");
@@ -2360,8 +2393,9 @@ function mailing(env) {
 /// отправка: адрес, который не принимает почту или стоит в списке отказов,
 /// приходит в нём же (`permanent_bounces`, `suppressed_recipients`).
 /// В журнал — вид письма и числа ответа: ни почты, ни ссылки, ни токена, и
-/// слов сервиса тоже нет — в них бывает адрес.
-async function cloudflareEmail(env, letter) {
+/// слов сервиса тоже нет — в них бывает адрес. Те же числа — `refused`, когда
+/// отказ не из-за адреса (`MAIL_REFUSALS`).
+async function cloudflareEmail(env, letter, refused) {
   const response = await fetch(`${EMAIL_API}${env.EMAIL_ACCOUNT}/email/sending/send`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.EMAIL_TOKEN}`, "Content-Type": "application/json" },
@@ -2382,15 +2416,18 @@ async function cloudflareEmail(env, letter) {
   if (!taken) {
     const code = Number(answer?.errors?.[0]?.code);
     console.error(`письмо «${letter.kind}» не отправлено: сервис ответил ${response.status}${code ? `, код ${code}` : ""}`);
+    if (Object.hasOwn(MAIL_REFUSALS, response.status)) refused(`${response.status}${code ? ` ${code}` : ""}`);
     if (response.status === 429 || response.status >= 500) return null;
   }
   return taken;
 }
 
-/// Отправка писем — одним интерфейсом `{ send(letter) → Promise }` с `true`
-/// (ушло), `false` (отвергнуто) или `null` (сейчас не вышло): сервис отправки
-/// — реализация здесь, и только здесь; другой сервис (Resend, Amazon SES) —
-/// другая функция вместо `cloudflareEmail`. Письмо —
+/// Отправка писем — одним интерфейсом `{ send(letter, refused) → Promise }`
+/// с `true` (ушло), `false` (отвергнуто) или `null` (сейчас не вышло), а отказ
+/// не из-за адреса сервис называет ещё и `refused` — числами ответа: сервис
+/// отправки — реализация здесь, и только здесь; другой сервис (Resend, Amazon
+/// SES) — другая функция и свои слова отказов вместо `cloudflareEmail`
+/// и `MAIL_REFUSALS`. Письмо —
 /// `{ to, kind, lang, link }`: почта, вид (`LETTERS`), язык и ссылка на
 /// страницу учётной записи (у `deleted` и `removed` — `null`), — а у письма
 /// продавцу (`tellSeller`) слова готовые — `words`.
@@ -2408,7 +2445,7 @@ export function mailer(env, url) {
       },
     };
   }
-  if (emailing(env)) return { send: (letter) => cloudflareEmail(env, letter) };
+  if (emailing(env)) return { send: (letter, refused = () => {}) => cloudflareEmail(env, letter, refused) };
   // Локально без секретов (`wrangler pages dev`): письмо — в журнал, чтобы
   // пройти путь ссылкой.
   if (url !== null && LOCAL_HOSTS.includes(url.hostname)) {
@@ -2435,15 +2472,23 @@ const LETTER_AGAIN_MS = 1000;
 /// исключение; в журнал — только имя ошибки: в её словах бывает кусок ответа
 /// с почтой. Письмо без ссылки — «удалена»: почты в базе уже нет, и послать
 /// его потом некому, — поэтому сейчас не вышло — ещё один заход (`again`).
-async function letter(env, url, message, again = message.link === null ? 1 : 0) {
+/// `now` — момент письма покупателю: отказ сервиса не из-за адреса — повод
+/// письма продавцу. Решает последний заход: письмо, которое ушло со второго,
+/// поводом не было (ревью 0.0.309). У письма самому продавцу `now` — `null`:
+/// отказ ему поводом не считается — иначе письмо звало бы само себя.
+async function letter(env, url, now, message, again = message.link === null ? 1 : 0) {
   for (let left = again; ; left -= 1) {
     let sent = null;
+    let refusal = null;
     try {
-      sent = await mailer(env, url).send(message);
+      sent = await mailer(env, url).send(message, (answer) => { refusal = answer; });
     } catch (error) {
       console.error(`письмо «${message.kind}» не отправлено: ${error?.name}`);
     }
-    if (sent !== null || left === 0) return sent === true;
+    if (sent !== null || left === 0) {
+      if (refusal !== null && now !== null) await mailRefused(env, now, refusal);
+      return sent === true;
+    }
     await new Promise((done) => setTimeout(done, LETTER_AGAIN_MS));
   }
 }
@@ -2514,13 +2559,13 @@ async function registered(env, url, { email, password, lang }, now) {
     if (existing?.confirmed === null) {
       await confirmLater(env, url, email, lang, now);
     } else if (existing !== null && (await letterAllowed(env, existing.id, "already", now))) {
-      await letter(env, url, { to: email, kind: "already", lang, link: accountLink(url, lang) });
+      await letter(env, url, now, { to: email, kind: "already", lang, link: accountLink(url, lang) });
     }
     return;
   }
   const token = await newLink(env, id, "confirm", now, CONFIRM_MS);
   if (await letterAllowed(env, id, "confirm", now)) {
-    await letter(env, url, { to: email, kind: "confirm", lang, link: accountLink(url, lang, `#confirm=${token}`) });
+    await letter(env, url, now, { to: email, kind: "confirm", lang, link: accountLink(url, lang, `#confirm=${token}`) });
   }
 }
 
@@ -2566,7 +2611,7 @@ async function confirmLater(env, url, email, lang, now) {
   const account = await env.ORDERS.prepare(BY_EMAIL).bind(email).first();
   if (account === null || account.confirmed !== null || !(await letterAllowed(env, account.id, "confirm", now))) return;
   const token = await newLink(env, account.id, "confirm", now, CONFIRM_MS);
-  await letter(env, url, { to: email, kind: "confirm", lang, link: accountLink(url, lang, `#confirm=${token}`) });
+  await letter(env, url, now, { to: email, kind: "confirm", lang, link: accountLink(url, lang, `#confirm=${token}`) });
 }
 
 const SEEN = "UPDATE accounts SET seen = ?2, warned = NULL, warn_tried = NULL WHERE id = ?1";
@@ -2719,7 +2764,7 @@ async function resetLater(env, url, email, lang, now) {
   }
   if (!(await letterAllowed(env, account.id, "reset", now))) return;
   const token = await newLink(env, account.id, "reset", now, RESET_MS);
-  if (await letter(env, url, { to: email, kind: "reset", lang, link: accountLink(url, lang, `#reset=${token}`) })) {
+  if (await letter(env, url, now, { to: email, kind: "reset", lang, link: accountLink(url, lang, `#reset=${token}`) })) {
     await env.ORDERS.prepare("DELETE FROM tokens WHERE account = ?1 AND kind = 'reset' AND id != ?2").bind(account.id, await sha256(token)).run();
   }
 }
@@ -2793,7 +2838,7 @@ async function remove(request, env, url, ctx, now) {
   // Только с тем паролем, что проверили: смена или сброс, успевшие за время
   // хэша, удаление останавливают.
   if (!(await erase(env, account, " AND hash = ?2", [account.hash]))) return reply(409, { error: "stale" });
-  later(ctx, letter(env, url, { to: account.email, kind: "deleted", lang: account.lang, link: null }));
+  later(ctx, letter(env, url, now, { to: account.email, kind: "deleted", lang: account.lang, link: null }));
   return reply(200, { deleted: true }, { "Set-Cookie": sessionCookie(null) });
 }
 
@@ -2907,7 +2952,7 @@ export async function accountChores(env, now) {
     // Попытка — до письма: ответ пропал или запись не прошла — следующая
     // сверка его не повторит.
     await env.ORDERS.prepare("UPDATE accounts SET warn_tried = ?2 WHERE id = ?1").bind(one.id, now).run();
-    if (await letter(env, null, { to: one.email, kind: "warn", lang: one.lang, link: accountLink(null, one.lang) })) {
+    if (await letter(env, null, now, { to: one.email, kind: "warn", lang: one.lang, link: accountLink(null, one.lang) })) {
       done.warned += (await env.ORDERS.prepare("UPDATE accounts SET warned = ?2 WHERE id = ?1 AND warned IS NULL")
         .bind(one.id, now).run()).meta.changes;
     }
@@ -2921,7 +2966,7 @@ export async function accountChores(env, now) {
     if (!removed) continue;
     done.removed += 1;
     // Письмо не ушло — остальные ждут следующей сверки.
-    if (!(await letter(env, null, { to: one.email, kind: "removed", lang: one.lang, link: null }))) break;
+    if (!(await letter(env, null, now, { to: one.email, kind: "removed", lang: one.lang, link: null }))) break;
   }
   return done;
 }
@@ -2939,19 +2984,22 @@ export async function accountChores(env, now) {
 // `key_held` — открывали, а сервер ключа не выдал (`keyHeld`); `no_receipt` —
 // а чека нет `RECEIPT_LATE_MS`; `stuck` — чек, который сервер больше не
 // отправляет; `till` — касса не работает ни для кого (`till`); `signups` —
-// регистрация закрыта до завтра (`full`). На заказ
+// регистрация закрыта до завтра (`full`); `mail` — сервис писем отказал письму
+// покупателя, и не из-за его адреса (`mailRefused`). На заказ
 // и повод письмо одно; отметка — таблица `notices` (миграция
 // `0006_notices.sql`), и ставит её та же инструкция, что выбирает повод: две
 // сверки разом одного письма не пошлют. Чек, отправленный заново рукой и снова
 // отвергнутый, — новый повод: отправка позже письма (`since`), — а «чека нет»
 // у такого считается от письма о «stuck». Сбой кассы — один повод на всех,
 // пока его видят хотя бы раз в `SELLER_PAUSE_MS`, и об отдельных заказах «чека
-// нет» тогда не пишется. О закрытой регистрации письмо — одно в сутки,
-// и только пока отметке меньше суток: вчерашняя закрытая — уже не новость.
+// нет» тогда не пишется. О закрытой регистрации и об отказах сервиса писем
+// письмо — одно в сутки, сколько бы раз ни отказали, и только пока отметке
+// меньше суток: вчерашнее — уже не новость.
 //
 // Что в письме — решение человека 2026-12-23: начало номера заказа, день,
 // сумма, повод, слова банка или VCR и что делать. Целого номера (он — доступ
-// к ключу), ключа, данных карты и почты покупателя нет. Язык — русский: письмо
+// к ключу), ключа, данных карты и почты покупателя нет, а у отказа сервиса
+// писем — только числа его ответа и что они значат. Язык — русский: письмо
 // читает только продавец, поэтому слова здесь, а не в таблице строк. Что
 // делать по каждому поводу, с запросами к базе, —
 // `.claude/rules/features/deploy.md`, «Письма продавцу».
@@ -2977,7 +3025,7 @@ const MAX_SELLER_WORDS = 300;
 // Заказы, которым нужен человек, и касса: `since` — с какого момента повод;
 // письмо раньше него — о прошлом разе. `?1` — сейчас. Частей — пять, больше
 // D1 в одном `UNION` не берёт (`pitfalls/cloudflare.md`): поводы без заказа —
-// касса и закрытая регистрация — поэтому одной частью.
+// касса, закрытая регистрация и отказы сервиса писем — поэтому одной частью.
 const NEEDS = `WITH needs (id, order_id, reason, since) AS (
     SELECT id || ':' || state, id, state, changed FROM orders WHERE state IN ('mismatch', 'stale')
     UNION ALL
@@ -2993,7 +3041,7 @@ const NEEDS = `WITH needs (id, order_id, reason, since) AS (
       WHERE late <= ?1 - ${RECEIPT_LATE_MS}
         AND NOT EXISTS (SELECT 1 FROM notices WHERE id = 'till' AND seen > ?1 - ${SELLER_PAUSE_MS})
     UNION ALL
-    SELECT id, NULL, reason, since FROM notices WHERE (id = 'till' AND seen = ?1) OR (id = 'signups' AND since > ?1 - ${DAY_MS})
+    SELECT id, NULL, reason, since FROM notices WHERE (id = 'till' AND seen = ?1) OR (id IN ('signups', 'mail') AND since > ?1 - ${DAY_MS})
   )`;
 const UNTOLD = `FROM needs LEFT JOIN notices AS had ON had.id = needs.id
   WHERE (had.sent IS NULL OR had.sent < needs.since)`;
@@ -3025,6 +3073,28 @@ const TILL_FAILS = `INSERT INTO notices (id, reason, words, since, seen) VALUES 
 const SIGNUPS_FULL = `INSERT INTO notices (id, reason, since) VALUES ('signups', 'signups', ?1)
   ON CONFLICT (id) DO UPDATE SET since = excluded.since, tries = 0
   WHERE max(notices.since, coalesce(notices.sent, 0)) <= excluded.since - ${DAY_MS}`;
+// Отказ сервиса писем письму покупателя (`mailRefused`): повод новеет так же
+// (`since`), а числа ответа и момент — последнего отказа (`words`, `seen`):
+// починили одно, а отказывают уже другим — запрос инструкции покажет это сразу,
+// а не завтра (ревью 0.0.309).
+const DAY_OLD = `max(notices.since, coalesce(notices.sent, 0)) <= excluded.since - ${DAY_MS}`;
+const MAIL_REFUSED = `INSERT INTO notices (id, reason, words, since, seen) VALUES ('mail', 'mail', ?2, ?1, ?1)
+  ON CONFLICT (id) DO UPDATE SET words = excluded.words, seen = excluded.seen,
+    since = CASE WHEN ${DAY_OLD} THEN excluded.since ELSE since END, tries = CASE WHEN ${DAY_OLD} THEN 0 ELSE tries END`;
+
+/// Сервис писем отказал письму покупателя не из-за его адреса: отметить повод
+/// письма продавцу. `answer` — числа ответа, «403 10208», и только они: ни
+/// почты, ни её хэша, ни ссылки в отметке нет. У проверочной базы (`ACCOUNTS` =
+/// `test`: предпросмотры и локально) сверки нет, и письма слать некому. Сбой
+/// отметки письма не держит.
+async function mailRefused(env, now, answer) {
+  if (env.ACCOUNTS === ACCOUNTS_TEST) return;
+  try {
+    await env.ORDERS.prepare(MAIL_REFUSED).bind(now, answer).run();
+  } catch (error) {
+    console.error(`отказ сервиса писем ${answer} не отмечен: ${error?.name}`);
+  }
+}
 
 /// Состояние чека словами — почему его ещё нет.
 const RECEIPT_WAITS = {
@@ -3039,6 +3109,7 @@ const RECEIPT_WAITS = {
 const SELLER_ONCE = {
   till: "О сбое кассы письмо одно, пока он не кончится.",
   signups: "О закрытой регистрации письмо одно в сутки.",
+  mail: "Об отказах сервиса писем письмо одно в сутки, а последний отказ покажет запрос в инструкции.",
 };
 
 /// Чужие слова — одной строкой, не длиннее предела и без точки в конце: она
@@ -3047,8 +3118,8 @@ function oneLine(words) {
   return String(words).replace(/[\s\p{Cc}]+/gu, " ").slice(0, MAX_SELLER_WORDS).replace(/^ |[. ]+$/g, "");
 }
 
-/// Письмо продавцу о поводе `reason`: заказ `order` (у кассы и регистрации —
-/// `null`), `words`
+/// Письмо продавцу о поводе `reason`: заказ `order` (у кассы, регистрации
+/// и сервиса писем — `null`), `words`
 /// — причина, которой нет в заказе, `nth` — какое это письмо за сутки. Тема,
 /// текст и HTML — как у `letterWords`.
 export function sellerWords({ reason, words = null, nth = 1 }, order) {
@@ -3060,6 +3131,8 @@ export function sellerWords({ reason, words = null, nth = 1 }, order) {
     ...(order.receipt_error === null ? [] : [`Ответ VCR: ${oneLine(order.receipt_error)}.`]),
     ...(order.sale_id === null ? [] : [`Номер продажи у VCR: ${oneLine(order.sale_id)}.`]),
   ];
+  // Числа отказа сервиса писем: код HTTP и, если был, код сервиса.
+  const [status, code] = String(words ?? "").split(" ");
   const [subject, happened, codes, act] = {
     mismatch: () => ["оплата не сошлась",
       "Банк ответил об оплате, но не та сумма, валюта или номер заказа. Ключ и чек по этому заказу сервер не выдаст.", answered,
@@ -3086,6 +3159,13 @@ export function sellerWords({ reason, words = null, nth = 1 }, order) {
     signups: () => ["регистрация на сайте закрыта до завтра",
       `За сутки на сайте ${CONFIRMS_PER_DAY} раз попросили письмо «подтвердите почту». Это предел: новых учётных записей сайт сегодня не заводит и письма этого больше не шлёт, а страница предлагает прийти завтра. Купить ключ без учётной записи, войти и сменить пароль можно, как всегда.`, [],
       "Посмотрите, кто регистрировался (запрос — в инструкции). Есть заказы — это покупатели, и предел можно поднять. Почты подтверждены, а заказов нет — это может быть один человек со многими адресами: предел не поднимайте. Не подтверждены — выдуманные: удалятся через 7 дней сами, а места освобождаются через сутки. Поток не кончается — найдите в панели Cloudflare его IP и закройте или выключите учётную запись."],
+    mail: () => {
+      const [means, todo] = MAIL_REFUSALS[code] ?? MAIL_REFUSALS[status];
+      return ["сервис писем отказывает покупателям",
+        `Cloudflare не взял письмо покупателя: ответ ${status}${code === undefined ? "" : `, код ${code}`}. Адрес покупателя ни при чём, а страница уже сказала «отправлено». Без письма почту не подтвердить и забытый пароль не сменить; купить ключ без учётной записи можно, как всегда.`,
+        [`Что это значит. ${means}`],
+        `${todo} «Подтвердите почту» и ссылку на новый пароль сервер сам не повторит: покупатель попросит их снова на странице.`];
+    },
   }[reason]();
   const about = order === null ? [] : [`Заказ ${number} от ${yerevanDay(order.created).split("-").reverse().join(".")}, ${drams(order.amount)}.`];
   return laidOut("ru", `Kvartik: ${number === null ? "" : `заказ ${number}\u00a0— `}${subject}`, [
@@ -3118,7 +3198,7 @@ export async function tellSeller(env, now, trouble) {
   if (one === null) return 0;
   const order = one.about === null ? null : JSON.parse(one.about);
   const message = { to: SELLER_EMAIL, kind: `продавцу: ${one.reason}`, lang: "ru", link: null, words: sellerWords(one, order) };
-  if (!(await letter(env, null, message, 0))) return 0;
+  if (!(await letter(env, null, null, message, 0))) return 0;
   // Чек могли отправить заново уже после начала этой сверки (`since` позже
   // `now`): отметка — не раньше повода, иначе письмо о нём ушло бы второй раз.
   await db.prepare(TOLD).bind(one.id, Math.max(now, one.since ?? 0)).run();

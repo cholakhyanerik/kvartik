@@ -19,7 +19,9 @@
 // человек (`seller`, задача 180): поводы, повтор, предел, сбой кассы, и запросы
 // инструкции человеку из `.claude/rules/features/deploy.md`. И предел писем
 // «подтвердите почту» за сутки (`signups`, задача 179): двухсотое уходит,
-// двести первой просьбе — отказ, а сбросу пароля он не мешает.
+// двести первой просьбе — отказ, а сбросу пароля он не мешает. И отказы сервиса
+// писем письмам покупателей (`refusals`, задача 180): продавцу — одно письмо
+// в сутки, а отказ из-за адреса и отказ ему самому поводом не считаются.
 //
 //   node tools/deploy/orders/test.mjs [путь к _worker.js]
 //
@@ -3869,6 +3871,390 @@ export async function seller(checks, workerFile = path.join(REPO, "crates/app/pu
   }
 }
 
+// --- Сервис писем отказывает покупателям (задача 180, решение человека 2026-12-23) ---
+
+/// Отказ письму покупателя не из-за его адреса — 429, 401, 403, 404 и 409
+/// (docs Cloudflare, Email Service, «REST API», сверено 2026-12-23) — повод
+/// письма продавцу (`mail`): одно в сутки, с числами ответа, что они значат и
+/// что сделать, — а почты покупателя, её хэша, ссылки и токена нет ни в письме,
+/// ни в базе, ни в журнале. Отказ из-за адреса и сбой сервиса поводом не
+/// считаются, отказ письму самому продавцу — тоже. Сайт — свой домен
+/// с `ACCOUNTS` = `on`: у проверочной базы сверки нет. Часы — свои; сервис
+/// писем — подмена `fetch`: настоящих писем отсюда не уходит.
+export async function refusals(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-refusals-"));
+  const copy = path.join(work, "worker.mjs");
+  fs.copyFileSync(workerFile, copy);
+  const site = await import(pathToFileURL(copy).href);
+  const source = fs.readFileSync(workerFile, "utf8");
+  const PRIVACY = /const PRIVACY = "([\d-]+)"/.exec(source)[1];
+  const SELLER = /const SELLER_EMAIL = "([^"]+)"/.exec(source)[1];
+  const OWN = "https://kvartik.com";
+  const secrets = { EMAIL_ACCOUNT: "0123456789abcdef0123456789abcdef", EMAIL_TOKEN: "not-a-real-token" };
+  const SUBJECT = "Kvartik: сервис писем отказывает покупателям";
+  const PASSWORD = "отказы-пароль-1";
+  const [MIN, HOUR, DAY] = [60_000, 3600_000, 24 * 3600_000];
+  const native = globalThis.fetch;
+  const clock = Date.now;
+  const T = clock();
+  let now = T;
+  Date.now = () => now;
+  const said = { log: console.log, error: console.error };
+  const journal = [];
+  const bases = [];
+  const refuse = (status, code) => () => mailed(null, { status, success: false, code });
+  const taken = (one) => mailed({ delivered: [one.body.to] });
+  // Хэш пароля — один на все учётные записи проверок: он и стоит времени.
+  const { salt, hash, params } = await site.hashed(PASSWORD);
+  /// Своя база на каждую проверку. `buyers` и `shop` — ответ сервиса письму
+  /// покупателя и продавцу: функцией от запроса.
+  const place = async (names) => {
+    const { raw, d1: db } = await database(names);
+    bases.push(raw);
+    const at = { raw, db, buyers: taken, shop: taken, sent: [], env: { ORDERS: db, ACCOUNTS: "on", ...secrets }, cron: { ORDERS: db, ...secrets } };
+    const fetch = async (address, init) => {
+      if (!String(address).startsWith(MAIL)) throw new Error(`проверка пошла в сеть: ${address}`);
+      const one = { init, body: JSON.parse(init.body), at: now };
+      at.sent.push(one);
+      return (one.body.to === SELLER ? at.shop : at.buyers)(one);
+    };
+    const quiet = async (act) => {
+      globalThis.fetch = fetch;
+      console.log = (...words) => journal.push(words.join(" "));
+      console.error = console.log;
+      try { return await act(); } finally { Object.assign(console, said); globalThis.fetch = native; }
+    };
+    const after = [];
+    const ctx = { waitUntil: (promise) => after.push(promise) };
+    at.call = (name, body, { cookie = null, env = at.env } = {}) => quiet(async () => {
+      const response = await site.default.fetch(new Request(`${OWN}/api/account/${name}`, {
+        method: "POST", body: JSON.stringify(body),
+        headers: { "Sec-Fetch-Site": "same-origin", Origin: OWN, "Content-Type": "application/json", ...(cookie === null ? {} : { Cookie: `__Host-kv_session=${cookie}` }) },
+      }), env, ctx);
+      const got = { status: response.status, body: await response.text(), token: sessionOf(response) };
+      while (after.length > 0) await after.shift();
+      return got;
+    });
+    at.register = (email, options) => at.call("register", { email, password: PASSWORD, lang: "ru", privacy: PRIVACY }, options);
+    at.run = (env = at.cron) => quiet(() => site.reconcile(env, now));
+    at.told = () => at.sent.filter((one) => one.body.to === SELLER);
+    at.marks = () => raw.prepare("SELECT * FROM notices WHERE id = 'mail'").all();
+    /// Учётная запись, заведённая раньше, — с подтверждённой почтой или без.
+    at.known = (email, confirmed = true) => raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed)
+      VALUES (?1, ?2, ?3, ?4, ?5, 'ru', ?6, ?7, ?8)`).run(crypto.randomUUID().replaceAll("-", ""), email, hash, salt, params, PRIVACY, now, confirmed ? now : null);
+    at.reset = (email, options) => at.call("reset", { email, lang: "ru" }, options);
+    /// Просьба сброса мимо пределов частоты: прошлые забыты.
+    at.pester = (email) => {
+      raw.exec("DELETE FROM attempts; DELETE FROM letters");
+      return at.reset(email);
+    };
+    /// Через сколько часов шли письма продавцу — и те, что сервис не взял.
+    at.hours = () => at.told().map((one) => (one.at - T) / HOUR).join();
+    return at;
+  };
+  try {
+    // Каждый код таблицы сервиса — со своими словами; незнакомый код 403
+    // и ответ без кода — тоже письмо.
+    const codes = [
+      [429, 10004, ["дневная квота", "слишком много писем подряд", "ответ не говорит", "Request increase", "Одному человеку на многие адреса — не поднимайте: закройте его IP", "Как — в инструкции"]],
+      [401, 10101, ["Токен писем Cloudflare не принял", "EMAIL_TOKEN", "Re-run all jobs"]],
+      [401, 10103, ["Токен писем Cloudflare не принял"]],
+      [401, 10000, ["Токен писем Cloudflare не принял"]],
+      [403, 10102, ["нет права отправлять письма", "EMAIL_TOKEN"]],
+      [403, 10105, ["недоступен", "Plans"]],
+      [403, 10203, ["Отправка писем выключена"]],
+      [403, 10204, ["не настроен для отправки", "Configured"]],
+      [403, 10207, ["приостановил отправку", "в поддержку Cloudflare"]],
+      [403, 10208, ["только на подтверждённые адреса", "Workers Paid"]],
+      [403, 10999, ["Код сервиса незнакомый", "Error responses"]],
+      [403, null, ["Код сервиса незнакомый"]],
+      [404, 10000, ["не нашёл аккаунт", "EMAIL_ACCOUNT"]],
+      [409, 10206, ["ещё настраивается"]],
+    ];
+    const missed = [];
+    const meanings = new Map();
+    for (const [status, code, words] of codes) {
+      now = T;
+      const at = await place();
+      at.buyers = refuse(status, code);
+      at.known("buyer.refused@example.com");
+      const page = await at.reset("buyer.refused@example.com");
+      const early = at.told().length;
+      now += 5 * MIN;
+      const done = await at.run();
+      for (let i = 0; i < 6; i += 1) { now += HOUR; await at.run(); }
+      const told = at.told();
+      const { subject, text, html } = told[0]?.body ?? { subject: "", text: "", html: "" };
+      const numbers = `ответ ${status}${code === null ? "" : `, код ${code}`}.`;
+      meanings.set(`${status} ${code}`, /Что это значит\. ([^\n]+)/.exec(text)?.[1]);
+      const miss = [
+        [`страница ${page.status} ${page.body}`, page.status === 200 && page.body === `{"sent":true}`],
+        [`писем ${told.length}, до сверки ${early}`, told.length === 1 && early === 0 && done.told === 1],
+        ["тема", subject === SUBJECT],
+        ["числа ответа", text.includes(numbers) && html.includes(numbers)],
+        ["что значит и что сделать", words.every((one) => text.includes(one)) && text.includes("Что сделать. ") && text.includes("«Письма продавцу»") && text.includes("одно в сутки")],
+        ["лишнее", !/undefined|null|NaN|http|@/.test(`${subject}${text}`)],
+      ].filter(([, ok]) => !ok).map(([what]) => what);
+      if (miss.length > 0) missed.push(`${status} ${code}: ${miss.join("; ")} — ${text.slice(0, 400)}`);
+    }
+    checks.check("сервис писем отказывает: 429, 401, 403, 404 и 409 письму покупателя — одно письмо продавцу, с числами ответа, что они значат и что сделать; страница отвечает то же, что всегда",
+      missed.length === 0 && codes.length === 14, missed.join(" | "));
+    const own = ["429 10004", "401 10101", "403 10102", "403 10105", "403 10203", "403 10204", "403 10207", "403 10208", "403 null", "404 10000", "409 10206"].map((one) => meanings.get(one));
+    checks.check("сервис писем отказывает: у каждого кода свой смысл, а у 429 письмо не говорит, что кончилась квота, — ответ этого не доказывает",
+      new Set(own).size === own.length && own.every((one) => typeof one === "string")
+        && !/квота (кончилась|исчерпана|выбрана)|кончилась квота/.test(meanings.get("429 10004") ?? "квота кончилась"), JSON.stringify([...meanings]));
+
+    // Отказ из-за адреса — 400, список отказов, «почты не принимает» — и сбой
+    // сервиса: ни письма, ни отметки.
+    now = T;
+    const calm = await place();
+    const quietly = [
+      ["400, адрес в списке отказов", refuse(400, 10205)], ["400, письмо не разобрано", refuse(400, 10202)],
+      ["200, адрес почты не принимает", (one) => mailed({ permanent_bounces: [one.body.to] })],
+      ["200, адрес в списке отказов", (one) => mailed({ suppressed_recipients: [one.body.to] })],
+      ["200 без адресов", () => mailed()], ["200, а success — нет", (one) => mailed({ delivered: [one.body.to] }, { success: false, code: 10208 })],
+      ["500", refuse(500, 10002)], ["503", refuse(503, 10100)], ["переадресация", () => new Response(null, { status: 307, headers: { Location: "https://evil.example/" } })],
+      ["сеть пропала", () => { throw new TypeError("fetch failed"); }],
+    ];
+    const loud = [];
+    for (const [index, [name, reply]] of quietly.entries()) {
+      calm.buyers = reply;
+      calm.known(`address${index}@example.com`);
+      await calm.reset(`address${index}@example.com`);
+      now += 5 * MIN;
+      await calm.run();
+      if (calm.marks().length > 0 || calm.told().length > 0) loud.push(name);
+    }
+    checks.check("сервис писем отказывает: из-за самого адреса (400, список отказов, «почты не принимает») и сбой сервиса — ни письма продавцу, ни отметки",
+      loud.length === 0 && calm.sent.length === quietly.length, `${loud.join(", ")} ${calm.sent.length}`);
+
+    // Каждое письмо покупателю, а не только «подтвердите».
+    const silent = [];
+    const each = async (name, act) => {
+      now = T;
+      const at = await place();
+      at.known("known@example.com");
+      at.buyers = refuse(403, 10208);
+      await act(at);
+      if (at.marks().length !== 1 || at.marks()[0].words !== "403 10208") silent.push(`${name}: ${JSON.stringify(at.marks())}`);
+    };
+    const stale = (at, seen, warned) => at.raw.prepare("UPDATE accounts SET seen = ?1, warned = ?2").run(now - seen * DAY, warned === null ? null : now - warned * DAY);
+    await each("подтвердите", (at) => at.register("new@example.com"));
+    await each("подтвердите снова", async (at) => {
+      at.raw.exec("UPDATE accounts SET confirmed = NULL");
+      await at.call("confirm/again", { email: "known@example.com", lang: "ru" });
+    });
+    await each("занятая, но не подтверждённая", async (at) => {
+      at.raw.exec("UPDATE accounts SET confirmed = NULL");
+      await at.register("known@example.com");
+    });
+    await each("уже есть", (at) => at.register("known@example.com"));
+    await each("сброс", (at) => at.reset("known@example.com"));
+    await each("удалена", async (at) => {
+      const { token } = await at.call("login", { email: "known@example.com", password: PASSWORD });
+      const gone = await at.call("delete", { password: PASSWORD }, { cookie: token });
+      if (gone.status !== 200) silent.push(`удаление ${gone.status}`);
+    });
+    await each("удалим через 30 дней", (at) => { stale(at, 1070, null); return at.run(); });
+    await each("удалена без входа", (at) => { stale(at, 1100, 31); return at.run(); });
+    checks.check("сервис писем отказывает: повод даёт каждое письмо покупателю — «подтвердите», «снова», «уже есть», сброс, «удалена», «удалим» и «удалена без входа»",
+      silent.length === 0, silent.join("; "));
+
+    // «Удалена» — с двумя заходами, и решает последний: ушла со второго или
+    // отвергнута из-за адреса — повода нет, и место на сутки не занято.
+    const twice = [];
+    for (const [name, second, words] of [["ушла", taken, ""], ["403", refuse(403, 10207), "403 10207"], ["400, адрес", refuse(400, 10205), ""]]) {
+      now = T;
+      const at = await place();
+      at.known("known@example.com");
+      const { token } = await at.call("login", { email: "known@example.com", password: PASSWORD });
+      at.buyers = (one) => (at.sent.length === 1 ? refuse(429, 10004)() : second(one));
+      await at.call("delete", { password: PASSWORD }, { cookie: token });
+      const marked = at.marks().map((one) => one.words).join();
+      if (at.sent.length !== 2 || marked !== words) twice.push(`429, потом ${name}: заходов ${at.sent.length}, отметка «${marked}»`);
+    }
+    checks.check("сервис писем отказывает: у «удалена» с двумя заходами решает последний — ушла со второго или отвергнута из-за адреса — повода нет",
+      twice.length === 0, twice.join("; "));
+
+    // Одно письмо в сутки, сколько бы раз и чем бы ни отказали: сверка каждые
+    // полчаса, отказ — каждый час, и коды разные.
+    now = T;
+    const shop = await place();
+    shop.known("new@example.com");
+    const hours = async (from, to, refused = true) => {
+      for (now = from; now < to; now += 30 * MIN) {
+        if (refused && (now - from) % HOUR === 0) {
+          shop.buyers = refuse(...((now - from) % (2 * HOUR) === 0 ? [429, 10004] : [403, 10207]));
+          await shop.pester("new@example.com");
+        }
+        await shop.run();
+      }
+    };
+    await hours(T, T + DAY);
+    const day = shop.told().length;
+    const first = shop.told()[0]?.body.text ?? "";
+    await hours(T + DAY, T + 2 * DAY);
+    const next = shop.told().length;
+    await hours(T + 2 * DAY, T + 4 * DAY, false);
+    const rest = shop.told().length;
+    checks.check("сервис писем отказывает: одно письмо в сутки, сколько бы раз и чем бы ни отказали; на другой день — новое; не отказывает — и писем нет",
+      day === 1 && next === 2 && rest === 2 && first.includes("ответ 429, код 10004") && shop.marks().length === 1
+        && shop.sent.filter((one) => one.body.to !== SELLER).length === 48, `${day} ${next} ${rest} ${shop.sent.length}`);
+
+    // Сутки — от письма, а не от отказа: письмо ушло не сразу — и следующее
+    // не раньше чем через сутки после него.
+    now = T;
+    const late = await place();
+    late.known("known@example.com");
+    late.buyers = refuse(429, 10004);
+    late.shop = (one) => (now < T + HOUR ? refuse(503, 10100)() : taken(one));
+    for (; now < T + 30 * HOUR; now += 30 * MIN) {
+      if ((now - T) % HOUR === 0) await late.pester("known@example.com");
+      await late.run();
+    }
+    checks.check("сервис писем отказывает: письмо продавцу ушло не с первого раза — следующее не раньше чем через сутки после него",
+      late.hours() === "0,1,25", late.hours());
+
+    // Второго письма за сутки нет, но отказ другим кодом виден запросом
+    // инструкции сразу: чинить надо уже другое, а починенное больше не новеет.
+    now = T;
+    const fixed = await place();
+    fixed.known("known@example.com");
+    const asked = manual("Отказы сервиса писем");
+    const at = (moment) => new Date(moment + 4 * HOUR).toISOString().slice(0, 16).replace("T", " ");
+    const steps = [];
+    for (const [after, reply] of [[0, refuse(401, 10101)], [3 * HOUR, refuse(403, 10102)], [5 * HOUR, taken]]) {
+      now = T + after;
+      fixed.buyers = reply;
+      await fixed.pester("known@example.com");
+      now += 5 * MIN;
+      await fixed.run();
+      steps.push(fixed.raw.prepare(asked).all().map((one) => Object.values(one).join(" ")).join());
+    }
+    checks.check("инструкция человеку (deploy.md): «Отказы сервиса писем» — последний отказ и его время, а письмо за сутки одно; починили — время больше не меняется",
+      steps.join("; ") === [`401 10101 ${at(T)} ${at(T)} 1`, `403 10102 ${at(T + 3 * HOUR)} ${at(T)} 1`, `403 10102 ${at(T + 3 * HOUR)} ${at(T)} 1`].join("; ")
+        && fixed.told().length === 1, `${steps.join("; ")} ${fixed.told().length}`);
+
+    // Кому шли письма: один человек со многими адресами и покупатели — разными
+    // строками, и ни одной почты в ответе. Покупатель — у кого заказ оплачен:
+    // неоплаченный заведёт кто угодно (ревью 0.0.309).
+    now = clock();
+    const quota = await place();
+    const mails = (email, times, bought = null, confirmed = true) => {
+      quota.known(email, confirmed);
+      const { id } = quota.raw.prepare("SELECT id FROM accounts WHERE email = ?1").get(email);
+      for (let i = 0; i < times; i += 1) quota.raw.prepare("INSERT INTO letters (account, kind, at) VALUES (?1, 'reset', ?2)").run(id, now - i * MIN);
+      if (bought === null) return;
+      const order = crypto.randomUUID().replaceAll("-", "");
+      quota.raw.prepare(`INSERT INTO orders (id, created, changed, tin, plan, amount, lang, terms, gateway, state)
+        VALUES (?1, ?2, ?2, '${TIN}', 'standard', 2400000, 'ru', '${TERMS}', 'epg.example', ?3)`).run(order, now, bought);
+      quota.raw.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)").run(order, id, now);
+    };
+    for (let i = 1; i <= 6; i += 1) mails(`one+${i}@crowd.example`, 5, "registered");
+    mails("one@crowd.example", 1);
+    for (const [name, bought, confirmed] of [["ani", "paid", true], ["bob", "paid", true], ["eva", null, false]]) mails(`${name}@buyers.example`, 1, bought, confirmed);
+    quota.raw.prepare("UPDATE letters SET at = ?1 WHERE rowid = 1").run(now - 2 * DAY);
+    const spent = quota.raw.prepare(manual("Письма за сутки")).all().map((one) => Object.values(one).join(" ")).join("; ");
+    const came = quota.raw.prepare(manual("Регистрации за сутки")).all().map((one) => Object.values(one).join(" ")).join("; ");
+    checks.check("инструкция человеку (deploy.md): «Письма за сутки» отличает одного человека со многими адресами от покупателей, неоплаченный заказ покупателем не делает — и в «Регистрациях за сутки», — а почт не называет",
+      spent === "crowd.example 30 7 7 1 0; buyers.example 3 3 2 3 2" && came === "crowd.example 7 7 0; buyers.example 3 2 2", `${spent} | ${came}`);
+
+    // Отказ письму самому продавцу поводом не считается: ни о заказе, ни об
+    // отказах — иначе письмо звало бы само себя.
+    now = T;
+    const deaf = await place();
+    deaf.shop = refuse(403, 10207);
+    deaf.raw.prepare(`INSERT INTO orders (id, created, changed, tin, plan, amount, lang, terms, gateway, state, paid, license, receipt)
+      VALUES ('${"a".repeat(32)}', ?1, ?1, '${TIN}', 'standard', 2400000, 'ru', '${TERMS}', 'epg.example', 'paid', ?1, 'AEADW', 'stuck')`).run(T - HOUR);
+    for (; now < T + 2 * HOUR; now += 5 * MIN) await deaf.run();
+    const alone = deaf.raw.prepare("SELECT id FROM notices").all().map((one) => one.id).join();
+    // Отказывают покупателям — каждый час, — и продавцу письмо не уходит тоже:
+    // токен не работает. Повторы всё реже, повод от них не новеет, а через сутки —
+    // ни одного. Новый отказ на четвёртые сутки начинает счёт заново.
+    now = T;
+    const dead = await place();
+    dead.buyers = refuse(401, 10101);
+    dead.shop = refuse(401, 10101);
+    dead.known("buyer.dead@example.com");
+    for (; now < T + 3 * DAY; now += 30 * MIN) {
+      if (now < T + DAY && (now - T) % HOUR === 0) await dead.pester("buyer.dead@example.com");
+      await dead.run();
+    }
+    const since = dead.marks()[0]?.since;
+    await dead.pester("buyer.dead@example.com");
+    for (; now < T + 5 * DAY; now += 30 * MIN) await dead.run();
+    checks.check("сервис писем отказывает: отказ письму самому продавцу — не повод: о заказе он второго письма не зовёт, а повод от повторов не новеет",
+      alone === `${"a".repeat(32)}:stuck` && deaf.told().length === 2 && dead.hours() === "0,1,3,7,15,23,72,73,75,79,87,95" && since === T, `${alone} ${deaf.told().length} ${dead.hours()}`);
+    // Письма нет, а повод виден запросом инструкции — и строкой журнала.
+    const listed = dead.raw.prepare(manual("Отказы сервиса писем")).all();
+    const line = journal.filter((one) => one === "письмо «продавцу: mail» не отправлено: сервис ответил 401, код 10101").length;
+    checks.check("инструкция человеку (deploy.md): токен не работает, и письма нет — «Отказы сервиса писем» показывает числа ответа, а журнал — строку",
+      listed.length === 1 && listed[0].answer === "401 10101" && listed[0].told === 0 && listed[0].first === at(T + 3 * DAY) && line === 12, `${JSON.stringify(listed)} ${line}`);
+
+    // Двое разом — один повод, и две сверки разом — одно письмо. А отметка
+    // ложится до конца работы после ответа: рантайм ждёт только её обещание.
+    now = T;
+    const pair = await place();
+    pair.buyers = refuse(429, 10004);
+    const plain = pair.db.prepare;
+    const slow = (sql) => {
+      const statement = plain(sql);
+      if (!sql.includes("'mail', 'mail'")) return statement;
+      return { bind: (...args) => ({ run: async () => { await new Promise((done) => setTimeout(done, 30)); return statement.bind(...args).run(); } }) };
+    };
+    pair.env.ORDERS = { ...pair.db, prepare: slow };
+    for (const email of ["one@example.com", "two@example.com", "three@example.com"]) pair.known(email);
+    await pair.reset("one@example.com");
+    const marked = pair.marks().length;
+    await Promise.all([pair.reset("two@example.com"), pair.reset("three@example.com")]);
+    now += 5 * MIN;
+    const both = await Promise.all([pair.run(), pair.run()]);
+    checks.check("сервис писем отказывает: отметка ложится, пока работа после ответа идёт; двое разом — один повод, две сверки разом — одно письмо",
+      marked === 1 && pair.marks().length === 1 && pair.told().length === 1 && both.map((one) => one.told).sort().join() === "0,1", `${marked} ${pair.told().length} ${JSON.stringify(both)}`);
+
+    // Отметить не вышло — страница, ссылка прошлого письма и сверка целы.
+    now = T;
+    const bare = await place(migrations().filter((name) => !name.startsWith("0006_")));
+    bare.known("known@example.com");
+    await bare.reset("known@example.com");
+    const link = /#reset=([A-Za-z0-9_-]{43})/.exec(bare.sent.at(-1).body.text)[1];
+    now += 2 * MIN;
+    bare.buyers = refuse(429, 10004);
+    const again = await bare.reset("known@example.com");
+    const works = await bare.call("reset/confirm", { token: link, password: "отказы-пароль-2" });
+    checks.check("сервис писем отказывает: отметить не вышло — страница отвечает то же, ссылка прошлого письма действует, в журнале — строка",
+      again.status === 200 && again.body === `{"sent":true}` && works.status === 200
+        && journal.some((one) => /^отказ сервиса писем 429 10004 не отмечен: \w+$/.test(one)), `${again.status} ${works.status} ${journal.slice(-3).join(" | ")}`);
+
+    // У проверочной базы сверки нет: отметка там копилась бы ни для кого.
+    now = T;
+    const preview = await place();
+    preview.buyers = refuse(403, 10208);
+    preview.known("preview@example.com");
+    const seen = await preview.reset("preview@example.com", { env: { ...preview.env, ACCOUNTS: "test" } });
+    checks.check("сервис писем отказывает: на предпросмотре и локально (ACCOUNTS = test) отметки нет", seen.status === 200 && preview.sent.length === 1 && preview.marks().length === 0);
+
+    // Ни почты покупателя, ни её хэша, ни ссылки, ни токена — ни в письме
+    // продавцу, ни в отметках, ни в журнале.
+    const everywhere = bases.map((raw) => {
+      try { return JSON.stringify(raw.prepare("SELECT * FROM notices").all()); } catch { return ""; }
+    }).join("");
+    const letters = [shop, deaf, dead, pair].flatMap((at) => at.told()).map((one) => JSON.stringify(one.body).replaceAll(SELLER, "").replaceAll("no-reply@kvartik.com", "")).join("");
+    const emails = ["buyer.refused@example.com", "buyer.dead@example.com", "known@example.com", "new@example.com", "one@example.com", "two@example.com", "three@example.com"];
+    const secret = [...emails, ...emails.map((one) => createHash("sha256").update(one).digest("hex")), "#confirm", "#reset", secrets.EMAIL_TOKEN, secrets.EMAIL_ACCOUNT, "example.com"];
+    const leaks = [["письмо", letters], ["база", everywhere], ["журнал", journal.join("\n")]]
+      .flatMap(([where, text]) => secret.filter((one) => text.includes(one)).map((one) => `${where}: ${one}`));
+    checks.check("сервис писем отказывает: ни почты покупателя, ни её хэша, ни ссылки, ни токена — ни в письме продавцу, ни в базе отметок, ни в журнале",
+      leaks.length === 0 && letters.length > 0 && everywhere.includes("403 10208") && journal.length > 0, leaks.slice(0, 5).join("; "));
+  } finally {
+    Date.now = clock;
+    Object.assign(console, said);
+    globalThis.fetch = native;
+    for (const raw of bases) raw.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
 // Сам по себе: `node tools/deploy/orders/test.mjs [путь к _worker.js]`.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const results = [];
@@ -3887,6 +4273,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   await letters(checks, file);
   await signups(checks, file);
   await seller(checks, file);
+  await refusals(checks, file);
   const failed = results.filter((ok) => !ok).length;
   console.log(`итог: ${results.length - failed} из ${results.length}`);
   process.exit(failed === 0 ? 0 : 1);

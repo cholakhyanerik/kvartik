@@ -125,7 +125,9 @@ impl Legal {
 }
 
 /// Прежние редакции условий лицензии (`Legal::earlier`), от новой к старой:
-/// от 28.11.2026 — до редакции от 01.12.2026 (задача 135, три документа
+/// от 01.12.2026 — до редакции от 24.12.2026 (задачи 90 и 179: оплата картой,
+/// на кого чек и необязательная учётная запись покупателя — п. 2, отмена
+/// заказа — п. 6, продление — п. 4.1); от 28.11.2026 — до редакции от 01.12.2026 (задача 135, три документа
 /// в каждой базе ИП без ключа, п. 3 и 4.4); от 21.11.2026 — до редакции от
 /// 28.11.2026 (задача 33, ключ бесплатно,
 /// на больший срок или с большим числом мест по решению продавца — участникам
@@ -140,7 +142,8 @@ impl Legal {
 /// 13.11.2026 — до редакции от 15.11.2026 (задача 99, пробный период с
 /// первого дня данных, п. 3); от 09.11.2026 — первая, до редакции от
 /// 13.11.2026 (задача 93, продление заранее, п. 4.1).
-const TERMS_EARLIER: [Date; 8] = [
+const TERMS_EARLIER: [Date; 9] = [
+    Date::new(2026, 12, 1).expect("1 декабря 2026 года в календаре есть"),
     Date::new(2026, 11, 28).expect("28 ноября 2026 года в календаре есть"),
     Date::new(2026, 11, 21).expect("21 ноября 2026 года в календаре есть"),
     Date::new(2026, 11, 20).expect("20 ноября 2026 года в календаре есть"),
@@ -152,7 +155,9 @@ const TERMS_EARLIER: [Date; 8] = [
 ];
 
 /// Прежние редакции политики конфиденциальности (`Legal::earlier`), от новой
-/// к старой: от 21.11.2026 — до редакции от 22.11.2026 (задача 115: абзац
+/// к старой: от 22.11.2026 — до редакции от 24.12.2026 (задачи 90, 148 и 179:
+/// заказ картой и чек — п. 5, данные работников — п. 2, учётная запись на
+/// сайте — новый п. 6); от 21.11.2026 — до редакции от 22.11.2026 (задача 115: абзац
 /// п. 5 о письмах с отзывами, вопросами и предложениями — их зовёт страница
 /// «Отзывы и предложения»; утверждена 2026-11-21, а днём — 22.11.2026: на
 /// день — одна редакция, и адрес прежней — её день); от 20.11.2026 — до
@@ -162,9 +167,10 @@ const TERMS_EARLIER: [Date; 8] = [
 /// ИИ-помощнику уходит выбранному человеком поставщику, «Коротко» и п. 2);
 /// от 09.11.2026 — первая, до редакции от 18.11.2026 (задача 106: ՀՎՀՀ уходит
 /// на сервер сайта ради пробного периода, п. 2). Своё место у прежней — по тому
-/// же обещанию, что у условий (п. 11 условий, п. 7 политики): человек вправе
+/// же обещанию, что у условий (п. 11 условий, «Изменения» политики): человек вправе
 /// прочесть, на что соглашался.
-const PRIVACY_EARLIER: [Date; 4] = [
+const PRIVACY_EARLIER: [Date; 5] = [
+    Date::new(2026, 11, 22).expect("22 ноября 2026 года в календаре есть"),
     Date::new(2026, 11, 21).expect("21 ноября 2026 года в календаре есть"),
     Date::new(2026, 11, 20).expect("20 ноября 2026 года в календаре есть"),
     Date::new(2026, 11, 18).expect("18 ноября 2026 года в календаре есть"),
@@ -646,50 +652,58 @@ mod tests {
         }
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[0]),
-            "/ru/terms/2026-11-28/"
+            "/ru/terms/2026-12-01/"
         );
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[1]),
-            "/ru/terms/2026-11-21/"
+            "/ru/terms/2026-11-28/"
         );
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[2]),
-            "/ru/terms/2026-11-20/"
+            "/ru/terms/2026-11-21/"
         );
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[3]),
-            "/ru/terms/2026-11-18/"
+            "/ru/terms/2026-11-20/"
         );
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[4]),
-            "/ru/terms/2026-11-17/"
+            "/ru/terms/2026-11-18/"
         );
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[5]),
-            "/ru/terms/2026-11-15/"
+            "/ru/terms/2026-11-17/"
         );
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[6]),
-            "/ru/terms/2026-11-13/"
+            "/ru/terms/2026-11-15/"
         );
         assert_eq!(
             Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[7]),
+            "/ru/terms/2026-11-13/"
+        );
+        assert_eq!(
+            Legal::Terms.earlier_path(Lang::Ru, Legal::Terms.earlier()[8]),
             "/ru/terms/2026-11-09/"
         );
         assert_eq!(
             Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[0]),
-            "/privacy/2026-11-21/"
+            "/privacy/2026-11-22/"
         );
         assert_eq!(
             Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[1]),
-            "/privacy/2026-11-20/"
+            "/privacy/2026-11-21/"
         );
         assert_eq!(
             Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[2]),
-            "/privacy/2026-11-18/"
+            "/privacy/2026-11-20/"
         );
         assert_eq!(
             Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[3]),
+            "/privacy/2026-11-18/"
+        );
+        assert_eq!(
+            Legal::Privacy.earlier_path(Lang::Am, Legal::Privacy.earlier()[4]),
             "/privacy/2026-11-09/"
         );
         assert!(wrong.is_empty(), "{wrong:#?}");

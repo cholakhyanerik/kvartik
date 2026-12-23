@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.309",
+      "date": "2026-12-24",
+      "hy": [
+        "Հրապարակվել են լիցենզիայի պայմանների և գաղտնիության և անձնական տվյալների մշակման քաղաքականության նոր խմբագրությունները՝ 24.12.2026 ամսաթվով։ Դրանք բացվում են «Ծրագրի մասին» էջից, նախորդները մնում են կայքում, իսկ ավելի վաղ գնված բանալին գործում է վճարման օրվա պայմաններով։",
+        "Նոր տեքստերում նկարագրված են բանալու վճարումը քարտով և կտրոնը, պատվերի չեղարկումն ու գումարի վերադարձը և կայքում գնորդի ոչ պարտադիր օգտահաշիվը։ Ծրագրի տվյալները, ինչպես և նախկինում, մնում են ձեր սարքում։"
+      ],
+      "ru": [
+        "Вышли новые редакции условий лицензии и политики конфиденциальности и обработки персональных данных — от 24.12.2026. Они открываются из «О программе», прежние остаются на сайте, а ключ, купленный раньше, действует на условиях дня оплаты.",
+        "В новых текстах описаны оплата ключа картой и чек, отмена заказа и возврат денег и необязательная учётная запись покупателя на сайте. Данные программы, как и прежде, остаются на вашем устройстве."
+      ],
+      "en": [
+        "The license terms and the privacy and personal data processing policy have new editions, dated December 24, 2026. They open from “About”, the previous ones stay on the site, and a key bought earlier is governed by the terms of its payment day.",
+        "The new texts describe paying for a key by card and the receipt, order cancellation and refunds, and the optional buyer account on the site. The app’s data stays on your device, as before."
+      ]
+    },
+    {
       "version": "0.0.308",
       "date": "2026-12-23",
       "hy": [
@@ -257,19 +273,6 @@
       ],
       "en": [
         "This version changes the kvartik.com site: the site icon for search engines and browser tabs now shows the new Kvartik mark. Nothing has changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.289",
-      "date": "2026-12-15",
-      "hy": [
-        "ԿԲ փոխարժեքը հուշման մեջ գալիս է առանց էջը վերբեռնելու նաև այնտեղ, որտեղ ծրագիրը դեռ տեղադրվում է առանց ցանցի աշխատելու համար, օրինակ՝ Instagram-ի ներկառուցված դիտարկիչում։"
-      ],
-      "ru": [
-        "Курс ЦБ в подсказке приходит без перезагрузки страницы и там, где программа ещё ставится для работы без сети, например во встроенном браузере Instagram."
-      ],
-      "en": [
-        "The CBA rate hint now arrives without reloading the page even where the app is still being set up to work offline, for example in Instagram’s built-in browser."
       ]
     }
   ]
