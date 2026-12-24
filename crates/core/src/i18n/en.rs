@@ -1484,8 +1484,8 @@ macro_rules! en {
     (LandingDataBackupText) => { "A file with all your data, encrypted with your password. Later backups need no password: the app asks for it once every {}, and after {} without a backup it reminds you." };
     (LandingDataCloud) => { "Your cloud folder" };
     (LandingDataCloudText) => { "In Chrome and Edge on a computer, you can choose a OneDrive, Google Drive or Dropbox folder, and after changes the backup goes there on its own. In other browsers, the backup file goes wherever you save it." };
-    (LandingDataLeaves) => { "Your data doesn't leave your device, except questions to the AI assistant: your browser sends them straight to the AI provider you chose, with your key." };
-    (LandingDataOrder) => { "When you buy a key by card, you send the site the TIN (ՀՎՀՀ) and the plan of the order yourself: the order has no data from the app except the key you are renewing, if you entered it. An account on the site, if you create one, keeps your email, a hash of your password and your orders, also without data from the app." };
+    (LandingDataLeaves) => { "The app's data doesn't leave your device, except questions to the AI assistant: your browser sends them straight to the AI provider you chose, with your key." };
+    (LandingDataOrder) => { "When you buy a key by card, you yourself send the site the TIN (ՀՎՀՀ), the plan and who the receipt is for: the order has no data from the app except the key you are renewing, if you entered it. An account on the site, if you create one, keeps your email, a hash of your password and your orders, without other data from the app." };
     (LandingDataSource) => { "The source code can be {}: check that your data stays on your device." };
     (LandingDataSourceLink) => { "read on GitHub" };
     (LandingFaqWhere) => { "Where is my data stored?" };
@@ -1703,7 +1703,7 @@ macro_rules! en {
 
     (BuyLink) => { "Buy" };
     (BuyTitle) => { "Buy Kvartik" };
-    (BuyDescription) => { "Kvartik keys for a year: “{}” for one IE, {}; “{}” for {} IEs, {}. Pay by bank transfer, get the key within a business day." };
+    (BuyDescription) => { "Kvartik keys for a year: “{}” for one IE, {}; “{}” for {} IEs, {}. If you pay by bank transfer, the key arrives within a business day." };
     (BuyPlan) => { "“{}” key for a year" };
     (BuyPlanText) => { "Every feature of the app for one individual entrepreneur: the key is issued to their TIN (ՀՎՀՀ) and works on any number of their devices. The term is one year, paid up front for the whole term." };
     (BuyPlanProText) => { "For a bookkeeper: {} entrepreneurs in one app, {} per entrepreneur. The key is issued to your TIN (ՀՎՀՀ), and seats go to the entrepreneurs on the “{}” list in the order they were added; one with their own “{}” key takes no seat. The term is one year, paid up front for the whole term." };
@@ -1734,7 +1734,7 @@ macro_rules! en {
     (BuyFaqWithout) => { "What happens without a key?" };
     (BuyFaqOffice) => { "I have several IEs" };
     (BuyFaqRenew) => { "When should I renew?" };
-    (BuyFaqRenewWhen) => { "Whenever it suits you: the key arrives within a business day after payment." };
+    (BuyFaqRenewWhen) => { "Whenever it suits you: if you pay by bank transfer, the key arrives within a business day." };
     (BuyOnly) => { "Kvartik is sold only to individual entrepreneurs and organizations and only for their business." };
     (BuyCardNow) => { "The key is digital, with no physical delivery: after you pay by card, the bank’s page brings you back here, the key appears at once, and the receipt link follows." };
     (BuyFormTin) => { "TIN (ՀՎՀՀ) the key is issued to" };
@@ -2008,6 +2008,7 @@ macro_rules! en {
     (BuyKeyByMail) => { "by email within a business day" };
     (BuyFormConsent) => { "Consent" };
     (BuyMineEmpty) => { "No orders yet. After payment the order and the key appear here." };
+    (CheckAddressNotice) => { "This is a test address: payments here are not real. Do not enter a real card." };
     (GuideStepsOne) => { "{}\u{A0}step" };
     (GuideStepsFew) => { "{}\u{A0}steps" };
     (GuideStepsMany) => { "{}\u{A0}steps" };

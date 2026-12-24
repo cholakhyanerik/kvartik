@@ -109,6 +109,7 @@ use kvartik_core::tax::{calendar, deadlines, example, rules, turnover};
 use super::{digest, legal};
 
 mod account;
+mod check_address;
 
 /// Происхождение сайта — навсегда (CLAUDE.md, Архитектура). Канонические
 /// адреса страниц, карта сайта и подписка на календарь — с ним, а не
@@ -983,7 +984,10 @@ fn page_file(path: &str) -> String {
 /// Рядом, в свою папку `accounts`, — накладка с учётной записью покупателя
 /// (задача 179, `account.rs`): те же страницы с «Войти» и страница
 /// `/account/`. В самом сайте о ней нет ничего — на него накладку кладёт
-/// выкладка, когда учётная запись включена.
+/// выкладка, когда учётная запись включена. И в папку `check` — строка «это
+/// адрес проверки» (`check_address.rs`): её выкладка кладёт только
+/// предпросмотрам.
+#[allow(clippy::too_many_arguments)]
 pub fn write(
     staging: &Path,
     site: &Path,
@@ -992,6 +996,7 @@ pub fn write(
     app: &str,
     calc: &Calc,
     accounts: &Path,
+    check: &Path,
 ) -> Result<String, String> {
     let read = |path: &Path| {
         fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
@@ -1115,6 +1120,7 @@ pub fn write(
         &marks,
         &privacy_day,
     )?;
+    let notices = check_address::file(&files, &overlay)?;
     files.push(("robots.txt".to_owned(), robots()));
     files.push(("sitemap.xml".to_owned(), sitemap(checked)));
     files.push((format!("{INDEXNOW_KEY}.txt"), INDEXNOW_KEY.to_owned()));
@@ -1138,16 +1144,19 @@ pub fn write(
     ) {
         put_file(&staging.join(name), bytes)?;
     }
-    // Папка накладки — только её: прежняя сборка в ней — стереть, иначе
-    // выкладка увезла бы и прежние файлы.
-    if accounts.exists() {
-        fs::remove_dir_all(accounts).map_err(|error| format!("{}: {error}", accounts.display()))?;
+    // Папки накладки и строки адреса проверки — только их: прежняя сборка
+    // в них — стереть, иначе выкладка увезла бы и прежние файлы.
+    for folder in [accounts, check] {
+        if folder.exists() {
+            fs::remove_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        }
     }
     for (name, text) in &overlay {
         put_file(&accounts.join(name), text.as_bytes())?;
     }
+    put_file(&check.join(check_address::FILE), notices.as_bytes())?;
     Ok(format!(
-        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, для бухгалтеров {}, о налоге {}, «не найдено» {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}, накладка учётной записи: {} файлов в {}",
+        "лендинг: страниц {}, «Купить» {}, заказа {}, отзывов {}, для бухгалтеров {}, о налоге {}, «не найдено» {}, руководств {guides}, юридических текстов {}, снимков и роликов {pictures}, логотипов {}, накладка учётной записи: {} файлов в {}, строка адреса проверки в {}",
         Lang::ALL.len(),
         Lang::ALL.len(),
         Lang::ALL.len(),
@@ -1158,7 +1167,8 @@ pub fn write(
         editions * Lang::ALL.len(),
         MARKS.len(),
         overlay.len(),
-        accounts.display()
+        accounts.display(),
+        check.display()
     ))
 }
 
@@ -10163,6 +10173,7 @@ mod tests {
             "/app/",
             &CALC,
             &at("accounts"),
+            &at("check"),
         )
     }
 
@@ -10187,6 +10198,35 @@ mod tests {
         }
         out.sort();
         out
+    }
+
+    /// Рабочий день на ключ «Купить» обещает только при оплате переводом
+    /// (с 0.0.311): картой ключ приходит сразу, и описание страницы и ответ
+    /// «Когда продлевать?» стали бы неправдой в день, когда откроется оплата
+    /// картой. Перевод назван в том же предложении, что и день.
+    #[test]
+    fn a_key_in_a_business_day_is_promised_for_the_transfer_only() {
+        let mut wrong = Vec::new();
+        for (lang, day, transfer) in [
+            (Lang::Ru, "рабочего дня", "переводом"),
+            (Lang::Am, "աշխատանքային օրվա", "փոխանցումով"),
+            (Lang::En, "business day", "bank transfer"),
+        ] {
+            for (name, key) in [
+                ("описание «Купить»", Key::BuyDescription),
+                ("«Когда продлевать?»", Key::BuyFaqRenewWhen),
+            ] {
+                let text = t(lang, key).to_lowercase();
+                let promise: Vec<&str> = text
+                    .split(['.', '։'])
+                    .filter(|sentence| sentence.contains(day))
+                    .collect();
+                if promise.len() != 1 || !promise[0].contains(transfer) {
+                    wrong.push(format!("{lang:?}, {name}: {promise:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// Лендинг ложится в корень сборки: три страницы, три «Купить», три

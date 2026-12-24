@@ -135,7 +135,7 @@ check_landing() {
     | sed 's|^\./||; s|index\.html$||' | sort)"
   [ -n "$earlier" ] || fail "в сборке нет прежних редакций условий (terms/<день>/)"
   # shellcheck disable=SC2086 # адреса без пробелов: делить их по строкам и нужно
-  for path in "" ru/ en/ buy/ ru/buy/ en/buy/ feedback/ ru/feedback/ en/feedback/ accountants/ ru/accountants/ en/accountants/ tax/ ru/tax/ en/tax/ deadlines/ ru/deadlines/ en/deadlines/ health-insurance/ ru/health-insurance/ en/health-insurance/ file-turnover/ ru/file-turnover/ en/file-turnover/ pay-turnover/ ru/pay-turnover/ en/pay-turnover/ settlement-document/ ru/settlement-document/ en/settlement-document/ terms/ ru/terms/ en/terms/ privacy/ ru/privacy/ en/privacy/ $earlier; do
+  for path in "" ru/ en/ buy/ ru/buy/ en/buy/ feedback/ ru/feedback/ en/feedback/ accountants/ ru/accountants/ en/accountants/ tax/ ru/tax/ en/tax/ deadlines/ ru/deadlines/ en/deadlines/ health-insurance/ ru/health-insurance/ en/health-insurance/ file-turnover/ ru/file-turnover/ en/file-turnover/ pay-turnover/ ru/pay-turnover/ en/pay-turnover/ settlement-document/ ru/settlement-document/ en/settlement-document/ terms/ ru/terms/ en/terms/ privacy/ ru/privacy/ en/privacy/ buy/order/ ru/buy/order/ en/buy/order/ $earlier; do
     while :; do
       code="$(curl -sS --compressed -o "$work/landing" -D "$work/landing-head" -w '%{http_code}' \
         -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' "$site/$path" || true)"
@@ -391,6 +391,20 @@ check_account_pages() {
   fi
 }
 check_account_pages
+
+# Строка «это адрес проверки: оплата не настоящая» (решение человека
+# 2026-12-24): у предпросмотра — на «Купить» и странице заказа трёх языков, у
+# сайта всем — на своём домене и на адресе его выкладки (`PRODUCTION=1`) — ни
+# на одной странице. Живые страницы — байт в байт из папки сборки (выше,
+# `check_landing`), поэтому хватает самой папки. Кладёт строку выкладка
+# (`tools/deploy/check-address.mjs`).
+check_address() {
+  local count want=6
+  count="$( (grep -rl 'data-check-address' --include='*.html' "$dist" || true) | wc -l | tr -d ' ')"
+  if [ "$site" = "https://kvartik.com" ] || [ "${PRODUCTION:-}" = 1 ]; then want=0; fi
+  [ "$count" = "$want" ] || fail "строка адреса проверки — на страницах: $count, а ждали $want"
+}
+check_address
 
 # Тип по расширению — как его ждут браузер и service worker.
 expected_type() {

@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.311",
+      "date": "2026-12-24",
+      "hy": [
+        "Ծրագրում տեսանելի փոփոխություններ չկան։ Կայքում ավելի ճշգրիտ է ասված, որ սարքից դուրս չեն գալիս հենց ծրագրի տվյալները, և ինչ է պահում բանալու պատվերը, իսկ «Գնել» էջում մեկ աշխատանքային օրը վերաբերում է միայն փոխանցումով վճարմանը։"
+      ],
+      "ru": [
+        "Видимых изменений в программе нет. На сайте точнее сказано, что с устройства не уходят именно данные программы и что хранит заказ ключа, а на странице «Купить» рабочий день на ключ — только об оплате переводом."
+      ],
+      "en": [
+        "There are no visible changes in the app. The site now says more precisely that it is the app’s data that doesn’t leave your device and what a key order keeps, and on the “Buy” page the business day for the key is only about paying by bank transfer."
+      ]
+    },
+    {
       "version": "0.0.310",
       "date": "2026-12-24",
       "hy": [
@@ -260,19 +273,6 @@
       ],
       "en": [
         "If the app's data could not be read, the menu search now says so in words instead of showing “Loading…” forever."
-      ]
-    },
-    {
-      "version": "0.0.291",
-      "date": "2026-12-15",
-      "hy": [
-        "Որոնում ընտրացանկի վերևում՝ հաճախորդ, փաստաթղթի համար կամ գումար։ Ctrl K (Mac-ում՝ Cmd K)՝ անմիջապես դաշտ ցանկացած էկրանից, Esc՝ դուրս գալ դրանից։ Ընտրածը բացում է հաճախորդին, փաստաթուղթը կամ սևագիրը։"
-      ],
-      "ru": [
-        "Поиск сверху меню: клиент, номер документа или сумма. Ctrl K (на Mac — Cmd K) — сразу в поле с любого экрана, Esc — выйти из него. Выбор открывает клиента, документ или черновик."
-      ],
-      "en": [
-        "Search at the top of the menu: client, document number or amount. Ctrl K (Cmd K on a Mac) jumps to it from any screen, Esc leaves it. Picking a result opens the client, the document or the draft."
       ]
     }
   ]

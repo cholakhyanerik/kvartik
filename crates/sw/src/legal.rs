@@ -339,6 +339,14 @@ mod tests {
         }
     }
 
+    /// Называет ли строка редакции год — 2026-й, первой редакции, или позже.
+    /// До 0.0.311 тест ждал ровно «2026», и редакция с днём 2027 года покраснела
+    /// бы в день выпуска без причины в тексте.
+    fn names_a_year(text: &str) -> bool {
+        text.split(|c: char| !c.is_ascii_digit())
+            .any(|number| number.len() == 4 && ("2026".."2100").contains(&number))
+    }
+
     /// Все тексты — действующие и прежние редакции (задача 93) — разбираются,
     /// переводы одной редакции держатся друг друга, квадратных скобок
     /// и заметок «Для проверки» на странице нет, а почта продавца — та, на
@@ -387,7 +395,7 @@ mod tests {
                         wrong.push(format!("{name}: нет слов согласия страницы «Купить»"));
                     }
                     let edition = match parsed_doc.blocks.first() {
-                        Some(Block::Edition(text)) if text.contains("2026") => text.as_str(),
+                        Some(Block::Edition(text)) if names_a_year(text) => text.as_str(),
                         _ => {
                             wrong.push(format!("{name}: первым идёт не строка редакции"));
                             ""

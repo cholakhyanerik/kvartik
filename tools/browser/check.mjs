@@ -68,6 +68,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import zlib from "node:zlib";
 import { Browser, Checks, DEVICES, sleep } from "./cdp.mjs";
 import { REPO, newVersion, own } from "./serve.mjs";
@@ -76,6 +77,7 @@ import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
 import { accountSite, accounts, bounces, letters, orders, receipts, refusals, seller, signups } from "../deploy/orders/test.mjs";
 import { laid, lay, opened } from "../deploy/accounts.mjs";
+import { MARK as CHECK_MARK, lay as layCheck, marked, none as noneChecked } from "../deploy/check-address.mjs";
 import { KEY, RECEIPT, accountPath, fullPath, receiptPath, answered, unexpected } from "./account.mjs";
 
 const { values: opt } = parseArgs({
@@ -90,6 +92,8 @@ const { values: opt } = parseArgs({
 const DIST = path.resolve(REPO, opt.dist);
 /// Накладка с учётной записью покупателя (задача 179) — рядом со сборкой.
 const DIST_ACCOUNTS = path.resolve(DIST, "../dist-accounts");
+/// Строка «это адрес проверки» для предпросмотров — тоже рядом.
+const DIST_CHECK = path.resolve(DIST, "../dist-check");
 // Своя временная папка (профили Chrome) убирается в конце; названная — нет.
 const WORK = opt.work ? path.resolve(opt.work) : fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-check-"));
 fs.mkdirSync(WORK, { recursive: true });
@@ -3451,8 +3455,155 @@ async function siteIcons() {
     pages.length >= 30 && without.length === 0, without.join(" "));
 }
 
+/// Строка «это адрес проверки: оплата не настоящая» (решение человека
+/// 2026-12-24) — на «Купить» и странице заказа предпросмотра, и только там.
+/// Кладёт её выкладка (`tools/deploy/check-address.mjs`), поэтому — оба сайта:
+///
+/// - сайт всем — сборка как есть: ни приметы, ни слов строки ни в одном файле
+///   сайта и накладки учётной записи, а папку со строкой `deploy.sh` ветке
+///   `main` не отдаёт (`none`);
+/// - предпросмотр — та же сборка со строкой, на своём порту: на трёх языках,
+///   360 и 1280, строка видна первой, а остальное на странице — байт в байт
+///   прежнее: форма, кнопка и порядок оплаты банку не меняются.
+async function checkAddress(browser) {
+  const refused = (act) => {
+    try { act(); } catch (error) { return error.message; }
+    return null;
+  };
+  const walk = (dir, prefix = "") => fs.readdirSync(path.join(dir, prefix), { withFileTypes: true }).flatMap((e) => {
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    return e.isDirectory() ? walk(dir, rel) : [rel];
+  });
+  // Чистая копия: у названной папки `--work` прежняя могла остаться.
+  const copy = (from, to) => {
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.cpSync(from, to, { recursive: true });
+  };
+  const LANGS = ["hy", "ru", "en"];
+  const signs = [CHECK_MARK, ...LANGS.map((lang) => t("CheckAddressNotice", lang))];
+  const read = (dir) => walk(dir).filter((rel) => /\.(html|js|css|xml|txt|json|webmanifest)$/.test(rel));
+  const found = [DIST, DIST_ACCOUNTS].flatMap((dir) => read(dir).flatMap((rel) => {
+    const body = fs.readFileSync(path.join(dir, rel), "utf8");
+    return signs.filter((sign) => body.includes(sign)).map((sign) => `${path.basename(dir)}/${rel}: ${sign}`);
+  }));
+  checks.check("адрес проверки: в собранном сайте и накладке учётной записи строки нет ни одним словом, и сайтом всем он проходит",
+    found.length === 0 && read(DIST).length > 80 && refused(() => noneChecked(DIST)) === null, found.slice(0, 5).join("; "));
+
+  // Предпросмотр: чистый и с накладкой учётной записи — как их складывает CI.
+  const wanted = LANGS.flatMap((lang) => [buyPath(lang), `${buyPath(lang)}order/`]).map((url) => `${url.slice(1)}index.html`);
+  const plain = path.join(WORK, "dist-preview");
+  const both = path.join(WORK, "dist-preview-accounts");
+  const bad = [];
+  for (const dir of [plain, both]) {
+    copy(DIST, dir);
+    if (dir === both) lay(dir, DIST_ACCOUNTS);
+    const before = new Map(walk(dir).map((rel) => [rel, fs.readFileSync(path.join(dir, rel))]));
+    layCheck(dir, DIST_CHECK);
+    if (marked(dir).sort().join() !== [...wanted].sort().join()) bad.push(`${path.basename(dir)}: ${marked(dir).join()}`);
+    for (const [rel, bytes] of before) {
+      const now = fs.readFileSync(path.join(dir, rel));
+      const rest = wanted.includes(rel)
+        ? Buffer.from(now.toString("utf8").split("\n").filter((line) => !line.includes(CHECK_MARK)).join("\n")) : now;
+      if (!rest.equals(bytes)) bad.push(`${path.basename(dir)}/${rel} изменился`);
+    }
+    if (walk(dir).length !== before.size) bad.push(`${path.basename(dir)}: файлов стало ${walk(dir).length}, а было ${before.size}`);
+    if (refused(() => noneChecked(dir)) === null) bad.push(`${path.basename(dir)}: такая папка прошла бы сайтом всем`);
+    if (refused(() => layCheck(dir, DIST_CHECK)) === null) bad.push(`${path.basename(dir)}: строка легла второй раз`);
+  }
+  checks.check("адрес проверки: строка — на «Купить» и странице заказа трёх языков, всё остальное байт в байт, а сайтом всем такая папка не проходит",
+    bad.length === 0, bad.slice(0, 5).join("; "));
+  // Последний заслон перед kvartik.com — самой командой, как её зовёт
+  // `deploy.sh`: слова «нет» говорит только папка без строки.
+  const asked = [DIST, plain].map((dir) => {
+    const { status, stdout } = spawnSync(process.execPath, [path.join(REPO, "tools/deploy/check-address.mjs"), "none", dir], { encoding: "utf8" });
+    return `${status} ${stdout.trim()}`;
+  });
+  checks.check("адрес проверки: команда none пускает сайтом всем собранную папку и не пускает предпросмотр",
+    asked.join(" | ") === "0 строки адреса проверки нет | 1 ", asked.join(" | "));
+  // Подменённый файл строк: путь мимо шести страниц — отказ, и файл не тронут.
+  const forged = path.join(WORK, "dist-forged");
+  fs.mkdirSync(forged, { recursive: true });
+  const target = path.join(WORK, "outside.sh");
+  fs.writeFileSync(target, "set -e\n");
+  const notices = JSON.parse(fs.readFileSync(path.join(DIST_CHECK, "address.json"), "utf8"));
+  notices[5] = { page: "../outside.sh", after: "set -e\n", html: `true # ${CHECK_MARK}\n` };
+  fs.writeFileSync(path.join(forged, "address.json"), JSON.stringify(notices));
+  const fresh = path.join(WORK, "dist-fresh");
+  copy(DIST, fresh);
+  checks.check("адрес проверки: файл строк с чужим путём — отказ, за папку сайта ничего не пишется",
+    refused(() => layCheck(fresh, forged)) !== null && fs.readFileSync(target, "utf8") === "set -e\n" && marked(fresh).length === 0);
+  // Другая сборка: место строки на одной странице сменилось — отказ до первой
+  // записи, а не предпросмотр с половиной строк.
+  const other = path.join(WORK, "dist-other");
+  copy(DIST, other);
+  const last = path.join(other, "en/buy/order/index.html");
+  fs.writeFileSync(last, fs.readFileSync(last, "utf8").replace("data-order>", "data-other>"));
+  checks.check("адрес проверки: строки другой сборки — отказ, и ни одна страница не тронута",
+    refused(() => layCheck(other, DIST_CHECK)) !== null && marked(other).length === 0);
+
+  const srv = own(plain, PORT + 11, SERVED);
+  const origin = `http://127.0.0.1:${PORT + 11}`;
+  const page = await browser.page({ context: true });
+  const posted = [];
+  page.on((msg) => {
+    if (msg.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = msg.params;
+    const url = new URL(request.url);
+    if (request.method === "POST") posted.push(JSON.parse(request.postData ?? "{}"));
+    const [type, body] = url.origin !== origin ? ["text/html", "<!doctype html><title>EPG</title>"]
+      : ["application/json", request.method === "POST"
+        ? JSON.stringify({ order: "0123456789abcdef0123456789abcdef", pay: "https://epg.invalid/pay" }) : `{"open":true}`];
+    page.send("Fetch.fulfillRequest", { requestId, responseCode: 200, body: Buffer.from(body).toString("base64"),
+      responseHeaders: [{ name: "Content-Type", value: type }, { name: "Cache-Control", value: "no-store" }] }).catch(() => {});
+  });
+  try {
+    await page.send("Fetch.enable", { patterns: [`${origin}/api/*`, "https://epg.invalid/*"]
+      .map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
+    for (const lang of LANGS) {
+      for (const width of [360, 1280]) {
+        await page.emulate(width);
+        for (const url of [buyPath(lang), `${buyPath(lang)}order/`]) {
+          await page.go("about:blank");
+          await page.go(`${origin}${url}`);
+          const seen = await page.waitFor(`const line = document.querySelector("article [${CHECK_MARK}]");
+            const form = document.getElementById("order");
+            if (!line || (form && form.hidden)) return null;
+            const box = line.getBoundingClientRect();
+            const d = document.documentElement;
+            const title = document.querySelector("article h1").getBoundingClientRect();
+            const ok = line.textContent === ${JSON.stringify(t("CheckAddressNotice", lang))}
+              && line === line.parentElement.firstElementChild && box.height > 0 && box.bottom + 8 <= title.top && box.bottom < innerHeight
+              && box.left >= 0 && box.right <= d.clientWidth && d.scrollWidth <= d.clientWidth;
+            return ok ? true : { text: line.textContent, top: box.top, right: box.right, width: d.clientWidth, scroll: d.scrollWidth };`);
+          checks.check(`адрес проверки ${url} на ${width}: строка первой, целиком на экране и отдельно от заголовка, без прокрутки вбок`, seen === true, JSON.stringify(seen));
+        }
+      }
+      // Порядок оплаты прежний: ИНН, согласие, подтверждение — и страница банка.
+      await page.go("about:blank");
+      await page.go(`${origin}${buyPath(lang)}`);
+      await page.waitFor(`return document.getElementById("order")?.hidden === false ? true : null;`);
+      const asked = await page.eval(`const form = document.getElementById("order");
+        form.elements.tin.value = "07654321"; form.elements.tin.dispatchEvent(new Event("input", { bubbles: true }));
+        form.elements.accept.checked = true; form.requestSubmit();
+        return !form.querySelector("[data-confirm]").hidden && form.querySelector("[data-confirm-tin]").textContent;`);
+      const before = posted.length;
+      await page.eval(`document.querySelector("[data-confirm-yes]").click(); return true;`);
+      const paid = await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`);
+      checks.check(`адрес проверки ${buyPath(lang)}: форма, подтверждение и переход к банку — прежние`,
+        asked === "07654321" && paid === true && posted.length === before + 1 && posted.at(-1).tin === "07654321" && posted.at(-1).lang === lang,
+        JSON.stringify({ asked, paid, posted: posted.slice(before) }));
+    }
+    const errors = [...new Set(page.errors)];
+    checks.check("адрес проверки: без ошибок в консоли", errors.length === 0, errors.slice(0, 5).join(" | "));
+  } finally {
+    await page.close();
+    await srv.stop();
+  }
+}
+
 /// Одни шаги, без полного прогона: `--only card` — «Купить» с открытой
-/// оплатой и страница заказа, `--only account` — учётная запись покупателя.
+/// оплатой и страница заказа, `--only account` — учётная запись покупателя,
+/// `--only address` — строка адреса проверки у предпросмотров.
 /// Для работы над этими страницами и для поломок (CLAUDE.md, Правило 2):
 /// прогоны с разными `--port` и `--work` идут рядом. CI и конец задачи —
 /// только полный прогон.
@@ -3465,6 +3616,7 @@ const ONLY = {
     checks.check("«Купить» с открытой оплатой: без ошибок в консоли", errors.length === 0, errors.slice(0, 5).join(" | "));
   },
   account: buyerAccount,
+  address: checkAddress,
 };
 
 async function some(name) {
@@ -3498,6 +3650,7 @@ async function main() {
     await landing(browser);
     await missingPages(browser);
     await buyerAccount(browser);
+    await checkAddress(browser);
     await withoutPopover(browser);
     await turnedMidway(browser);
     await indexNow();

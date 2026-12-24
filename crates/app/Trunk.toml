@@ -39,7 +39,9 @@ serve_base = "/"
 # `docs/legal/` (задача 32) и wasm калькулятора из пакета `kvartik-calc`
 # (задача 34). Рядом, в `dist-accounts/`, — накладка с учётной записью
 # покупателя (задача 179): на сайт её кладёт выкладка, когда та включена
-# (`tools/deploy/accounts.mjs`). Wasm она собирает
+# (`tools/deploy/accounts.mjs`), а в `dist-check/` — строка «это адрес
+# проверки»: её кладёт выкладка только предпросмотрам
+# (`tools/deploy/check-address.mjs`). Wasm она собирает
 # сама, а не Trunk: окно режется на части, которые грузятся по нажатию
 # (задача 58), а Trunk резать не умеет (шапка `crates/sw/src/wasm.rs`).
 # Потом она пишет `sw.js` программы по шаблону `public/sw.js` — со списком
@@ -51,4 +53,4 @@ serve_base = "/"
 [[hooks]]
 stage = "post_build"
 command = "cargo"
-command_arguments = ["run", "--quiet", "--package", "kvartik-sw", "--", "--root", "public/root", "--site", "site", "--style", "style", "--legal", "../../docs/legal", "--calc", "kvartik-calc", "--accounts", "dist-accounts", "--ai", "kvartik-ai", "../ai", "dist-ai", "--wasm", "kvartik-app", "public/sw.js"]
+command_arguments = ["run", "--quiet", "--package", "kvartik-sw", "--", "--root", "public/root", "--site", "site", "--style", "style", "--legal", "../../docs/legal", "--calc", "kvartik-calc", "--accounts", "dist-accounts", "--check-address", "dist-check", "--ai", "kvartik-ai", "../ai", "dist-ai", "--wasm", "kvartik-app", "public/sw.js"]

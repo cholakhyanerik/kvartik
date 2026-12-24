@@ -23,6 +23,17 @@ fi
 branch="$1"
 dist="$(cd "$2" && pwd)"
 commit="$3"
+here="$(cd "$(dirname "$0")" && pwd)"
+# Ветка `main` — сайт всем, и строки «это адрес проверки: оплата не настоящая»
+# в нём не может быть ни при каких условиях (решение человека 2026-12-24):
+# папка с нею сюда не проходит, откуда бы ни пришла — из CI, из выкладки курсов
+# по расписанию или руками (шапка `check-address.mjs`). До wrangler: после него
+# сайт уже у людей. Ждём слов, а не кода 0: проверка, которая не запустилась,
+# тоже вышла бы с кодом 0.
+if [ "$branch" = main ]; then
+  said="$(node "$here/check-address.mjs" none "$dist" || true)"
+  [ "$said" = "строки адреса проверки нет" ] || { echo "сайт всем не выложен: строка адреса проверки" >&2; exit 1; }
+fi
 out="$(mktemp)"
 run=""
 trap 'rm -f "$out"; [ -z "$run" ] || rm -rf "$run"' EXIT
@@ -36,12 +47,12 @@ trap 'rm -f "$out"; [ -z "$run" ] || rm -rf "$run"' EXIT
 # ИИ-помощника (`PAGES_PLAIN=1`) ни функции, ни баз нет, и настройки сайта
 # программы ей чужие: её wrangler идёт из пустой папки вне рабочей копии —
 # там и выше по дереву `wrangler.toml` нет.
-wrangler="$(cd "$(dirname "$0")" && pwd)/node_modules/.bin/wrangler"
+wrangler="$here/node_modules/.bin/wrangler"
 if [ "${PAGES_PLAIN:-}" = 1 ]; then
   run="$(mktemp -d)"
   cd "$run"
 else
-  cd "$(dirname "$0")"
+  cd "$here"
 fi
 WRANGLER_OUTPUT_FILE_PATH="$out" WRANGLER_SEND_METRICS=false WRANGLER_SEND_ERROR_REPORTS=false \
   "$wrangler" pages deploy "$dist" \
