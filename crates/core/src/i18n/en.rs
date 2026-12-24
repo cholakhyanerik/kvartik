@@ -1452,7 +1452,7 @@ macro_rules! en {
     (LandingDeadlinesTitle) => { "Deadlines and numbers for the return" };
     (LandingDeadlinesText) => { "Last days for returns and payments, moved off weekends and holidays, and a reminder when you open the app. The quarter's numbers are laid out as the fields of the SRC form, ready to copy into your return." };
     (LandingPrivacyTitle) => { "Your data stays on your device" };
-    (LandingPrivacyText) => { "Kvartik has no server holding your data, no accounts, no analytics and no ads. The app works offline too, and a backup is a file locked with your password." };
+    (LandingPrivacyText) => { "Kvartik has no server holding your app data, no analytics and no ads, and the app needs no account. The app works offline too, and a backup is a file locked with your password." };
     (LandingDevicesTitle) => { "On your phone and computer" };
     (LandingDevicesText) => { "Kvartik opens in the browser and installs to your home screen as an app. No app store and no manual updates: new tax rules arrive on their own. One key covers all your devices, and a backup carries your data between them." };
     (LandingCalendarTitle) => { "IE deadlines in your calendar" };
@@ -1485,7 +1485,7 @@ macro_rules! en {
     (LandingDataCloud) => { "Your cloud folder" };
     (LandingDataCloudText) => { "In Chrome and Edge on a computer, you can choose a OneDrive, Google Drive or Dropbox folder, and after changes the backup goes there on its own. In other browsers, the backup file goes wherever you save it." };
     (LandingDataLeaves) => { "Your data doesn't leave your device, except questions to the AI assistant: your browser sends them straight to the AI provider you chose, with your key." };
-    (LandingDataOrder) => { "When you buy a key by card, you send the site the TIN (ՀՎՀՀ) and the plan of the order yourself: the order has no data from the app. An account on the site, if you create one, keeps your email, a hash of your password and your orders, also without data from the app." };
+    (LandingDataOrder) => { "When you buy a key by card, you send the site the TIN (ՀՎՀՀ) and the plan of the order yourself: the order has no data from the app except the key you are renewing, if you entered it. An account on the site, if you create one, keeps your email, a hash of your password and your orders, also without data from the app." };
     (LandingDataSource) => { "The source code can be {}: check that your data stays on your device." };
     (LandingDataSourceLink) => { "read on GitHub" };
     (LandingFaqWhere) => { "Where is my data stored?" };

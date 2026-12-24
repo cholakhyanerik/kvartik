@@ -1,6 +1,19 @@
 {
   "notes": [
     {
+      "version": "0.0.310",
+      "date": "2026-12-24",
+      "hy": [
+        "Ծրագրում տեսանելի փոփոխություններ չկան։ Կայքի գլխավոր էջում ավելի ճշգրիտ է ասված, թե որտեղ են տվյալները. ծրագրի համար օգտահաշիվ պետք չէ, իսկ քարտով վճարվող բանալու պատվերում ծրագրի տվյալներ չկան, բացի երկարաձգվող բանալուց, եթե այն նշել եք։"
+      ],
+      "ru": [
+        "Видимых изменений в программе нет. На главной странице сайта точнее сказано, где данные: учётная запись для программы не нужна, а в заказе ключа с оплатой картой данных программы нет, кроме ключа, который вы продлеваете, если вписали его."
+      ],
+      "en": [
+        "There are no visible changes in the app. The site’s home page now says more precisely where your data is: the app needs no account, and an order for a key paid by card has no app data except the key you are renewing, if you entered it."
+      ]
+    },
+    {
       "version": "0.0.309",
       "date": "2026-12-24",
       "hy": [
@@ -260,19 +273,6 @@
       ],
       "en": [
         "Search at the top of the menu: client, document number or amount. Ctrl K (Cmd K on a Mac) jumps to it from any screen, Esc leaves it. Picking a result opens the client, the document or the draft."
-      ]
-    },
-    {
-      "version": "0.0.290",
-      "date": "2026-12-15",
-      "hy": [
-        "Այս տարբերակի փոփոխությունը kvartik.com կայքում է. կայքի պատկերակը որոնողական համակարգերի և դիտարկչի ներդիրի համար՝ Kvartik-ի նոր նշանով։ Ծրագրում ամեն ինչ նույնն է։"
-      ],
-      "ru": [
-        "Изменение этой версии — на сайте kvartik.com: значок сайта для поисковиков и вкладки браузера — с новым знаком Kvartik. В программе всё как было."
-      ],
-      "en": [
-        "This version changes the kvartik.com site: the site icon for search engines and browser tabs now shows the new Kvartik mark. Nothing has changed in the app."
       ]
     }
   ]

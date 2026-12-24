@@ -3826,6 +3826,68 @@ export async function seller(checks, workerFile = path.join(REPO, "crates/app/pu
         miss.length === 0, miss.join("; "));
     }
 
+    // Деньги за оплаченный заказ вернули: запросы раздела «Чек возврата».
+    {
+      const miss = [];
+      const need = (what, ok) => { if (!ok) miss.push(what); };
+      const own = (sql, what) => sql.replaceAll("01234567", what);
+      const find = manual("Заказ для возврата");
+      const back = manual("Деньги за оплаченный заказ вернули");
+      const NEXT = new Date(T + 700 * DAY).toISOString().slice(0, 10);
+      const keyed = { key_by: "test", key_issued: "2026-12-04", key_until: NEXT };
+      const at = await place();
+      const first = at.put(id("a"), { ...keyed, sale_id: "7001", receipt_key: "ключ-повтора" });
+      const other = at.put(id("b"), { ...keyed, plan: "pro", seats: 12, amount: 14_400_000 });
+      const found = at.raw.prepare(own(find, first.slice(0, 8))).all();
+      need(`найти по номеру: ${JSON.stringify(found)}`, found.length === 1 && found[0].number === first.slice(0, 8) && found[0].amount === 24000
+        && found[0].state === "paid" && found[0].has_key === 1 && found[0].key_until === NEXT && found[0].receipt === "issued" && found[0].sale_id === "7001"
+        && found[0].receipt_key === "ключ-повтора" && found[0].receipt_url === "https://vcr.am/r/1/s");
+      for (const tin of [TIN, FIRM]) need(`найти по ՀՎՀՀ ${tin}`, at.raw.prepare(own(find, tin)).all().length === 2);
+      const still = JSON.stringify([at.row(first), at.row(other)]);
+      at.raw.exec(back);
+      need("незаменённая заглушка меняет заказ", JSON.stringify([at.row(first), at.row(other)]) === still);
+      at.raw.exec(own(back, first.slice(0, 8)));
+      const gone = at.row(first);
+      need(`отметка: ${gone.state} ${gone.key_until}`, gone.state === "refunded" && gone.key_until === null && typeof gone.license === "string"
+        && gone.receipt === "issued" && gone.sale_id === "7001" && at.row(other).state === "paid" && at.row(other).key_until === NEXT);
+      const page = await (await at.page(`/api/order/${first}`)).json();
+      need(`страница: ${JSON.stringify(page)}`, page.state === "refunded" && !("key" in page) && !("receipt" in page));
+      // Следующая покупка на тот же ՀՎՀՀ — год со дня оплаты, а не после
+      // возвращённого.
+      const later = at.put(id("c"), { license: null, paid: T - MIN, checked: T - MIN });
+      await at.page(`/api/order/${later}`);
+      need(`новый ключ до ${at.row(later).key_until}`, typeof at.row(later).license === "string" && at.row(later).key_until < NEXT);
+      // Ключа ещё нет, а деньги просят назад: отмеченному страница ключа не
+      // выдаст, хотя банк до письма отвечает «оплачен», — а чек у него есть,
+      // и возврат по нему выписать можно.
+      const held = await place();
+      const waiting = held.put(id("a"), { license: null, checked: null, sale_id: "7002" });
+      held.raw.exec(own(back, waiting.slice(0, 8)));
+      const closed = await (await held.page(`/api/order/${waiting}`)).json();
+      const seen = held.raw.prepare(own(find, waiting.slice(0, 8))).all()[0];
+      need(`без ключа: ${JSON.stringify(closed)} ${JSON.stringify(seen)}`, closed.state === "refunded" && held.row(waiting).license === null
+        && seen.has_key === 0 && seen.receipt === "issued" && seen.sale_id === "7002");
+      // Возврат без чека: сверка его больше не выпишет и письма не пошлёт,
+      // а исход чека неизвестен — заказ прежний.
+      for (const receipt of ["none", "resubmit", "stuck"]) {
+        const one = await place();
+        const order = one.put(id("a"), { receipt, receipt_url: null, paid: T - 2 * HOUR });
+        one.raw.exec(own(back, order.slice(0, 8)));
+        await every5(one, T, T + 3 * HOUR);
+        await one.run(T + 40 * DAY);
+        need(`${receipt}: ${one.row(order)?.state}, продаж ${one.bank.state.sold.length}, писем ${one.outbox.length}`,
+          one.row(order)?.state === "refunded" && one.bank.state.sold.every((call) => call.method !== "POST") && one.outbox.length === 0);
+      }
+      for (const receipt of ["sending", "tax_wait", "unclear"]) {
+        const one = await place();
+        const order = one.put(id("a"), { receipt, receipt_url: null });
+        one.raw.exec(own(back, order.slice(0, 8)));
+        need(`${receipt}: отмечен, пока исход чека неизвестен`, one.row(order).state === "paid");
+      }
+      checks.check("инструкция человеку (deploy.md): «Чек возврата» — заказ находится по номеру и по ՀՎՀՀ, отметка возврата снимает ключ и чек со страницы, новых чеков и писем нет, следующий ключ — не от возвращённого года, а заказ с неизвестным исходом чека не меняется",
+        miss.length === 0, miss.join("; "));
+    }
+
     // Чек, отправленный заново рукой, ՊԵԿ не берёт: письмо «чека нет» — через
     // час после письма о «stuck», а не с первой же сверкой, — и одно.
     {
@@ -4255,6 +4317,250 @@ export async function refusals(checks, workerFile = path.join(REPO, "crates/app/
   }
 }
 
+// --- Почта, которая не принимает писем: удаление без письма (задача 179, решение человека 2026-12-24) ---
+
+/// Письмо «удалим через 30 дней» не принимают из-за самого адреса 90 дней — от
+/// первого такого отказа до последнего, — и учётная запись, в которую три года
+/// не входили, удаляется без писем. Сбой сервиса, отказы не из-за адреса, письмо,
+/// сломанное нами, и ненастроенная почта в счёт не идут: из-за нашей поломки не
+/// удаляется никто. Дни — параметром сверки, сервис писем — подменой `fetch`:
+/// настоящих писем отсюда не уходит.
+export async function bounces(checks, workerFile = path.join(REPO, "crates/app/public/root/_worker.js")) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "kvartik-bounces-"));
+  const copy = path.join(work, "worker.mjs");
+  fs.copyFileSync(workerFile, copy);
+  const site = await import(pathToFileURL(copy).href);
+  const PRIVACY = /const PRIVACY = "([\d-]+)"/.exec(fs.readFileSync(workerFile, "utf8"))[1];
+  const secrets = { EMAIL_ACCOUNT: "0123456789abcdef0123456789abcdef", EMAIL_TOKEN: "not-a-real-token" };
+  const OWN = "https://kvartik.com";
+  const PASSWORD = "адрес-пароль-1";
+  const DAY = 24 * 3600_000;
+  const native = globalThis.fetch;
+  const clock = Date.now;
+  const T = clock();
+  let now = T;
+  Date.now = () => now;
+  const said = { log: console.log, error: console.error };
+  const journal = [];
+  const bases = [];
+  const refuse = (status, code) => () => mailed(null, { status, success: false, code });
+  const taken = (one) => mailed({ delivered: [one.body.to] });
+  // Отказы из-за самого адреса — все, какими их называет сервис.
+  const ADDRESS = [
+    ["400, адрес в списке отказов", refuse(400, 10205)],
+    ["200, почты не принимает", (one) => mailed({ permanent_bounces: [one.body.to] })],
+    ["200, адрес в списке отказов", (one) => mailed({ suppressed_recipients: [one.body.to] })],
+  ];
+  const dead = ADDRESS[0][1];
+  const { salt, hash, params } = await site.hashed(PASSWORD);
+  const place = async () => {
+    const { raw, d1: db } = await database();
+    bases.push(raw);
+    // `answer` — ответ сервиса писем: функцией от запроса.
+    const at = { raw, db, answer: taken, sent: [], cron: { ORDERS: db, ...secrets } };
+    const fetch = async (address, init) => {
+      if (!String(address).startsWith(MAIL)) throw new Error(`проверка пошла в сеть: ${address}`);
+      const one = { body: JSON.parse(init.body), day: (now - T) / DAY };
+      at.sent.push(one);
+      return at.answer(one);
+    };
+    const quiet = async (act) => {
+      globalThis.fetch = fetch;
+      console.log = (...words) => journal.push(words.join(" "));
+      console.error = console.log;
+      try { return await act(); } finally { Object.assign(console, said); globalThis.fetch = native; }
+    };
+    /// Учётная запись с подтверждённой почтой, в которую `idle` дней не входили;
+    /// `warned` — сколько дней назад приняли письмо «удалим», `refused` — сколько
+    /// дней назад сервис отказывал ему из-за адреса.
+    at.put = (email, { idle = 1067, warned = null, refused = [] } = {}) => {
+      const id = crypto.randomUUID().replaceAll("-", "");
+      const seen = T - idle * DAY;
+      raw.prepare(`INSERT INTO accounts (id, email, hash, salt, params, lang, privacy, created, confirmed, seen, warned)
+        VALUES (?1, ?2, ?3, ?4, ?5, 'ru', ?6, ?7, ?7, ?7, ?8)`).run(id, email, hash, salt, params, PRIVACY, seen, warned === null ? null : T - warned * DAY);
+      for (const ago of refused) raw.prepare("INSERT INTO letters (account, kind, at) VALUES (?1, 'bounced', ?2)").run(id, T - ago * DAY);
+      return id;
+    };
+    at.has = (id) => raw.prepare("SELECT count(*) AS n FROM accounts WHERE id = ?1").get(id).n === 1;
+    at.rows = (id) => raw.prepare("SELECT count(*) AS n FROM letters WHERE account = ?1 AND kind = 'bounced'").get(id).n;
+    at.run = (day, env = at.cron) => { now = T + day * DAY; return quiet(() => site.reconcile(env, now)); };
+    /// Сверка раз в день с дня `from` по `to`: день, когда учётной записи не стало,
+    /// или `null`. `answer` — ответ сервиса по дню.
+    at.days = async (id, from, to, answer = null) => {
+      for (let day = from; day <= to; day += 1) {
+        if (answer !== null) at.answer = answer(day);
+        await at.run(day);
+        if (!at.has(id)) return day;
+      }
+      return null;
+    };
+    at.subjects = (email) => at.sent.filter((one) => one.body.to === email).map((one) => one.body.subject);
+    at.login = (email) => quiet(async () => (await site.default.fetch(new Request(`${OWN}/api/account/login`, {
+      method: "POST", body: JSON.stringify({ email, password: PASSWORD }),
+      headers: { "Sec-Fetch-Site": "same-origin", Origin: OWN, "Content-Type": "application/json" },
+    }), { ORDERS: db, ACCOUNTS: "on", ...secrets }, { waitUntil: () => {} })).status);
+    return at;
+  };
+  const subject = (kind) => site.letterWords({ kind, lang: "ru", link: kind === "warn" ? `${OWN}/ru/account/` : null }).subject;
+  const [WARN, REMOVED] = [subject("warn"), subject("removed")];
+  try {
+    // Каждый отказ из-за адреса: письмо пробуют раз в неделю, и на девяносто
+    // первый день — первая попытка, до которой от первого отказа девяносто, —
+    // учётной записи нет, а заказ — у продавца.
+    const wrong = [];
+    for (const [name, reply] of ADDRESS) {
+      const at = await place();
+      const id = at.put("gone@example.com");
+      const order = "0".repeat(31) + "1";
+      at.raw.prepare(`INSERT INTO orders (id, created, changed, tin, plan, amount, lang, terms, gateway, state)
+        VALUES (?1, ?2, ?2, '${TIN}', 'standard', 2400000, 'ru', '${TERMS}', 'epg.example', 'paid')`).run(order, T);
+      at.raw.prepare("INSERT INTO account_orders (order_id, account, added) VALUES (?1, ?2, ?3)").run(order, id, T);
+      at.raw.prepare("INSERT INTO tokens (id, kind, account, created, until) VALUES ('t', 'reset', ?1, ?2, ?3)").run(id, T, T + 400 * DAY);
+      at.answer = reply;
+      const day = await at.days(id, 0, 120);
+      await at.run(day ?? 121);
+      const left = ["sessions", "tokens", "letters", "account_orders"].map((table) => at.raw.prepare(`SELECT count(*) AS n FROM ${table}`).get().n).join();
+      const kept = at.raw.prepare("SELECT count(*) AS n FROM orders WHERE id = ?1").get(order).n;
+      const asked = at.subjects("gone@example.com");
+      if (day !== 91 || left !== "0,0,0,0" || kept !== 1) wrong.push(`${name}: день ${day}, осталось ${left}, заказ ${kept}`);
+      if (asked.length !== 14 || asked.some((one) => one !== WARN)) wrong.push(`${name}: писем ${asked.length}, ${[...new Set(asked)].join(" | ")}`);
+      if (at.raw.prepare("SELECT count(*) AS n FROM notices").get().n !== 0) wrong.push(`${name}: письмо продавцу`);
+    }
+    checks.check("почта не принимает писем: «удалим» 90 дней не берут из-за самого адреса (400 «в списке отказов», «почты не принимает», список отказов) — учётная запись удалена без письма «удалена», со ссылками и отметками, а заказ остаётся у продавца",
+      wrong.length === 0, wrong.join("; "));
+
+    // Не из-за адреса — в счёт не идёт, сколько бы ни длилось.
+    const lost = [];
+    const ours = [
+      ...[10001, 10200, 10201, 10202, null].map((code) => [`400 ${code}`, refuse(400, code)]),
+      ...[[401, 10101], [403, 10102], [403, 10207], [403, 10208], [404, 10000], [409, 10206], [429, 10004], [500, 10002], [503, 10100]]
+        .map(([status, code]) => [`${status} ${code}`, refuse(status, code)]),
+      ["500, а тело — об адресе", (one) => mailed({ permanent_bounces: [one.body.to] }, { status: 500 })],
+      ["200, а success — нет", (one) => mailed({ permanent_bounces: [one.body.to] }, { success: false })],
+      ["200 без адресов", () => mailed()],
+      ["200, адрес и принят, и отвергнут", (one) => mailed({ delivered: [one.body.to], permanent_bounces: [one.body.to] })],
+      ["200, адрес и в очереди, и в списке отказов", (one) => mailed({ queued: [one.body.to], suppressed_recipients: [one.body.to] })],
+      ["200 не JSON", () => new Response("permanent_bounces", { status: 200 })],
+      ["сеть пропала", () => { throw new TypeError("fetch failed"); }],
+    ];
+    for (const [name, reply] of ours) {
+      const at = await place();
+      const id = at.put("alive@example.com");
+      at.answer = reply;
+      for (let day = 0; day <= 210; day += 7) await at.run(day);
+      if (!at.has(id) || at.rows(id) !== 0 || at.sent.length !== 31) lost.push(`${name}: есть ${at.has(id)}, отметок ${at.rows(id)}, писем ${at.sent.length}`);
+    }
+    const bare = await place();
+    const unset = bare.put("alive@example.com", { idle: 1300, refused: [100, 93, 5] });
+    bare.answer = dead;
+    for (let day = 0; day <= 210; day += 7) await bare.run(day, { ORDERS: bare.db });
+    if (!bare.has(unset) || bare.sent.length !== 0) lost.push(`почта не настроена: есть ${bare.has(unset)}, писем ${bare.sent.length}`);
+    checks.check("почта не принимает писем: сбой сервиса, молчание, 401, 403, 404, 409, 429, письмо, сломанное нами (400 без кода адреса), неясный ответ и ненастроенная почта — не отказ адреса: семь месяцев — и учётная запись цела",
+      lost.length === 0, lost.join("; "));
+
+    // Девяносто дней — между отказами адреса: ни дни сбоя до первого, ни дни
+    // после последнего не считаются, а сбой посередине счёта не рвёт.
+    const later = await place();
+    const laterId = later.put("later@example.com");
+    const laterDay = await later.days(laterId, 0, 230, (day) => (day < 105 ? refuse(503, 10100) : dead));
+    const once = await place();
+    const onceId = once.put("once@example.com");
+    const onceDay = await once.days(onceId, 0, 230, (day) => (day === 0 || day >= 126 ? dead : day < 60 ? refuse(500, 10002) : refuse(403, 10207)));
+    checks.check("почта не принимает писем: 90 дней — от первого отказа адреса до последнего, а не с дня, когда письмо должно было уйти, и не до сегодня: сто дней сбоя до него и после него не считаются",
+      laterDay === 196 && onceDay === 126, `${laterDay} ${onceDay}`);
+
+    // Вошёл — счёт с нуля: через три года отказы прежних дней не в счёт.
+    const back = await place();
+    const backId = back.put("back@example.com");
+    back.answer = dead;
+    const before = await back.days(backId, 0, 84);
+    now = T + 85 * DAY;
+    const entered = await back.login("back@example.com");
+    const quiet = await back.days(backId, 86, 90);
+    const forgot = back.rows(backId);
+    const again = await back.days(backId, 85 + 1060, 85 + 1200);
+    checks.check("почта не принимает писем: человек вошёл — счёт с нуля: прежние отказы забыты, и удаляют только через три года и ещё 90 дней отказов",
+      before === null && entered === 200 && quiet === null && forgot === 0 && again === 85 + 1067 + 91, `${before} ${entered} ${quiet} ${forgot} ${again}`);
+
+    // Письмо приняли — обычный путь: 30 дней и письмо «удалена».
+    const took = await place();
+    const tookId = took.put("took@example.com");
+    const tookDay = await took.days(tookId, 0, 160, (day) => (day < 91 ? dead : taken));
+    const fine = took.subjects("took@example.com");
+    const tidy = await place();
+    const tidyId = tidy.put("tidy@example.com", { idle: 1200, refused: [98, 7] });
+    await tidy.run(0);
+    const stays = tidy.has(tidyId);
+    await tidy.run(2);
+    checks.check("почта не принимает писем: письмо «удалим» приняли — обычный путь: удаление через 30 дней, с письмом «удалена», и прежние отказы забыты",
+      tookDay === 121 && fine.filter((one) => one === REMOVED).length === 1 && stays && tidy.has(tidyId) && tidy.rows(tidyId) === 0,
+      `${tookDay} ${fine.at(-1)} ${stays} ${tidy.has(tidyId)} ${tidy.rows(tidyId)}`);
+
+    // Раньше трёх лет без входа — никогда, сколько бы ни отказывали.
+    const early = await place();
+    const earlyId = early.put("early@example.com", { idle: 1090, refused: [100, 93, 6] });
+    early.answer = dead;
+    const earlyDay = await early.days(earlyId, 0, 30);
+    checks.check("почта не принимает писем: раньше трёх лет без входа учётная запись не удаляется, сколько бы ни отказывали", earlyDay === 7, `${earlyDay}`);
+
+    // Такая учётная запись не держит остальных: в той же сверке удалены и те,
+    // кому письмо «удалена» уходит; и отказ адреса самому этому письму — тоже.
+    const line = await place();
+    line.put("dead@example.com", { idle: 1400, refused: [98, 7] });
+    line.put("closed@example.com", { idle: 1300, warned: 31 });
+    for (const name of ["one", "two"]) line.put(`${name}@example.com`, { idle: 1200, warned: 31 });
+    line.answer = (one) => (/^(dead|closed)@/.test(one.body.to) ? dead() : taken(one));
+    const lined = await line.run(0);
+    const told = line.sent.filter((one) => one.body.subject === REMOVED).map((one) => one.body.to).join();
+    checks.check("почта не принимает писем: такая учётная запись не держит остальных — в той же сверке удалены все, письма «удалена» ушли тем, у кого почта работает, а на закрытую его не шлют",
+      lined.removed === 4 && line.raw.prepare("SELECT count(*) AS n FROM accounts").get().n === 0 && told === "closed@example.com,one@example.com,two@example.com",
+      `${JSON.stringify(lined)} ${told}`);
+
+    // Вошёл между выбором и удалением — учётная запись остаётся.
+    const raced = await place();
+    const racedId = raced.put("raced@example.com", { idle: 1200, refused: [98, 7] });
+    raced.answer = dead;
+    const batch = raced.db.batch;
+    raced.db.batch = async (list) => {
+      if (list.length === 6) raced.raw.prepare("UPDATE accounts SET seen = ?2, warned = NULL WHERE id = ?1").run(racedId, now);
+      return batch(list);
+    };
+    const racedRun = await raced.run(0);
+    checks.check("почта не принимает писем: вошедший между выбором и удалением — учётная запись остаётся", racedRun.removed === 0 && raced.has(racedId), JSON.stringify(racedRun));
+
+    // Вошёл, пока письмо «удалим» шло: ни отказ, ни отметка «предупреждён» до
+    // следующих трёх лет не доживают — иначе удалили бы сразу, без письма.
+    const during = [];
+    for (const [name, reply] of [["отвергли", dead], ["приняли", taken]]) {
+      const at = await place();
+      const id = at.put("during@example.com");
+      at.answer = (one) => {
+        at.raw.prepare("UPDATE accounts SET seen = ?2, warned = NULL, warn_tried = NULL WHERE id = ?1").run(id, now - 300);
+        return reply(one);
+      };
+      await at.run(0);
+      const warned = at.raw.prepare("SELECT warned FROM accounts WHERE id = ?1").get(id).warned;
+      at.answer = dead;
+      await at.run(2);
+      const rows = at.rows(id);
+      const day = await at.days(id, 1066, 1240);
+      // Вход — за доли секунды до сверки, поэтому первое новое письмо — на 1066-й день.
+      if (warned !== null || rows !== 0 || day !== 1066 + 91) during.push(`${name}: отметка ${warned}, отказов ${rows}, удалена на день ${day}`);
+    }
+    checks.check("сверка: человек вошёл, пока письмо «удалим» шло, — принято оно или отвергнуто, счёт с нуля: удаляют только через три года и по новым письмам",
+      during.length === 0, during.join("; "));
+
+    const leaks = journal.filter((line) => line.includes("@") || line.includes(secrets.EMAIL_TOKEN) || line.includes(secrets.EMAIL_ACCOUNT));
+    checks.check("почта не принимает писем: ни почты, ни токена — в журнале ни строкой", journal.length > 0 && leaks.length === 0, leaks.slice(0, 3).join(" | "));
+  } finally {
+    Date.now = clock;
+    Object.assign(console, said);
+    globalThis.fetch = native;
+    for (const raw of bases) raw.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
 // Сам по себе: `node tools/deploy/orders/test.mjs [путь к _worker.js]`.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const results = [];
@@ -4274,6 +4580,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   await signups(checks, file);
   await seller(checks, file);
   await refusals(checks, file);
+  await bounces(checks, file);
   const failed = results.filter((ok) => !ok).length;
   console.log(`итог: ${results.length - failed} из ${results.length}`);
   process.exit(failed === 0 ? 0 : 1);

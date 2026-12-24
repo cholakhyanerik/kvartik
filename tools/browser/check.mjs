@@ -74,7 +74,7 @@ import { REPO, newVersion, own } from "./serve.mjs";
 import { samples, t } from "./strings.mjs";
 import { parse as parseCba, render as renderRates } from "../deploy/rates.mjs";
 import { changedPages, indexKey, pages as sitemapPages, request as indexNowRequest } from "../deploy/indexnow.mjs";
-import { accountSite, accounts, letters, orders, receipts, refusals, seller, signups } from "../deploy/orders/test.mjs";
+import { accountSite, accounts, bounces, letters, orders, receipts, refusals, seller, signups } from "../deploy/orders/test.mjs";
 import { laid, lay, opened } from "../deploy/accounts.mjs";
 import { KEY, RECEIPT, accountPath, fullPath, receiptPath, answered, unexpected } from "./account.mjs";
 
@@ -3055,6 +3055,8 @@ async function siteFunction() {
   await seller(checks, path.join(DIST, "_worker.js"));
   // И отказы сервиса писем письмам покупателей: продавцу — одно письмо в сутки.
   await refusals(checks, path.join(DIST, "_worker.js"));
+  // А почта, которая писем не принимает, — удаление учётной записи без письма.
+  await bounces(checks, path.join(DIST, "_worker.js"));
 }
 
 // Заранее сжатый wasm (задача 109) — та же функция сайта в Node, с хранилищем

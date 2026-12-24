@@ -1847,6 +1847,10 @@ const KEEP_ACCOUNT_MS = 1096 * DAY_MS;
 const WARN_MS = 30 * DAY_MS;
 /// Письмо «удалим», которое не ушло, — снова не раньше.
 const WARN_AGAIN_MS = 7 * DAY_MS;
+/// Письмо «удалим» не принимают из-за самого адреса столько — от первого такого
+/// отказа до последнего, — и учётная запись удаляется без него (решение человека
+/// 2026-12-24): иначе почта и хэш пароля закрытого ящика лежали бы бессрочно.
+const DEAD_MAIL_MS = 90 * DAY_MS;
 /// Неподтверждённая учётная запись живёт столько после регистрации (решение
 /// человека 2026-12-22): письмо «подтвердите» можно попросить снова в любой
 /// из этих дней.
@@ -2388,14 +2392,23 @@ function mailing(env) {
   return Array.isArray(env.OUTBOX) || emailing(env);
 }
 
+/// Код сервиса «адрес в списке отказов». Из ответов 400 об адресе говорит он
+/// один: 10001, 10200, 10201 и 10202 — это письмо, которое сломали мы (docs
+/// Cloudflare, Email Service, «REST API», «Error responses», сверено 2026-12-24).
+/// Им же сервис отвечает и на отправителя в списке отказов («or suppressed
+/// sender») — отличить нечем, но тогда письма не уходят никому.
+const SUPPRESSED = 10205;
+
 /// Отдать письмо сервису: `true` — он его принял и адрес не отверг, `false` —
 /// отверг, `null` — сейчас не взял (занят, сбой, не ответил). Код 200 ещё не
 /// отправка: адрес, который не принимает почту или стоит в списке отказов,
 /// приходит в нём же (`permanent_bounces`, `suppressed_recipients`).
 /// В журнал — вид письма и числа ответа: ни почты, ни ссылки, ни токена, и
 /// слов сервиса тоже нет — в них бывает адрес. Те же числа — `refused`, когда
-/// отказ не из-за адреса (`MAIL_REFUSALS`).
-async function cloudflareEmail(env, letter, refused) {
+/// отказ не из-за адреса (`MAIL_REFUSALS`), а отказ из-за самого адреса —
+/// `bounced`: только прямым словом сервиса, и ответ, который говорит об адресе
+/// и «принят», и «отвергнут», им не считается.
+async function cloudflareEmail(env, letter, refused, bounced) {
   const response = await fetch(`${EMAIL_API}${env.EMAIL_ACCOUNT}/email/sending/send`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.EMAIL_TOKEN}`, "Content-Type": "application/json" },
@@ -2411,20 +2424,24 @@ async function cloudflareEmail(env, letter, refused) {
     answer = JSON.parse(text ?? "");
   } catch {}
   const listed = (name) => (Array.isArray(answer?.result?.[name]) ? answer.result[name].length : 0);
-  const taken = response.status === 200 && answer?.success === true && listed("delivered") + listed("queued") > 0
-    && listed("permanent_bounces") + listed("suppressed_recipients") === 0;
+  const heard = response.status === 200 && answer?.success === true;
+  const reached = listed("delivered") + listed("queued") > 0;
+  const rejected = listed("permanent_bounces") + listed("suppressed_recipients") > 0;
+  const taken = heard && reached && !rejected;
   if (!taken) {
     const code = Number(answer?.errors?.[0]?.code);
     console.error(`письмо «${letter.kind}» не отправлено: сервис ответил ${response.status}${code ? `, код ${code}` : ""}`);
     if (Object.hasOwn(MAIL_REFUSALS, response.status)) refused(`${response.status}${code ? ` ${code}` : ""}`);
+    if ((heard && rejected && !reached) || (response.status === 400 && code === SUPPRESSED)) bounced();
     if (response.status === 429 || response.status >= 500) return null;
   }
   return taken;
 }
 
-/// Отправка писем — одним интерфейсом `{ send(letter, refused) → Promise }`
-/// с `true` (ушло), `false` (отвергнуто) или `null` (сейчас не вышло), а отказ
-/// не из-за адреса сервис называет ещё и `refused` — числами ответа: сервис
+/// Отправка писем — одним интерфейсом `{ send(letter, refused, bounced) →
+/// Promise }` с `true` (ушло), `false` (отвергнуто) или `null` (сейчас не
+/// вышло), а отказ не из-за адреса сервис называет ещё и `refused` — числами
+/// ответа, — а из-за самого адреса — `bounced`: сервис
 /// отправки — реализация здесь, и только здесь; другой сервис (Resend, Amazon
 /// SES) — другая функция и свои слова отказов вместо `cloudflareEmail`
 /// и `MAIL_REFUSALS`. Письмо —
@@ -2445,7 +2462,7 @@ export function mailer(env, url) {
       },
     };
   }
-  if (emailing(env)) return { send: (letter, refused = () => {}) => cloudflareEmail(env, letter, refused) };
+  if (emailing(env)) return { send: (letter, refused = () => {}, bounced = () => {}) => cloudflareEmail(env, letter, refused, bounced) };
   // Локально без секретов (`wrangler pages dev`): письмо — в журнал, чтобы
   // пройти путь ссылкой.
   if (url !== null && LOCAL_HOSTS.includes(url.hostname)) {
@@ -2475,13 +2492,14 @@ const LETTER_AGAIN_MS = 1000;
 /// `now` — момент письма покупателю: отказ сервиса не из-за адреса — повод
 /// письма продавцу. Решает последний заход: письмо, которое ушло со второго,
 /// поводом не было (ревью 0.0.309). У письма самому продавцу `now` — `null`:
-/// отказ ему поводом не считается — иначе письмо звало бы само себя.
-async function letter(env, url, now, message, again = message.link === null ? 1 : 0) {
+/// отказ ему поводом не считается — иначе письмо звало бы само себя. `bounced`
+/// зовётся, когда сервис отказал из-за самого адреса.
+async function letter(env, url, now, message, again = message.link === null ? 1 : 0, bounced = () => {}) {
   for (let left = again; ; left -= 1) {
     let sent = null;
     let refusal = null;
     try {
-      sent = await mailer(env, url).send(message, (answer) => { refusal = answer; });
+      sent = await mailer(env, url).send(message, (answer) => { refusal = answer; }, bounced);
     } catch (error) {
       console.error(`письмо «${message.kind}» не отправлено: ${error?.name}`);
     }
@@ -2910,8 +2928,29 @@ const ACCOUNTS_BUSY = `SELECT (EXISTS (SELECT 1 FROM accounts) OR EXISTS (SELECT
 // (ревью 0.0.305).
 const TO_WARN = `SELECT * FROM accounts WHERE warned IS NULL AND coalesce(seen, created) < ?1
   AND coalesce(warn_tried, 0) <= ?3 ORDER BY coalesce(warn_tried, 0), coalesce(seen, created) LIMIT ?2`;
-const TO_REMOVE = `SELECT * FROM accounts WHERE warned IS NOT NULL AND warned <= ?1 AND coalesce(seen, created) < ?2
-  ORDER BY coalesce(seen, created) LIMIT ?3`;
+// Отказ письму «удалим» из-за самого адреса — строкой `letters` вида `bounced`
+// (писем такого вида нет, и ничьих пределов она не трогает): своей таблицы ради
+// двух моментов не нужно, а учётная запись, удалённая любым путём, уносит их
+// с собой. Живут они дольше прочих строк — пока счёт идёт (`BOUNCES_OVER`).
+const BOUNCED = "INSERT INTO letters (account, kind, at) SELECT id, 'bounced', ?2 FROM accounts WHERE id = ?1";
+// Счёт кончен: письмо приняли — дальше обычный путь — или человек вошёл позже
+// отказа — счёт с нуля. Сутки запаса — на вход посреди самой сверки: момент входа
+// — начало его запроса, и отказ, записанный этой же сверкой, оказался бы на доли
+// секунды позже него и дожил бы до следующих трёх лет (ревью 0.0.310). Лишнего
+// запас не снимет: письмо «удалим» идёт только тому, кто не входил почти три года.
+const BOUNCES_OVER = `EXISTS (SELECT 1 FROM accounts WHERE accounts.id = letters.account
+  AND (warned IS NOT NULL OR seen >= letters.at - ${DAY_MS}))`;
+// Сколько почта не принимает писем: от первого такого отказа до последнего,
+// а не до сегодня и не с дня, когда письмо должно было уйти: сервис писем мог
+// всё это время не работать, и это не вина адреса.
+const DEAD_MAIL = "(SELECT max(at) - min(at) FROM letters WHERE letters.account = accounts.id AND kind = 'bounced')";
+// Удалить по сроку — всегда только после трёх лет без входа: предупреждённых
+// `WARN_MS` назад — или тех, чья почта не принимает писем `DEAD_MAIL_MS`. То же
+// условие — и в самом удалении (`erase`): между ними человек мог войти.
+const REMOVE_WARNED = "warned IS NOT NULL AND warned <= ?2 AND coalesce(seen, created) < ?3";
+const REMOVE_DEAD = `warned IS NULL AND ${DEAD_MAIL} >= ?2 AND coalesce(seen, created) < ?3`;
+const TO_REMOVE = `SELECT *, warned IS NULL AS dead FROM accounts
+  WHERE (${REMOVE_WARNED}) OR (${REMOVE_DEAD.replace("?2", "?4")}) ORDER BY coalesce(seen, created) LIMIT ?1`;
 
 // Неподтверждённые старше `UNCONFIRMED_MS` — все разом: предел пачки не
 // догнал бы потока регистраций, а писем здесь нет. Подтверждение, успевшее
@@ -2923,9 +2962,9 @@ const UNCONFIRMED = "accounts WHERE confirmed IS NULL AND created <= ?1";
 /// письма и неудачи — прочь; неподтверждённые через семь дней после
 /// регистрации — тоже, без письма; без входа почти три года — письмо «удалим
 /// через 30 дней», а без входа три года и с письмом не позже 30 дней назад —
-/// удалить с письмом «удалена». Писем слать нечем — нет и этого удаления: оно
-/// идёт только после письма. Возвращает, сколько предупреждено,
-/// удалено и не подтверждено за срок.
+/// удалить с письмом «удалена». Почта `DEAD_MAIL_MS` не принимает писем — удалить
+/// и без них обоих. Писем слать нечем — нет и этих удалений. Возвращает, сколько
+/// предупреждено, удалено и не подтверждено за срок.
 export async function accountChores(env, now) {
   const done = { warned: 0, removed: 0, unconfirmed: 0 };
   const probe = await env.ORDERS.prepare(ACCOUNTS_BUSY).first();
@@ -2940,7 +2979,7 @@ export async function accountChores(env, now) {
     // Просьбы писем — `register` и `reset` — считаются и за сутки.
     env.ORDERS.prepare("DELETE FROM attempts WHERE at <= CASE WHEN kind IN ('register', 'reset') THEN ?2 ELSE ?1 END")
       .bind(now - ATTEMPT_WINDOW_MS, now - DAY_MS),
-    env.ORDERS.prepare("DELETE FROM letters WHERE at <= ?1").bind(now - DAY_MS),
+    env.ORDERS.prepare(`DELETE FROM letters WHERE at <= ?1 AND (kind != 'bounced' OR ${BOUNCES_OVER})`).bind(now - DAY_MS),
     env.ORDERS.prepare("DELETE FROM failures WHERE last <= ?1 AND until <= ?2").bind(now - FAILS_FORGET_MS, now),
   ]);
   done.unconfirmed = late.results[0].late;
@@ -2952,21 +2991,32 @@ export async function accountChores(env, now) {
     // Попытка — до письма: ответ пропал или запись не прошла — следующая
     // сверка его не повторит.
     await env.ORDERS.prepare("UPDATE accounts SET warn_tried = ?2 WHERE id = ?1").bind(one.id, now).run();
-    if (await letter(env, null, now, { to: one.email, kind: "warn", lang: one.lang, link: accountLink(null, one.lang) })) {
-      done.warned += (await env.ORDERS.prepare("UPDATE accounts SET warned = ?2 WHERE id = ?1 AND warned IS NULL")
-        .bind(one.id, now).run()).meta.changes;
+    let bounced = false;
+    const message = { to: one.email, kind: "warn", lang: one.lang, link: accountLink(null, one.lang) };
+    if (await letter(env, null, now, message, 0, () => { bounced = true; })) {
+      // Вошёл, пока письмо шло, — отметки нет: иначе через три года его удалили
+      // бы сразу, по этому старому письму (ревью 0.0.310).
+      done.warned += (await env.ORDERS.prepare("UPDATE accounts SET warned = ?2 WHERE id = ?1 AND warned IS NULL AND coalesce(seen, created) < ?3")
+        .bind(one.id, now, now - (KEEP_ACCOUNT_MS - WARN_MS)).run()).meta.changes;
+    } else if (bounced) {
+      await env.ORDERS.prepare(BOUNCED).bind(one.id, now).run();
     }
   }
-  const old = await env.ORDERS.prepare(TO_REMOVE).bind(now - WARN_MS, now - KEEP_ACCOUNT_MS, ACCOUNT_BATCH).all();
+  const old = await env.ORDERS.prepare(TO_REMOVE).bind(ACCOUNT_BATCH, now - WARN_MS, now - KEEP_ACCOUNT_MS, DEAD_MAIL_MS).all();
   for (const one of old.results) {
     // Условие выбора — и в самом удалении: вошедший между выбором и удалением
     // (вход снимает `warned`) остаётся (ревью данных 0.0.302).
-    const removed = await erase(env, one, " AND warned IS NOT NULL AND warned <= ?2 AND coalesce(seen, created) < ?3",
-      [now - WARN_MS, now - KEEP_ACCOUNT_MS]);
+    const removed = await erase(env, one, ` AND ${one.dead ? REMOVE_DEAD : REMOVE_WARNED}`,
+      [one.dead ? DEAD_MAIL_MS : now - WARN_MS, now - KEEP_ACCOUNT_MS]);
     if (!removed) continue;
     done.removed += 1;
-    // Письмо не ушло — остальные ждут следующей сверки.
-    if (!(await letter(env, null, now, { to: one.email, kind: "removed", lang: one.lang, link: null }))) break;
+    // Почта писем не принимает — и «удалена» ей не шлётся.
+    if (one.dead) continue;
+    // Письмо не ушло — остальные ждут следующей сверки: сервис может не
+    // работать. Отказали из-за самого адреса — он работает, и ждать нечего.
+    let bounced = false;
+    const message = { to: one.email, kind: "removed", lang: one.lang, link: null };
+    if (!(await letter(env, null, now, message, 1, () => { bounced = true; })) && !bounced) break;
   }
   return done;
 }
