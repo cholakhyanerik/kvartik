@@ -139,7 +139,7 @@ jobs:
         run: node tools/deploy/rates.mjs --sample crates/core/tests/rates
 
       # Новейший артефакт `site` ветки main: его клала последняя выкладка —
-      # CI или это задание. Нет его (неделю не было выкладки) — задание
+      # CI или это задание. Нет его (30 дней не было выкладки) — задание
       # красное, и курсы выложит следующая выкладка CI.
       - name: Последний выложенный сайт
         id: site
@@ -194,7 +194,7 @@ jobs:
           name: site
           path: site
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
       - name: Выкладка всем
         if: steps.rates.outputs.same != '1'
