@@ -566,6 +566,10 @@ const receiptFor = (box, buyer) => {
 // и с чем сверена). Номера на «20» и остаток 10 она не судит. Это только слова:
 // обе кнопки работают, заказ уходит тем же телом, и сервер о предупреждении
 // не знает — номер, который с формулой не сходится, бывает и настоящим.
+// Номер у ключа и чека один — предупреждение одно, под номером ключа: ՀՎՀՀ
+// ключа сам встаёт в чек, и одна опечатка говорила бы о себе дважды. «Исправить»
+// ведёт к полю с ошибкой: только в чеке — к полю чека, иначе — к полю ключа
+// (решение человека 2026-12-26).
 //
 // На кого чек (решение человека 2026-12-21): `buyer_tin` — ՀՎՀՀ покупателя,
 // ИП или организации, или `null` — частному лицу. Есть ՀՎՀՀ у ключа — флажок
@@ -597,6 +601,7 @@ if (order) {
   // Подтверждённое — оба номера: о чём спросили, то и подтвердили.
   let asked = null;
   let confirmed = null;
+  let toFix = tinField;
   const asking = (on) => {
     confirm.hidden = !on;
     pay.closest("p").hidden = on;
@@ -624,8 +629,8 @@ if (order) {
   });
   confirm.querySelector("[data-confirm-fix]").addEventListener("click", () => {
     asking(false);
-    tinField.focus();
-    tinField.select();
+    toFix.focus();
+    toFix.select();
   });
   const problems = [...order.querySelectorAll("[data-problem]")];
   const say = (code) => {
@@ -715,7 +720,9 @@ if (order) {
       asked = `${tin} ${buyer}`;
       confirm.querySelector("[data-confirm-tin]").textContent = tin;
       receiptFor(confirm, buyer);
-      for (const line of confirm.querySelectorAll("[data-typo]")) line.hidden = !mistyped({ tin, buyer_tin: buyer }[line.dataset.typo]);
+      const typo = { tin: mistyped(tin), buyer_tin: buyer !== tin && mistyped(buyer) };
+      for (const line of confirm.querySelectorAll("[data-typo]")) line.hidden = !typo[line.dataset.typo];
+      toFix = typo.buyer_tin && !typo.tin ? buyerField : tinField;
       asking(true);
       confirm.querySelector("[data-confirm-yes]").focus();
       // Фокус прокручивает страницу к кнопке, а она внизу плашки: с двумя

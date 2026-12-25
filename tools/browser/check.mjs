@@ -1589,9 +1589,12 @@ async function cardPayment(page) {
 /// Похоже на опечатку в ՀՎՀՀ (решение человека 2026-12-25): в подтверждении
 /// перед оплатой — предупреждение под тем номером, у которого последняя цифра
 /// не сходится с остальными. Номера выдуманные: `98765430` и `12345678`
-/// с формулой сходятся. Предупреждение ничего не запрещает и никуда не уходит:
-/// пока оно стоит, страница не шлёт ни запроса и не пишет ничего в браузер,
-/// «верный» отправляет заказ тем же телом, а «Исправить» ведёт к полю. Сервер
+/// с формулой сходятся. Номер у ключа и чека один — предупреждение одно, под
+/// номером ключа (решение человека 2026-12-26), и диктор читает его один раз.
+/// Предупреждение ничего не запрещает и никуда не уходит: пока оно стоит,
+/// страница не шлёт ни запроса и не пишет ничего в браузер, «верный» отправляет
+/// заказ тем же телом, а «Исправить» ведёт к полю с ошибкой: только в чеке —
+/// к полю чека, иначе — к полю ключа. Сервер
 /// такой номер принимает — это держит `tools/deploy/orders/test.mjs`: его
 /// номер по умолчанию с формулой не сходится.
 async function mistypedTins(page, posted) {
@@ -1603,12 +1606,13 @@ async function mistypedTins(page, posted) {
     await page.waitFor(`return document.getElementById("order")?.hidden === false ? true : null;`);
   };
   // Номера — как их вписал бы человек, «Оплатить картой» — и видимые
-  // предупреждения подтверждения: под каким номером и какими словами.
+  // предупреждения подтверждения: под каким номером и какими словами. Без
+  // `buyer` чек не трогают: его номер — какой стоит в поле.
   const ask = (tin, buyer) => page.eval(`const form = document.getElementById("order");
     const type = (field, value) => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
     type(form.elements.tin, "${tin}");
-    if (form.elements.business.checked !== ${buyer !== null}) form.elements.business.click();
-    if (${buyer !== null}) type(form.elements.buyer_tin, "${buyer}");
+    if (${buyer !== undefined} && form.elements.business.checked !== ${buyer !== null}) form.elements.business.click();
+    if (${typeof buyer === "string"}) type(form.elements.buyer_tin, "${buyer}");
     form.elements.accept.checked = true;
     document.querySelector('button[form="order"]').click();
     const box = form.querySelector("[data-confirm]");
@@ -1630,6 +1634,10 @@ async function mistypedTins(page, posted) {
   await page.eval(`localStorage.clear(); sessionStorage.clear(); return true;`);
   const before = await stored();
   for (const [what, tin, buyer, expected] of [
+    // Первым, на нетронутой странице: номер ключа сам встаёт в чек.
+    ["один номер на ключ и чек, с опечаткой — предупреждение одно, под номером ключа", "98765439", undefined, [KEY_WORDS("ru")]],
+    ["номер ключа исправили, и чек пошёл за ним — предупреждений нет", KEY, undefined, []],
+    ["тот же номер с опечаткой вписан в чек руками — предупреждение тоже одно", "98765439", "98765439", [KEY_WORDS("ru")]],
     ["оба номера верные — предупреждений нет", KEY, RECEIPT, []],
     ["опечатка в одной цифре — предупреждение", "98765530", RECEIPT, [KEY_WORDS("ru")]],
     ["опечатка в последней цифре — предупреждение", "98765431", RECEIPT, [KEY_WORDS("ru")]],
@@ -1645,6 +1653,34 @@ async function mistypedTins(page, posted) {
     const seen = await ask(tin, buyer);
     checks.check(`«Купить» /ru/buy/: ${what}`, Array.isArray(seen) && seen.join(" | ") === expected.join(" | "), JSON.stringify(seen));
   }
+  // «Исправить ИНН» — к полю с ошибкой: номер в нём выделен весь, а само поле —
+  // на виду, не под шапкой. Плашка при этом спрятана.
+  const fix = () => page.eval(`const box = document.querySelector("#order [data-confirm]");
+    box.querySelector("[data-confirm-fix]").click();
+    const field = document.activeElement;
+    const r = field.getBoundingClientRect();
+    const seen = [r.top + 2, r.bottom - 2].every((y) => document.elementFromPoint(r.left + r.width / 2, y) === field);
+    return [field.name, field.value?.slice(field.selectionStart, field.selectionEnd), box.hidden && seen].join(" ");`);
+  for (const [what, tin, buyer, expected] of [
+    ["ошибка только в чеке — к полю чека", KEY, "12345687", "buyer_tin 12345687 true"],
+    ["ошибка только в ключе — к полю ключа", "98765439", RECEIPT, "tin 98765439 true"],
+    ["номера разные, оба с ошибкой — к полю ключа", "98765439", "12345687", "tin 98765439 true"],
+    ["номер один, с ошибкой — к полю ключа", "98765439", "98765439", "tin 98765439 true"],
+    ["чек частному лицу, ошибка в ключе — к полю ключа", "98765439", null, "tin 98765439 true"],
+    ["ошибок нет — к полю ключа", KEY, RECEIPT, `tin ${KEY} true`],
+  ]) {
+    await ask(tin, buyer);
+    const at = await fix();
+    checks.check(`«Купить» /ru/buy/: «Исправить ИНН»: ${what}, номер выделен`, at === expected, at);
+  }
+  // Номер чека вписан руками, тот же, что у ключа, и оба с опечаткой: ключ
+  // исправили — в чеке остался прежний, и речь теперь о нём.
+  await ask("98765439", "98765439");
+  const [first, left] = [await fix(), await ask(KEY)];
+  const then = await fix();
+  checks.check("«Купить» /ru/buy/: номер чека вписан руками, ключ исправили — предупреждение осталось под чеком, и «Исправить» — к его полю",
+    first === "tin 98765439 true" && Array.isArray(left) && left.join(" | ") === RECEIPT_WORDS("ru") && then === "buyer_tin 98765439 true",
+    JSON.stringify({ first, left, then }));
   // Предупреждение стоит, а страница молчит: ни одного запроса — никуда, — ни
   // записи в браузере. И «Исправить», и «верный» работают, как без него.
   const sent = posted.length;
@@ -1708,6 +1744,24 @@ async function mistypedTins(page, posted) {
       checks.check(`${at}: с двумя предупреждениями номера, слова и кнопки — на виду, не под шапкой`,
         Array.isArray(hidden) && hidden.length === 0, JSON.stringify(hidden));
       const words = [t("BuyTypoTin", lang), t("BuyTypoBuyerTin", lang)];
+      // Один номер на ключ и чек: одно предупреждение — и глазами, и диктором.
+      const once = await ask("98765439", "98765439");
+      const single = await spoken();
+      checks.check(`${at}: один номер с опечаткой — одно предупреждение, под номером ключа, и диктор читает его один раз`,
+        Array.isArray(once) && once.join(" | ") === KEY_WORDS(lang) && single.split(t("BuyTypoTin", lang)).length === 2
+          && !single.includes(t("BuyTypoBuyerTin", lang)), JSON.stringify({ once, single }));
+      // Слово с дефисом — «ՀՎՀՀ-ի» — не рвётся посреди: у каждого слова
+      // строки о чеке один ряд (дефект 0.0.311, на 360 по-армянски).
+      const torn = await page.eval(`const line = document.querySelector('#order [data-confirm] [data-receipt-for="tin"]');
+        const range = document.createRange();
+        const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        const out = [];
+        for (let node; (node = walk.nextNode());) for (const word of node.data.matchAll(/\\S+/g)) {
+          range.setStart(node, word.index); range.setEnd(node, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) out.push(word[0]);
+        }
+        return line.getClientRects().length > 0 ? out : ["строки о чеке нет"];`);
+      checks.check(`${at}: слова строки о чеке не рвутся`, torn.length === 0, torn.join(" | "));
       checks.check(`${at}: диктор читает предупреждения с кнопкой, на которой фокус, а без опечатки — нет`,
         words.every((one) => loud.includes(one) && !quiet.includes(one)) && loud.includes("98765439") && loud.includes("12345687")
           && quiet.includes(KEY) && quiet.includes(RECEIPT), JSON.stringify({ quiet, loud }));
@@ -1718,6 +1772,7 @@ async function mistypedTins(page, posted) {
   const key = (name, code) => ["rawKeyDown", ...(name === "Enter" ? ["char"] : []), "keyUp"].reduce((done, type) => done.then(() =>
     page.send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code, ...(type === "char" ? { text: "\r" } : {}) })), Promise.resolve());
   await page.send("Page.bringToFront");
+  await ask("98765439", "12345687");
   await key("Tab", 9);
   const second = await page.eval(`return document.activeElement.hasAttribute("data-confirm-fix");`);
   await key("Enter", 13);
