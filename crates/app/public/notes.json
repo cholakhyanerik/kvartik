@@ -4,13 +4,13 @@
       "version": "0.0.311",
       "date": "2026-12-24",
       "hy": [
-        "Ծրագրում տեսանելի փոփոխություններ չկան։ Կայքում ավելի ճշգրիտ է ասված, որ սարքից դուրս չեն գալիս հենց ծրագրի տվյալները, և ինչ է պահում բանալու պատվերը, իսկ «Գնել» էջում մեկ աշխատանքային օրը վերաբերում է միայն փոխանցումով վճարմանը։"
+        "Ծրագրում տեսանելի փոփոխություններ չկան։ Կայքում ավելի ճշգրիտ է ասված, որ սարքից դուրս չեն գալիս հենց ծրագրի տվյալները, և ինչ է պահում բանալու պատվերը, իսկ «Գնել» էջում մեկ աշխատանքային օրը վերաբերում է միայն փոխանցումով վճարմանը։ Երբ բացվի քարտով վճարումը, էջը կզգուշացնի, եթե ՀՎՀՀ-ում, կարծես, վրիպակ կա։"
       ],
       "ru": [
-        "Видимых изменений в программе нет. На сайте точнее сказано, что с устройства не уходят именно данные программы и что хранит заказ ключа, а на странице «Купить» рабочий день на ключ — только об оплате переводом."
+        "Видимых изменений в программе нет. На сайте точнее сказано, что с устройства не уходят именно данные программы и что хранит заказ ключа, а на странице «Купить» рабочий день на ключ — только об оплате переводом. Когда откроется оплата картой, страница предупредит, если в ИНН похоже на опечатку."
       ],
       "en": [
-        "There are no visible changes in the app. The site now says more precisely that it is the app’s data that doesn’t leave your device and what a key order keeps, and on the “Buy” page the business day for the key is only about paying by bank transfer."
+        "There are no visible changes in the app. The site now says more precisely that it is the app’s data that doesn’t leave your device and what a key order keeps, and on the “Buy” page the business day for the key is only about paying by bank transfer. Once card payment opens, the page will warn you if a TIN looks mistyped."
       ]
     },
     {

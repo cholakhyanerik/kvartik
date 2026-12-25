@@ -1,4 +1,4 @@
-The Rust Standard Library (Rust 1.100.0, wasm32-unknown-unknown)
+The Rust Standard Library (Rust 1.101.0, wasm32-unknown-unknown)
 
 The program is compiled with the Rust standard library (std, core, alloc and
 compiler_builtins) and the crates it is built on for this target. The words
@@ -356,7 +356,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
---- libc 0.2.189 ---
+--- libc 0.2.191 ---
 
 LICENSE-MIT:
 

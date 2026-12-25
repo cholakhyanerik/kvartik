@@ -2750,11 +2750,15 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
 {problems}            </div>
             <div class="confirm" data-confirm hidden>
               <p id="order-confirm-what">{confirm_what}</p>
-              <p class="confirm-tin" id="order-confirm-tin" data-confirm-tin></p>
+              <div class="confirm-number" id="order-confirm-key">
+                <p class="confirm-tin" data-confirm-tin></p>
+                <p class="warning" data-typo="tin" hidden>{typo_tin}</p>
+              </div>
               <p class="hint" id="order-confirm-hint">{confirm_hint}</p>
-              <div id="order-confirm-receipt">
-{confirm_receipt}              </div>
-              <p class="actions"><button class="button" type="button" data-confirm-yes aria-describedby="order-confirm-what order-confirm-tin order-confirm-hint order-confirm-receipt"><span class="label">{confirm_yes}</span></button> <button class="button secondary" type="button" data-confirm-fix><span class="label">{confirm_fix}</span></button></p>
+              <div class="confirm-number" id="order-confirm-receipt">
+{confirm_receipt}                <p class="warning" data-typo="buyer_tin" hidden>{typo_buyer}</p>
+              </div>
+              <p class="actions"><button class="button" type="button" data-confirm-yes aria-describedby="order-confirm-what order-confirm-key order-confirm-hint order-confirm-receipt"><span class="label">{confirm_yes}</span></button> <button class="button secondary" type="button" data-confirm-fix><span class="label">{confirm_fix}</span></button></p>
             </div>
           </form>
 "#,
@@ -2778,6 +2782,8 @@ fn order_form(lang: Lang, terms_day: &str) -> String {
         confirm_hint = text(Key::BuyConfirmHint),
         confirm_yes = text(Key::BuyConfirmYes),
         confirm_fix = text(Key::BuyConfirmFix),
+        typo_tin = text(Key::BuyTypoTin),
+        typo_buyer = text(Key::BuyTypoBuyerTin),
     )
 }
 
@@ -11305,6 +11311,65 @@ mod tests {
             if block.matches("<button").count() != 2 {
                 wrong.push(format!("{lang:?}: кнопок в подтверждении не две"));
             }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Похоже на опечатку в ՀՎՀՀ (решение человека 2026-12-25): под каждым из
+    /// двух номеров подтверждения — своё предупреждение словами таблицы строк,
+    /// спрятанное, пока скрипт не сверит последнюю цифру. Оба — внутри блоков,
+    /// на которые ссылается `aria-describedby` кнопки с фокусом: сама ссылка на
+    /// спрятанный абзац прочла бы его диктором и без опечатки. Сервер
+    /// о предупреждении не знает: формулы в `_worker.js` нет.
+    #[test]
+    fn the_confirmation_warns_of_a_mistyped_tin_under_its_number() {
+        let script = include_str!("../../app/site/landing.js");
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let html = buy_sample(lang);
+            let part = |id: &str| -> String {
+                let at = html.find(&format!("id=\"{id}\"")).unwrap_or_default();
+                let end = html[at..]
+                    .find("\n              </div>")
+                    .unwrap_or_default();
+                html[at..at + end].to_owned()
+            };
+            for (id, number, typo, key) in [
+                (
+                    "order-confirm-key",
+                    "data-confirm-tin",
+                    "tin",
+                    Key::BuyTypoTin,
+                ),
+                (
+                    "order-confirm-receipt",
+                    "data-receipt-tin",
+                    "buyer_tin",
+                    Key::BuyTypoBuyerTin,
+                ),
+            ] {
+                let words = escape(t(lang, key));
+                let line = format!("<p class=\"warning\" data-typo=\"{typo}\" hidden>{words}</p>");
+                let block = part(id);
+                match (block.find(number), block.find(&line)) {
+                    (Some(number), Some(line)) if number < line => {}
+                    _ => wrong.push(format!("{lang:?}: в «{id}» под номером нет {key:?}")),
+                }
+                if html.matches(&line).count() != 1 {
+                    wrong.push(format!("{lang:?}: {key:?} на странице не один раз"));
+                }
+                if script.contains(t(lang, key)) {
+                    wrong.push(format!("{lang:?}: слова {key:?} — в скрипте"));
+                }
+            }
+            if !html.contains(
+                "data-confirm-yes aria-describedby=\"order-confirm-what order-confirm-key order-confirm-hint order-confirm-receipt\"",
+            ) {
+                wrong.push(format!("{lang:?}: кнопка с фокусом не читает оба номера"));
+            }
+        }
+        if worker().contains("mistyped") || worker().contains("typo") {
+            wrong.push("сервер знает о предупреждении".to_owned());
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }

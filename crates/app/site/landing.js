@@ -560,6 +560,13 @@ const receiptFor = (box, buyer) => {
 // номер помнится, пока поле ՀՎՀՀ не тронули: отказ банка или предела не
 // спрашивает его второй раз. Слова — в разметке, здесь — только номер текстом.
 //
+// Похоже на опечатку (решение человека 2026-12-25) — предупреждением под тем
+// номером подтверждения, о котором речь: восьмая цифра ՀՎՀՀ контрольная,
+// а формулу назвала касса VCR (`crates/core/src/model/tin.rs` — откуда она
+// и с чем сверена). Номера на «20» и остаток 10 она не судит. Это только слова:
+// обе кнопки работают, заказ уходит тем же телом, и сервер о предупреждении
+// не знает — номер, который с формулой не сходится, бывает и настоящим.
+//
 // На кого чек (решение человека 2026-12-21): `buyer_tin` — ՀՎՀՀ покупателя,
 // ИП или организации, или `null` — частному лицу. Есть ՀՎՀՀ у ключа — флажок
 // включён, и в поле тот же номер, и меняется он вслед за ним, пока человек не
@@ -574,6 +581,11 @@ if (order) {
   const digits = (field) => field.value.replace(/\s/g, "");
   // Восемь цифр, и не восемь нулей: `NO_TIN` — ключ без ՀՎՀՀ (ядро, `license`).
   const TIN = /^(?!0{8})\d{8}$/;
+  const mistyped = (tin) => {
+    if (tin === null || tin.startsWith("20")) return false;
+    const rest = [2, 10, 5, 3, 3, 4, 9].reduce((sum, weight, at) => sum + weight * Number(tin[at]), 0) % 11;
+    return rest !== 10 && rest !== Number(tin[7]);
+  };
   let boxOwn = false;
   let tinOwn = false;
   const follow = () => {
@@ -703,8 +715,13 @@ if (order) {
       asked = `${tin} ${buyer}`;
       confirm.querySelector("[data-confirm-tin]").textContent = tin;
       receiptFor(confirm, buyer);
+      for (const line of confirm.querySelectorAll("[data-typo]")) line.hidden = !mistyped({ tin, buyer_tin: buyer }[line.dataset.typo]);
       asking(true);
       confirm.querySelector("[data-confirm-yes]").focus();
+      // Фокус прокручивает страницу к кнопке, а она внизу плашки: с двумя
+      // предупреждениями на телефоне номер ушёл бы под шапку. Помещается
+      // плашка в экран — видна вся, нет — остаётся видна кнопка с фокусом.
+      confirm.scrollIntoView({ block: "nearest" });
       return;
     }
     const body = { tin, buyer_tin: buyer, plan: plan(), lang: order.dataset.lang, terms: order.dataset.terms };

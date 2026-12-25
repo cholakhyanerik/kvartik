@@ -21,7 +21,7 @@ edition = "2024"
 # Обновился Rust — число поднимается здесь и в README, а код адаптируется
 # под новые предупреждения `clippy`. Самой требовательной зависимости,
 # `leptos` 0.8.22, нужно 1.88.
-rust-version = "1.100"
+rust-version = "1.101"
 repository = "https://github.com/cholakhyanerik/kvartik"
 # Платная программа: в crates.io не публикуется ни один крейт.
 publish = false

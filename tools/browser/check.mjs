@@ -1503,6 +1503,7 @@ async function cardPayment(page) {
   checks.check("«Купить» /ru/buy/: флажок снят — «Чек — физлицу» до оплаты, и в заказе ИНН чека нет",
     personAsked === true && await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`) === true
       && posted.length === 3 && JSON.parse(posted.at(-1)).buyer_tin === null && JSON.parse(posted.at(-1)).tin === "07654321", posted.at(-1));
+  await mistypedTins(page, posted);
   // Коробка перевода рядом с открытой формой узкая (дефект 0.0.305): ни
   // номер счёта, ни слово не рвётся — у каждого слова одна строка. И без
   // формы (kvartik.com до запуска оплаты картой) — тоже: на телефоне, на
@@ -1583,6 +1584,147 @@ async function cardPayment(page) {
   api = null;
   await page.send("Fetch.disable");
   await page.eval(`localStorage.removeItem("kvartik.orders"); return true;`);
+}
+
+/// Похоже на опечатку в ՀՎՀՀ (решение человека 2026-12-25): в подтверждении
+/// перед оплатой — предупреждение под тем номером, у которого последняя цифра
+/// не сходится с остальными. Номера выдуманные: `98765430` и `12345678`
+/// с формулой сходятся. Предупреждение ничего не запрещает и никуда не уходит:
+/// пока оно стоит, страница не шлёт ни запроса и не пишет ничего в браузер,
+/// «верный» отправляет заказ тем же телом, а «Исправить» ведёт к полю. Сервер
+/// такой номер принимает — это держит `tools/deploy/orders/test.mjs`: его
+/// номер по умолчанию с формулой не сходится.
+async function mistypedTins(page, posted) {
+  const KEY = "98765430";
+  const RECEIPT = "12345678";
+  const open = async (lang) => {
+    await page.go("about:blank");
+    await page.go(`${ORIGIN}${lang === "hy" ? "" : `/${lang}`}/buy/`);
+    await page.waitFor(`return document.getElementById("order")?.hidden === false ? true : null;`);
+  };
+  // Номера — как их вписал бы человек, «Оплатить картой» — и видимые
+  // предупреждения подтверждения: под каким номером и какими словами.
+  const ask = (tin, buyer) => page.eval(`const form = document.getElementById("order");
+    const type = (field, value) => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
+    type(form.elements.tin, "${tin}");
+    if (form.elements.business.checked !== ${buyer !== null}) form.elements.business.click();
+    if (${buyer !== null}) type(form.elements.buyer_tin, "${buyer}");
+    form.elements.accept.checked = true;
+    document.querySelector('button[form="order"]').click();
+    const box = form.querySelector("[data-confirm]");
+    if (box.hidden) return { error: "подтверждения нет" };
+    const seen = [...box.querySelectorAll(".warning")].filter((p) => p.getClientRects().length > 0);
+    // Чей номер — по месту: предупреждение ниже своего номера и выше следующего.
+    const top = (at) => box.querySelector(at).getBoundingClientRect().top;
+    const [key, receipt] = [top("[data-confirm-tin]"), top("[data-receipt-for]:not([hidden])")];
+    return seen.map((p) => {
+      const at = p.getBoundingClientRect().top;
+      return \`\${at > receipt ? "чек" : at > key ? "ключ" : "?"}: \${p.textContent}\`;
+    });`);
+  const KEY_WORDS = (lang) => `ключ: ${t("BuyTypoTin", lang)}`;
+  const RECEIPT_WORDS = (lang) => `чек: ${t("BuyTypoBuyerTin", lang)}`;
+  const stored = () => page.eval(`return JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie]);`);
+  await open("ru");
+  // С пустого хранилища: у прежних шагов «Купить» номера тоже с несошедшейся
+  // цифрой, и след предупреждения, оставленный ими, был бы уже и в снимке.
+  await page.eval(`localStorage.clear(); sessionStorage.clear(); return true;`);
+  const before = await stored();
+  for (const [what, tin, buyer, expected] of [
+    ["оба номера верные — предупреждений нет", KEY, RECEIPT, []],
+    ["опечатка в одной цифре — предупреждение", "98765530", RECEIPT, [KEY_WORDS("ru")]],
+    ["опечатка в последней цифре — предупреждение", "98765431", RECEIPT, [KEY_WORDS("ru")]],
+    ["две соседние цифры местами — предупреждение", "89765430", RECEIPT, [KEY_WORDS("ru")]],
+    ["номер на 20 формула не судит — предупреждения нет", "20000001", "20000001", []],
+    ["остаток 10 формула не судит — предупреждения нет", "77777777", "77777777", []],
+    ["ошибка только в ИНН ключа — предупреждение только о нём", "98765439", RECEIPT, [KEY_WORDS("ru")]],
+    ["ошибка только в ИНН чека — предупреждение только о нём", KEY, "12345687", [RECEIPT_WORDS("ru")]],
+    ["ошибка в обоих — два предупреждения, каждое под своим номером", "98765439", "12345687", [KEY_WORDS("ru"), RECEIPT_WORDS("ru")]],
+    ["чек частному лицу — предупреждение только об ИНН ключа", "98765439", null, [KEY_WORDS("ru")]],
+    ["номера исправили — предупреждения ушли", KEY, RECEIPT, []],
+  ]) {
+    const seen = await ask(tin, buyer);
+    checks.check(`«Купить» /ru/buy/: ${what}`, Array.isArray(seen) && seen.join(" | ") === expected.join(" | "), JSON.stringify(seen));
+  }
+  // Предупреждение стоит, а страница молчит: ни одного запроса — никуда, — ни
+  // записи в браузере. И «Исправить», и «верный» работают, как без него.
+  const sent = posted.length;
+  const requests = [];
+  await page.send("Network.enable");
+  page.on((msg) => { if (msg.method === "Network.requestWillBeSent") requests.push(msg.params.request.url); });
+  await open("ru");
+  // Заставка страницы — картинки, шрифты и `/api/order` — до сюда уже пришла.
+  await page.waitFor(`return document.readyState === "complete" ? true : null;`);
+  await page.eval(`await document.fonts.ready; return true;`);
+  requests.length = 0;
+  await ask("98765439", "12345687");
+  const after = await stored();
+  const fixed = await page.eval(`document.querySelector("#order [data-confirm-fix]").click();
+    return document.activeElement === document.getElementById("order").elements.tin;`);
+  await ask("98765439", "12345687");
+  checks.check("«Купить» /ru/buy/: с предупреждением страница не шлёт ни запроса и ничего не пишет, «Исправить ИНН» — к полю",
+    fixed === true && before === after && requests.length === 0 && posted.length === sent, JSON.stringify({ fixed, before, after, requests }));
+  await page.eval(`document.querySelector("#order [data-confirm-yes]").click(); return true;`);
+  checks.check("«Купить» /ru/buy/: с двумя предупреждениями «ИНН верный» отправляет заказ тем же телом — и страница уходит на шлюз",
+    await page.waitFor(`return location.origin === "https://epg.invalid" ? true : null;`) === true && posted.length === sent + 1
+      && (() => {
+        const body = JSON.parse(posted.at(-1));
+        return body.tin === "98765439" && body.buyer_tin === "12345687"
+          && Object.keys(body).sort().join() === "buyer_tin,lang,plan,terms,tin";
+      })(), posted.at(-1));
+  // Клавиатура и диктор: фокус — на «верный», и описание этой кнопки называет
+  // оба номера и оба предупреждения, а без опечатки о ней не говорит.
+  await page.send("Network.disable");
+  await page.send("Accessibility.enable");
+  const spoken = async () => {
+    const { result } = await page.send("Runtime.evaluate", { expression: "document.activeElement" });
+    const { nodes } = await page.send("Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false });
+    return nodes[0]?.description?.value ?? "";
+  };
+  for (const lang of ["hy", "ru", "en"]) {
+    for (const width of [360, 1280]) {
+      await page.emulate(width);
+      await open(lang);
+      const at = `«Купить» ${lang === "hy" ? "" : `/${lang}`}/buy/ на ${width}`;
+      const clean = await ask(KEY, RECEIPT);
+      const quiet = await spoken();
+      const both = await ask("98765439", "12345687");
+      const loud = await spoken();
+      checks.check(`${at}: два предупреждения словами своего языка, ничего не вылезает`,
+        Array.isArray(clean) && clean.length === 0 && Array.isArray(both) && both.join(" | ") === [KEY_WORDS(lang), RECEIPT_WORDS(lang)].join(" | ")
+          && await page.eval(`const d = document.documentElement;
+            const box = document.querySelector("#order [data-confirm]");
+            const edge = box.getBoundingClientRect();
+            return d.scrollWidth <= d.clientWidth && [...box.querySelectorAll("p, button")].filter((e) => e.getClientRects().length > 0)
+              .every((e) => { const r = e.getBoundingClientRect(); return r.left >= edge.left && r.right <= edge.right && e.scrollWidth <= e.clientWidth + 1; });`) === true,
+        JSON.stringify({ clean, both }));
+      // Фокус стоит на кнопке внизу плашки, а номера и предупреждения выше:
+      // плашка помещается в экран, и под шапку не уходит ничего.
+      const hidden = await page.eval(`const box = document.querySelector("#order [data-confirm]");
+        return ["[data-confirm-tin]", '[data-typo="tin"]', "[data-receipt-tin]", '[data-typo="buyer_tin"]', "[data-confirm-yes]", "[data-confirm-fix]"].filter((one) => {
+          const element = box.querySelector(one);
+          const r = element.getBoundingClientRect();
+          return ![r.top + 2, r.bottom - 2].every((y) => element.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+        });`);
+      checks.check(`${at}: с двумя предупреждениями номера, слова и кнопки — на виду, не под шапкой`,
+        Array.isArray(hidden) && hidden.length === 0, JSON.stringify(hidden));
+      const words = [t("BuyTypoTin", lang), t("BuyTypoBuyerTin", lang)];
+      checks.check(`${at}: диктор читает предупреждения с кнопкой, на которой фокус, а без опечатки — нет`,
+        words.every((one) => loud.includes(one) && !quiet.includes(one)) && loud.includes("98765439") && loud.includes("12345687")
+          && quiet.includes(KEY) && quiet.includes(RECEIPT), JSON.stringify({ quiet, loud }));
+    }
+  }
+  await page.send("Accessibility.disable");
+  // С клавиатуры: «верный», Tab — «Исправить ИНН», Enter — к полю номера.
+  const key = (name, code) => ["rawKeyDown", ...(name === "Enter" ? ["char"] : []), "keyUp"].reduce((done, type) => done.then(() =>
+    page.send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code, ...(type === "char" ? { text: "\r" } : {}) })), Promise.resolve());
+  await page.send("Page.bringToFront");
+  await key("Tab", 9);
+  const second = await page.eval(`return document.activeElement.hasAttribute("data-confirm-fix");`);
+  await key("Enter", 13);
+  checks.check("«Купить» /en/buy/: с предупреждениями обе кнопки — с клавиатуры: Tab — «Исправить», Enter — к полю",
+    second === true && await page.waitFor(`return document.activeElement === document.getElementById("order").elements.tin
+      && document.querySelector("#order [data-confirm]").hidden ? true : null;`) === true, String(second));
+  await page.emulate(360);
 }
 
 /// Чек, который сам не выпишется (`receipt_stuck`, задача 180): страница

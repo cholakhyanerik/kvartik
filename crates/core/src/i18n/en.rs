@@ -1485,7 +1485,7 @@ macro_rules! en {
     (LandingDataCloud) => { "Your cloud folder" };
     (LandingDataCloudText) => { "In Chrome and Edge on a computer, you can choose a OneDrive, Google Drive or Dropbox folder, and after changes the backup goes there on its own. In other browsers, the backup file goes wherever you save it." };
     (LandingDataLeaves) => { "The app's data doesn't leave your device, except questions to the AI assistant: your browser sends them straight to the AI provider you chose, with your key." };
-    (LandingDataOrder) => { "When you buy a key by card, you yourself send the site the TIN (ՀՎՀՀ), the plan and who the receipt is for: the order has no data from the app except the key you are renewing, if you entered it. An account on the site, if you create one, keeps your email, a hash of your password and your orders, without other data from the app." };
+    (LandingDataOrder) => { "When you buy a key by card, you send the site the TIN (ՀՎՀՀ), the plan, who the receipt is for and, if you entered it, the key you are renewing. An account, if you create one, keeps your email, a hash of your password and your orders. The site has no other data from the app." };
     (LandingDataSource) => { "The source code can be {}: check that your data stays on your device." };
     (LandingDataSourceLink) => { "read on GitHub" };
     (LandingFaqWhere) => { "Where is my data stored?" };
@@ -1752,6 +1752,8 @@ macro_rules! en {
     (BuyConfirmHint) => { "Check every digit: the key is tied to this TIN." };
     (BuyConfirmYes) => { "The TIN is right\u{A0}— go to payment" };
     (BuyConfirmFix) => { "Fix the TIN" };
+    (BuyTypoTin) => { "This looks like a typo in the TIN for the key: the last digit doesn’t match the rest. Check the number, and if it’s right, go ahead." };
+    (BuyTypoBuyerTin) => { "This looks like a typo in the TIN for the receipt: the last digit doesn’t match the rest. Check the number, and if it’s right, go ahead." };
     (BuyProblemTin) => { "The TIN (ՀՎՀՀ) is eight digits." };
     (BuyProblemBuyerTin) => { "The buyer’s TIN (ՀՎՀՀ) for the receipt is eight digits. If you are buying as an individual, clear the checkbox above it." };
     (BuyProblemAccept) => { "To pay, accept the license terms." };

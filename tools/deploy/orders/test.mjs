@@ -244,6 +244,13 @@ export async function orders(checks, workerFile = path.join(REPO, "crates/app/pu
       [{ ...standard, terms: "2026-11-28" }, "terms"],
     ].filter(([input, why]) => site.orderFrom(input) !== why).map(([input, why]) => `${JSON.stringify(input)} — не «${why}»`);
     checks.check("заказы: неверный заказ называется словом", wrongInput.length === 0, wrongInput.join("; "));
+    // О похожей на опечатку последней цифре говорит только страница «Купить»
+    // (решение человека 2026-12-25): сервер такой заказ принимает, как любой, —
+    // номер, который с формулой не сходится, бывает и настоящим.
+    const mistyped = site.orderFrom({ ...standard, tin: "98765439", buyer_tin: "12345687" });
+    checks.check("заказы: номера с несошедшейся последней цифрой сервер принимает и ничего о них не помнит",
+      mistyped?.tin === "98765439" && mistyped.buyerTin === "12345687"
+        && Object.keys(mistyped).join() === Object.keys(site.orderFrom(standard)).join(), JSON.stringify(mistyped));
     const pro = site.orderFrom({ ...standard, plan: "pro", seats: 25, lang: "en" });
     checks.check("заказы: «Pro» на 25 ИП — 300 000 ֏",
       pro.plan === "pro" && pro.seats === 25 && pro.amount === 30_000_000 && pro.lang === "en", JSON.stringify(pro));

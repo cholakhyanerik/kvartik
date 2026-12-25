@@ -105,7 +105,7 @@ Instagram, Facebook, TikTok или Telegram, она предупреждает, 
 
 ## Сборка из исходников
 
-Нужен [Rust](https://rustup.rs) **1.100 или новее** (stable, edition 2024).
+Нужен [Rust](https://rustup.rs) **1.101 или новее** (stable, edition 2024).
 Это тот Rust, на котором Kvartik собирается и проверяется, и с его
 обновлениями число растёт. Уже стоящий Rust обновляется командой
 `rustup update`.
