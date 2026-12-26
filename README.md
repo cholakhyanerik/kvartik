@@ -20,10 +20,10 @@ It writes invoices and acts, keeps the books and counts the tax of each quarter.
 - **Search** by client, number or sum from any screen (Ctrl K, on a Mac Cmd K)
 - **AI assistant** with the person's own key
 
-## Where the data are
+## Where your data lives
 
-- Only on the person's device and in a backup file under their password. The site has no database of the app's data.
-- The one exception is a question to the AI assistant: it goes straight to the AI provider the person connected.
+- Only on your device and in a backup file under your password. The site has no database of the app's data.
+- The one exception is a question to the AI assistant: it goes straight to the AI provider you connected.
 - A browser can erase data by itself, so the app reminds about a backup every week. In Chrome and Edge on a computer it can
   put copies into a folder of OneDrive, Google Drive or Dropbox by itself.
 - Two devices exchange changes by QR codes or text, both ways in one session, without a server.
@@ -33,7 +33,7 @@ It writes invoices and acts, keeps the books and counts the tax of each quarter.
 
 - The first 3 documents of each entrepreneur are free, a trial key is free for 30 days
 - «Standard» for one entrepreneur, «Pro» for accountants: <https://kvartik.com/en/buy/>
-- When a key ends, the data stay open: only new documents and later quarters wait for a new key
+- When a key ends, your data stays open: only new documents and later quarters wait for a new key
 
 ## Status
 

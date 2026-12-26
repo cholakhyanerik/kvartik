@@ -156,10 +156,10 @@ The owner switches between Claude Code and Gemini, and work must go on from the 
   `law-researcher`. A new one also gets a short twin in `.agents/agents/`.
 - **Hooks** `.claude/hooks/`: `guard.mjs`, `after-write.mjs`, `session.mjs`; switched on in `.claude/settings.json` and `.agents/hooks.json`.
 - **Never put rules or skills into `.agents/`**: the other agent would not see them (the hook refuses).
-- **Memory is one for both**: `~/.claude/projects/c--dev-kvartik/memory/`, outside the repository because it is private. Read its index
-  `MEMORY.md` at the start (it is loaded for you) and the notes that fit the task. Learned something that outlives the session and is not
-  in the repository — a note there: one fact per file, header `name`, `description`, `metadata: type` (user, feedback, project, reference),
-  and a line in `MEMORY.md`. Update a note instead of adding a second one; never copy notes into the repository.
+- **Memory is one for both**: `~/.claude/projects/c--dev-kvartik/memory/`, outside the repository because it is private. Start with its
+  index `MEMORY.md` — open it when it is not in your context yet — and the notes that fit the task. Learned something that outlives the
+  session and is not in the repository — a note there: one fact per file, header `name`, `description`, `metadata: type` (user, feedback,
+  project, reference), and a line in `MEMORY.md`. Update a note instead of adding a second one; never copy notes into the repository.
 
 ## Where the details are: `.claude/rules/`
 
