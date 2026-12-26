@@ -143,7 +143,7 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 
 ### KV-90h · Put the release together
 `chore · P1 · S · PAY · agent · waits for KV-90f, KV-90g`
-- [ ] `main` merged into the branch, no rewriting of history; its new Russian «Правило N» become `rule N`
+- [ ] `main` merged into the branch once more, no rewriting of history (the rules and docs of 2026-12-26 are in it already)
 - [ ] `after-yes.patch` applied, `vstavit-den.mjs` run: the day of the edition is the day of the push, Yerevan
 - [ ] the note «Для проверки» names the current VCR offer (2.1 since 2026-12-12, the draft says 2.0)
 - [ ] the day and a line about the policy in CHANGELOG.md and `notes.json`; `security-server.md` and `features/site-buy.md`
