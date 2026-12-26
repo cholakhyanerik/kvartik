@@ -12,14 +12,14 @@ paths:
   - "crates/app/tests/csp.rs"
   - "crates/app/tests/fonts.rs"
   - "tools/fonts.py"
+trigger: model_decision
+description: "Traps of CSS, CSP, view transitions and fonts. Read before changing styles, motion, _headers or fonts."
 ---
 
-# Ловушки: CSS, CSP, View Transitions и шрифты (Правило 6)
+# Ловушки: CSS, CSP, View Transitions и шрифты
 
-Пункты Правила 6 CLAUDE.md в этой области — дословно, как они стояли там до
-0.0.179. Общее у них одно: ошибки не будет ни при сборке, ни в тестах, ни
-в возвращённом `Result`. Новая ловушка — пунктом сюда, с источником и датой
-(виды пометок — в начале CLAUDE.md); «Правило N» в тексте — CLAUDE.md.
+> Traps (rule K1): nothing fails at build time, in tests or in the returned `Result`. A new trap gets a bullet
+> here, in English, with its source and date.
 
 - **`user-select: all` без `-webkit-` Safari на iPhone не знает** (MDN
   browser-compat-data, `css.properties.user-select`, сверено 2026-11-13: без
@@ -179,7 +179,7 @@ paths:
   сверяет с `_headers` проверка каждой выкладки (`tools/deploy/check.sh`),
   а сам CSP — `crates/app/public/root/_headers`.
 - **Шрифт без нужного знака не даёт ошибки** — ни в окне, ни в PDF
-  (Правило 4, знак ֏).
+  (rule 15, знак ֏).
 - **Ролик, который браузер не смог декодировать, на следующий `<source>`
   не переходит** (HTML, «resource selection algorithm»: источники
   перебираются только при сбое загрузки, а ошибка декодирования —

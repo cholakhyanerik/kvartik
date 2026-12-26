@@ -7,15 +7,14 @@ paths:
   - "crates/app/src/ui/tests/assistant.rs"
   - "crates/sw/src/frame.rs"
   - "tools/deploy/check-ai.sh"
+trigger: model_decision
+description: "AI assistant: providers, key, the frame on ai.kvartik.com, «Мои данные». Read before changing crates/ai, crates/core/src/ai.rs or ui/assistant.rs."
 ---
 
-# Старый функционал: ИИ-помощник (Правило 2)
+# ИИ-помощник
 
-Пункты списка «Что считается „старым функционалом“» Правила 2 CLAUDE.md
-в этой области — дословно, как они стояли в CLAUDE.md до 0.0.179. Новая
-возможность области дописывается сюда строкой в том же тоне: что именно
-обязано продолжать работать. «Выше» и «ниже» в тексте — соседние пункты того
-списка, теперь по файлам `.claude/rules/features/`; «Правило N» — CLAUDE.md.
+> What is released and must keep working (rule 4). A new feature of this area gets a line here, in English;
+> its history goes to CHANGELOG.md. «Выше» and «ниже» mean the neighbouring entries of `features/`.
 
 - **ИИ-помощник** (с 0.0.158, задача 102; рамкой своего происхождения —
   с 0.0.160, задача 111; решения человека 2026-11-17, 2026-11-19

@@ -10,14 +10,14 @@ paths:
   - "crates/app/Cargo.toml"
   - "crates/app/Trunk.toml"
   - ".cargo/config.toml"
+trigger: model_decision
+description: "Traps of wasm32: time, panics, splitting the wasm, wasm-opt, Leptos after disposal. Read before changing split.rs, crates/sw/src/wasm.rs, Trunk.toml or code that runs only in the browser."
 ---
 
-# Ловушки: wasm32, паника и разрез wasm на части (Правило 6)
+# Ловушки: wasm32, паника и разрез wasm на части
 
-Пункты Правила 6 CLAUDE.md в этой области — дословно, как они стояли там до
-0.0.179. Общее у них одно: ошибки не будет ни при сборке, ни в тестах, ни
-в возвращённом `Result`. Новая ловушка — пунктом сюда, с источником и датой
-(виды пометок — в начале CLAUDE.md); «Правило N» в тексте — CLAUDE.md.
+> Traps (rule K1): nothing fails at build time, in tests or in the returned `Result`. A new trap gets a bullet
+> here, in English, with its source and date.
 
 - **`SystemTime::now()` и `Instant::now()` на `wasm32-unknown-unknown`
   паникуют** «time not implemented on this platform» (по исходникам std,

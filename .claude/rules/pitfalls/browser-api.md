@@ -8,14 +8,14 @@ paths:
   - "crates/app/src/ui/sync.rs"
   - "crates/app/src/ui/license.rs"
   - "crates/app/src/ui/tests/share.rs"
+trigger: model_decision
+description: "Traps of browser APIs: Web Share, clipboard, folders, canvas, WebCrypto, camera, AI providers. Read before changing crates/app/src/platform, crates/ai/src/net.rs or code that calls these APIs."
 ---
 
-# Ловушки: API браузера (Правило 6)
+# Ловушки: API браузера
 
-Пункты Правила 6 CLAUDE.md в этой области — дословно, как они стояли там до
-0.0.179. Общее у них одно: ошибки не будет ни при сборке, ни в тестах, ни
-в возвращённом `Result`. Новая ловушка — пунктом сюда, с источником и датой
-(виды пометок — в начале CLAUDE.md); «Правило N» в тексте — CLAUDE.md.
+> Traps (rule K1): nothing fails at build time, in tests or in the returned `Result`. A new trap gets a bullet
+> here, in English, with its source and date.
 
 - **API поставщиков ИИ отвечают браузеру по-разному** (проверено вживую
   2026-11-19: curl с `Origin` и страница на 127.0.0.1 в Chrome 158

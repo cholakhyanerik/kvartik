@@ -1,69 +1,125 @@
-//! CLAUDE.md и `.claude/rules/` (с 0.0.179): правила, которые Claude Code
-//! грузит в каждую сессию, не разрастаются снова.
+//! Правила агентов (с 0.0.179; для двоих — с 2026-12-26): CLAUDE.md, AGENTS.md
+//! и GEMINI.md, `.claude/`, `.agents/` и доска TASKS.md не разрастаются и не
+//! расходятся.
 //!
-//! CLAUDE.md Claude Code грузит целиком в каждую сессию, а к 0.0.178 в нём
-//! было 3 402 строки. Подробности легли в `.claude/rules/**/*.md`, и каждый
-//! такой файл грузится, только когда Claude читает, пишет или правит файл по
-//! его `paths:` (code.claude.com/docs/en/memory, «Path-specific rules»,
-//! сверено 2026-11-23 на Claude Code 2.1.330). Молча ломается всё это так:
-//! файл без `paths:` или с BOM перед `---` (разбор шапки не узнаёт)
-//! грузится в каждую сессию, `@путь` в CLAUDE.md разворачивается при запуске,
-//! файл, которого нет в таблице CLAUDE.md, никто не найдёт, а путь, который
-//! переименовали, больше не совпадёт ни с одним файлом.
+//! Файлы в корне оболочка грузит целиком в каждую сессию, а подробности лежат
+//! в `.claude/rules/**/*.md` и грузятся, только когда нужны: Claude Code — по
+//! `paths:` файла, который открыли (code.claude.com/docs/en/memory,
+//! «Path-specific rules»), Antigravity — показывает `description`, а файл агент
+//! открывает сам (antigravity.google/docs/rules, `model_decision`; оба сверены
+//! 2026-12-26, вживую — Claude Code 2.1.356 и Antigravity 1.6.4). Ломается всё это
+//! молча, без ошибки у обеих:
+//! - файл без `paths:` или с BOM перед `---` Claude Code грузит в каждую сессию,
+//!   файл без `trigger` Antigravity выбрасывает, а `trigger: glob` в 1.6.4 не
+//!   срабатывает никогда;
+//! - хвост файла длиннее предела не доходит до агента: 40 000 знаков у Claude
+//!   Code в сессии на 200K, 24 000 байт у файла Antigravity в корне, 45 КиБ
+//!   и 800 строк у одного её чтения;
+//! - три файла в корне — один текст, и правка одного из них, сделанная мимо
+//!   hook'а, оставила бы агентам разные правила;
+//! - папку правил, которой нет в `.agents/rules.json`, агента без близнеца
+//!   в `.agents/agents/` и файл в `.agents/rules/` видит только один из двоих;
+//! - переименованный путь в `paths:` не совпадёт больше ни с одним файлом.
 //!
 //! Тест машинный: читает файлы с диска. Под wasm32 его нет — там нечего
 //! читать.
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Предел CLAUDE.md в строках: новое правило — коротко, с причиной,
-/// а подробности — в файл своей области `.claude/rules/`.
+/// Предел корневого файла в строках (rule 17): новое правило — коротко,
+/// с причиной, а подробности — в файл своей области `.claude/rules/`.
 const MAX_LINES: usize = 400;
+/// И в байтах: остаток Antigravity отбрасывает.
+const MAX_BYTES: usize = 24_000;
+/// Предел файла `.claude/rules/` в знаках (Claude Code, сессия на 200K)
+/// и в байтах и строках (одно чтение Antigravity).
+const MAX_RULE_CHARS: usize = 40_000;
+const MAX_READ_BYTES: usize = 45 * 1024;
+const MAX_READ_LINES: usize = 800;
+
+const ROOT_FILES: [&str; 3] = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn claude_md() -> String {
-    fs::read_to_string(root().join("CLAUDE.md")).expect("CLAUDE.md читается")
+/// Текст файла проекта с концами строк LF: рабочая копия на Windows бывает
+/// и с CRLF (`core.autocrlf`).
+fn text(path: &str) -> String {
+    fs::read_to_string(root().join(path))
+        .unwrap_or_else(|error| panic!("{path}: {error}"))
+        .replace("\r\n", "\n")
 }
 
-/// Файлы `.claude/rules/**/*.md` — путями от `.claude/rules/`, через `/`.
-fn rule_files() -> Vec<String> {
+/// Файлы `.md` папки — путями от неё, через `/`; без папки — пусто.
+fn md_files(dir: &str) -> Vec<String> {
     fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {
-        for entry in fs::read_dir(dir).expect("папка правил читается") {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries {
             let path = entry.expect("запись папки читается").path();
             if path.is_dir() {
                 walk(&path, base, out);
             } else if path.extension().and_then(|e| e.to_str()) == Some("md") {
-                let rel = path.strip_prefix(base).expect("путь внутри папки правил");
+                let rel = path.strip_prefix(base).expect("путь внутри папки");
                 out.push(rel.to_string_lossy().replace('\\', "/"));
             }
         }
     }
-    let base = root().join(".claude/rules");
+    let base = root().join(dir);
     let mut out = Vec::new();
     walk(&base, &base, &mut out);
     out.sort();
     out
 }
 
-/// Пути из шапки файла правил: `---`, `paths:`, строки `  - "…"`, `---`.
-/// `None` — шапки нет или она не такая: Claude Code загрузил бы файл
-/// в каждую сессию.
-fn paths_of(text: &str) -> Option<Vec<String>> {
+/// Шапка файла правил, одна для обоих агентов.
+struct Header {
+    paths: Vec<String>,
+    description: String,
+}
+
+/// Строгий разбор шапки: `---`, `paths:`, строки `  - "…"`, `trigger:
+/// model_decision`, `description: "…"`, `---`. `None` — она не такая, и один из
+/// агентов прочёл бы её по-своему.
+fn header(text: &str) -> Option<Header> {
     let rest = text.strip_prefix("---\npaths:\n")?;
     let (head, _) = rest.split_once("\n---\n")?;
-    let globs: Option<Vec<String>> = head
+    let (globs, tail) = head.split_once("\ntrigger: model_decision\n")?;
+    let paths: Option<Vec<String>> = globs
         .lines()
         .map(|line| {
             let glob = line.strip_prefix("  - \"")?.strip_suffix('"')?;
             (!glob.is_empty()).then(|| glob.to_owned())
         })
         .collect();
-    globs.filter(|g| !g.is_empty())
+    let description = quoted(tail, "description")?;
+    (tail.lines().count() == 1).then_some(Header {
+        paths: paths.filter(|p| !p.is_empty())?,
+        description,
+    })
+}
+
+/// Значение поля шапки в двойных кавычках. Без них двоеточие с пробелом внутри
+/// — ошибка YAML, и строгий разбор выбросил бы файл целиком.
+fn quoted(head: &str, field: &str) -> Option<String> {
+    let line = head
+        .lines()
+        .find_map(|l| l.strip_prefix(field)?.strip_prefix(": \""))?;
+    let value = line.strip_suffix('"')?;
+    (!value.is_empty() && !value.contains('"') && !value.contains('\\')).then(|| value.to_owned())
+}
+
+/// Шапка файла агента или skill — всё между первыми `---`.
+fn head_of(text: &str) -> &str {
+    text.strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map(|(head, _)| head)
+        .unwrap_or_default()
 }
 
 /// Строка без кусков `кода`: в коде `@` — не импорт.
@@ -71,22 +127,90 @@ fn without_code(line: &str) -> String {
     line.split('`').step_by(2).collect::<Vec<_>>().join(" ")
 }
 
+/// Раздел `## <title>` до следующего `## `.
+fn section<'a>(text: &'a str, title: &str) -> &'a str {
+    let start = text
+        .find(&format!("\n## {title}"))
+        .unwrap_or_else(|| panic!("нет раздела «{title}»"));
+    let rest = &text[start + 1..];
+    &rest[..rest.find("\n## ").unwrap_or(rest.len())]
+}
+
+/// Имена `файл.md` в обратных кавычках.
+fn names_in(line: &str) -> impl Iterator<Item = &str> {
+    line.split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|name| name.ends_with(".md") && !name.contains(['/', '*']))
+}
+
 #[test]
-fn claude_md_stays_short() {
-    let lines = claude_md().lines().count();
+fn the_root_files_stay_short() {
+    let mut wrong = Vec::new();
+    for file in ROOT_FILES {
+        let text = text(file);
+        let (lines, bytes) = (text.lines().count(), text.len());
+        if lines > MAX_LINES || bytes > MAX_BYTES {
+            wrong.push(format!(
+                "{file} — {lines} строк и {bytes} байт, предел {MAX_LINES} и {MAX_BYTES}"
+            ));
+        }
+    }
     assert!(
-        lines <= MAX_LINES,
-        "CLAUDE.md — {lines} строк, предел {MAX_LINES}: подробности — в .claude/rules/<область>.md, \
-         а в CLAUDE.md — правило и причина в несколько строк"
+        wrong.is_empty(),
+        "подробности — в .claude/rules/<область>.md, а в корне — правило и причина в несколько строк: {wrong:#?}"
     );
 }
 
 #[test]
-fn claude_md_imports_nothing() {
-    // Импорт `@путь` Claude Code разворачивает при запуске: он грузился бы
-    // в каждую сессию вместе с CLAUDE.md.
+fn the_root_files_are_one_text() {
+    let first = text(ROOT_FILES[0]);
+    let differ: Vec<&str> = ROOT_FILES
+        .into_iter()
+        .filter(|file| text(file) != first)
+        .collect();
+    assert!(
+        differ.is_empty(),
+        "не тот же текст, что в CLAUDE.md: {differ:?} — `node .claude/hooks/after-write.mjs --sync <верный файл>`"
+    );
+}
+
+/// Номера — общие для всех проектов человека: каждый пункт его списка на
+/// своём месте, и у каждого — причина.
+#[test]
+fn the_nineteen_rules_keep_their_numbers_and_reasons() {
+    let text = text("CLAUDE.md");
+    let rules = section(&text, "The owner's rules");
+    let mut found: Vec<(usize, String)> = Vec::new();
+    for line in rules.lines() {
+        let number = line
+            .split_once(". ")
+            .and_then(|(n, _)| n.parse::<usize>().ok());
+        match (number, found.last_mut()) {
+            (Some(number), _) => found.push((number, line.to_owned())),
+            (None, Some((_, body))) => body.push_str(line),
+            (None, None) => {}
+        }
+    }
+    let numbers: Vec<usize> = found.iter().map(|(n, _)| *n).collect();
+    assert_eq!(numbers, (1..=19).collect::<Vec<_>>());
+    let unexplained: Vec<usize> = found
+        .iter()
+        .filter(|(_, body)| !body.contains("*Why:*"))
+        .map(|(n, _)| *n)
+        .collect();
+    assert!(
+        unexplained.is_empty(),
+        "правила без причины: {unexplained:?}"
+    );
+}
+
+#[test]
+fn the_root_files_import_nothing() {
+    // Импорт `@путь` обе оболочки разворачивают при запуске: он грузился бы
+    // в каждую сессию вместе с файлом.
     let mut fence = false;
-    let imports: Vec<String> = claude_md()
+    let imports: Vec<String> = text("CLAUDE.md")
         .lines()
         .filter(|line| {
             if line.starts_with("```") {
@@ -95,8 +219,7 @@ fn claude_md_imports_nothing() {
             !fence
         })
         .filter(|line| {
-            let plain = without_code(line);
-            plain
+            without_code(line)
                 .split_whitespace()
                 .any(|word| word.starts_with('@') && word.len() > 1)
         })
@@ -106,8 +229,8 @@ fn claude_md_imports_nothing() {
 }
 
 #[test]
-fn every_rule_file_loads_only_by_its_paths() {
-    let files = rule_files();
+fn every_rule_file_loads_only_when_needed() {
+    let files = md_files(".claude/rules");
     assert!(files.len() > 1, "в .claude/rules/ не нашлось файлов правил");
     let mut wrong = Vec::new();
     for file in &files {
@@ -120,44 +243,49 @@ fn every_rule_file_loads_only_by_its_paths() {
         if bytes.contains(&b'\r') {
             wrong.push(format!("{file}: концы строк CRLF"));
         }
+        let size = bytes.len();
         let text = String::from_utf8(bytes).expect("файл правил — UTF-8");
-        if paths_of(&text).is_none() {
+        let (chars, lines) = (text.chars().count(), text.lines().count());
+        if chars > MAX_RULE_CHARS || size > MAX_READ_BYTES || lines > MAX_READ_LINES {
             wrong.push(format!(
-                "{file}: нет шапки `---` / `paths:` / `  - \"…\"` / `---`"
+                "{file}: {chars} знаков, {size} байт, {lines} строк — конец до агента не дойдёт, разрезать"
             ));
+        }
+        match header(&text) {
+            None => wrong.push(format!(
+                "{file}: шапка не `paths:` / `  - \"…\"` / `trigger: model_decision` / `description: \"…\"`"
+            )),
+            Some(head) if !head.description.contains("Read before") => {
+                wrong.push(format!("{file}: description не говорит, когда читать"));
+            }
+            Some(_) => {}
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
-fn every_rule_file_is_in_the_claude_md_table() {
-    let claude = claude_md();
-    let listed: Vec<&str> = claude
-        .lines()
-        .filter_map(|line| {
-            line.strip_prefix("| `")?
-                .split_once("` |")
-                .map(|(file, _)| file)
-        })
-        .filter(|file| file.ends_with(".md"))
-        .collect();
-    let files = rule_files();
-    let missing: Vec<&String> = files
-        .iter()
-        .filter(|f| !listed.contains(&f.as_str()))
-        .collect();
-    let stale: Vec<&&str> = listed
-        .iter()
-        .filter(|f| !files.iter().any(|g| g == **f))
-        .collect();
+fn every_rule_file_is_named_in_the_root() {
+    let text = text("CLAUDE.md");
+    let mut folder = "";
+    let mut listed = BTreeSet::new();
+    for line in section(&text, "Where the details are").lines() {
+        if let Some(item) = line.strip_prefix("- ") {
+            folder = item
+                .strip_prefix('`')
+                .and_then(|rest| rest.split_once('`'))
+                .map(|(name, _)| name)
+                .filter(|name| name.ends_with('/'))
+                .unwrap_or_default();
+        }
+        listed.extend(names_in(line).map(|name| format!("{folder}{name}")));
+    }
+    let files: BTreeSet<String> = md_files(".claude/rules").into_iter().collect();
+    let missing: Vec<&String> = files.difference(&listed).collect();
+    let stale: Vec<&String> = listed.difference(&files).collect();
     assert!(
-        missing.is_empty(),
-        "файлы .claude/rules/, которых нет в таблице CLAUDE.md: {missing:#?}"
-    );
-    assert!(
-        stale.is_empty(),
-        "в таблице CLAUDE.md файлы, которых нет в .claude/rules/: {stale:#?}"
+        missing.is_empty() && stale.is_empty(),
+        "раздел «Where the details are»: не названы {missing:#?}, названы, а их нет {stale:#?}"
     );
 }
 
@@ -166,10 +294,11 @@ fn rule_paths_still_name_real_files() {
     // Начало пути до первой звёздочки или скобки — файл или папка проекта:
     // переименованная папка иначе молча выключила бы правило.
     let mut wrong = Vec::new();
-    for file in rule_files() {
-        let text = fs::read_to_string(root().join(".claude/rules").join(&file))
-            .expect("файл правил читается");
-        for glob in paths_of(&text).unwrap_or_default() {
+    for file in md_files(".claude/rules") {
+        let Some(head) = header(&text(&format!(".claude/rules/{file}"))) else {
+            continue;
+        };
+        for glob in head.paths {
             let literal = glob.split(['*', '{', '[']).next().unwrap_or_default();
             if !literal.is_empty() && !root().join(literal).exists() {
                 wrong.push(format!("{file}: «{glob}» — нет `{literal}`"));
@@ -179,21 +308,245 @@ fn rule_paths_still_name_real_files() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Antigravity смотрит папку на один уровень вглубь: у каждой папки правил —
+/// своя строка указателя. А своих правил и skills в `.agents/` нет: их не увидел
+/// бы Claude Code.
+#[test]
+fn antigravity_reads_the_same_files() {
+    let paths = |file: &str| -> BTreeSet<String> {
+        text(file)
+            .split("\"path\": \"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('"'))
+            .map(|(path, _)| path.to_owned())
+            .collect()
+    };
+    let folders: BTreeSet<String> = md_files(".claude/rules")
+        .iter()
+        .map(|file| match file.rsplit_once('/') {
+            Some((folder, _)) => format!(".claude/rules/{folder}"),
+            None => ".claude/rules".to_owned(),
+        })
+        .collect();
+    assert_eq!(paths(".agents/rules.json"), folders);
+    assert_eq!(
+        paths(".agents/skills.json"),
+        BTreeSet::from([".claude/skills".to_owned()])
+    );
+    for own in [".agents/rules", ".agents/skills"] {
+        assert!(
+            !root().join(own).exists(),
+            "{own}: это увидит только Antigravity — перенести в .claude/"
+        );
+    }
+    let hooks = text(".agents/hooks.json");
+    let settings = text(".claude/settings.json");
+    for script in ["guard.mjs", "after-write.mjs", "session.mjs"] {
+        assert!(root().join(".claude/hooks").join(script).exists());
+        assert!(
+            settings.contains(&format!(".claude/hooks/{script}\"")),
+            "{script} не включён в .claude/settings.json"
+        );
+        assert!(
+            hooks.contains(&format!("node ../.claude/hooks/{script} agy\"")),
+            "{script} не включён в .agents/hooks.json"
+        );
+    }
+}
+
+/// У агента два файла: текст — в `.claude/agents/`, шапка для Antigravity —
+/// в `.agents/agents/`. Модель и усилие — сессии (rule 13): своих у агента нет.
+#[test]
+fn every_agent_has_its_twin_and_the_model_of_the_session() {
+    let agents = md_files(".claude/agents");
+    assert!(agents.len() > 1, "в .claude/agents/ не нашлось агентов");
+    assert_eq!(agents, md_files(".agents/agents"), "агенты без близнеца");
+    let root_text = text("CLAUDE.md");
+    let mut wrong = Vec::new();
+    for file in &agents {
+        let name = file.trim_end_matches(".md");
+        let (own, twin) = (
+            text(&format!(".claude/agents/{file}")),
+            text(&format!(".agents/agents/{file}")),
+        );
+        let (own, twin_head) = (head_of(&own), head_of(&twin));
+        for (place, head) in [(".claude", own), (".agents", twin_head)] {
+            let fields: Vec<&str> = head.lines().collect();
+            if !fields.contains(&format!("name: {name}").as_str()) {
+                wrong.push(format!("{place}, {name}: имя не то, что у файла"));
+            }
+            if !fields.contains(&"model: inherit")
+                || fields.iter().any(|line| line.starts_with("effort"))
+            {
+                wrong.push(format!("{place}, {name}: своя модель или усилие"));
+            }
+        }
+        let description = quoted(own, "description");
+        if description.is_none() || description != quoted(twin_head, "description") {
+            wrong.push(format!(
+                "{name}: description не в кавычках или у близнеца другой"
+            ));
+        }
+        if !twin.contains(&format!("`.claude/agents/{file}`")) {
+            wrong.push(format!("{name}: близнец не ведёт к тексту агента"));
+        }
+        if !root_text.contains(&format!("`{name}`")) {
+            wrong.push(format!("{name}: не назван в CLAUDE.md"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn every_skill_is_read_by_both_agents() {
+    let root_text = text("CLAUDE.md");
+    let mut wrong = Vec::new();
+    let mut found = 0;
+    for file in md_files(".claude/skills") {
+        let Some(name) = file.strip_suffix("/SKILL.md") else {
+            continue;
+        };
+        found += 1;
+        let text = text(&format!(".claude/skills/{file}"));
+        let head = head_of(&text);
+        if !head.lines().any(|line| line == format!("name: {name}")) {
+            wrong.push(format!("{name}: имя не то, что у папки"));
+        }
+        match quoted(head, "description") {
+            Some(description) if description.chars().count() <= 1024 => {}
+            _ => wrong.push(format!(
+                "{name}: description не в кавычках или длиннее 1 024 знаков"
+            )),
+        }
+        if text.len() > MAX_READ_BYTES || text.lines().count() > MAX_READ_LINES {
+            wrong.push(format!("{name}: длиннее одного чтения Antigravity"));
+        }
+        if !root_text.contains(&format!("`{name}`")) {
+            wrong.push(format!("{name}: не назван в CLAUDE.md"));
+        }
+    }
+    assert!(found > 1, "в .claude/skills/ не нашлось skills");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Доска (rule 5): номер карточки — её имя, и он один; сделанное с доски
+/// удаляется, а не отмечается; новый номер берётся из шапки.
+#[test]
+fn the_board_is_in_order() {
+    let board = text("TASKS.md");
+    let next: u32 = board
+        .split_once("Next free number: KV-")
+        .and_then(|(_, rest)| rest.split_once('.'))
+        .and_then(|(number, _)| number.parse().ok())
+        .expect("«Next free number: KV-<номер>.» в шапке доски");
+    let lines: Vec<&str> = board.lines().collect();
+    let mut seen = BTreeSet::new();
+    let mut wrong = Vec::new();
+    for (at, line) in lines.iter().enumerate() {
+        if line.contains("- [x]") {
+            wrong.push(format!("сделанное не удалено: {line}"));
+        }
+        let Some(card) = line.strip_prefix("### KV-") else {
+            continue;
+        };
+        let id = card.split(' ').next().unwrap_or_default();
+        let number = id.trim_end_matches(|c: char| c.is_ascii_lowercase());
+        match number.parse::<u32>() {
+            Ok(number) if number < next => {}
+            _ => wrong.push(format!("KV-{id}: номер не меньше следующего, KV-{next}")),
+        }
+        if !seen.insert(id) {
+            wrong.push(format!("KV-{id}: номер дважды"));
+        }
+        let about = lines.get(at + 1).copied().unwrap_or_default();
+        let kind = about.split(' ').next().unwrap_or_default();
+        let known = [
+            "feature", "ux", "chore", "test", "docs", "security", "ops", "bug",
+        ];
+        if !known.contains(&kind.trim_start_matches('`'))
+            || !["P1", "P2", "P3"].iter().any(|p| about.contains(p))
+            || !["· XS ·", "· S ·"].iter().any(|size| about.contains(size))
+        {
+            wrong.push(format!(
+                "KV-{id}: под заголовком нет `тип · приоритет · размер (XS или S) · …`"
+            ));
+        }
+    }
+    assert!(!seen.is_empty(), "на доске нет ни одной карточки");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// README — короткими списками (rule 17): абзац длиннее четырёх строк — уже
+/// не список. И ссылки корневых файлов ведут к настоящим файлам.
+#[test]
+fn the_root_docs_are_lists_with_working_links() {
+    let mut wrong = Vec::new();
+    let mut fence = false;
+    let mut paragraph = 0;
+    for line in text("README.md").lines() {
+        if line.starts_with("```") {
+            fence = !fence;
+        }
+        let plain = !fence && !line.is_empty() && !line.starts_with(['-', '|', '#', ' ', '<']);
+        paragraph = if plain { paragraph + 1 } else { 0 };
+        if paragraph == 5 {
+            wrong.push(format!("README.md: абзац длиннее четырёх строк — «{line}»"));
+        }
+    }
+    for file in ["README.md", "TASKS.md", "CLAUDE.md"] {
+        for link in text(file).split("](").skip(1) {
+            let path = link.split([')', '#']).next().unwrap_or_default();
+            if !path.is_empty() && !path.contains("://") && !root().join(path).exists() {
+                wrong.push(format!("{file}: ссылка на «{path}», а его нет"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Разбор шапки — на образцах: сломанный разбор пропустил бы любой файл.
 #[test]
-fn paths_header_is_read_strictly() {
-    let good = "---\npaths:\n  - \"crates/**\"\n  - \"Cargo.toml\"\n---\n\n# Текст\n";
-    assert_eq!(
-        paths_of(good),
-        Some(vec!["crates/**".to_owned(), "Cargo.toml".to_owned()])
-    );
-    assert_eq!(paths_of("# Текст без шапки\n"), None);
-    assert_eq!(paths_of("---\npaths:\n---\n"), None, "пустой список");
-    assert_eq!(paths_of("---\ndescription: x\n---\n"), None, "без paths");
-    assert_eq!(
-        paths_of("---\npaths:\n  - crates/**\n---\n"),
-        None,
-        "без кавычек"
-    );
+fn headers_are_read_strictly() {
+    let good = "---\npaths:\n  - \"crates/**\"\n  - \"Cargo.toml\"\ntrigger: model_decision\ndescription: \"Read before: x\"\n---\n\n# Текст\n";
+    let head = header(good).expect("верная шапка читается");
+    assert_eq!(head.paths, ["crates/**", "Cargo.toml"]);
+    assert_eq!(head.description, "Read before: x");
+    for (bad, why) in [
+        ("# Текст без шапки\n".to_owned(), "без шапки"),
+        (
+            good.replace("  - \"crates/**\"\n  - \"Cargo.toml\"\n", ""),
+            "пустой список",
+        ),
+        (
+            good.replace("  - \"crates/**\"", "  - crates/**"),
+            "путь без кавычек",
+        ),
+        (
+            good.replace("trigger: model_decision\n", ""),
+            "без trigger: Antigravity выбросит",
+        ),
+        (
+            good.replace("model_decision", "glob"),
+            "glob в Antigravity 1.6.4 не срабатывает",
+        ),
+        (
+            good.replace("\"Read before: x\"", "Read before: x"),
+            "описание без кавычек",
+        ),
+        (
+            good.replace("Read before: x", "Read \"before\""),
+            "кавычка в описании",
+        ),
+        (
+            good.replace("description: \"Read before: x\"\n", ""),
+            "без описания",
+        ),
+    ] {
+        assert!(header(&bad).is_none(), "{why}");
+    }
     assert_eq!(without_code("до `@путь` после"), "до   после");
+    assert_eq!(
+        names_in("- `process/`: `a.md`, `.claude/rules/*.md`, b.md, `c.md`").collect::<Vec<_>>(),
+        ["a.md", "c.md"]
+    );
 }

@@ -1,392 +1,172 @@
-# Правила работы над Kvartik
+# Kvartik: rules for coding agents
 
-Kvartik — веб-приложение для ИП Армении (ԱՁ) на налоге с оборота: счета и акты на трёх
-языках, книга доходов и расходов, налог по кварталам, сроки и числа для отчёта. Оно
-**local-first**: данные живут на устройстве человека, а сервер — одна маленькая функция
-сайта без его данных. Rust: ядро — обычный крейт, окно — Leptos (CSR) в WebAssembly,
-сборка — Trunk. Правила обязательны при любом изменении кода; номера и смысл — общие
-с Arpa и Savio (автор один), Правила 13–15 — только здесь. Знание пяти видов, и путать
-их нельзя (проверенное вживую в самом Kvartik — ещё и с датой и версиями):
+`CLAUDE.md` (Claude Code), `AGENTS.md` and `GEMINI.md` (Gemini in Antigravity) are **one text**, byte for byte: edit any
+of them, and a hook copies it to the other two. It loads into every session, so it holds only the owner's rules, the
+architecture and pointers (rule 17). Details are in `.claude/rules/`: **before changing files, read the rule files that
+cover them** (the last section).
 
-- **(опыт Arpa/Savio)** — проверено вживую там; вышло здесь иначе — править запись, не код.
-- **(по исходникам, крейт и версия)** — прочитано в исходниках из реестра; после
-  обновления крейта — сверить заново (Правило 3).
-- **(по браузеру, источник и дата)** — спецификация, блог движка, баг-трекер.
-- **(по закону, акт и дата)** — номер закона (ՀՕ-…-Ն), статья, ссылка на arlis.am или
-  src.am и дата сверки; без пометки правило — догадка, и в код не идёт (Правило 6).
-- **Без пометки** — общее знание, которое от версий и законов не зависит.
+## The project
 
-**Этот файл — правила и причины**: Claude Code грузит его в каждую сессию целиком, и он
-не длиннее 400 строк (тест `crates/app/tests/claude_md.rs`). Подробности — в `.claude/rules/`
-(с 0.0.179, таблица в конце), механика — в skills `finish-task`, `browser-run`,
-`update-deps`, запреты — в hooks (Правило 12), ревью и закон — субагенты (Правило 8).
-Формат всех четырёх — чужой: сверен по документации Claude Code 2026-11-23 на 2.1.330,
-и после её обновления — `node .claude/hooks/test.mjs` и один живой отказ hook'а.
+**Kvartik** is a web app for sole proprietors in Armenia (ԱՁ, ИП) on turnover tax or micro-entrepreneurship: invoices and
+acts as PDF, an income and expense ledger, the tax of a quarter, deadlines, numbers and a file for the tax return.
+Site: <https://kvartik.com>, app: <https://kvartik.com/app/>.
 
-## Архитектура: границы слоёв
-Шесть крейтов: `kvartik-core` (`crates/core/`) — всё, что проверяется без браузера,
-`kvartik-app` — окно, `kvartik-keygen` — выпуск ключей (в сайт не попадает никогда),
-`kvartik-calc` — калькулятор лендинга, `kvartik-ai` — рамка ИИ-помощника, `kvartik-sw` —
-сборка сайта; подробно о них и о принципах ниже — `.claude/rules/architecture.md`.
+- **Local-first:** a person's data live only on their device (IndexedDB) and in a backup file under their password.
+- **Server:** one Cloudflare Pages function. It serves the wasm and takes key orders; it never sees the app's data.
+- **Stack:** Rust 2024 → WebAssembly, Leptos 0.8 (CSR), Trunk 0.22; Node scripts for hooks, deploy and browser checks.
+- **The repository is public, and a push to `main` deploys the site to every user** (rules 8 and 9).
+- **Status:** 0.0.x on the way to 1.0. The plan is in [README.md](README.md), the work in [TASKS.md](TASKS.md).
 
-Слои и направление зависимостей — часть контракта проекта, ломать их нельзя:
+## Architecture
 
-| Слой | Где | Что можно | Что нельзя |
-|---|---|---|---|
-| Домен | `crates/core/src/model/` | ИП и его реквизиты, клиенты, счета и акты, операции дохода и расхода, кварталы; деньги, курсы, календарные даты; ИП в списке конторы и какую базу открыть (`model/office.rs`, с 0.0.87), у каких ИП устройство не выпускает (`office::Issuing`, с 0.0.167); чистые преобразования | знать про браузер, хранилище и окно; спрашивать часы |
-| Налоги | `crates/core/src/tax/`, файл правил `crates/core/rules/am.json` | правила как данные (с датами действия и источником) — файлом, встроенным в сборку; налог квартала, годовые платежи, сроки, предупреждение о пороге; пример расчёта калькулятора лендинга — книгой примера через тот же расчёт (`tax::example`, с 0.0.83); строка сводки конторы по книге одного ИП — теми же функциями, что карточки главного экрана (`tax::summary`, с 0.0.136); курс ЦБ какого дня берёт закон и подсказка у поля курса по файлу курсов сайта (`tax::cba`, с 0.0.138); отметка уплаты налога квартала днём — записью (`tax::paid`, с 0.0.239); числа и графики главной — суммы книги по месяцам, изменение к прошлому периоду, налог по кварталам, ждущие оплаты по валютам, шкала (`tax::overview`, с 0.0.273) | держать ставку или срок константой в коде; брать «текущие» правила вместо правил нужной даты |
-| Документы | `crates/core/src/doc/` | страницы и PDF счёта и акта из документа, реквизитов и языка; чтение и подмножество шрифтов TrueType, логотип PNG и JPEG — байты на входе и на выходе | знать про браузер и хранилище; что-либо скачивать |
-| Формат | `crates/core/src/format/` | `format_version`, сериализация, миграции, файл резервной копии — байты на входе и на выходе, и копия больше файла частями (`backup::split`, с 0.0.181; потоком, по базе за раз — `backup::Stream`, с 0.0.213); имена файлов автокопии и какие из них убрать (`format/autobackup.rs`); куда ложится каждый ИП копии всех ИП (`format/office.rs`, с 0.0.87); моменты правки полей записи и слияние двух записей по полям (`format/fields.rs`, с 0.0.171); файл черновика расчётного документа для системы ՊԵԿ по её схеме (`format/accdoc.rs`, с 0.0.139); код передачи изменений на другое устройство — какие записи, конверт под паролем, кадры QR-кодов и куски текста, сборка, что от кого принято и квитанция в ответ (`format/sync.rs`, с 0.0.166; квитанция — с 0.0.172), и сам QR-код — создать и прочитать с кадра камеры (`format/qr.rs`, с 0.0.166) | знать про IndexedDB и файлы браузера |
-| Лицензия | `crates/core/src/license.rs` | проверка ключа по открытым ключам Ed25519 автора и сервера сайта (`TRUSTED`, `SERVER_KEY`, с 0.0.234): срок, тариф, привязка к ՀՎՀՀ; срок года — со дня выдачи и продление (`term_last`, `renewal_last`, с 0.0.234) — один счёт у `kvartik-keygen` и сервера; что открыто (`Access`); срок пробного ключа (`TRIAL_KEY_DAYS`, с 0.0.162); срок из уже проверенного ключа и его запись для устройства — для показа, без подписи (`Access::known`, `remember`, с 0.0.118); пробный период без ключа, начатый не позже `LAST_TRIAL_START`, — первый день данных по моментам записей и день начала (`data_since`, `trial_start`, `trial_last`, с 0.0.127; срез — с 0.0.162); ключ «Pro» версии 2 с числом мест — запись конторы (`OfficeLicense`) и место ИП в нём (`seat`, `Access::with_seat`, с 0.0.134); первые документы базы ИП без ключа — по числу выпущенных, без счётчика (`FREE_DOCUMENTS`, `issued`, `Access::issue`, с 0.0.219) | сеть; закрытый ключ; знать, где помнится день начала пробного периода; новый пробный период без ключа — три документа без ключа не он: дней у них нет (решение человека 2026-11-30) |
-| ИИ-помощник | `crates/core/src/ai.rs` | поставщики ИИ, их адреса — те же, что в CSP рамки помощника, — и модели по умолчанию; запись подключённого ИИ для устройства; тело запроса с наставлением модели и справкой — файлом правил (`tax::rules::armenia_text`); разбор потока SSE по кускам и с пределами; сбой по коду и словам поставщика; ответ без Markdown и ссылки только на сайты закона, ՊԵԿ и ЦБ; «Мои данные» из профиля (с 0.0.158, задача 102); пары происхождений окна и рамки помощника и сообщения между ними — строкой JSON с пределами, договором между версиями (`ai::frame`, с 0.0.160, задача 111) | сеть; хранить ключ; считать налог — суммы считает `tax` |
-| Выпуск | `crates/core/src/release.rs` | версия программы и её сравнение; заметки «Что нового» из файла `notes.json` — байты на входе (с 0.0.45); имя файла лицензий рядом с программой (с 0.0.78); адреса страниц условий лицензии и политики конфиденциальности и почта и Telegram продавца (`Legal`, `EMAIL`, `TELEGRAM`, с 0.0.94), дни и адреса их прежних редакций (`Legal::earlier`, с 0.0.123); адрес страницы «Купить», цена ключа и реквизиты перевода (`buy_path`, `PRICE`, `ACCOUNT`, с 0.0.96); адрес страницы «Отзывы и предложения» (`feedback_path`, с 0.0.164); метка ссылки на полный `base.css` окна — у сборки и окна одна (`LATER_STYLES`, с 0.0.281) | знать про браузер и service worker; держать заметки в коде — их читает прежняя версия |
-| Язык | `crates/core/src/i18n/`: ключи — `mod.rs`, строки по языкам — `hy.rs`, `ru.rs`, `en.rs` (с 0.0.176), запись чисел — `locale.rs` | `Lang`, таблица строк, подстановка, множественное число; запись чисел, дат и сумм и разбор введённой суммы — по CLDR | знать про Leptos, хранилище и состояние экрана; из домена — что-либо, кроме суммы, валюты и даты |
-| Свои цвета | `crates/core/src/theme.rs` | цвета человека (с 0.0.95): `#rrggbb`, контраст WCAG, палитры тем из текста `tokens.css`, палитра из выбранного с дотянутым до порога производным, слова о плохо читаемой выбранной паре, запись устройства | знать про браузер и хранилище; держать цвета палитры программы — они в `tokens.css` |
-| Хранилище | `crates/app/src/store/` | IndexedDB — база на каждого ИП и база конторы со списком ИП (`store/office.rs`, с 0.0.87), просьба о постоянном хранении, запись и чтение файла копии и кода передачи (`store/sync.rs`, с 0.0.166); состояние устройства в `localStorage` (`store/device.rs`), а папка и ключ автокопии — в базе устройства (`store/autobackup.rs`) | решать бизнес-правила; знать про компоненты |
-| Платформа | `crates/app/src/platform/` | часы устройства, шифр WebCrypto, сохранение и чтение файла, уменьшение фото, пауза в долгой работе, файлы своего сайта (шрифты документа, тексты лицензий, курсы ЦБ) и вопрос к нему о пробном периоде (`platform::site::post`, с 0.0.152); service worker и обновление, установка, Web Share, буфер обмена, камера для QR-кода (`platform/camera.rs`, с 0.0.166), папка для автокопий, файл календаря `.ics`; переход между экранами (View Transitions) и что система говорит о движении (`platform/motion.rs`, с 0.0.89); свои цвета на `<html>` (`platform/look.rs`, с 0.0.95), тема окна (с 0.0.272) и полоса окна — мета-тег `theme-color` (с 0.0.273), их копия для первого кадра в кэше (с 0.0.156); стили частей — полный `base.css` по ссылке, которую вписала сборка, с первым видом из части, без `split::preload` и service worker (`platform/styles.rs`, с 0.0.281) | бизнес-логика |
-| Окно | `crates/app/src/ui/` | экраны и компоненты Leptos, боковое меню (`ui/nav.rs`, с 0.0.273), состояние экрана, команды пользователя | считать налог и деньги самому; писать в IndexedDB в обход `store`; текст литералом |
-| Рамка помощника | `crates/ai/` | экран ИИ-помощника на своём происхождении `ai.kvartik.com` (с 0.0.160, задача 111): ключ — своей записью (`store`), вопрос поставщику и ответ потоком (`net`), сообщения окну своей пары (`bridge`, по `ai::frame`), язык и свои цвета окна на `<html>` (`look`) | данные программы — окно шлёт ей только язык, день, свои цвета и текст «моих данных» в ответ на нажатие в ней; ключ от окна (с 0.0.161); слушать и писать кому-либо, кроме окна своей пары; отправить вопрос без нажатия в самой рамке; текст литералом |
-| Оформление | `crates/app/style/`, `crates/app/public/fonts/` | `tokens.css` — цвета, отступы, радиусы, шрифты, движение (с 0.0.89); `fonts.css` и файлы шрифтов (пишет `tools/fonts.py`); стили компонентов — одним `base.css`, а что из него идёт в `<head>`, решает сборка по строкам главного wasm (`crates/sw/src/styles.rs`, с 0.0.281) | цвет литералом вне `tokens.css`; править `fonts.css` руками; делить `base.css` руками |
-| Сервер | `crates/app/public/root/_worker.js`, `_routes.json`, `tools/deploy/wrangler.toml`, `tools/deploy/orders/` (с 0.0.233) | функция Cloudflare Pages на адрес wasm программы `/app/*.wasm` (с 0.0.154, задача 109): тело его копии `.br` как есть, с заголовками копии, а без brotli, диапазоном, без копии и при сбое — сам wasm; заказы ключей `/api/order` (с 0.0.233, задача 90): заказ — в базе D1 `ORDERS` (миграции — `tools/deploy/orders/migrations/`), оплату сервер узнаёт у шлюза банка сам (`register.do`, `getOrderStatusExtended.do`), а зависшие заказы сверяет по расписанию тот же файл Worker'ом `kvartik-orders`; оплаченному заказу — ключ, подписанный ключом сервера (с 0.0.234, сессия 2): секретом `LICENSE_KEY` только у выкладки всем, по боевому шлюзу и на своём сайте, а по тестовому — парой проб, которой программа не верит; о покупателе — только ՀՎՀՀ ключа, ՀՎՀՀ покупателя для чека или «частное лицо» (с 0.0.306, решение человека 2026-12-21), тариф, места, сумма, язык и редакция условий (предложение агента, решение человека 2026-12-03); оплаченный заказ — пять лет после конца года оплаты (НК, ст. 33, ч. 1, п. 5), неоплаченный — 30 дней; заказы — на своём домене только боевым шлюзом, на адресах проверки — тестовым, не больше 5 в час на ՀՎՀՀ и 30 за 10 минут (с 0.0.236, сессия 3); чек оплаченному — через API VCR кассой того же класса, что шлюз (`VCR_KEY`; Sandbox у тестового), позицией из настройки `RECEIPT` (код 58.29 — решение человека 2026-12-21 по ответу ՊԵԿ № 3-4/77174-2026, до ответа Минэкономики) и покупателем заказа (`receiptTin`); о заказе, которому нужен человек (оплата не сошлась, ключа или чека нет, касса не работает), — письмо продавцу сверкой, одно на заказ и повод (`tellSeller`, с 0.0.307, задача 180), а о том, что сервис писем отказывает покупателям не из-за их адреса, — одно в сутки (с 0.0.309); `/api/trial` — 404: сервера пробного периода нет (с 0.0.162, задача 113); учётная запись покупателя `/api/account/…` (с 0.0.302, задача 179): почта, хэш пароля scrypt, сессии в cookie `__Host-` и заказы учётной записи своей таблицей — вход — только после подтверждения почты (с 0.0.303); её письма — сервисом Cloudflare Email Sending (с 0.0.305), только когда у окружения есть оба его секрета; только с секретом `ACCOUNTS` = `on`, до запуска выключена (вариант А — решение человека 2026-12-21) | хранить сверх заказа и учётной записи — имя, телефон, IP, карту, данные программы, почту вне учётной записи, пароль и токены открытым текстом; запрос наружу, кроме шлюза банка, API VCR и сервиса писем (решения человека 2026-11-18, 2026-11-30 и 2026-12-21); секрет в репозитории; верить адресу возврата без вопроса шлюзу; ключ без оплаты, подтверждённой шлюзом, и настоящий ключ или чек по тестовому шлюзу; выкладка не из CI |
-| Лендинг | `crates/sw/src/landing.rs`, `crates/sw/src/legal.rs`, `crates/app/site/`, `crates/calc/` | страницы kvartik.com на трёх языках готовым HTML — текст из таблицы строк ядра, числа из ядра; условия лицензии и политика конфиденциальности — страницами из утверждённых файлов `docs/legal/*.md`, а не из таблицы строк: на сайте ровно утверждённый текст (с 0.0.94); страница «Купить» — цена и реквизиты из ядра, а слова согласия сверяются с условиями своего языка (с 0.0.96); страница «Отзывы и предложения» — письмо и Telegram продавца из ядра (с 0.0.164); стили на `tokens.css` и шрифтах окна; скрипт, ведущий старые адреса `/#/…` в `/app/` (с 0.0.82), шлющий форму заказа ключа и показывающий страницу заказа после оплаты (`/buy/order/#<номер>`) и заказы этого браузера (с 0.0.236), кладущий ответ калькулятора в разметку текстом (с 0.0.83) по нажатию «Открыть Kvartik» отдающий поля wasm калькулятора (с 0.0.86), пишущий точку мыши и место кружка у курсора (с 0.0.89) и запоминающий для программы язык, выбранный переключателем страниц (с 0.0.125); закрывающий панель бокового меню переходом по пункту, свайпом и шириной компьютера и подсвечивающий в меню раздел, до которого долистали (с 0.0.277, задача 168); описание программы для поисковиков блоком данных JSON-LD у страниц языков и файл ключа IndexNow (с 0.0.169, задача 118); страница о налоге с оборота — ставки, порог, сроки, пример и курс ЦБ из файла правил ядра с источником у каждого числа (с 0.0.170), ответом сверху, источниками сроков (`deadlines::sources`) и своим описанием JSON-LD (с 0.0.201, задача 126); снимки экранов и ролик программы на demo-данных — файлами `crates/app/site/media/` под именем с хэшем, а скрипт включает ролик, когда он на виду (с 0.0.176, задача 119; пишет их `tools/browser/media.mjs`); страницы с учётной записью покупателя — накладкой рядом с сайтом (`landing/account.rs`, `site/account.js`, с 0.0.303, задача 179): на сайт её кладёт выкладка, только когда учётная запись включена | текст литералом; число, которого нет в ядре; встроенный скрипт, кроме блока данных JSON-LD, или стиль (CSP); запрос наружу; второй расчёт налога «для сайта»; слова в скрипте |
-
-**Ядру не нужен браузер**: его проверяет `cargo test` на любой машине, а калькулятор
-лендинга зовёт тот же `tax` — второй расчёт однажды разойдётся с первым. **Время —
-параметр**: «сегодня» оболочка передаёт ядру (на wasm32 `SystemTime::now()` паникует).
-**`Lang` — параметр, а не глобаль**: язык окна и язык документа — разные. **Данные
-меняются одним путём**: действие — одна команда ядра и одна транзакция хранилища; только
-она ставит момент изменения и метку удаления. **Записи не стираются, а помечаются
-удалёнными, и у каждой есть постоянный идентификатор (UUID) и момент изменения** — на них
-держится слияние копий. **Происхождение сайта — навсегда**: данные привязаны к
-`kvartik.com`, `/app/` и `ai.kvartik.com`. **Сеть — только к своему сайту**: ни
-аналитики, ни чужих адресов; новый запрос наружу — решение человека.
-
-## Правило 1 (главное). Приложение быстрое: оптимизированный код и мгновенный отклик
-Это правило важнее остальных в споре с удобством кода, но не спорит с сохранностью
-данных, правильностью налога и безопасностью (правила 2 и 13). Быстро — без лишней
-работы, лишних байтов и ожидания. Цели — в выпускной сборке, замер — с датой,
-устройством, браузером и версией:
-
-| Что | Цель |
-|---|---|
-| Первый заход без кэша: телефон среднего уровня, 4G | рабочий экран не дольше 3 с |
-| Повторный заход из кэша, в том числе без сети | не дольше 1 с |
-| Отклик на нажатие, клавишу, ввод | в том же кадре (16 мс при 60 Гц) |
-| Пересчёт налога при вводе суммы | в том же кадре |
-| PDF счёта или акта | не дольше 1 с на телефоне; дольше — в Web Worker, с ходом работы |
-| Резервная копия за год работы | не дольше 2 с |
-| Покой (никто ничего не делает) | ноль работы: ни таймеров, ни опросов |
-| `.wasm` после `wasm-opt`, сжатый brotli | записывается на каждом выпуске; рост больше чем на 10 % объясняется |
-
-Замер — сценарий `measure` skill `browser-run`, история — `docs/measurements.md`;
-сравнимы только замеры одной машины одним способом в один день, из папок с путями одной
-длины. Запас до 3 с — около трети секунды (0.0.260): новое в главный wasm — только с замером.
-Как держать цели — `.claude/rules/speed.md`. **Накопители ограничены**, **заимствование
-вместо копирования**, код готов только после чистого `cargo clippy --workspace
---all-targets -- -D warnings`; хитрости — только после замера.
-
-## Правило 2. Новый функционал не ломает старый
-
-Любое изменение обязано сохранить то, что уже работает.
-
-**Что считается «старым функционалом»** — обещания выпущенных возможностей: что именно
-обязано работать и дальше. Они — в `.claude/rules/features/`, и новая возможность
-ложится строкой в файл своей области (с 0.0.179). Сквозные: **ничего не уходит
-с устройства** (держит CSP); **браузеры** — актуальные Chrome, Edge, Firefox и Safari
-от 360 точек, на iPhone — приложение с «Домой»; **образец назван образцом** («пример»).
-
-**Правила совместимости:**
-
-- Расширять перечисления домена (виды документов, виды деятельности,
-  статусы) можно. Менять смысл существующих вариантов нельзя. `match` по ним
-  остаётся исчерпывающим без `_`, чтобы пропущенную ветку поймал компилятор.
-  Новый вариант — как и новый код в таблице стран (`model/country.rs`) —
-  ещё и новая версия формата: прежняя версия назвала бы запись с ним
-  порчей, а не записью новее себя.
-- **Формат хранения версионный.** У данных в IndexedDB и у файла копии есть
-  `format_version`, и это не версия программы. Новые поля добавляются
-  с `#[serde(default)]`. Переименовать или удалить поле можно только
-  миграцией (`migrate_vN_to_vN1`) с тестом на файле копии, сохранённом
-  прошлой версией (`crates/core/tests/backups/vN/`). Эти файлы — история:
-  новый код их не перегенерирует никогда, иначе тест будет проверять сам
-  себя. Образец сохраняет выпущенная версия через окно, и он попадает
-  строкой в `crates/core/tests/backups/samples.rs`: шапку проверяет тест
-  ядра (он же следит, что ни один файл папки не забыт), а расшифровку
-  и восстановление — браузерный тест: шифр — WebCrypto, в ядре его нет.
-- **Новый вид записи — строкой в `format::backup::KINDS`**, в той же
-  задаче. Копия собирает базу и восстанавливает её только по этому
-  списку; забытый вид она назовёт нечитаемым. Новый вид — это ещё
-  и новая версия формата (шапка `format/mod.rs`). Вид записи конторы — в
-  `OFFICE_KINDS`, а файл копии разбирается `FILE_KINDS` — теми и другими
-  (с 0.0.87): что их сумма та же, держит тест.
-- **Копия новее программы не импортируется**, а человеку объясняют почему.
-  serde по умолчанию молча выбрасывает незнакомые поля: старая версия,
-  пересохранившая данные новой, стёрла бы всё, чего не знает, и не сказала
-  бы ни слова. Старая вкладка рядом с обновлённой — тот же случай
-  (Правило 6).
-- **Файл заметок «Что нового» читает и прежняя версия** (с 0.0.45,
-  `crates/app/public/notes.json`): по нему работающая программа узнаёт
-  в кэше пришедшей сборки, новее ли она, а версии до 0.0.63 берут из него
-  и слова своего окна. Поэтому файл — договор между версиями, обратный
-  формату данных: новое поле и новый язык прежняя пропустит, а переименовать
-  поле или сменить его смысл нельзя — прежняя прочтёт по-старому или не
-  прочтёт вовсе (шапка `release.rs`). Заметка о версии пишется в той же
-  задаче, что поднимает версию (Правило 10): без неё не пройдёт тест
-  `crates/app/tests/notes.rs`, а прежняя программа не включила бы новую
-  сборку сама.
-- **Деньги — в целых числах.** Сумма — `i64` в младших единицах валюты:
-  драм для AMD, цент для USD и EUR. Курс — целое с фиксированной точностью
-  (десятитысячные драма за единицу валюты: с четырьмя знаками ЦБ публикует
-  курс рубля — cba.am, 2026-10-10) вместе с датой и источником. Перевод
-  в драмы и округление написаны один раз, в `model`, с правилом округления
-  по закону. Сумма в драмах по курсу — в лумах, сотых драма (`Lumas`,
-  с 0.0.47), а до драма доводится один раз, в строке расчёта налога,
-  отбросом: «լումաներն անտեսվում են» (НК 318(1); прочтение
-  бухгалтера-агента 2026-10-19; подтверждено живой формой 286 в file-online
-  2026-11-17, черновиком в кабинете человека: 1 234 567 ֏ по 1 % — 12 345,
-  по 10 % — 123 456, итог строки 22 — сумма налогов строк). **`f64` для
-  денег запрещён:** 0.1 в нём не
-  представимо, сумма за год расходится с суммой по строкам на драмы,
-  а сравнение с порогом (115 млн ֏) может перевернуться на последнем драме.
-- **Даты — календарные (год, месяц, день), без часового пояса.** Дата счёта
-  и операции — день в календаре, а не момент времени. Через UTC дата уезжает
-  на сутки: в Ереване UTC+4, и счёт, выписанный в 01:00, по UTC оказывается
-  вчерашним, а первого числа квартала — уезжает в прошлый квартал.
-- **Доход попадает в квартал по дате оказания услуги, а не по дате оплаты**
-  (по закону: НК 15(1)(1)(ա), 40(4), 257(2) → 109(3)(2) — метод
-  начисления; сверено по тексту 2026-10-15, разведка задачи 14; сверка
-  с бухгалтером — задача 17), расход — по дню получения (258(6)(1)(ա)).
-  Поэтому у документа и записи книги две даты — оказания и оплаты, —
-  и налог берёт первую. Курс ЦБ с 2026-07-01 — на неё же, опубликованный
-  в предыдущий рабочий день, а до того — на день выписки расчётного
-  документа (НК 16; там же): курс вводит человек, и подсказка у поля
-  говорит это. Модель, где «оплачено» и есть доход, выглядит проще
-  и считает не тот квартал.
-- **Правило налога — данные с источником.** У каждой записи файла правил
-  есть дата начала и конца действия, закон и статья, ссылка и дата сверки.
-  Запись без источника не вливается: файл (`crates/core/rules/am.json`,
-  с 0.0.46) встроен в сборку, что его разбор не примет — шапка
-  `tax::rules`, и тест ядра ловит это до выкладки.
-- Комментарии в коде объясняют неочевидные решения. Прежде чем менять такой
-  участок — прочитать комментарий и понять причину.
-- Баг-фикс или нетривиальная логика — это ещё и `#[test]`. Проще всего
-  покрываются чистые функции ядра: налог квартала, сроки и перенос срока на
-  рабочий день, перевод валют и округление, нумерация, миграции, проверка
-  ключа.
-- **Тест на дефект засчитывается только после того, как его увидели
-  красным** (опыт Savio). Написали проверку на починку — сломайте починку
-  одной строкой, прогоните, убедитесь, что тест падает, и верните обратно.
-  Тест, который проходит и со сломанным кодом, выглядит в отчёте точно так
-  же, как настоящий. Проверка, идущая циклом по языкам или по налоговым
-  случаям, собирает провалы и выдаёт их в конце, а не падает на первом:
-  иначе красным видно только первое значение.
-- **Налог проверяется случаями, а не одной формулой.** В
-  `crates/core/tests/cases/` лежат случаи с числами не из этого кода: примеры
-  ՊԵԿ и бухгалтеров из их публикаций и случаи агента вручную (бухгалтера нет
-  — решение человека 2026-11-01). Кто посчитал — в самом файле, а поле
-  `accountant` заполняет только живая сверка: чужой пример не сверяет наш
-  расчёт. Число, которое код посчитал и записал себе в эталон, проверяет
-  само себя.
-- **Тестам не нужен браузер.** Ядро проверяется обычным `cargo test`. Тесты
-  оболочки, которым нужен браузер (`wasm-bindgen-test`), запускаются
-  отдельно и явно, как тесты с устройством в Arpa: модули
-  `#[cfg(all(test, target_arch = "wasm32"))]` внутри `crates/app/src/`
-  (крейт окна бинарный, и `tests/*.rs` его кода не видят), с
-  `wasm_bindgen_test_configure!(run_in_browser)` — без него раннер молча
-  уходит в Node, где IndexedDB нет. Раннер при нуле тестов выходит с кодом
-  0 («no tests to run!»), поэтому смотреть, что тестов прошло больше нуля
-  (так делает CI).
-
-**Проверка перед завершением задачи — десять команд** skill `finish-task`, CI гоняет
-ровно их, по замку; упал тест — сказать прямо. **Браузерный тест ждёт состояния, а не
-времени**; **общий сигнал** тест трогает, только меняя значение. **Править исходники
-текстовыми командами PowerShell 5.1 нельзя.** **Для изменений в окне — глазной прогон,
-но только своего**, для документа — PDF-прогон; подробно — `.claude/rules/process/checks.md`.
-
-## Правило 3. Перед написанием кода — проверить зависимости
-**Обязательная последовательность в начале работы над задачей:**
 ```
-rustc --version
-cargo outdated --workspace
-trunk --version
+crates/core/    kvartik-core: everything that can be checked without a browser
+  model/ tax/ doc/ format/    papers and money · tax and deadlines (rates in rules/am.json) · PDF · backup, merging, export
+  i18n/ license.rs ai.rs release.rs theme.rs    strings hy/ru/en · keys · AI providers · version notes · own colours
+crates/app/     kvartik-app: the window (Leptos): store/ IndexedDB · platform/ browser APIs · ui/ screens
+  style/tokens.css    the only place for colours, spacing, fonts and motion
+  public/root/        root of the site: _worker.js (the server function), _headers (CSP), sw.js · site/ landing scripts
+crates/ai/      kvartik-ai: the AI assistant, a frame on its own origin ai.kvartik.com
+crates/calc/    kvartik-calc: the landing calculator, a small wasm over the same tax code
+crates/sw/      kvartik-sw: the build step: lays out the site, writes the landing, splits the wasm, writes sw.js
+crates/keygen/  kvartik-keygen: issues licence keys on the owner's machine; never part of the site
+tools/          deploy/ (wrangler, orders, rates) · browser/ (checks of the built site, shots, reels) · fonts, icons
+docs/           tasks/ research/ letters/ legal/ design/ channels/ measurements.md
 ```
-Rust — тот, что в системе (`rust-version` = major.minor `rustc`): разошлись — догнать
-и адаптировать код, а не глушить `allow`. Обновления — `cargo update`, `cargo upgrade`,
-проверки Правила 2 и `cargo deny check`; сломалось — адаптировать, а не откатывать,
-сверяя по исходникам в реестре. Подробно — skill `update-deps`, `.claude/rules/process/deps.md`.
 
-## Правило 4. Оформление — только через `tokens.css`
-Цвета, отступы, радиусы, шрифт и движение — переменными с ролями в `tokens.css`, ни одного
-цвета литералом вне него; контраст пар и знаки шрифта (֏ первым) сверяют тесты; статус —
-не одним цветом; шрифт свой; раскладка — на трёх языках. Подробно — `.claude/rules/design.md`.
+What must not be broken (each layer in full: `layers-*.md`):
 
-## Правило 5. Версия и документация обновляются вместе с кодом
-В конце задачи — четыре вопроса (код, версия и документация расходятся молча): поднята
-ли версия — только `version` в `[workspace.package]` корневого `Cargo.toml`, patch —
-каждая задача, minor — закрытая строка «Плана» (решает человек); не изменился ли
-формат — `format_version`, версия правил, версия базы; не устарел ли `README.md`; не пора
-ли добавить правило — коротко и с причиной, а новая возможность и новая ловушка — строкой
-в `.claude/rules/features/` и `pitfalls/`, не сюда. О версии и о правке README и правил —
-строкой в отчёте. Подробно — `.claude/rules/process/release.md`.
+- **The core knows no browser, storage, window or clock.** Today and `Lang` come as parameters; the language of the window
+  and of a document differ. `tax` keeps no rate or deadline in code and takes the rules of the date the sum belongs to.
+- **`store` and `platform` hold no business rules. `ui`** counts no tax or money itself, writes only through `store` and has
+  no literal text. The landing takes every number and word from the core.
+- **One action is one core command and one IndexedDB transaction.** Records are never erased but marked deleted; each has
+  a UUID and the moment of its change: merging devices and backups relies on them.
+- **Money is `i64` in minor units, a rate is an integer of fixed precision, `f64` is forbidden.** Dates are calendar days
+  without a time zone. Income belongs to the quarter of the service date, not of the payment.
+- **Origins are forever** (`kvartik.com`, `/app/`, `ai.kvartik.com`): the data are tied to them.
+- **The app talks only to its own site.** A new outside address is the owner's decision.
 
-## Правило 6. Библиотека, браузер или чужой источник, вернувшие успех, могли ничего не сделать
-Общее у всех случаев ниже одно: **ошибки не будет ни при сборке, ни в тестах,
-ни в возвращённом `Result`** — просто пропадут данные, уедет дата или налог
-окажется не тем.
-Каждое такое поведение — ловушкой с источником и датой в `.claude/rules/pitfalls/`, новая
-— туда же. Сквозные: **«Нет значения» — отдельное состояние**, а не ноль; **часы
-устройства могут врать**; **чужие числа стареют быстрее кода** — налоговое правило
-подтверждает текст закона, а не обзор.
+## Commands
 
-## Правило 7. Реестр задач: найденное записать, сделанное удалить
-**Дефект, найденный по ходу задачи, в реестр не пишется, а чинится сразу после неё**
-(решение человека 2026-10-10); новое и кривые сценарии — задачей в `FEATURE_TASKS.md`
-со строкой таблицы и «Можно начать», «да» — выше «нет»; номер — имя задачи; сделанную —
-удалить, а её обещание — строкой в `.claude/rules/features/` (Правило 2). Подробно —
-`.claude/rules/process/registry.md`.
+```
+cargo fmt --all --check                     # first: takes seconds
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                      # core, site, docs and these rules; no browser needed
+trunk serve                                 # in crates/app → http://127.0.0.1:8080/app/
+trunk build --release                       # in crates/app → dist/, then: node tools/browser/check.mjs
+node .claude/hooks/test.mjs                 # the hooks, in the formats of both agents
+node .claude/hooks/after-write.mjs --sync   # make the three rule files equal to the newest one
+```
 
-## Правило 8. Разбирать и проверять — параллельно, писать — по очереди
-Разбор и проверка — параллельно: ревью — `reviewer-data`, `reviewer-tax`,
-`reviewer-security`, их находки — `refuter`, которому велено опровергать, закон —
-`law-researcher`; правка, проверки и осмотр — одним исполнителем: `target/`, порт и общие
-файлы одни. Модель агентов — модель сессии. Подробно — `.claude/rules/process/agents.md`.
+All ten checks in order: skill `finish-task`. Never edit sources with text commands of PowerShell 5.1 (`Set-Content`,
+`>`): they break Armenian and Cyrillic, and the hook refuses them.
 
-## Правило 9. Самостоятельность: делать самому, а не спрашивать
-**Самостоятельность.** Всегда полагайся на себя. Никого не спрашивай и не
-жди ответа. Не перекладывай задачи на пользователя (не проси сделать
-что-то вручную). Всё, что нужно сделать, делай сам. Если что-то неясно,
-выбери самый разумный вариант, кратко запиши, какое решение принял
-и почему, и продолжай (решение человека 2026-11-14). Причина: вопрос
-останавливает работу до ответа, а записанное решение человек прочтёт
-в отчёте и отменит, если не согласен.
-Не отменяются отчёт, решения человека (строка плана, чужая запись реестра, толкование
-закона, юридические тексты, цены, новый запрос наружу — их предлагают) и действия вне
-рабочей копии, кроме коммита и push законченной задачи. **Закрытый ключ лицензий агент
-не трогает никогда.** Подробно — `.claude/rules/process/agents.md`.
+## The owner's rules
 
-## Правило 10. В конце задачи — запись в `CHANGELOG.md`
-С подъёмом версии — запись сверху: `## <версия> — <ГГГГ-ММ-ДД>`, разделы `Добавлено`,
-`Изменено`, `Исправлено`, словами пользователя и с причиной; формат данных и налоговые
-правила — отдельной строкой; без изменений — тоже запись. С ней — заметка
-в `crates/app/public/notes.json` на трёх языках. Подробно — `.claude/rules/process/release.md`.
+1. **Rust in the project = Rust in the system.** `rust-version` in the root `Cargo.toml` is the major.minor of the
+   installed `rustc`. They differ — raise it and adapt the code; do not silence warnings with `allow`.
+   *Why:* the project is checked by the compiler that builds it. → `process/deps.md`, skill `update-deps`
+2. **Dependencies first.** Work starts with `cargo outdated --workspace` and `trunk --version` (skill `start-task`); there are
+   updates — update and adapt the code, do not roll back. During a release freeze the update becomes the first card after it.
+   *Why:* small updates are cheap; late ones break things and leave holes open.
+3. **Optimised code, always**: no needless work, bytes or waiting. Goals of a release build on a mid-range phone: first visit
+   3 s, repeat visit 1 s, response in the same frame, PDF 1 s, idle — zero work. Anything new in the main wasm comes with
+   a measurement. Speed never outweighs rules 4 and 9 or the correctness of tax.
+   *Why:* every user downloads the wasm and pays for it in seconds. → `speed.md`, `docs/measurements.md`
+4. **New code never breaks what works.** Released features are promises (`features/`). Data: `format_version`, new fields
+   with `#[serde(default)]`, renaming only by a migration with a sample of the old backup; a backup newer than the app is
+   refused; `match` on domain enums without `_`. A fix comes with a test that was seen red. All ten checks are green.
+   *Why:* the data exist only on the person's device, and nobody can restore a lost record. → `process/compat.md`, `process/checks.md`
+5. **[TASKS.md](TASKS.md) is the board**, like Jira or Trello, with cards as small as possible. Every session: update and improve
+   the cards, add new work, delete what is done. Long notes of a card: `docs/tasks/`.
+   *Why:* any session, of either agent, continues where the last one stopped. → `process/registry.md`
+6. **A bug found is fixed in the same session**, never filed as a card; new ideas and improvements go to the board. Only a bug
+   that cannot be fixed without the owner's decision is written there, as `bug`.
+   *Why:* the fix is cheapest while the code is in hand; filed bugs reach people.
+7. **After every task: CHANGELOG.md, version, README.md, and these rules or the matching file of `.claude/rules/` — always in
+   English.** A change of the app or the site raises the patch version and gets a note in `notes.json` in three languages;
+   docs and tooling go under `## Unreleased`, since a version is a deploy with a «What's new» window for everyone.
+   *Why:* code, version and docs drift apart silently. → `process/release.md`
+8. **Commit and push after every task, without asking** (git and the `gh` CLI), never with `--force`. A push to `main` is
+   a release: only finished work with green checks, then wait for CI. Docs, rules, board and letters go in their own commits
+   with `[skip ci]`. A freeze is written at the top of TASKS.md: until it is lifted, nothing that deploys is pushed.
+   *Why:* work that stays on one machine gets lost. → skill `finish-task`
+9. **Security is a top priority**, equal to rule 4.
+   - «Nothing leaves the device» is held by the CSP, not by good will. No telemetry.
+   - Foreign input (backup, CSV, XLSX, codes, letters) is untrusted: size before reading, no panics, only text into the DOM.
+   - No secret, real tax number (ՀՎՀՀ) or other people's data in the repository, its history, logs or requests outside.
+   - **An agent never reads, creates or uses the private licence key**; the hook refuses it.
+   - Deploys only from CI, actions pinned by SHA, a dependency only with a reason.
+   *Why:* one leak or one replaced file reaches every user at once. → `security.md`, `security-server.md`
+10. **Clean up after the push**: temporary files, `C:\tmp\k<id>`, worktrees, own servers and browsers. `target/look/` stays for
+    the owner; somebody else's leftovers are named in the report, not deleted. *Why:* they grow by gigabytes.
+11. **Save GitHub Actions minutes**: the owner runs Actions in many repositories. Check on the machine first, one push per
+    task, `[skip ci]` where nothing deploys, `timeout-minutes` on every job, one OS. This public repository has free runners;
+    private ones share 2,000 minutes a month. *Why:* when they run out, deploys stop. → `process/release.md`
+12. **Autonomy.** Always rely on yourself. Do not ask anyone and do not wait for an answer. Do not hand tasks to the user (do
+    not ask them to do something by hand): do everything that needs doing yourself. If something is unclear, choose the most
+    reasonable option, write down briefly what you decided and why, and go on.
+    *Why:* a question stops the work until it is answered; a written decision is read in the report and undone if it was wrong.
+    *Kept for the owner* — propose, record, go on with the rest: reading tax law, legal texts, prices, new outside addresses,
+    closing a line of the plan, actions outside the working copy except commit and push. → `process/agents.md`
+13. **Use the project's subagents, skills and hooks, and add new ones when a job repeats.** Subagents run on the model and
+    effort of the session: `model: inherit`, no `effort`. Look and check in parallel, write one at a time.
+    *Why:* they carry the project's checklists, and `target/`, the port and common files exist once. → `process/agents.md`
+14. **Three languages by default: Armenian, Russian, English** (`hy`, `ru`, `en`). Everything a person sees is a `Key::…` of the
+    core's string table, in all three in the same task. Terms are those of the Tax Code and ՊԵԿ, not invented.
+    Comments in the code are in Russian. *Why:* a wrong term in an invoice is a question from the bank or the tax office. → `common.md`
+15. **Always follow the project's design** — «Kvartik Night», `tokens.css`, ready components — and make UI and UX better where the
+    task touches them. Look at the result at 360 and 1280 px, in three languages and both themes (skill `browser-run`).
+    *Why:* a style of its own on one screen looks like a mistake. → `design.md`, `docs/design/`
+16. **Web means Cloudflare**: the owner buys servers and domains there. Kvartik uses Pages with a function, D1, Email Sending,
+    DNS and the Registrar for kvartik.com; a new server part goes there too. *Why:* one place for hosting, data and domains.
+    → `features/hosting.md`, `features/orders.md`, `pitfalls/cloudflare.md`
+17. **This file stays short: about 200 lines, 400 at most, and under 24,000 bytes** (Antigravity cuts off the rest).
+    - Here: only these rules with the same numbers, the architecture and pointers. No `@import`: it loads at once and saves nothing.
+    - Details, new features and traps: `.claude/rules/*.md`, up to 40,000 characters, with a header both agents read — `paths:` for
+      Claude Code, `trigger: model_decision` and a `description` naming the files for Antigravity. History: CHANGELOG.md and git.
+    - README.md is short lists too. The test `crates/app/tests/claude_md.rs` checks all of this.
+    *Why:* a long file eats the context, and its rules are followed worse. → `about.md`
+18. **Microsoft Store:** the owner has an account there with a published app. Kvartik would go as a package of the same web app,
+    on the same origin and data; whether to do it is the owner's decision (KV-183). *Why:* one more place to be found, at no new code.
+19. **Best practices of the language, always**: idiomatic Rust 2024, types that make a wrong state impossible, `Result` instead of
+    a panic, no `unwrap` on foreign input, borrowing instead of copying, `rustfmt`, clippy without warnings, a comment that says
+    why, no dependency where the standard library is enough. *Why:* code that follows the language is read and checked by anyone.
 
-## Правило 11. В конце задачи — коммит и отправка, без вопроса
-После версии и записи — `git add .`, коммит «<версия>: …» и `git push origin main` без
-вопроса (решение человека 2026-10-10): это выкладка всем, поэтому — только законченная
-задача с зелёными проверками и без `--force`; потом — исход CI и уборка временного.
-**Репозиторий публичный — с 2026-11-21**: ни ключа, ни токена, ни чужих персональных
-данных, ни настоящего ՀՎՀՀ, ни кода запроса в ведомство; клон старше перезаписи истории
-2026-11-23 не отправлять никогда.
+## Kvartik's own rules
 
-## Правило 12. Несколько задач сразу: разбор и правка — параллельно, сведение — по одной
-Разбор — сразу по всем, параллелить решают файлы, правка — только в своей копии
-(git worktree, свой `--target-dir`, `dist/`, порт) без общих файлов; сведение — по одной
-задаче (задача — коммит — версия), отправка — одна на пачку. Подробно —
-`.claude/rules/process/agents.md`.
+- **K1. Success may mean nothing happened.** A library, a browser or a service returns `Ok` and does nothing: no error at build
+  time, in tests or in the `Result` — data vanish, a date moves, the tax is wrong. Check the effect. «No value» is a state of its
+  own, not zero. A new trap goes to `pitfalls/` with its source and date.
+- **K2. A tax rule is data with a source**: `crates/core/rules/am.json` — law ՀՕ-…-Ն, article, link to arlis.am or src.am, day of
+  checking, dates in force. A review, a blog or an AI answer is a hint where to look, not a source.
+- **K3. Posts about Kvartik** go in one order: why to watch, the use, the problem, the facts we must give, hashtags. → `process/posts.md`
 
-## Правило 13. Безопасность: данные человека не уходят и не подменяются
-Код сайта исполняется у каждого, а push в `main` — выкладка всем: безопасность, как
-Правило 2, не уступает ни скорости, ни удобству. **«Ничего не уходит с устройства» держит
-CSP, а не честность кода**: новый адрес — решение человека; **ИИ-помощник — дверь,
-закрытая своим происхождением**: к поставщикам пускает только CSP рамки. **Чужой ввод —
-недоверенный**: размер до чтения, разбор без паники, в DOM — только текст. **Закрытый ключ
-лицензий — вне репозитория и вне сборки, всегда.** Выкладка — только из CI; **домен — ключ
-ко всем данным**; копия — под паролем; телеметрии нет. Подробно — `.claude/rules/security.md`.
+«Правило N» in Russian in older comments and docs is the earlier numbering: 1→3, 2→4, 3→1 and 2, 4→15, 5→7, 6→K1 and K2, 7→5 and
+6, 8→13, 9→12, 10→7, 11→8, 10 and 11, 12→13, 13→9, 14→15, 15→K3. New references are written `rule N`.
 
-## Правило 14. Дизайн проекта — всегда; UI и UX — лучше, где можно
-Изменение окна, лендинга и документа следует «Kvartik Night» (`docs/design/`), `tokens.css`
-и готовым компонентам; где можно — лучше, и что улучшено — строкой в отчёте. Подробно —
-`.claude/rules/design.md`.
+## Two agents, one setup
 
-## Правило 15. Посты о проекте: зачем смотреть, польза, проблема, сведения
-Каждый пост о Kvartik — в LinkedIn, Telegram, Instagram, Facebook и где угодно ещё, текстом,
-фото, каруселью или видео — идёт в этом порядке: 1) с первой строки, кадра или секунды
-понятно, почему это смотреть; 2) какую пользу это даёт; 3) какую проблему решает — и по
-делу, и по ощущению; 4) сведения, которые мы обязаны дать (решение человека 2026-11-29);
-в самом конце — строка из 3–6 хэштегов по делу, у поста на двух языках одна общая
-(решение человека 2026-12-11). Подробно — `.claude/rules/process/posts.md`.
+The owner switches between Claude Code and Gemini, and work must go on from the same place. Everything exists once, in `.claude/`;
+`.agents/` only points there. What one agent improves, the other one gets.
 
-## Общее
+- **Skills** `.claude/skills/`: `start-task`, `finish-task`, `browser-run`, `update-deps`.
+- **Subagents** `.claude/agents/`: `reviewer-data`, `reviewer-tax`, `reviewer-security`, `reviewer-rust`, `reviewer-ui`, `refuter`,
+  `law-researcher`. A new one also gets a short twin in `.agents/agents/`.
+- **Hooks** `.claude/hooks/`: `guard.mjs`, `after-write.mjs`, `session.mjs`; switched on in `.claude/settings.json` and `.agents/hooks.json`.
+- **Never put rules or skills into `.agents/`**: the other agent would not see them (the hook refuses).
+- **Memory is one for both**: `~/.claude/projects/c--dev-kvartik/memory/`, outside the repository because it is private. Read its index
+  `MEMORY.md` at the start (it is loaded for you) and the notes that fit the task. Learned something that outlives the session and is not
+  in the repository — a note there: one fact per file, header `name`, `description`, `metadata: type` (user, feedback, project, reference),
+  and a line in `MEMORY.md`. Update a note instead of adding a second one; never copy notes into the repository.
 
-- **Приложение — на трёх языках: армянском, русском и английском.** Это обязательное
-  свойство: всё, что видит человек, — ключ `Key::…` таблицы строк ядра на трёх языках
-  в той же задаче, а не литерал; код языка — `hy`, язык окна — запись устройства.
-  Как устроена таблица строк — `.claude/rules/common.md`.
-- Язык комментариев в коде — русский.
-- **Термины — те, что в законе и у ՊԵԿ, а не придуманные.** Армянские — как
-  в Налоговом кодексе и формах ՊԵԿ: ԱՁ, ՀՎՀՀ, շրջանառության հարկ,
-  հաշվարկային փաստաթուղթ (у ИП без НДС — հաշիվ վավերագիր),
-  հանձնման-ընդունման ակտ (так в кодексе, ст. 55, 56, 121, 405;
-  «ընդունման-հանձնման» в нём нет). Русские и английские — как
-  их пишет сам ՊԵԿ и как говорят ИП-релоканты. Нет устоявшегося перевода —
-  спросить человека, а не выдумывать: неверный термин в счёте — это вопрос
-  от банка или от налоговой. ՀՎՀՀ — «ИНН (ՀՎՀՀ)» и «TIN (ՀՎՀՀ)»: так пишет
-  ՊԵԿ на src.am, а русский перевод кодекса (ст. 287) — «УНН» (решение
-  человека 2026-10-12). Акт — «акт сдачи-приёмки» и «act of delivery and
-  acceptance»: перевода у ՊԵԿ нет, а так его пишут официальные переводы
-  кодекса на arlis.am (решение человека 2026-10-13). Счёт программы —
-  «Հաշիվ», «Счёт», «Invoice»: это не հաշիվ վավերագիր — тот выписывают
-  в системе ՊԵԿ, и русский перевод кодекса зовёт его «счёт-фактурой»
-  (задача 23). Միկրոձեռնարկատիրության սուբյեկտ — «субъект
-  микропредпринимательства» и «micro-entrepreneurship entity», как в кодексе
-  и его английском тексте на arlis (решение человека 2026-12-01).
-- **Числа, даты и суммы — по правилам языка**, одной функцией из `i18n`:
-  разделители разрядов и дробной части, порядок дня и месяца, место знака
-  валюты (`1 000 ֏`). Руками в компоненте сумма не форматируется.
-- Сообщения об ошибках пишутся для человека, а не для разработчика: что
-  случилось и что с этим делать. «Браузеру не хватило места — сделайте
-  резервную копию и освободите место на устройстве», а не
-  `QuotaExceededError`.
-- **Rust — тот, что стоит в системе** (на 2026-10-10 — 1.99), и число живёт
-  в одном месте: `rust-version` в корневом `Cargo.toml` (Правило 3). Edition
-  проекта — 2024; современный синтаксис (`let … else`, let-цепочки в `if`).
-- **Не добавлять зависимость, если задача решается стандартной библиотекой.** Причина —
-  в `Cargo.toml` рядом с ней, у крейта окна — ещё и размер (Правило 1); почему свои PDF,
-  страны, дата, IndexedDB и шифр — `.claude/rules/common.md`.
-- **Налог и закон — решение человека, а не агента.** Агент находит
-  и цитирует источник; что из него следует для кода, при двусмысленности
-  решает человек вместе с бухгалтером. Окно не обещает «правильный налог»:
-  оно показывает расчёт и правило, по которому он сделан, и советует сверить
-  с бухгалтером (задача 31).
-- **Вопросы к ՊԵԿ — письмом, ответ — в почте человека** (задача 82): агент ищет его сам,
-  читает только переписку о Kvartik, отправляет — только по слову человека; где и как
-  искать — `.claude/rules/common.md`.
-- **Закрытый ключ лицензий — вне репозитория и вне сборки, всегда**; ключ сервера — секретом
-  Cloudflare у выкладки всем, кладёт его человек (Правило 13).
+## Where the details are: `.claude/rules/`
 
-## Где подробности: `.claude/rules/`
-
-Файл грузится, когда Claude читает, пишет или правит файл по его `paths:` (здесь —
-главные пути); файла без `paths:` нет: он грузился бы в каждую сессию.
-
-| Файл | О чём | Грузится с (главное) |
-|---|---|---|
-| `features/storage.md` | хранилище, копия, несколько ИП и устройств | `crates/app/src/store/**`, `crates/core/src/format/**`, `crates/core/src/model/record.rs` … |
-| `features/license.md` | лицензия, пробный ключ, ключ «Pro» | `crates/core/src/license.rs`, `crates/core/src/license/**`, `crates/keygen/**` … |
-| `features/documents.md` | счета, акты, расчётный документ ՊԵԿ, PDF | `crates/core/src/model/document.rs`, `crates/core/src/model/document/**`, `crates/core/src/model/recurring.rs` … |
-| `features/ledger.md` | книга, курс ЦБ, выгрузка, файлы книги | `crates/core/src/model/ledger.rs`, `crates/core/src/model/ledger/**`, `crates/core/src/model/attachment.rs` … |
-| `features/tax.md` | налог квартала, годовые платежи, сроки, числа для расчёта | `crates/core/src/tax/**`, `crates/core/rules/**`, `crates/core/tests/cases.rs` … |
-| `features/site.md` | лендинг, условия, «Купить», отзывы, «О программе» | `crates/sw/src/landing.rs`, `crates/sw/src/legal.rs`, `crates/sw/src/licenses.rs` … |
-| `features/deploy.md` | выкладка, функция сайта, программа в `/app/` | `tools/deploy/**`, `.github/workflows/**`, `crates/app/public/root/**` … |
-| `features/pwa.md` | без сети, части wasm, новая версия | `crates/app/src/platform/pwa.rs`, `crates/app/src/ui/pwa.rs`, `crates/app/src/ui/split.rs` … |
-| `features/ui.md` | экраны, движение, настройки, клиенты, профиль, языки | `crates/app/src/ui/**`, `crates/app/src/main.rs`, `crates/app/src/platform/motion.rs` … |
-| `features/ai.md` | ИИ-помощник | `crates/ai/**`, `crates/core/src/ai.rs`, `crates/core/src/ai/**` … |
-| `pitfalls/indexeddb.md` | IndexedDB, квота, старая вкладка, стирание данных | `crates/app/src/store/**`, `crates/app/src/ui/storage.rs`, `crates/app/src/ui/opening.rs` … |
-| `pitfalls/pwa.md` | service worker, установка, iPhone и Mac | `crates/app/src/platform/pwa.rs`, `crates/app/src/ui/pwa.rs`, `crates/app/src/ui/onboarding.rs` … |
-| `pitfalls/cloudflare.md` | Cloudflare Pages, функция сайта, зона, `_headers` | `tools/deploy/**`, `crates/app/public/root/**`, `crates/ai/public/**` … |
-| `pitfalls/wasm.md` | wasm32, паника, разрез wasm, wasm-opt | `crates/sw/src/wasm.rs`, `crates/sw/src/main.rs`, `crates/app/src/ui/**` … |
-| `pitfalls/css.md` | CSS, CSP, переходы, шрифты | `crates/app/style/**`, `crates/app/site/**`, `crates/ai/style/**` … |
-| `pitfalls/browser-api.md` | Web Share, буфер, папка, холст, шифр, камера, API ИИ | `crates/app/src/platform/**`, `crates/ai/src/net.rs`, `crates/core/src/ai.rs` … |
-| `pitfalls/core.md` | serde, «нет значения», часы, ввод сумм, календарь, чужие числа | `crates/core/**`, `crates/calc/**`, `crates/app/src/ui/documents/**` … |
-| `process/checks.md` | десять проверок, браузерные тесты, глазной и PDF-прогон | `crates/app/src/**/tests.rs`, `crates/app/src/**/tests/**`, `crates/ai/src/tests.rs` … |
-| `process/deps.md` | зависимости, версия Rust, точки поломки крейтов | `**/Cargo.toml`, `Cargo.lock`, `deny.toml` … |
-| `process/release.md` | версия, четыре числа, CHANGELOG, «Что нового», коммит, CI, уборка | `Cargo.toml`, `CHANGELOG.md`, `README.md` … |
-| `process/registry.md` | реестр задач | `FEATURE_TASKS.md`, `.claude/skills/finish-task/**` |
-| `process/agents.md` | агенты, самостоятельность, несколько задач, hooks | `.claude/agents/**`, `.claude/settings.json`, `.claude/hooks/**` … |
-| `process/posts.md` | посты о проекте: порядок и проверка | `docs/channels/**` |
-| `about.md` | откуда правила, Claude Docs, где что лежит | `CLAUDE.md`, `.claude/**` |
-| `architecture.md` | крейты и принципы архитектуры | `crates/**`, `Cargo.toml` |
-| `speed.md` | как держать цели Правила 1 | `crates/app/**`, `crates/ai/**`, `crates/calc/**` … |
-| `design.md` | `tokens.css`, контраст, шрифты, знаки, дизайн | `crates/app/style/**`, `crates/app/src/ui/**`, `crates/app/site/**` … |
-| `security.md` | CSP, чужой ввод, зависимости, выкладка, домен, ключ | `crates/app/public/root/**`, `crates/ai/public/**`, `crates/ai/src/**` … |
-| `common.md` | таблица строк, выбор зависимостей, письма ՊԵԿ | `crates/core/src/i18n/**`, `crates/sw/src/wasm.rs`, `**/Cargo.toml` … |
+- `about.md` where the rules come from, how both agents load them · `architecture.md`, `layers-core.md`, `layers-app.md`, `layers-site.md`
+- `common.md` texts, terms, dependencies, letters · `design.md` · `speed.md` · `security.md`, `security-server.md`
+- `process/`: `agents.md`, `checks.md`, `compat.md`, `deps.md`, `posts.md`, `registry.md`, `release.md`
+- `features/`, what is released — the app: `documents.md`, `ledger.md`, `license.md`, `pwa.md`, `ui.md`, `ai.md`; data: `storage.md`,
+  `devices.md`, `devices-flow.md`; tax: `tax.md`, `tax-micro.md`, `tax-deadlines.md`, `llc-payroll.md`; the site: `site.md`, `site-buy.md`,
+  `site-guides.md`, `site-search.md`; the server: `hosting.md`, `orders.md`, `deploy.md` (what the seller does by hand)
+- `pitfalls/`: `browser-api.md`, `cloudflare.md`, `core.md`, `css.md`, `indexeddb.md`, `pwa.md`, `wasm.md`

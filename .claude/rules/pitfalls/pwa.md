@@ -7,14 +7,14 @@ paths:
   - "crates/app/index.html"
   - "crates/sw/**"
   - "tools/browser/**"
+trigger: model_decision
+description: "Traps of the service worker, installation, iPhone and Mac. Read before changing sw.js, pwa.rs, onboarding.rs, crates/app/public or crates/sw."
 ---
 
-# Ловушки: service worker, установка, iPhone и Mac (Правило 6)
+# Ловушки: service worker, установка, iPhone и Mac
 
-Пункты Правила 6 CLAUDE.md в этой области — дословно, как они стояли там до
-0.0.179. Общее у них одно: ошибки не будет ни при сборке, ни в тестах, ни
-в возвращённом `Result`. Новая ловушка — пунктом сюда, с источником и датой
-(виды пометок — в начале CLAUDE.md); «Правило N» в тексте — CLAUDE.md.
+> Traps (rule K1): nothing fails at build time, in tests or in the returned `Result`. A new trap gets a bullet
+> here, in English, with its source and date.
 
 - **На iPhone приложение с экрана «Домой» не видит данных Safari**
   (по браузеру: WebKit bug 181849, по замыслу WebKit; сверено 2026-10-12).
@@ -26,7 +26,7 @@ paths:
 - **Новая версия сайта ждёт закрытия всех вкладок** (по спецификации
   Service Worker: новый worker стоит в `waiting`). Человек может неделями
   работать на старой версии — со старыми правилами налога. Поэтому окно
-  включает её само, когда ничто не начато (Правило 2), а проверяет её и при
+  включает её само, когда ничто не начато (rule 4), а проверяет её и при
   возвращении к окну, не чаще раза в час, — событием, а не таймером.
 - **О новой версии браузер узнаёт, только сравнив `sw.js` байт в байт**
   (по спецификации Service Worker, «Update»; `updateViaCache` по умолчанию

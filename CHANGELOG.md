@@ -1,56 +1,54 @@
-# История изменений
+# Changelog
 
-Все заметные изменения Kvartik, по версиям. Свежие — сверху.
+What changed in Kvartik, by version, newest first.
 
-Номер версии здесь всегда совпадает с `version` в `[workspace.package]`
-корневого [Cargo.toml](Cargo.toml): это единственный источник правды.
-Последнее число растёт с каждой задачей, среднее — когда закрыта строка
-«Плана» в [README.md](README.md): 0.1.0 — это сборка, в которой работает всё
-из строки 0.1, а на пути
-к ней идут 0.0.1, 0.0.2 и дальше. Выпуск делается тегом `v<версия>`, а у сайта
-выпуск — это ещё и выкладка. Дата у записи — день, когда версия была
-закончена.
+- The version here is always `version` of `[workspace.package]` in the root [Cargo.toml](Cargo.toml), the only source of
+  truth. The last number grows with every task that changes the app or the site, the middle one when a line of the «Plan»
+  in [README.md](README.md) is closed. A release is the tag `v<version>` and a deploy of the site; the date is the day the
+  version was finished.
+- **Added** is a new feature, **Changed** a visible change of behaviour, **Fixed** a defect that is gone. Written is what the
+  user sees, not how the code is built. A change of the data format or of the tax rules is named in a line of its own.
+- A version where only the surroundings changed says so in one line: a version missing here could not be found by its number.
+- Work without a version — rules, the board, tooling — waits under **Unreleased** and moves into the next version.
+- In English since 2026-12-26. Older entries stay as they were written, in Russian: **Добавлено** is Added, **Изменено**
+  Changed, **Исправлено** Fixed.
 
-Записи сгруппированы по смыслу: **Добавлено** — новая возможность,
-**Изменено** — заметно изменившееся поведение, **Исправлено** — устранённый
-дефект. Пишется то, что видит пользователь, а не устройство кода: рефакторинг,
-правки правил и внутренние тесты в файл не попадают. Если в версии не
-изменилось ничего, кроме документации, так и написано одной строкой: версию,
-которой в этом файле нет вовсе, по номеру из окна потом не найти. Изменения
-формата данных и налоговых правил называются отдельной строкой.
-
-Порядок ведения файла — Правило 10 в [CLAUDE.md](CLAUDE.md).
+How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/process/release.md`.
 
 ---
 
 ## 0.0.311 — 2026-12-24
 
-### Добавлено
-- «Купить», подтверждение ИНН перед оплатой картой: если последняя цифра номера не
-  сходится с остальными, под ним стоит предупреждение — похоже на опечатку, сверьте
-  номер. Отдельно у ИНН для ключа и у ИНН для чека: после оплаты в чеке его не
-  поменять. Номер один на ключ и чек — и предупреждение одно, а «Исправить ИНН»
-  ведёт к тому полю, где ошибка. Оплату оно не останавливает — верный номер можно
-  оставить, — и никуда не отправляется. О номерах, которые начинаются на 20, оно
-  молчит: к ним это правило не подходит. Видно станет, когда откроется оплата картой.
+### Added
+- «Buy Kvartik», confirming the TIN (ՀՎՀՀ) before paying by card: when the last digit does not fit the others, a warning stands
+  under the number — it looks like a typo, check it. The number for the key and the number for the receipt are checked apart:
+  after the payment a receipt cannot be changed. One number for both means one warning, and «Fix the TIN» leads to the
+  field with the mistake. The warning stops nothing — a number that is right may stay — and is sent nowhere. It says nothing
+  about numbers that start with 20: the check does not fit them. It will be seen when card payment opens.
 
-### Изменено
-- Главная страница сайта, «Где ваши данные» и ответ «Где хранятся мои данные?»:
-  «Данные программы не уходят с устройства» вместо «Ваши данные» — ИНН заказа
-  и почту учётной записи вы отправляете на сайт сами. Строка о заказе ключа стала
-  короче: что вы отправляете, покупая картой, что хранит учётная запись и что других
-  данных программы на сайте нет.
-- «Купить»: рабочий день на ключ — теперь только о переводе, в описании страницы для
-  поисковиков и в ответе «Когда продлевать?». Когда откроется оплата картой, эти
-  слова останутся верными: картой ключ приходит сразу.
-- На адресах, где сайт проверяют до выпуска, «Купить» и страница заказа говорят, что
-  оплата там не настоящая и настоящую карту вписывать нельзя. На kvartik.com этой
-  строки нет.
+### Changed
+- The home page of the site, «Where your data lives» and the answer on where it is kept: it is the app’s data that does not leave your
+  device, not «your data» — the TIN of an order and the e-mail of an account you send to the site yourself.
+  The line about ordering a key is shorter: what you send when you pay by card, what the buyer's account keeps, and that no
+  other data of the app is on the site.
+- «Buy Kvartik»: one working day for a key is now said of a bank transfer only, in the page's description for search engines and
+  in the answer «When should I renew?». The words stay true when card payment opens: by card the key comes at once.
+- On the addresses where the site is tried before a release, «Buy Kvartik» and the order page say that the payment there is not
+  real and a real card must not be typed in. This line is not on kvartik.com.
+- The project works the same way with Claude Code and with Gemini in Antigravity: one set of rules, skills, reviewers, hooks
+  and one memory. `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` hold the same text, rewritten in English by the owner's common list
+  of 19 rules.
+- The task registry became a board of small cards, [TASKS.md](TASKS.md); its long notes moved to `docs/tasks/`, the checked
+  facts about taxes and the market to `docs/research/`.
+- README.md is in English and in short lists; new entries of this file are in English too.
 
-В программе ничего не изменилось. Оплата картой закрыта, учётная запись выключена,
-условия и политика — от 24.12.2026. Формат данных и налоговые правила те же.
-Программа собрана Rust 1.101, в текстах лицензий («О программе») — уведомление его
-стандартной библиотеки.
+### Fixed
+- Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out
+  without a word. They are cut into parts, and a test holds the limit.
+
+Nothing changed in the app. Card payment is closed, the buyer's account is off, the terms and the policy are those of 24.12.2026.
+The data format and the tax rules are the same. The app is built with Rust 1.101; the licence texts («About») carry the notice of
+its standard library.
 
 ## 0.0.310 — 2026-12-24
 

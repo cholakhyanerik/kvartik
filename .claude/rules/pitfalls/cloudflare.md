@@ -5,14 +5,14 @@ paths:
   - "crates/ai/public/**"
   - ".github/workflows/**"
   - "tools/browser/serve.mjs"
+trigger: model_decision
+description: "Traps of Cloudflare: Pages, the function, _headers, the zone, D1, Email Sending, wrangler. Read before changing tools/deploy, crates/app/public/root, crates/ai/public or workflows."
 ---
 
-# Ловушки: Cloudflare Pages и зона kvartik.com (Правило 6)
+# Ловушки: Cloudflare Pages, D1, письма и зона kvartik.com
 
-Пункты Правила 6 CLAUDE.md в этой области — дословно, как они стояли там до
-0.0.179. Общее у них одно: ошибки не будет ни при сборке, ни в тестах, ни
-в возвращённом `Result`. Новая ловушка — пунктом сюда, с источником и датой
-(виды пометок — в начале CLAUDE.md); «Правило N» в тексте — CLAUDE.md.
+> Traps (rule K1): nothing fails at build time, in tests or in the returned `Result`. A new trap gets a bullet
+> here, in English, with its source and date.
 
 - **Функция Pages и её настройки — мимо, без ошибки** (по docs Cloudflare
   и исходникам wrangler 4.149.0, сверено 2026-11-18, задача 106).
@@ -54,7 +54,7 @@ paths:
   него (`HIT`): главный wasm 0.0.153 — 281 260 Б, а уровнем 11 — 232 277.
   Уровень не выбирается, а заранее сжатых файлов Pages не отдаёт. Замер
   своим сервером с уровнем 11 поэтому занижал первый заход телефона
-  на 0,28 с, и цель в 3 с не держалась незаметно (Правило 1). Свой сервер
+  на 0,28 с, и цель в 3 с не держалась незаметно (rule 3). Свой сервер
   проверок сжимает уровнем хостинга (`HOSTING_QUALITY`
   в `tools/browser/serve.mjs`), а wasm отдаёт копией из сборки, как сайт.
   И ещё молча: тело с готовым `Content-Encoding` рантайм Workers сжал бы
@@ -127,7 +127,7 @@ paths:
   - HSTS — 6 месяцев с подоменами, без preload и без своего No-Sniff:
     второй `nosniff` склеился бы с нашим.
   - Правило `no-nel` (Response Header Transform) снимает `Nel`
-    и `Report-To` (Правило 13).
+    и `Report-To` (rule 9).
   - Bulk Redirect `kvartik`: `kvartik.pages.dev` и `www.kvartik.com` →
     `https://kvartik.com`, 301, с путём и строкой запроса, **без**
     «Include subdomains»: иначе переадресовались бы и адреса выкладок

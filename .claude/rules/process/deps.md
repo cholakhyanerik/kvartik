@@ -8,15 +8,16 @@ paths:
   - "tools/deploy/package-lock.json"
   - "tools/rust_std_notices.py"
   - ".claude/skills/update-deps/**"
+trigger: model_decision
+description: "Rust version, dependency updates, where crates break: Leptos, wasm-bindgen, js-sys, Trunk, wrangler. Read before changing Cargo.toml, Cargo.lock, deny.toml or tools/deploy/package.json."
 ---
 
-# Подробности Правила 3: зависимости
+# Зависимости и версия Rust
 
-Текст CLAUDE.md до 0.0.179 — дословно; суть правила — в самом CLAUDE.md.
-«Этот файл» и «сюда» в тексте — CLAUDE.md вместе с `.claude/rules/`,
-«Правило N» — CLAUDE.md.
+> Details of rules 1 and 2. The Russian text is moved here word for word from the earlier CLAUDE.md: «этот файл» and
+> «сюда» in it mean the rules as a whole. New text is written in English.
 
-## Правило 3. Перед написанием кода — проверить зависимости
+## Rules 1 and 2. Перед написанием кода — проверить Rust и зависимости
 
 **Версия Rust в проекте — та, что стоит в системе.** `rust-version`
 в корневом `Cargo.toml` всегда равна major.minor установленного `rustc`
@@ -25,18 +26,18 @@ paths:
 `rust-version` и число в README, `cargo update` (резолвер edition 2024
 подбирает зависимости под `rust-version`), уведомление стандартной
 библиотеки в файле лицензий (`tools/rust_std_notices.py`: со старым сайт
-не соберётся), проверки Правила 2, и
+не соберётся), проверки rule 4, и
 **адаптировать код**, а не глушить предупреждения `allow`. Причина та же,
 что в Arpa: проект проверяется тем компилятором, которым собирается.
 
 Если обновления зависимостей есть — `cargo update`, `cargo upgrade`
-и проверки Правила 2 с `cargo deny check` (новые лицензии, дубли и записи
+и проверки rule 4 с `cargo deny check` (новые лицензии, дубли и записи
 RustSec). Как и что сверять после обновления какого крейта, где на машине
 лежат программы сборки и тестов, их версии и суммы — skill `update-deps`
 (`.claude/skills/update-deps/SKILL.md`). **Дальше — обязательно:**
 
 1. Посмотреть, **не сломалось ли что-то**: не только сборка — открыть
-   приложение, пройти сценарии Правила 2, выпустить PDF образца.
+   приложение, пройти сценарии rule 4, выпустить PDF образца.
 2. Сломалось — **адаптировать код под новую версию**, а не откатывать её.
    Откат допустим, только если новая версия несовместима принципиально,
    и тогда объяснить причину.
@@ -68,5 +69,5 @@ RustSec). Как и что сверять после обновления как
      известной уязвимости; под `CLAUDECODE=1` проект и вход в Cloudflare —
      в терминале человека.
 4. Браузерные API — по MDN и caniuse с датой проверки, а не по памяти
-   (Правило 6).
+   (rule K1).
 5. Сообщить, что именно обновилось и что пришлось адаптировать.

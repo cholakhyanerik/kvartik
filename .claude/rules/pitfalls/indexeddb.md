@@ -4,14 +4,14 @@ paths:
   - "crates/app/src/ui/storage.rs"
   - "crates/app/src/ui/opening.rs"
   - "crates/app/src/platform/look.rs"
+trigger: model_decision
+description: "Traps of IndexedDB: eviction, quota, an old tab, transactions, durability. Read before changing crates/app/src/store or ui/storage.rs."
 ---
 
-# Ловушки: IndexedDB и хранилище браузера (Правило 6)
+# Ловушки: IndexedDB и хранилище браузера
 
-Пункты Правила 6 CLAUDE.md в этой области — дословно, как они стояли там до
-0.0.179. Общее у них одно: ошибки не будет ни при сборке, ни в тестах, ни
-в возвращённом `Result`. Новая ловушка — пунктом сюда, с источником и датой
-(виды пометок — в начале CLAUDE.md); «Правило N» в тексте — CLAUDE.md.
+> Traps (rule K1): nothing fails at build time, in tests or in the returned `Result`. A new trap gets a bullet
+> here, in English, with its source and date.
 
 - **Браузер может стереть данные сам** (по браузеру; WebKit, «Updates to
   Storage Policy», webkit.org/?p=14403; сверено 2026-10-10). Safari удаляет
@@ -26,7 +26,7 @@ paths:
   закрытии (IndexedDB там при этом есть — в Chrome, Safari и Firefox
   с 115), а человек может сам почистить «данные сайтов». Поэтому
   `navigator.storage.persist()` просим, но `false` — частый ответ, а не
-  ошибка, и копия (Правило 2) остаётся главной страховкой. Chrome решает
+  ошибка, и копия (rule 4) остаётся главной страховкой. Chrome решает
   молча, по признакам сайта (установлен, в закладках, часто открывается)
   и заново на каждый вызов; Firefox спрашивает человека; Safari с 17-й
   версии даёт почти только приложению с «Домой». Просим при первом

@@ -26,8 +26,14 @@ docs/design/** -text
 # bash читает `\r` частью команды, и скрипт падает на первой строке.
 *.sh text eol=lf
 
-# Правила Claude Code `.claude/rules/` (с 0.0.179) — тоже LF и на Windows:
-# с core.autocrlf git выдавал их с CRLF, а шапку `paths:` с CRLF ни тест
-# `crates/app/tests/claude_md.rs`, ни, может быть, Claude Code не узнают —
-# и файл грузился бы в каждую сессию (найдено после выкладки 0.0.179).
-.claude/rules/** text eol=lf
+# Правила агентов — тоже LF и на Windows (`.claude/rules/` — с 0.0.179,
+# остальное — с 2026-12-26): с core.autocrlf git выдавал их с CRLF, а шапку с CRLF
+# ни тест `crates/app/tests/claude_md.rs`, ни, может быть, сами оболочки не
+# узнают — и файл правил грузился бы в каждую сессию (найдено после выкладки
+# 0.0.179). И три файла правил в корне сравниваются байт в байт.
+.claude/** text eol=lf
+.agents/** text eol=lf
+CLAUDE.md text eol=lf
+AGENTS.md text eol=lf
+GEMINI.md text eol=lf
+TASKS.md text eol=lf

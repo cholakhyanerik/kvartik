@@ -8,147 +8,134 @@ paths:
   - ".github/workflows/**"
   - ".gitignore"
   - ".claude/skills/finish-task/**"
+trigger: model_decision
+description: "Version and format numbers, README, CHANGELOG, notes.json, commit and push, CI, cleanup, the public repository. Read before raising a version, writing the changelog, pushing or cleaning up."
 ---
 
-# Подробности Правил 5, 10 и 11: версия, CHANGELOG.md, коммит и отправка
+# Версия, CHANGELOG, «Что нового», коммит, CI, уборка
 
-Текст CLAUDE.md до 0.0.179 — дословно; суть правила — в самом CLAUDE.md.
-«Этот файл» и «сюда» в тексте — CLAUDE.md вместе с `.claude/rules/`,
-«Правило N» — CLAUDE.md.
+> Details of rules 7, 8, 10 and 11. The Russian text is moved here word for word from the earlier CLAUDE.md: «этот файл» and
+> «сюда» in it mean the rules as a whole. New text is written in English.
 
-## Правило 5. Версия и документация обновляются вместе с кодом
+## Rule 7. Version and docs move together with the code
 
-Код, версия и документация расходятся молча: ошибок сборки это не даёт,
-а замечают через месяцы. Поэтому в конце задачи задаются четыре вопроса.
+Code, version and docs drift apart silently: nothing fails to build, and it is noticed months later. So a task ends
+with four questions.
 
-**1. Поднята ли версия?** Версия поднимается **в конце каждой задачи**:
-человек сообщает о проблеме и называет версию из «О программе», и если под
-одним номером ходят три разные сборки, воспроизводить нечего. Правится
-**только `version` в `[workspace.package]` корневого `Cargo.toml`** — это
-единственный источник правды. Окно берёт её через `env!("CARGO_PKG_VERSION")`
-и пишет в каждую резервную копию.
+**1. Is the version raised?** Every task that changes the program or the site raises it: a person reports a problem
+and names the version from «About», and when three different builds share one number there is nothing to reproduce.
+Only `version` in `[workspace.package]` of the root `Cargo.toml` is edited — the single source of truth: the window
+reads it through `env!("CARGO_PKG_VERSION")` and writes it into every backup.
 
-**Номер привязан к «Плану», как в Arpa.** **Patch** поднимает каждая задача.
-**Minor** поднимается, когда строка плана закрыта целиком: 0.1.0 — сборка,
-в которой работает всё из строки 0.1. Строка 1.0 («Запуск») поднимает
-major. План живёт в [README.md](README.md) («План»), и там же, в столбце
-«Состояние», отмечается, какая строка в работе и какая закрыта. Закрыта ли
-строка, решает человек. Выпуск — тег `v<версия>`; у сайта выпуск — это ещё
-и выкладка (Правило 11).
+The number follows the «Plan» in [README.md](../../../README.md): **patch** — every task; **minor** — a line of the
+plan is closed in full (0.1.0 is the build in which everything of line 0.1 works); **major** — line 1.0, the launch.
+Whether a line is closed is the owner's decision. A release is the tag `v<version>`; for the site it is also a deploy
+(rule 8).
 
-**2. Не изменился ли формат данных?** Чисел, которые путать нельзя, четыре,
-и у каждого своя причина меняться:
+Work that changes neither the program nor the site — rules, the board, letters, tooling — does **not** raise the
+version: a version is a deploy and a «What's new» window in front of every user. Such work gets a line under
+`## Unreleased` in the changelog, and the next version takes those lines into its entry.
 
-| Число | Где | Когда растёт |
+**2. Did a format change?** Four numbers that must not be mixed up, each with its own reason to grow:
+
+| Number | Where | When it grows |
 |---|---|---|
-| версия программы | `Cargo.toml` | каждая задача |
-| `format_version` | данные и файл копии | изменилось то, что лежит в IndexedDB или в копии; вместе с ним — миграция, образец копии прошлой версии и тест (Правило 2) |
-| версия правил | `version` в файле правил (`2026.1`, `2026.2`…) | изменилась любая ставка, срок, порог или запись, но не сверка источника; у каждой записи ещё и свои даты действия; забытый подъём ловит тест отпечатка значений (`tax::rules`) |
-| версия базы IndexedDB | `store` | изменились хранилища объектов или индексы; вместе с ней — обработчик обновления и тест |
+| program version | `Cargo.toml` | every task that changes the program or the site |
+| `format_version` | the data and the backup file | what lies in IndexedDB or in the backup changed; with it — a migration, a sample of the previous version's backup and a test (rule 4) |
+| rules version | `version` in the rules file (`2026.1`, `2026.2`…) | any rate, deadline, threshold or record changed, but not a re-check of a source; every record also has its own dates in force; a forgotten raise is caught by the test of the values' fingerprint (`tax::rules`) |
+| IndexedDB version | `store` | object stores or indexes changed; with it — the upgrade handler and a test |
 
-**3. Не устарел ли `README.md`?** Обновлять, если изменение заметно
-пользователю: появилась, исчезла или изменилась возможность, изменились
-требования или сдвинулся «План». При рефакторинге README не трогается: он
-описывает продукт, а не устройство кода.
+**3. Is `README.md` out of date?** Update it when the change is visible to a user: a feature appeared, went or
+changed, requirements changed, or the «Plan» moved. Refactoring does not touch README: it describes the product, not
+the code. Short lists, English.
 
-**4. Не пора ли добавить правило сюда?** Да, если выяснилось то, на чём
-споткнётся следующий: молчаливое поведение библиотеки или браузера, поправка
-закона, решение, неочевидное из кода, которое легко «починить» обратно;
-новый слой — тогда и строку в таблицу слоёв. Опыт Arpa/Savio, подтверждённый
-здесь, теряет пометку и получает дату. Опровергнутый — удаляется или
-исправляется.
+**4. Is it time for a new rule?** Yes, when the next one would stumble over it: silent behaviour of a library or a
+browser, a change of the law, a decision that the code does not explain and that is easy to «fix» back, a new layer
+(then also its row in `layers-*.md`). Not when the code already shows it, not details of one task, not what is already
+written (look for a duplicate first). Short and **with the reason**: a rule without its why looks arbitrary in half a
+year. Where it goes: rule 17.
 
-**Не добавлять:** то, что и так видно из кода; подробности одной конкретной
-задачи; то, что уже описано (сначала поискать дубль). Правила ценны, пока их
-читают целиком, а разросшийся файл открывать перестают. Формулировать коротко
-и **с причиной**: правило без «почему» через полгода выглядит произволом.
+Name the new version and every change of README.md and of the rules in the report, each on its own line. The last word
+is the owner's: whether a special case becomes a rule, and whether a line of the plan is closed.
 
-О новой версии и о каждой правке `README.md` и этого файла — сказать в отчёте
-отдельной строкой. Последнее слово за человеком: только он решает, становится
-ли частный случай правилом и закрыта ли строка плана.
+## CHANGELOG.md
 
-## Правило 10. В конце задачи — запись в `CHANGELOG.md`
+A version number alone tells nothing, and git history does not answer quickly what changed in a build. So together
+with the version, at the top of the file:
 
-Номер версии сам по себе ничего не рассказывает, а из истории git быстро не
-понять, что изменилось в конкретной сборке. Поэтому **последним шагом задачи,
-вместе с подъёмом версии, в `CHANGELOG.md` добавляется запись** — новой
-версией, сверху файла (файл заводит первая задача с кодом):
+- **Heading** `## <version> — <YYYY-MM-DD>`, exactly the version of `Cargo.toml`; sections `Added`, `Changed`,
+  `Fixed`, only the ones needed. **In English** since 2026-12-26; older entries stay as they were written.
+- **What the user sees, in the user's words.** No names of functions or files. The reason is worth more than a list:
+  «an invoice issued after midnight no longer slips into the previous quarter» says more than «dates moved to the
+  calendar type».
+- **A change of the data format — a line of its own**: will earlier versions open a backup made by the new one.
+- **A change of tax rules — a line of its own**: what, from which date, by which law («Turnover tax rates from
+  1 January 2027 — law ՀՕ-…-Ն»).
+- **A version with no change in the program still gets an entry**, one line: nobody finds a missing version later.
+- The fresh entry is also the text of the commit.
 
-- **Заголовок:** `## <версия> — <ГГГГ-ММ-ДД>`, версия ровно та, что
-  в `Cargo.toml`.
-- **Разделы:** `Добавлено`, `Изменено`, `Исправлено`. Ненужные пропускать,
-  новых не выдумывать.
-- **Писать то, что видит пользователь,** и его словами. Имена функций
-  и файлов в записи не нужны.
-- **Причина полезнее перечисления.** «Счёт, выписанный после полуночи,
-  больше не уезжает в прошлый квартал» говорит больше, чем «даты переведены
-  на календарный тип».
-- **Изменился формат данных — сказать отдельной строкой**: откроют ли
-  прежние версии копию, сделанную новой.
-- **Изменились налоговые правила — тоже отдельной строкой**: что, с какой
-  даты и по какому закону («Ставки налога с оборота с 1 января 2027 года —
-  по закону ՀՕ-…-Ն»).
-- **Версия без изменений в программе всё равно получает запись**, одной
-  строкой.
+**With the entry — the «What's new» note**: the version at the top of `crates/app/public/notes.json`, in three
+languages, one or two sentences per point about what the person will see. The window shows it after the update, in its
+own language; a version without changes says so there too. The language rules are those of the window's strings
+(`i18n::flaw`); notes over `release::MAX_NOTES` are removed from the end. How — skill `finish-task`.
 
-Рефакторинг, тесты, правки этого файла и реестра в запись не попадают.
-Свежая запись служит заодно и текстом коммита (Правило 11).
+## Rule 8. Commit and push after every task, without asking
 
-**Вместе с записью — заметка «Что нового»** (с 0.0.45, задача 67): версия
-сверху `crates/app/public/notes.json`, на трёх языках, пункт на одно-два
-предложения о том, что человек увидит. Её показывает окно «Что нового» после
-обновления, на языке окна, а `CHANGELOG.md` по-русски и в программу не
-попадает. Версия без изменений в программе говорит так и там: окно встанет
-и у неё. Пишется по тем же правилам языка, что строки
-окна (`i18n::flaw`), а старые заметки сверх `release::MAX_NOTES` удаляются:
-их всё равно никто не увидит. Как — skill `finish-task`.
-
-## Правило 11. В конце задачи — коммит и отправка, без вопроса
-
-Работа, оставшаяся только в рабочей копии, легко теряется. Поэтому **в конце
-каждой задачи, после подъёма версии и записи в `CHANGELOG.md`, изменения
-коммитятся и отправляются сразу, без вопроса** (решение человека
-2026-10-10):
+Work that stays only in the working copy is easily lost, so a finished task is committed and pushed at once (the
+owner's decision, 2026-10-10):
 
 ```
-git add .
-git commit -m "<версия>: <что изменилось, из свежей записи CHANGELOG.md>"
+git add <the files of the task>
+git commit -F <a message file outside the project>     # <version>: <what changed, from the fresh CHANGELOG entry>
 git push origin main
 ```
 
-**Без вопроса — значит, за отправку отвечают проверки.** `push` уходит
-в общую историю, и отменить его тихо нельзя. **А у сайта `push` в `main` —
-это ещё и выкладка всем пользователям** (с 0.0.29; выкладывает задание
-CI после проверок, Правило 13): новую версию сайта все получат при
-следующем заходе.
-Поэтому сам уходит в `main` только законченная задача, у которой прошли все
-проверки Правила 2 и прогоны своего. Упал тест, задача сделана не целиком
-или без решения человека не закончена — не отправлять, а сказать в отчёте,
-что мешает и что `git status` показывает незакоммиченным. Сомнительное —
-в ветку с предпросмотром. Сервер отказал (в `main` есть чужие коммиты) —
-никакого `--force`: сказать человеку.
+**Without asking means the checks answer for it.** A push goes into the common history and cannot be taken back
+quietly, and **for the site a push to `main` is a deploy to every user** (CI deploys after the checks, rule 9). So only
+a finished task goes to `main`, with all ten checks green and its own look at the window and the PDF. A failed test,
+a task done in part, or one that needs the owner's decision is not pushed: the report says what is in the way and what
+`git status` shows. Something doubtful goes to a branch with a preview. The server refused (others' commits in `main`)
+— never `--force`: tell the owner.
 
-**Отправив — дождаться CI и сказать его исход** (`gh run watch`). Красный
-прогон сам о себе не напомнит, а молчание выглядит как успех (опыт Savio:
-тест под macOS не компилировался полтора месяца).
+- **Docs, rules, the board and letters** go in commits of their own with `[skip ci]` in the message: they deploy
+  nothing. Not in one push with a version: `[skip ci]` in the last commit skips the run for the whole push.
+- **A freeze** (the bank is reviewing the site, a release waits for the owner's «да») is written at the top of
+  `TASKS.md`; until it is lifted only `[skip ci]` commits go to `main`.
+- **After the push — wait for CI and say how it ended** (`gh run watch`). A red run does not remind of itself, and
+  silence looks like success (Savio: a test did not compile on macOS for a month and a half).
 
-**Дождавшись CI — убрать за собой временное, без вопроса** (решение
-человека 2026-10-14). Пробы и замеры (крейты для проб, их каталоги
-сборки, скачанные исходники и архивы), копии `dist/`, временные профили
-Chrome, логи прогонов и черновики сессии удаляются, а сервер прогона
-и браузер гасятся. Иначе они копятся от задачи к задаче, и через неделю
-никто не помнит, чьё это и можно ли стереть: после задачи 58 в `C:\tmp`
-лежало 1,4 ГБ, после задачи 12 — ещё 4,5 ГБ проб. Поэтому всё временное
-задача кладёт в одно место с её номером — `C:\tmp\k<номер>…` или
-черновики сессии, — и агентам разведки велит так же. Рабочие копии для
-поломок и проверок — сразу после каждой версии, а не в конце пачки (решение
-человека 2026-11-25): своя папка сборки такой копии в 0.0.198 выросла
-до 23 ГБ и забила диск; теперь сборка у них общая с проектом
-(`process/checks.md`). Остаётся только
-то, что нужно человеку: глазной и PDF-прогоны в `target/look/`.
-Временное прошлых задач, найденное по дороге, молча не стирается:
-оно называется в отчёте и удаляется по слову человека. В отчёте —
-строка о том, что убрано и что осталось.
+## Rule 10. Clean up after the push
+
+Probes and measurements (crates, their build folders, downloaded sources and archives), copies of `dist/`, temporary
+Chrome profiles, logs, drafts of the session, worktrees — deleted; the servers and browsers of the run — stopped, only
+your own (the owner's decision, 2026-10-14). They pile up otherwise: 1.4 GB after task 58, 4.5 GB after task 12.
+
+- Everything temporary of a task lives in one place with its number — `C:\tmp\k<id>…` or the session's scratch folder
+  — and helpers are told the same.
+- Copies for breaking things go right after each version, not at the end of a batch (2026-11-25): the own build folder
+  of such a copy grew to 23 GB and filled the disk; now they share the build folder of the project
+  (`process/checks.md`).
+- What stays is what the owner looks at: `target/look/`.
+- Leftovers of earlier tasks are not deleted silently: name them in the report, delete on the owner's word.
+- The report says what is removed and what remains.
+
+## Rule 11. GitHub Actions minutes
+
+The owner runs Actions in many repositories. A free account has 2,000 minutes a month for all its private
+repositories together, and without a payment method jobs simply stop: that is why this repository went public on
+2026-11-21. A public one uses the standard runners for free and counts no minutes; the larger runners are paid even
+here (docs.github.com, «GitHub Actions billing», 2026-11-21). Still:
+
+- run the checks on the machine first, and push a finished task, not fixes one by one;
+- `[skip ci]` for everything that deploys nothing;
+- every job has `timeout-minutes`: GitHub waits six hours for a hung one, and the site check once stood for 22 minutes
+  (2026-11-15; since 0.0.133 a DevTools command in `tools/browser/cdp.mjs` has its own limit, 120 s);
+- one operating system: the wasm is the same everywhere, and a matrix would only be needed by a desktop version, which
+  is not planned (the owner's decision, 2026-11-17);
+- scheduled jobs stay small: the rates deploy (`rates.yml`) is about two minutes on a working day and half a minute on
+  a day off — same rates, nothing deployed.
+
+## The public repository (rule 9)
 
 **Репозиторий публичный — с 2026-11-21** (решение человека): у приватного
 кончились минуты CI (2 000 в месяц у GitHub Free на все приватные
@@ -157,11 +144,11 @@ Chrome, логи прогонов и черновики сессии удаля�
 не считают, а большие — платные (docs.github.com, «GitHub Actions billing»,
 2026-11-21). Поэтому всё, что ложится в репозиторий, видно всем, вместе
 с историей: ни ключа, ни токена, ни чужих персональных данных в нём быть
-не должно (Правило 13), ни контрольного кода запроса в ведомство: по номеру
+не должно (rule 9), ни контрольного кода запроса в ведомство: по номеру
 и коду запрос на e-request.am открывает любой. И ни настоящего ՀՎՀՀ: у ИП
 это номер человека, поэтому в тестах ИНН и номер регистрации — выдуманные
 (с 0.0.178), а прежний настоящий остался только в зашифрованных образцах
-копий: они не пересобираются (Правило 2), и это принятое исключение (решение
+копий: они не пересобираются (rule 4), и это принятое исключение (решение
 человека 2026-11-23). Новый образец — с выдуманным ՀՎՀՀ (с 0.0.182, задача
 121, решение человека 2026-11-23): поверх прежнего он нёс бы настоящий номер
 в каждый следующий, поэтому образец 0.0.182 правлен из DevTools, и вся
@@ -194,15 +181,8 @@ Chrome, логи прогонов и черновики сессии удаля�
 enabling a workflow», 2026-11-23): курсы ЦБ на сайте перестали бы новеть.
 Поэтому задание `keepalive` в `rates.yml` каждый день включает оба, а с 50-го
 дня без коммита в `main` краснеет: что включение снова отсчитывает 60 дней,
-говорят только сторонние проекты, а не GitHub (Правило 6). Открыт код для чтения, а не для использования: все
+говорят только сторонние проекты, а не GitHub (rule K1). Открыт код для чтения, а не для использования: все
 права — у автора, и это говорит `LICENSE` на трёх языках (решение человека
-2026-11-22); новая лицензия на код — тоже его решение (Правило 9). Прогоны из форков секретов не получают, а
+2026-11-22); новая лицензия на код — тоже его решение (rule 12). Прогоны из форков секретов не получают, а
 выкладывают только push в `main` и PR из самого репозитория (`ci.yml`,
-задача выкладки). Сайту хватает одного Linux:
-wasm одинаков на всех системах, и матрица ОС понадобилась бы только
-настольной версии, а её не делаем (решение человека 2026-11-17). Выкладка курсов ЦБ по расписанию (`rates.yml`,
-с 0.0.138) — около двух минут в рабочий день и полминуты в выходной: курсы
-те же — не выкладывается ничего. Отправлять законченную задачу, а не поправки по одной.
-У каждого задания — `timeout-minutes`: зависшее GitHub ждёт шесть часов,
-а проверка сайта однажды простояла 22 минуты до отмены (2026-11-15; с 0.0.133
-у команды DevTools в `tools/browser/cdp.mjs` и свой предел — 120 с).
+задача выкладки).
