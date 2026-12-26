@@ -1,92 +1,64 @@
 ---
 paths:
-  - "FEATURE_TASKS.md"
+  - "TASKS.md"
+  - "docs/tasks/**"
   - ".claude/skills/finish-task/**"
+  - ".claude/skills/start-task/**"
+trigger: model_decision
+description: "How the board TASKS.md is kept: card format, order, waiting, bugs, deleting done cards, notes in docs/tasks. Read before changing TASKS.md or docs/tasks."
 ---
 
-# Подробности Правила 7: реестр задач
+# Доска задач
 
-Текст CLAUDE.md до 0.0.179 — дословно; суть правила — в самом CLAUDE.md.
-«Этот файл» и «сюда» в тексте — CLAUDE.md вместе с `.claude/rules/`,
-«Правило N» — CLAUDE.md.
+> Details of rules 5 and 6. The board is TASKS.md, in English; the long notes of a card are `docs/tasks/<id>.md`.
 
-## Правило 7. Реестр задач: найденное записать, сделанное удалить
+## The board
 
-По ходу почти любой задачи всплывает что-то ещё: соседний дефект, кривой
-сценарий, очевидное продолжение. Чинить это посреди задачи нельзя — задача
-расползается. Промолчать тоже нельзя: находка появилась в единственный
-момент, когда этот участок кода был в руках и понят целиком.
+`TASKS.md` is kept like a Jira or Trello board, in English. It is opened to pick the next task, so it holds only
+what is still to be done, in short cards, with nothing finished on it.
 
-**Дефект, найденный по ходу задачи, в реестр не пишется, а чинится сразу
-после неё** (решение человека 2026-10-10). Текущая задача доводится до
-конца и отправляется (Правило 11), а следующей задачей, без вопроса,
-чинится дефект — со своей версией, записью «Исправлено» в `CHANGELOG.md`,
-тестом, увиденным красным (Правило 2), коммитом и отправкой. Причина: пока
-участок понят целиком, починка дешевле всего, а в реестре дефект ждал бы
-своей очереди. Дефект, который без решения человека не починить (Правило 9),
-идёт в реестр и называется в отчёте.
+- **Columns:** *In progress* → *To do* (can start now, most important first) → *Waiting* (grouped by what it waits
+  for: a person, an answer with its date, an event) → *Ideas*. A card that waits stands below every card that can
+  start: at the top it would only hide the ones that can be done (the owner's decision, 2026-11-21).
+- **A card** is `### KV-<id> · <title>`, then one line `type · priority · size · epic · waits for`, one line on why,
+  and a checklist of acceptance points. Types: `feature` `ux` `chore` `test` `docs` `security` `ops` (a step outside
+  the code) `bug` (see below). Priority `P1`–`P3`. Size `XS` ≤ 30 min, `S` ≤ half a day; anything bigger is cut into
+  smaller cards before work starts.
+- **The number is the name of the task**, not its place in the queue: comments, the changelog and letters refer to
+  it. «задача 90» in older text is KV-90; its pieces are KV-90a, KV-90b… Numbers never change and gaps are not
+  reused. A new task takes the next free number, written at the top of the board.
+- **Long notes** (the history of decisions, letters, answers, traps) live in `docs/tasks/<id>-<name>.md`, and the
+  card links there. Notes written before 2026-12-26 are in Russian and stay so; new notes are in English.
+- **A tax fact in a card or a note** carries its source and date, as in the code (rule K2). Line numbers of code are
+  given only for files that exist, and are corrected when they move.
 
-**Придумали функционал или нашли кривой сценарий — дописать задачу в
-[FEATURE_TASKS.md](FEATURE_TASKS.md)** и строку в сводную таблицу наверху.
-Формат записи: объём (S/M/L), строка плана, слои и файлы, ЗАЧЕМ, ЧТО
-СДЕЛАТЬ, точки расширения с номерами строк, РИСКИ И ЛОВУШКИ. Номера строк —
-не украшение: без них через месяц запись означает «где-то в ui». Пока файла,
-в который ляжет задача, ещё нет, называют сам файл; номера появляются вместе
-с кодом. Дефект, попавший в реестр, живёт там с пометкой `⚠ дефект, не
-функционал`. **Налоговый факт в записи — с источником и датой**, как в коде
-(Правило 6).
+## Every session
 
-**В сводной таблице — столбец «Можно начать»** (решение человека
-2026-11-21): «да» — задача ничего не ждёт, и браться за неё можно сейчас;
-«нет — ждёт …» — чего именно: человека (что ему сделать или решить),
-ответа (кого — ՊԵԿ, банка, ведомства — и до какого дня) или события
-(какого: постановления, первой подачи расчёта, другой задачи). Причина:
-человек выбирает следующую задачу по таблице и должен видеть, что можно
-делать сейчас, не читая записей. Пришёл ответ, случилось событие, человек
-решил — пометка меняется в той же правке, что это записывает, а при каждой
-правке реестра агент пробегает столбец и поправляет устаревшее. И сделанная
-задача — тоже событие: закрывая её, агент ищет «нет» тех задач, что ждали
-её или того, что она сделала, и снимает ожидание — «да», если больше ждать
-нечего, или остаток того, чего ждут (skill `finish-task`, шаг 4). Здесь, а не
-в каждой записи: копия в записи устаревала бы поодиночке (ниже, «Раздела
-„ГОТОВНОСТЬ“ нет»).
+1. Read the board before starting; take the first card of *To do* or the one the owner named, and move it to
+   *In progress*.
+2. Done and checked — delete the card, and its notes file when no other card needs it. History is in `CHANGELOG.md`
+   and git. Name the deletion in the report.
+3. Look through *Waiting*: did an answer come, did a date pass, did this task finish what another one waited for?
+   Move such cards up in the same edit.
+4. New work found on the way — a new card, cut small. An improvement of what the task touches anyway is done in the
+   task itself (rule 15).
 
-**Задачи вне кода** (сверка с бухгалтером, бета, каналы продаж, юридические
-тексты) живут в том же реестре с пометкой «вне кода»: на них опираются
-задачи кода, и очередь у них общая.
+What is worth a card is what outlives a week: no «should be tidied», no matters of taste, nothing that is cheaper to
+do now.
 
-**Раздела «ГОТОВНОСТЬ» в записи нет.** Общий список готовности живёт один
-раз, в преамбуле реестра, а всё, что относится к конкретной задаче (нужный
-тест, что посмотреть, решение для человека), пишется в «ЧТО СДЕЛАТЬ»
-и «РИСКИ И ЛОВУШКИ». Копия общего списка в каждой записи устаревает
-поодиночке (опыт Savio: двадцать семь копий учили противоположному).
+## A bug is not a card (rule 6)
 
-Записывать стоит то, что переживёт неделю. Не записывать «надо бы
-причесать», вкусовые придирки и то, что дешевле сделать сейчас в рамках
-текущей задачи.
+A defect found on the way is fixed in the same session, right after the current task, with its own test seen red,
+version and changelog line: while the place is understood in full, the fix is cheapest, and on the board it would
+wait for its turn. The one exception is a defect that cannot be fixed without the owner's decision (rule 12): it
+goes to the board with the type `bug`, and the report names it.
 
-**Записи лежат по убыванию важности**, и таблица идёт в том же порядке.
-Реестр открывают, чтобы выбрать следующую задачу, и выбирают из первых строк.
-Поэтому в таблице сначала всегда все задачи с «да» в «Можно начать», потом
-все с «нет», а внутри каждой группы — порядок записей (решение человека
-2026-11-21): ждущая задача наверху не выбирается, а только заслоняет ту,
-что можно делать. Сменилась пометка — строка переезжает в свою группу в той
-же правке.
-При равной важности: дефект впереди функционала, дешёвое впереди дорогого
-(S, M, L). Заказанное человеком стоит выше своей оценки. Задачи, ждущие
-ответа «делать ли это вообще», лежат в самом низу.
+## What belongs to the owner
 
-**Номер задачи — её имя, а не место в очереди.** На номер ссылаются записи,
-комментарии и `CHANGELOG.md`, поэтому при пересортировке номера не меняются,
-а дыры в нумерации не заполняются.
+Facts in any card are corrected freely: a moved line, a changed rate or date, a point of the code that is gone. The
+meaning and the fate of a card the owner ordered — whether to do it, its priority and its why — are the owner's: when
+the estimate no longer fits, say so in the report.
 
-**Сделанную задачу удалить целиком** — и запись, и строку таблицы. Историю
-рассказывают `CHANGELOG.md` и git. Удалять только свою, сделанную
-и проверенную, и назвать удаление в отчёте отдельной строкой.
-
-**Факты в чужих записях поправлять можно и нужно**: сдвинувшиеся номера
-строк, исчезнувшую точку расширения, устаревшую ставку или срок. Когда кода
-станет много, номера строк сдвигает скрипт (образец —
-`tools/shift-lines.py` в Arpa). **Смысла и судьбы** чужой задачи —
-приоритета, объёма, «зачем», решения делать или нет — не касаться: это выбор
-человека. Заметили, что оценка разошлась с жизнью, — сказать в отчёте.
+The board and letters go into their own commit («Board and letters: …», `[skip ci]`), never into the commit of a
+version: a version commit is the release. It is pushed after the CI of the version is green — `[skip ci]` in the last
+commit of a push skips the run for the whole push.

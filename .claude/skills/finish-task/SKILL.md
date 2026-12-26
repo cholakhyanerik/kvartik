@@ -1,179 +1,154 @@
 ---
 name: finish-task
-description: Конец задачи Kvartik — десять проверок Правила 2, четыре вопроса Правила 5 (версия, формат, README, CLAUDE.md), запись CHANGELOG.md, реестр FEATURE_TASKS.md, коммит и git push origin main, ожидание CI, уборка временного и отчёт. Брать, когда код задачи готов и пора её закрывать или сводить пачку задач (Правила 2, 5, 7, 10, 11, 12 CLAUDE.md).
+description: "End of a Kvartik task (rules 4–8 and 10 of CLAUDE.md): the ten checks, a look at the window and the PDF, version, data format, README, rules, CHANGELOG and the «What's new» note, the board TASKS.md, commit and push to main, waiting for CI, cleanup and the report. Use it when the code of a task is ready and it is time to close it, or to bring a batch of tasks together. Don't use it for updating dependencies (update-deps)."
 ---
 
-# Конец задачи
+# End of a task
 
-Список живёт здесь один раз: CLAUDE.md (Правило 2) и преамбула
-FEATURE_TASKS.md ссылаются сюда, а не копируют его — копии устаревают
-поодиночке (Правило 7). Правила и причины — в CLAUDE.md; здесь — порядок.
+The list lives here once: the rules point here instead of copying it — copies go out of date one by one. The rules and
+their reasons are in `CLAUDE.md` and `.claude/rules/process/`; here is the order.
 
-Шаги идут по порядку: каждый следующий опирается на то, что предыдущий
-прошёл. Упало — чинить и начинать шаг заново, а не идти дальше.
+The steps go one after another: each relies on the one before. Something fails — fix it and start the step again, do
+not go on.
 
-## 1. Проверки Правила 2
+**A task without code** — rules, the board, letters, docs — needs less: `cargo test --workspace` (the tests read the
+docs and the rules too), `node .claude/hooks/test.mjs` when a hook changed, then steps 4–9 with `[skip ci]` and without
+a version.
+
+## 1. The checks (rule 4)
 
 ```
-cargo fmt --all --check       # формат — первым: за секунды, до сборки
+cargo fmt --all --check       # formatting first: seconds, before any build
 cargo build --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --bins   # браузерные, Chrome: окно и рамка помощника
-GECKODRIVER=~/.cargo/drivers/geckodriver.exe cargo test -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --bins   # они же в Firefox
-trunk build --release          # в crates/app
-node tools/browser/check.mjs   # собранный сайт в браузере; на машине — с --work C:/tmp/k<номер>
-cargo deny check               # в CI всегда, на машине — по желанию
+cargo test -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --bins   # in the browser, Chrome: the window and the assistant frame
+GECKODRIVER=~/.cargo/drivers/geckodriver.exe cargo test -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --bins   # the same in Firefox
+trunk build --release          # in crates/app
+node tools/browser/check.mjs   # the built site in a browser; on the machine with --work C:/tmp/k<id>
+cargo deny check               # always in CI, on the machine when needed
 ```
 
-- Все десять — ровно то, что гоняет CI (`.github/workflows/ci.yml`). Новая
-  проверка — сюда и в `ci.yml` вместе.
-- В CI команды cargo — по замку, `--locked`, а после `trunk build` прогон
-  сверяет `Cargo.lock` с коммитом (задача 85): Trunk и хук зовут cargo сами,
-  без флага. Здесь флага нет — замок догоняет `Cargo.toml` сборкой
-  (шаг 3); не догнал и ушёл в коммит — CI покраснеет словами cargo.
-- `tools/browser/check.mjs` — на только что собранном `dist/`: части wasm,
-  формы, копия, PDF, работа без сети (задача 60) и новая версия — включается
-  сама и показывает окно «Что нового» (задача 67). Около минуты; провалы —
-  в конце списком, код выхода 1.
-- Браузерные тесты — двумя раннерами, окна и рамки ИИ-помощника
-  (`crates/ai`, задача 111): у каждого число прошедших больше нуля — раннер при нуле тестов
-  выходит с кодом 0 («no tests to run!»), — и браузер тот: строка
-  «Running headless tests in Firefox» (или «in Chrome»). Упали с «session
-  not created» — Chrome обновился, а chromedriver нет: skill `update-deps`.
-  geckodriver лежит вне PATH (`~/.cargo/drivers/`): в PATH раннер взял бы
-  его первым, и обычный прогон ушёл бы в Firefox.
-- Тесты — по одному процессу cargo за раз: параллельные `build`, `clippy`
-  и `test` ждут блокировку `target/` (Правило 8).
-- Правились `.claude/hooks/` — ещё `node .claude/hooks/test.mjs`, и один
-  живой отказ hook'а (Правило 2: проверка, которую не видели красной, не
-  засчитывается).
-- Упал тест — сказать прямо, с выводом, и не отправлять.
+- All ten are exactly what CI runs (`.github/workflows/ci.yml`). A new check goes here and into `ci.yml` together.
+- CI runs the cargo commands by the lock, `--locked`, and after `trunk build` compares `Cargo.lock` with the commit (task
+  85): Trunk and its hook call cargo themselves, without the flag. Here there is no flag — the lock catches up with
+  `Cargo.toml` by building (step 3); one that did not and went into the commit turns CI red with cargo's words.
+- `tools/browser/check.mjs` runs on the `dist/` just built: parts of the wasm, forms, backup, PDF, work without the
+  network (task 60) and a new version — it switches on by itself and shows «What's new» (task 67). About a minute;
+  failures are a list at the end, exit code 1.
+- The browser tests are two runners, the window and the assistant frame (`crates/ai`, task 111): in each the number of
+  passed tests is above zero — with none the runner exits with code 0 («no tests to run!») — and the browser is the
+  right one: the line «Running headless tests in Firefox» (or «in Chrome»). They fail with «session not created» —
+  Chrome was updated and chromedriver was not: skill `update-deps`. geckodriver lies outside PATH
+  (`~/.cargo/drivers/`): in PATH the runner would take it first, and the ordinary run would go to Firefox.
+- One cargo at a time: parallel `build`, `clippy` and `test` wait for the lock of `target/` (rule 13).
+- `.claude/hooks/` changed — also `node .claude/hooks/test.mjs` and one live refusal of the hook: a check nobody has seen
+  red does not count.
+- A test fails — say so plainly, with its output, and do not push.
 
-## 2. Прогоны своего
+## 2. A look at your own work
 
-- Задача изменила окно — глазной прогон того, что она добавила или изменила:
-  skill `browser-run`, ширина 360 и 1280, три языка, обе темы. Работа без
-  сети, новая версия и установка — его же сценарии, если задача их задела.
-- Задача изменила документ — PDF «как было» и «как стало» в `target/look/`:
-  образцы пишет `cargo test -p kvartik-core look_pdf -- --ignored`, страницу
-  снимает сценарий `pdf` skill `browser-run`.
-- Задача задела скорость (Правило 1) — замер сценарием `measure` и запись
-  в `docs/measurements.md`.
-- Чего агент не видит (Safari, iPhone, приложение с экрана «Домой») —
-  списком в отчёт.
+- The window changed — a look at what the task added or changed: skill `browser-run`, 360 and 1280 px, three languages,
+  both themes. Work without the network, a new version and installation are its scenarios too, when the task touched
+  them.
+- A document changed — the PDF «before» and «after» in `target/look/`: samples are written by
+  `cargo test -p kvartik-core look_pdf -- --ignored`, the page is shot by the `pdf` scenario of `browser-run`.
+- Speed may have changed (rule 3) — the `measure` scenario and an entry in `docs/measurements.md`.
+- What an agent cannot see (Safari, iPhone, the app on the Home Screen) — a list in the report.
 
-## 3. Четыре вопроса Правила 5
+## 3. Four questions (rule 7)
 
-1. **Версия.** Поднять patch в `version` раздела `[workspace.package]`
-   корневого `Cargo.toml` — и только там. Строка плана закрыта целиком —
-   minor, но закрыта ли она, решает человек: предложить, а не поднимать.
-   После подъёма — `cargo build --workspace`, чтобы `Cargo.lock` догнал.
-2. **Формат данных.** Изменилось то, что лежит в IndexedDB или в копии, —
-   `format_version`, миграция, образец копии прошлой версии в
-   `crates/core/tests/backups/vN/` и тест (Правило 2). Новый вид записи —
-   строка в `format::backup::KINDS`. Ставка, срок или порог — версия
-   правил. Хранилища объектов или индексы — версия базы и обработчик
-   обновления.
-3. **README.md** — если изменение заметно пользователю или сдвинулся
-   «План». Рефакторинг README не трогает.
-4. **CLAUDE.md и `.claude/rules/`** — если выяснилось то, на чём
-   споткнётся следующий: молчаливое поведение библиотеки или браузера,
-   поправка закона, неочевидное решение. Коротко и с причиной; сначала
-   поискать дубль. Куда (с 0.0.179):
-   - новая возможность — строкой «старого функционала» в
-     `.claude/rules/features/<область>.md`, новая ловушка — пунктом в
-     `.claude/rules/pitfalls/<область>.md`, подробность другого правила —
-     в его файл `.claude/rules/` (таблица в конце CLAUDE.md);
-   - в CLAUDE.md — только новое правило или его суть в несколько строк:
-     он грузится в каждую сессию, и больше 400 строк не пропустит тест
-     `crates/app/tests/claude_md.rs`;
-   - новый файл `.claude/rules/` — с шапкой `paths:` и строкой в таблице
-     CLAUDE.md (тот же тест), а файл, в котором переименовали путь из
-     `paths:`, — с новым путём.
+1. **Version.** The app or the site changed — raise patch in `version` of `[workspace.package]` in the root `Cargo.toml`,
+   and only there. A line of the plan closed in full means minor, but whether it is closed is the owner's decision:
+   propose, do not raise. Then `cargo build --workspace`, so that `Cargo.lock` catches up.
+2. **Data format.** What lies in IndexedDB or in the backup changed — `format_version`, a migration, a sample of the
+   previous version's backup in `crates/core/tests/backups/vN/` and a test (`process/compat.md`). A new kind of record —
+   a line in `format::backup::KINDS`. A rate, a deadline or a threshold — the version of the rules. Object stores or
+   indexes — the version of the database and its upgrade handler.
+3. **README.md** — when the change is visible to a user or the «Plan» moved. Short lists, English.
+4. **The rules** — when it turned out what the next one would stumble over. Short, with the reason, in English; look for a
+   duplicate first. Where:
+   - a new feature — a line in `.claude/rules/features/<area>.md`; a new trap — a bullet in
+     `.claude/rules/pitfalls/<area>.md`; a detail of another rule — in its file;
+   - `CLAUDE.md` — only a rule itself or the architecture. It is one text with `AGENTS.md` and `GEMINI.md`: edit one, the
+     hook copies it; after an edit by a shell command run `node .claude/hooks/after-write.mjs --sync`;
+   - a new file of `.claude/rules/` — with a header like its neighbours' and its name in the last section of `CLAUDE.md`;
+     a file over 40,000 characters is cut in two. The test `crates/app/tests/claude_md.rs` checks all this;
+   - a new agent — also its twin in `.agents/agents/`.
 
-   Механика — в skill, не в CLAUDE.md. Новый замер — в
-   `docs/measurements.md`.
+   Steps belong in a skill, a new measurement in `docs/measurements.md`, and what is not in the repository — in the
+   shared memory (`CLAUDE.md`, «Two agents, one setup»).
 
-О новой версии и каждой правке README.md, CLAUDE.md и `.claude/rules/` —
-отдельной строкой в отчёте.
+The new version and every change of README.md and of the rules get their own lines in the report.
 
-## 4. Реестр (Правило 7)
+## 4. The board (rule 5)
 
-- Удалить сделанную задачу целиком — запись и строку таблицы — и назвать
-  удаление в отчёте.
-- Столбец «Можно начать»: у каждой «нет» спросить, не ждала ли она этой
-  задачи или того, что задача сделала (код, ответ, решение человека по
-  дороге). Ждала — снять это ожидание: «да», если ждать больше нечего, или
-  оставить остаток того, чего ждут, — и переложить строку в свою группу
-  (сверху все «да», потом все «нет», внутри — порядок записей). Что стало
-  «да» — строкой в отчёте.
-- Поправить факты в соседних записях: сдвинувшиеся номера строк, исчезнувшую
-  точку расширения. Смысла и судьбы чужой задачи не касаться.
-- Найденное по дороге продолжение — новая задача, по важности, со строкой
-  в таблице. Найденный дефект — не сюда: он чинится следующей задачей сразу
-  после отправки этой. Без решения человека не починить — в реестр
-  с пометкой `⚠ дефект, не функционал` и в отчёт.
+- Delete the finished card, and its notes in `docs/tasks/` when no other card needs them; name the deletion in the report.
+- Go through *Waiting*: did a card wait for this task, or for something it brought (code, an answer, a decision of the
+  owner on the way)? Take that off: the card moves to *To do* when nothing else holds it, or keeps the rest of what it
+  waits for. Name what became free.
+- Correct facts in the neighbouring cards: moved lines, a point of the code that is gone. The meaning and the fate of a
+  card the owner ordered are not yours to change.
+- New work found on the way — a new small card in its place by importance. A bug found on the way is not a card: it is
+  fixed right after this task, in the same session (rule 6).
 
-## 5. CHANGELOG.md (Правило 10)
+## 5. CHANGELOG.md (rule 7)
 
-Сверху файла:
+At the top of the file, in English:
 
 ```
-## <версия> — <ГГГГ-ММ-ДД>
+## <version> — <YYYY-MM-DD>
 
-### Добавлено | Изменено | Исправлено
-- что видит пользователь, его словами и с причиной
+### Added | Changed | Fixed
+- what the user sees, in the user's words and with the reason
 ```
 
-Изменился формат данных — отдельной строкой: откроют ли прежние версии
-новую копию. Изменились налоговые правила — отдельной строкой: что, с какой
-даты, по какому закону. Без изменений в программе — одна строка «в программе
-ничего не изменилось» и что изменилось вокруг. Рефакторинг, тесты, правки
-CLAUDE.md и реестра в запись не идут.
+A change of the data format is a line of its own: will earlier versions open the new backup. A change of tax rules is a
+line of its own: what, from which date, by which law. Nothing changed in the app — one line saying so, and what changed
+around it. Lines that waited under `## Unreleased` move into the new version. A task without a version writes its line
+there; refactoring and tests alone need none.
 
-И заметка «Что нового» (Правило 10) — сверху `crates/app/public/notes.json`:
+And the «What's new» note at the top of `crates/app/public/notes.json`:
 
 ```
-{"version": "<версия>", "date": "<ГГГГ-ММ-ДД>",
+{"version": "<version>", "date": "<YYYY-MM-DD>",
  "hy": ["…"], "ru": ["…"], "en": ["…"]}
 ```
 
-- Её видит человек в окне «Что нового», после обновления, на языке окна:
-  один–четыре пункта по одному-два предложения — главное из записи
-  `CHANGELOG.md`, без имён файлов, формата данных и проверок. Без изменений
-  в программе — один пункт так и сказать: окно встанет и у этой версии,
-  а без заметки прежняя программа не узнает новую сборку и не включит её.
-- Пунктов на трёх языках поровну; армянские и английские термины — как
-  в таблице строк (`crates/core/src/i18n/hy.rs` и `en.rs`): «Մատյան», «Պրոֆիլ», «Ledger».
-  Тире — после неразрывного пробела (` —`), кавычки — языка.
-- Заметки сверх `release::MAX_NOTES` (20) — удалить снизу.
-- Проверяет `cargo test -p kvartik-app --test notes` (версия, языки, длина,
-  правила записи) и `--test fonts` (знаки в шрифтах).
+- The person sees it in the window after the update, in the window's language: one to four points of one or two sentences
+  — the main things of the changelog entry, without file names, data formats and checks. No changes in the app — one
+  point saying so: the window opens for this version too, and without a note the earlier app would not recognise the new
+  build and would not switch it on.
+- The same number of points in all three languages; terms as in the string table (`crates/core/src/i18n/hy.rs`, `ru.rs`,
+  `en.rs`): «Մատյան», «Պրոֆիլ», «Ledger». A dash after a non-breaking space (` —`), quotes of the language.
+- Notes over `release::MAX_NOTES` (20) are removed from the end.
+- Promise only what is measured or built: no «faster» without a number of `docs/measurements.md`.
+- Checked by `cargo test -p kvartik-app --test notes` (version, languages, length, writing) and `--test fonts` (signs in
+  the fonts).
 
-## 6. Коммит и отправка (Правило 11)
+## 6. Commit and push (rule 8)
 
 ```
-git add .
-git commit -F <файл с сообщением вне проекта>
+git status --short
+git add <the files of the task>
+git commit -F <a message file outside the project>
 git push origin main
 ```
 
-- Сообщение — `<версия>: <что изменилось>` из свежей записи CHANGELOG.md,
-  последней строкой — подпись соавтора, которую называет оболочка.
-  Файлом (`-F`), а не `-m`: в сообщении армянский и кириллица, а hook
-  `guard.mjs` не пропустит текст, похожий на путь ключа.
-- Перед `git add .` — `git status`: в коммит не должно попасть временное
-  (пробы, логи, копии `dist/`) и `.claude/settings.local.json`.
-- `push` в `main` — это выкладка сайта всем (с 0.0.29). Уходит только
-  законченная задача с зелёными проверками. Не закончена или упал тест — не
-  отправлять: сказать, что мешает и что `git status` показывает.
-- Сервер отказал — никакого `--force`: сказать человеку.
+- The message is `<version>: <what changed>` from the fresh changelog entry, its last line the co-author the tool names. By
+  a file (`-F`), not `-m`: there is Armenian and Cyrillic in it, and the hook `guard.mjs` stops text that looks like a key
+  path.
+- Nothing temporary goes into the commit (probes, logs, copies of `dist/`), nor `.claude/settings.local.json`; no files
+  with CRLF: `git ls-files --eol -m -o --exclude-standard | grep w/crlf`.
+- A push to `main` deploys the site to everyone. Only a finished task with green checks goes, and nothing during a freeze.
+  Not finished or a test failed — do not push: say what is in the way and what `git status` shows.
+- **Board, letters, rules and docs** go in commits of their own, with `[skip ci]`, and after the CI of a version is green:
+  `[skip ci]` in the last commit of a push skips the run for all of it.
+- The server refused — no `--force`: tell the owner.
 
-Пачка задач (Правило 12): сведение по одной — `git merge --squash`,
-проверки, версия, CHANGELOG, реестр, **локальный** коммит на каждую; одна
-отправка на пачку.
+A batch of tasks (rule 13): bring them together one by one — `git merge --squash`, checks, version, changelog, board, a
+**local** commit for each; one push for the batch.
 
 ## 7. CI
 
@@ -182,33 +157,30 @@ gh run list --limit 3
 gh run watch <id> --exit-status
 ```
 
-Дождаться и сказать исход: зелёный, или какой шаг упал и с чем. Выкладка
-идёт заданием CI после проверок; её проверка (`tools/deploy/check.sh`) —
-тоже часть прогона.
+Wait and say how it ended: green, or which step failed and with what. The deploy is a job of CI after the checks; its own
+check (`tools/deploy/check.sh`) is part of the run. A push with `[skip ci]` starts nothing — check that too.
 
-## 8. Уборка (Правило 11)
+## 8. Cleanup (rule 10)
 
-Дождавшись CI, без вопроса:
+After CI, without asking:
 
-- погасить свои серверы прогона и свой headless Chrome — только свои,
-  по процессу или профилю, а не все `chrome.exe`;
-- удалить временное задачи: `C:\tmp\k<номер>…`, черновики сессии, копии
-  `dist/`, профили Chrome, логи, git worktree проб (`git worktree list`);
-  рабочие копии для поломок и проверок — сразу после каждой версии, а их
-  сборка — общая с проектом, и после прогона в копии в проекте —
-  `git ls-files -z | xargs -0 touch -c` (`.claude/rules/process/checks.md`);
-- оставить `target/look/task-<номер>/` — это для человека.
+- stop your own servers and your own headless Chrome — by process or profile, never all `chrome.exe`;
+- delete what the task left: `C:\tmp\k<id>…`, drafts of the session, copies of `dist/`, Chrome profiles, logs, worktrees
+  of probes (`git worktree list`). Copies for breaking things go right after each version; their build folder is the
+  project's, so after a run in a copy — `git ls-files -z | xargs -0 touch -c` in the project (`process/checks.md`);
+- leave `target/look/task-<id>/`: it is for the owner.
 
-Временное прошлых задач, найденное по дороге, молча не стирать: назвать
-в отчёте.
+Leftovers of earlier tasks are not deleted silently: name them in the report.
 
-## 9. Отчёт
+## 9. The report
 
-- что сделано, и что из этого человек увидит;
-- проверки: что прошло, что упало — прямо, с выводом;
-- новая версия; правки README.md и CLAUDE.md — отдельными строками;
-- реестр: удалённая задача, новые записи, найденные дефекты;
-- что посмотреть человеку: снимки в `target/look/task-<номер>/`, список для
-  iPhone и Safari;
-- исход CI;
-- что убрано и что осталось.
+In the language the owner wrote in:
+
+- what is done, and what of it the owner will see;
+- the checks: what passed, what failed — plainly, with the output;
+- the new version; changes of README.md and of the rules, each on its own line;
+- the board: the deleted card, new cards, what became free; bugs found and fixed;
+- decisions you took yourself, with the reason (rule 12);
+- what to look at: shots in `target/look/task-<id>/`, a list for iPhone and Safari;
+- how CI ended;
+- what is cleaned up and what remains.

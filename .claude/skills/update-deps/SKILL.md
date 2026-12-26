@@ -1,11 +1,11 @@
 ---
 name: update-deps
-description: Обновление зависимостей и программ сборки Kvartik (Правило 3 CLAUDE.md) — cargo update и cargo upgrade, новый Rust, что сверять после обновления Leptos, wasm-bindgen, wasm_split_cli_support, js-sys, uuid, Trunk, binaryen, cargo-deny, wrangler; где на машине лежат wasm-bindgen, wasm-opt, wasm-bindgen-test-runner и chromedriver и как их брать. Брать, когда cargo outdated показал обновления, rustc новее rust-version, Chrome обновился и браузерные тесты пишут «session not created», или Trunk не может скачать программу.
+description: "Обновление зависимостей и программ сборки Kvartik (rule 2 of CLAUDE.md) — cargo update и cargo upgrade, новый Rust, что сверять после обновления Leptos, wasm-bindgen, wasm_split_cli_support, js-sys, uuid, Trunk, binaryen, cargo-deny, wrangler; где на машине лежат wasm-bindgen, wasm-opt, wasm-bindgen-test-runner и chromedriver и как их брать. Брать, когда cargo outdated показал обновления, rustc новее rust-version, Chrome обновился и браузерные тесты пишут «session not created», или Trunk не может скачать программу."
 ---
 
 # Обновление зависимостей
 
-Правило и его причины — в CLAUDE.md, Правило 3: обновлять, а не откатывать;
+Правило и его причины — CLAUDE.md, rules 1 and 2, и `.claude/rules/process/deps.md`: обновлять, а не откатывать;
 сломалось — адаптировать код; сверять по исходникам в реестре
 (`~/.cargo/registry/src/*/`), а не по памяти. Здесь — как.
 
@@ -16,10 +16,10 @@ cargo update            # в рамках semver, из Cargo.lock
 cargo upgrade           # поднять сами требования версий в Cargo.toml
 ```
 
-Потом — десять проверок Правила 2 (skill `finish-task`, шаг 1; `cargo deny
+Потом — десять проверок rule 4 (skill `finish-task`, шаг 1; `cargo deny
 check` здесь обязателен: новые лицензии, дубли и записи RustSec, а после
 wasm-bindgen и программы разреза — и `tools/browser/check.mjs`), потом —
-открыть приложение и пройти сценарии Правила 2 (skill `browser-run`),
+открыть приложение и пройти сценарии rule 4 (skill `browser-run`),
 выпустить PDF образца. В отчёт — что обновилось и что пришлось адаптировать.
 
 **Новый Rust.** `rust-version` в корневом `Cargo.toml` — major.minor
@@ -85,7 +85,7 @@ AND (Apache-2.0 OR MIT)», и её разобрали по `REUSE.toml` тега
   модулем и упадёт, если они не сходятся, но то, что часть делает после
   загрузки, видно только в окне. С 0.2.5 программа разреза ещё и сливает
   мелкие общие куски — и в главный wasm, когда по её модели так дешевле
-  (CLAUDE.md, Правило 6), — поэтому после её обновления — размер главного
+  (CLAUDE.md, rule K1), — поэтому после её обновления — размер главного
   wasm и `measure --sw` skill `browser-run` (0.2.4 → 0.2.5, 2026-11-06:
   файлов wasm 84 → 22, главный +238 Б, установка service worker 5,43 →
   4,18 с). Разрезу нужны связи компоновщика —
@@ -182,7 +182,7 @@ AND (Apache-2.0 OR MIT)», и её разобрали по `REUSE.toml` тега
   человека. Тот же wrangler из `tools/deploy/node_modules` — сервер
   глазного прогона (skill `browser-run`).
 - **Браузерные API** — по MDN и caniuse с датой проверки, а не по памяти
-  (Правило 6).
+  (rule K1).
 
 ## Программы на машине
 
@@ -232,7 +232,7 @@ geckodriver), сумма sha256 сверена с полем `digest` в API Git
 к сборке Firefox не привязан, как chromedriver к Chrome: geckodriver
 поддерживает диапазон версий — его список в выпуске на GitHub. Настройки
 профиля Firefox для тестов — `crates/app/webdriver.json` (CLAUDE.md,
-Правило 2).
+rule 4).
 
 Шрифты пересобирает `tools/fonts.py` — Python 3 и fontTools 4.60.1 в своём
 окружении `.venv-fonts/` (как — в шапке скрипта); сборке и CI они не нужны:
@@ -259,4 +259,4 @@ Trunk сам скачивает wasm-bindgen и wasm-opt своим резолв
 
 Архив программы — в свою пустую папку `C:\tmp\k<номер>\…`, сумма sha256 —
 сверить с файлом выпуска до запуска; в CI — закрепить суммой, как Trunk
-и cargo-deny в `ci.yml` (Правило 13). Убрать после задачи (Правило 11).
+и cargo-deny в `ci.yml` (rule 9). Убрать после задачи (rule 10).

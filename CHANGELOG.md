@@ -1,27 +1,37 @@
-# История изменений
+# Changelog
 
-Все заметные изменения Kvartik, по версиям. Свежие — сверху.
+What changed in Kvartik, by version, newest first.
 
-Номер версии здесь всегда совпадает с `version` в `[workspace.package]`
-корневого [Cargo.toml](Cargo.toml): это единственный источник правды.
-Последнее число растёт с каждой задачей, среднее — когда закрыта строка
-«Плана» в [README.md](README.md): 0.1.0 — это сборка, в которой работает всё
-из строки 0.1, а на пути
-к ней идут 0.0.1, 0.0.2 и дальше. Выпуск делается тегом `v<версия>`, а у сайта
-выпуск — это ещё и выкладка. Дата у записи — день, когда версия была
-закончена.
+- The version here is always `version` of `[workspace.package]` in the root [Cargo.toml](Cargo.toml), the only source of
+  truth. The last number grows with every task that changes the app or the site, the middle one when a line of the «Plan»
+  in [README.md](README.md) is closed. A release is the tag `v<version>` and a deploy of the site; the date is the day the
+  version was finished.
+- **Added** is a new feature, **Changed** a visible change of behaviour, **Fixed** a defect that is gone. Written is what the
+  user sees, not how the code is built. A change of the data format or of the tax rules is named in a line of its own.
+- A version where only the surroundings changed says so in one line: a version missing here could not be found by its number.
+- Work without a version — rules, the board, tooling — waits under **Unreleased** and moves into the next version.
+- In English since 2026-12-26. Older entries stay as they were written, in Russian: **Добавлено** is Added, **Изменено**
+  Changed, **Исправлено** Fixed.
 
-Записи сгруппированы по смыслу: **Добавлено** — новая возможность,
-**Изменено** — заметно изменившееся поведение, **Исправлено** — устранённый
-дефект. Пишется то, что видит пользователь, а не устройство кода: рефакторинг,
-правки правил и внутренние тесты в файл не попадают. Если в версии не
-изменилось ничего, кроме документации, так и написано одной строкой: версию,
-которой в этом файле нет вовсе, по номеру из окна потом не найти. Изменения
-формата данных и налоговых правил называются отдельной строкой.
-
-Порядок ведения файла — Правило 10 в [CLAUDE.md](CLAUDE.md).
+How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/process/release.md`.
 
 ---
+
+## Unreleased
+
+Nothing changed in the app or on the site.
+
+### Changed
+- The project works the same way with Claude Code and with Gemini in Antigravity: one set of rules, skills, reviewers, hooks
+  and one memory. `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` hold the same text, rewritten in English by the owner's common list
+  of 19 rules.
+- The task registry became a board of small cards, [TASKS.md](TASKS.md); its long notes moved to `docs/tasks/`, the checked
+  facts about taxes and the market to `docs/research/`.
+- README.md is in English and in short lists; new entries of this file are in English too.
+
+### Fixed
+- Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out
+  without a word. They are cut into parts, and a test holds the limit.
 
 ## 0.0.310 — 2026-12-24
 

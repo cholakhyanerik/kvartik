@@ -1,197 +1,101 @@
 # Kvartik
 
-<a href="https://kvartik.com/ru/"><img src="crates/app/site/media/demo-ru.webp" width="240" align="right"
-alt="Счёт в Kvartik на телефоне — данные-пример: ООО «Пример», 900 $, кнопки «Отметить, что оплачен» и «PDF»"></a>
+<a href="https://kvartik.com/en/"><img src="crates/app/site/media/demo-en.webp" width="240" align="right"
+alt="An invoice in Kvartik on a phone, with example data: the client, 900 $, the buttons to mark it paid and to get the PDF"></a>
 
-Сайт — <https://kvartik.com>, программа — <https://kvartik.com/app/>.
+**Kvartik** is a web app for sole proprietors in Armenia (ԱՁ, ИП) on turnover tax or micro-entrepreneurship.
+It writes invoices and acts, keeps the books and counts the tax of each quarter.
 
-**Kvartik** — программа для индивидуальных предпринимателей Армении
-(ԱՁ, ИП) на налоге с оборота и микропредпринимательстве. В ней выписывают
-счёт и акт сдачи-приёмки на армянском, русском или английском и получают
-PDF, ведут книгу доходов и расходов
-в драмах, долларах и евро, видят налог квартал за кварталом, сроки отчёта
-и оплаты и готовые числа для отчёта — чтобы подать его самому или отдать
-бухгалтеру. Она для IT-фрилансеров с иностранными клиентами, ИП-релокантов
-и тех, кто оказывает услуги на месте; позже — и для бухгалтеров, которые
-ведут много ИП сразу. ООО, плательщиков НДС, зарплаты и обмена с госсистемами
-в первой версии нет.
+- Site: <https://kvartik.com> · app: <https://kvartik.com/app/>
+- In Armenian, Russian and English, on a computer and on a phone, nothing to install
+- For IT freelancers with foreign clients, relocated entrepreneurs, local services, and accountants with many clients
 
-Kvartik открывается в браузере, на компьютере и на телефоне, и ставить
-ничего не нужно. Данные живут на устройстве пользователя: базы с ними
-у программы нет, и с устройства они не уходят — кроме вопросов
-ИИ-помощнику, которые уходят прямо выбранному вами поставщику ИИ. Поэтому резервная копия —
-файл со всеми данными, зашифрованный вашим паролем, — делается в любой
-момент, а через неделю без неё программа напоминает о копии: браузер может
-стереть данные сам, и файл копии — единственная страховка. После первой
-копии с паролем следующие делаются одним нажатием: пароль копий программа
-спросит раз в 30 дней, чтобы он не забылся. Копия больше
-128 МБ — например, с фото чеков за год — делится на несколько файлов, и каждый
-из них восстанавливается сам, в любом порядке. В Chrome и Edge
-на компьютере копию можно поручить программе: после изменений она сама
-ложится в папку «Kvartik» внутри выбранной папки OneDrive, Google Drive или
-Dropbox. Без сети
-работает всё, кроме загрузки новой версии. Программу можно установить как
-приложение — со своим значком и в своём окне. Открытая по ссылке внутри
-Instagram, Facebook, TikTok или Telegram, она предупреждает, что данные там
-останутся только в этом приложении, подсказывает, как открыть её
-в обычном браузере, а введённое там переносит туда кодом передачи — без
-файла. Новая версия ставится сама,
-а пока открыта форма или начат ввод, ждёт, чтобы начатое не пропало; что
-в ней нового, программа показывает окном «Что нового» после обновления.
-Налог программа
-считает по открытому закону и показывает правило, по которому посчитала; сверить
-расчёт она советует с бухгалтером.
+## What it does
 
-## Статус
+- **Invoices and acts** in three languages: PDF, sending, recurring invoices, an XML file for the ՊԵԿ system
+- **Books** of income and expenses in AMD, USD and EUR at the Central Bank rate, with photos of receipts; XLSX and CSV
+- **Turnover tax** by quarter, micro-entrepreneurship, yearly payments, deadlines and a calendar file
+- **The return:** numbers by the fields of form 286 and a file for it; closing a quarter step by step, a mark that it is paid
+- **Several entrepreneurs** in one app, with a summary of deadlines, income and backups
+- **Search** by client, number or sum from any screen (Ctrl K, on a Mac Cmd K)
+- **AI assistant** with the person's own key
 
-Ранняя разработка: выпусков ещё нет, налоговые правила ещё не сверены с бухгалтером.
-Что нового в каждой сборке — в [CHANGELOG.md](CHANGELOG.md), задачи — в
-[FEATURE_TASKS.md](FEATURE_TASKS.md).
+## Where the data are
 
-**Готово**
+- Only on the person's device and in a backup file under their password. The site has no database of the app's data.
+- The one exception is a question to the AI assistant: it goes straight to the AI provider the person connected.
+- A browser can erase data by itself, so the app reminds about a backup every week. In Chrome and Edge on a computer it can
+  put copies into a folder of OneDrive, Google Drive or Dropbox by itself.
+- Two devices exchange changes by QR codes or text, both ways in one session, without a server.
+- Without the network everything works except a new version, fresh Central Bank rates and the AI assistant.
 
-- Счета и акты на трёх языках, PDF и «Отправить PDF»; отметка и файл XML расчётного документа ՊԵԿ.
-- Клиенты, профиль ИП, книга доходов и расходов в AMD, USD и EUR с курсом ЦБ, выгрузка XLSX и CSV.
-- Поиск сверху меню по клиенту, номеру документа и сумме — Ctrl K (на Mac — Cmd K) с любого экрана.
-- Налог с оборота за квартал, микропредпринимательство и уход с него на налог с оборота по заявлению,
-  годовые платежи, сроки и календарь сроков,
-  числа для расчёта ՊԵԿ и файл XML для формы 286; закрытие квартала по шагам — счета и акты, числа, расчёт, уплата — и итог
-  закрытого квартала, с отметкой уплаты налога и напоминанием о неоплаченном.
-- Данные на устройстве, работа без сети, копия под паролем и автокопия в папку, несколько ИП
-  со сводкой: режим, доход квартала, сроки и сколько дней каждый без копии.
-- Обмен с другим устройством без сервера — QR-кодами (пропущенный не ждёт круга) или текстом,
-  в обе стороны за один сеанс:
-  принявшее показывает квитанцию и тем же ключом, без второго пароля, — код со своими изменениями.
-  «Мои устройства» — имена устройств, день последнего обмена и кто выпускает счета и акты: выпускает
-  одно, и включить выпуск на втором молча программа не даст. Обмен ничего не теряет: один
-  черновик, выпущенный на обоих устройствах, остаётся двумя документами, и программа это
-  называет; оплаты и файлы книги с обоих устройств остаются все.
-- Первые 3 документа у каждого ИП — без ключа; пробный ключ, ключи «Стандарт» и «Pro», страница «Купить»;
-  ИИ-помощник с ключом своего ИИ.
-- Сайт на трёх языках: меню разделов с «Открыть Kvartik», видное всегда, «Месяц бесплатно» под
-  первым экраном — пробный ключ письмом продавцу, — калькулятор со сравнением
-  с микропредпринимательством, ролик и снимки,
-  «Где ваши данные» со ссылкой на исходный код, вопросы, кто делает Kvartik, условия, политика, отзывы
-  и предложения; страница для бухгалтеров — что даёт «Pro» и месяц «Pro» бесплатно.
+## Price
 
-**В работе**
+- The first 3 documents of each entrepreneur are free, a trial key is free for 30 days
+- «Standard» for one entrepreneur, «Pro» for accountants: <https://kvartik.com/en/buy/>
+- When a key ends, the data stay open: only new documents and later quarters wait for a new key
 
-- Сверка расчёта с бухгалтерами на настоящих ИП и ответы ՊԵԿ на вопросы (строка 0.2 «Плана»).
-- Бета: 20 пользователей, 10 из них закрывают квартал в программе (0.3).
-- Запуск: оплата и каналы продаж (1.0).
+## Status
 
-**Чего нет в первой версии**
+Early development, versions 0.0.x. What changed: [CHANGELOG.md](CHANGELOG.md). What is next: [TASKS.md](TASKS.md).
 
-- ООО, плательщиков НДС, зарплаты и работников.
-- Обмена с системами ՊԵԿ: расчёт подаёт человек сам — программа даёт числа и файл.
-- Сервера и синхронизации: данные — только на устройстве и в файле копии.
+- The calculation follows the text of the law and the written answer of ՊԵԿ to 24 questions (№ ԿՊ//3-3/16168-2026,
+  2026-12-01). No accountant has checked it on real books yet; the app shows the rule behind each number and advises to check.
+- **Not in the first version:** companies (ՍՊԸ), VAT payers, payroll, sending anything to ՊԵԿ by itself, a sync server.
 
-## План
+## Plan
 
-Номер версии означает, что всё из её строки уже работает. Пока строка
-в работе, сборки носят промежуточные номера: на пути к 0.1 это 0.0.1, 0.0.2
-и так далее. Строки и признаки готовности взяты из 90-дневного плана
-в описании проекта. Конкретные задачи и найденные дефекты лежат
-в [FEATURE_TASKS.md](FEATURE_TASKS.md).
+A version number means that everything of its line works; until then builds carry the numbers in between.
 
-| Версия | Что появится | Признак готовности | Состояние |
+| Version | What | Ready when | State |
 |---|---|---|---|
-| 0.1 Ядро | профиль, клиенты, счёт и акт в PDF, книга доходов и расходов; хранение на устройстве, резервная копия, работа без сети | человек сам отправил свой счёт из приложения | в работе: каркас, хранилище, резервная копия, работа без сети, профиль ИП, клиенты, счета и акты, PDF и его отправка, книга доходов и расходов готовы |
-| 0.2 Налоги | налоговые правила, налог квартала, годовые платежи, сроки, отчёт, лицензия | два бухгалтера сверили расчёт на пяти настоящих ИП | готово (закрыта 2026-12-01, решение человека: вместо сверки бухгалтерами — письменный ответ ՊԵԿ на 24 вопроса о расчёте, ԿՊ//3-3/16168-2026 от 01.12.2026): файл налоговых правил, налог квартала с порогом, годовые платежи, сроки и календарь сроков, отметка о расчётных документах ՊԵԿ, числа для расчёта ՊԵԿ, лицензия, пробный ключ и первые 3 документа без ключа готовы |
-| 0.3 Бета | первый запуск, автокопия, экспорт, юридические тексты, 20 пользователей | 10 пользователей закрыли квартал в приложении | в работе: первый запуск и первые шаги, автокопия, экспорт, юридические тексты, страница отзывов и предложений, закрытие квартала по шагам и отметка уплаты налога готовы |
-| 1.0 Запуск | лендинг и бесплатный калькулятор, оплата, каналы продаж | 100 платящих или 2,4 млн ֏ годового дохода по договорам | в работе: лендинг на трёх языках со снимками и роликом программы, меню разделов, блоком «Месяц бесплатно» и страницей для бухгалтеров, блоком «Где ваши данные» с исходным кодом на GitHub и вопросами, калькулятор с переносом введённого в программу, страница «Купить» с оплатой переводом и ключом вручную (оплата картой с логотипами ArCa, Visa и Mastercard — форма заказа, ключ сразу после оплаты и чек ՀԴՄ через VCR — работает на тестовом шлюзе банка и тестовой кассе, а на kvartik.com включится после проверки сайта банком), страница о налоге с оборота и руководства «Сроки ИП на год», «Медстраховка ИП», «Как подать расчёт самому» со снимками кабинета ՊԵԿ, «Как уплатить налог с оборота» со снимками кабинета ՊԵԿ и приложения банка и «Как выписать расчётный документ» (снимки системы ՊԵԿ — после первой настоящей загрузки) готовы |
-| 1.1 Pro | несколько ИП в одной программе, сводная таблица | — | готово (закрыта 2026-11-17, решение человека): несколько ИП в одной программе, копия всех ИП и копия только одного ИП, ключ «Pro» с числом мест и сводная таблица; «Pro» продаётся с 0.0.144 — 10 ИП на год за 120 000 ֏ |
-| 1.2 Новые правовые формы | правовые формы Армении сверх ИП — с какой начать, решается после разведки | — | впереди |
+| 0.1 Core | profile, clients, invoices and acts in PDF, books, storage, backup, offline | the author sent a real invoice from the app | in work: all parts are ready |
+| 0.2 Taxes | rules, tax of a quarter, yearly payments, deadlines, the return, licence | two accountants checked five real books | closed 2026-12-01: ՊԵԿ's written answer instead of accountants, the owner's decision |
+| 0.3 Beta | first start, automatic copies, export, legal texts, first users | 10 people closed a quarter in the app | in work: people are being invited |
+| 1.0 Launch | landing, free calculator, payment, channels | 100 paying customers or 2.4 million ֏ of yearly income | in work, see below |
+| 1.1 Pro | several entrepreneurs, a summary | — | closed 2026-11-17 |
+| 1.2 New legal forms | legal forms of Armenia beyond the sole proprietor | — | ahead |
 
-## Сборка из исходников
+What of 1.0 is ready:
 
-Нужен [Rust](https://rustup.rs) **1.100 или новее** (stable, edition 2024).
-Это тот Rust, на котором Kvartik собирается и проверяется, и с его
-обновлениями число растёт. Уже стоящий Rust обновляется командой
-`rustup update`.
+- the landing in three languages with shots and a reel, the calculator, pages on turnover tax and for accountants
+- guides: deadlines, health insurance, filing, paying, the settlement document
+- buying a key by bank transfer; by card — built, opens after the bank has checked the site
 
-Окно собирается в WebAssembly, поэтому один раз нужны цель wasm32 и сборщик
-[Trunk](https://github.com/trunk-rs/trunk):
+## Build from source
+
+- [Rust](https://rustup.rs) **1.100 or newer** (stable, edition 2024); an older one: `rustup update`
+- [Trunk](https://github.com/trunk-rs/trunk) **0.22.2** or newer of 0.22
+- in `PATH`, taken from their GitHub releases and compared with the sha256 next to the archive:
+  [`wasm-bindgen` **0.2.130**](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130) and `wasm-opt` of
+  [binaryen **version_133**](https://github.com/WebAssembly/binaryen/releases/tag/version_133). Another version stops the build
+  and says so.
 
 ```
 rustup target add wasm32-unknown-unknown
 cargo install trunk --locked --version 0.22.2
-```
-
-Trunk нужен 0.22.2 или новее из 0.22: со старым сборка откажется работать.
-
-Ещё нужны две программы в PATH: `wasm-bindgen` **0.2.130** (та же версия,
-что крейт `wasm-bindgen` в `Cargo.lock`) и `wasm-opt` из binaryen
-**version_133**. Их берут готовыми из выпусков на GitHub —
-`wasm-bindgen-0.2.130-<система>.tar.gz` в
-[wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130)
-и `binaryen-version_133-<система>.tar.gz` в
-[binaryen](https://github.com/WebAssembly/binaryen/releases/tag/version_133),
-сверив сумму sha256 с файлом суммы рядом с архивом, — и кладут, например,
-в `~/.cargo/bin`. Окно режется на части, которые грузятся по нажатию, и эти
-программы зовёт сборка сама; не той версии — она остановится и скажет об
-этом.
-
-Посмотреть программу в браузере — `trunk serve` из `crates/app`, потом
-открыть <http://127.0.0.1:8080/app/>:
-
-```
 git clone https://github.com/cholakhyanerik/kvartik
 cd kvartik/crates/app
-trunk serve
+trunk serve                   # then open http://127.0.0.1:8080/app/
 ```
 
-Сайт для выкладки собирает `trunk build --release` (тоже из `crates/app`)
-в папку `crates/app/dist/` — это обычные статические файлы: программа —
-в `app/`, а в корне — страницы лендинга на трёх языках, карта сайта для
-поисковиков, настройки хостинга и страница для неизвестного адреса.
-Выкладывает их на Cloudflare Pages
-только CI, после зелёных проверок: push в `main` — на
-<https://kvartik.com/app/> (прежний адрес kvartik.pages.dev переадресует
-на kvartik.com), pull request — предпросмотр на своём адресе. Работу без
-сети, установку и новую версию видно только в выпускной сборке: service
-worker в отладке не включается. Смотреть её лучше на другом порту, не
-8080, — например, `trunk serve --release --port 8081` и
-<http://127.0.0.1:8081/app/>.
+- `trunk build --release` in `crates/app` writes the site into `crates/app/dist/`: the app in `app/`, the landing in the root.
+- Offline work, installation and new versions are seen only in a release build, better on another port:
+  `trunk serve --release --port 8081`.
+- The site is deployed to Cloudflare Pages by CI only, after green checks.
 
-## Как устроен код
+## Code
 
-Rust 2024, шесть крейтов: `kvartik-core` (`crates/core/`) — всё, что
-проверяется без браузера: налог, сроки, деньги, документы, формат данных;
-`kvartik-app` (`crates/app/`) — окно на Leptos (CSR) в WebAssembly;
-`kvartik-ai` (`crates/ai/`) — ИИ-помощник своим wasm на своём адресе
-`ai.kvartik.com`, рамкой в окне;
-`kvartik-keygen` (`crates/keygen/`) — выпуск ключей лицензии на машине
-автора, в сайт не попадает; `kvartik-calc` (`crates/calc/`) — калькулятор
-лендинга, свой маленький wasm на расчёте ядра; `kvartik-sw` (`crates/sw/`) — шаг сборки,
-который раскладывает сайт (программа — в `/app/`, в корне — лендинг,
-написанный из той же таблицы строк, что окно), режет wasm окна на части
-и пишет `sw.js` для работы без сети. Слои,
-их границы и правила работы над кодом
-описаны в [CLAUDE.md](CLAUDE.md), а подробности по областям — в
-[.claude/rules/](.claude/rules/); проверки оттуда же CI гоняет на каждый
-push. Дизайн окна и сайта — «Kvartik Night» (с 0.0.272: тёмная тема
-и светлая по выбору в настройках, шрифт Noto Sans, знак — четыре квадрата),
-текстом — [docs/design/kvartik-night.md](docs/design/kvartik-night.md);
-весь вид переведён на него задачей 168: с 0.0.273 — боковое меню
-(на телефоне — по ☰) и главная с карточками чисел, графиком дохода
-и расхода, налогом по кварталам и ближайшими сроками; с 0.0.275 — кнопки,
-поля и карточки всех экранов программы размерами нового дизайна и список
-счетов и актов: вид со счётчиками, статус, период и сортировка, таблицей на
-широком и карточка документа с панелью действий внизу на телефоне; с 0.0.276 —
-налог карточками чисел и «Как посчитали» рядом, книга вкладками с сортировкой
-по столбцу и меню «Выгрузка», сводка конторы таблицей по статусу квартала
-и PDF счёта и акта с акцентом индиго; с 0.0.277 — сайт: все адреса
-в боковом меню (на телефоне — по ☰), путь над страницей, «Месяц бесплатно»
-рядом с первым экраном, ответ калькулятора справа от полей, цены тремя
-карточками и оглавление страницы о налоге и руководств справа.
+| Crate | What it is |
+|---|---|
+| `crates/core` | everything that is checked without a browser: tax, deadlines, money, documents, data format |
+| `crates/app` | the window: Leptos (CSR) in WebAssembly |
+| `crates/ai` | the AI assistant, a frame on its own address `ai.kvartik.com` |
+| `crates/calc` | the calculator of the landing, on the same tax code |
+| `crates/sw` | the build step: site, landing, wasm parts, service worker |
+| `crates/keygen` | issues licence keys on the author's machine; not part of the site |
 
-## Что изменилось
-
-Что нового в каждой версии, лежит в [CHANGELOG.md](CHANGELOG.md), свежие
-версии сверху.
-
-## Что дальше
-
-Рабочий список задач и найденных дефектов — в
-[FEATURE_TASKS.md](FEATURE_TASKS.md), самое важное сверху.
+- Rules of the work, one text for every coding agent: [CLAUDE.md](CLAUDE.md) = [AGENTS.md](AGENTS.md) = [GEMINI.md](GEMINI.md);
+  details in [.claude/rules/](.claude/rules/)
+- Design «Kvartik Night»: [docs/design/kvartik-night.md](docs/design/kvartik-night.md)
+- Licence: the code is open to read, all rights belong to the author: [LICENSE](LICENSE)

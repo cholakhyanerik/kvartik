@@ -6,15 +6,14 @@ paths:
   - "crates/app/src/ui/license.rs"
   - "crates/app/src/ui/tests/license.rs"
   - "crates/app/public/root/_routes.json"
+trigger: model_decision
+description: "Licence keys «Standard» and «Pro», the trial key, the first documents without a key, keys signed by the server. Read before changing license.rs, crates/keygen or ui/license.rs."
 ---
 
-# Старый функционал: лицензия и пробный ключ (Правило 2)
+# Лицензия и пробный ключ
 
-Пункты списка «Что считается „старым функционалом“» Правила 2 CLAUDE.md
-в этой области — дословно, как они стояли в CLAUDE.md до 0.0.179. Новая
-возможность области дописывается сюда строкой в том же тоне: что именно
-обязано продолжать работать. «Выше» и «ниже» в тексте — соседние пункты того
-списка, теперь по файлам `.claude/rules/features/`; «Правило N» — CLAUDE.md.
+> What is released and must keep working (rule 4). A new feature of this area gets a line here, in English;
+> its history goes to CHANGELOG.md. «Выше» and «ниже» mean the neighbouring entries of `features/`.
 
 - **Истёкшая лицензия и конец пробного периода не запирают данные.**
   Просмотр, PDF выпущенных документов, экспорт и резервная копия работают

@@ -1,0 +1,8 @@
+{
+  "entries": [
+    { "path": ".claude/rules" },
+    { "path": ".claude/rules/features" },
+    { "path": ".claude/rules/pitfalls" },
+    { "path": ".claude/rules/process" }
+  ]
+}
