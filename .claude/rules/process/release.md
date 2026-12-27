@@ -100,7 +100,16 @@ a task done in part, or one that needs the owner's decision is not pushed: the r
 - **Docs, rules, the board and letters** go in commits of their own with `[skip ci]` in the message: they deploy
   nothing. Not in one push with a version: `[skip ci]` in the last commit skips the run for the whole push.
 - **A freeze** (the bank is reviewing the site, a release waits for the owner's «да») is written at the top of
-  `TASKS.md`; until it is lifted only `[skip ci]` commits go to `main`.
+  `TASKS.md`, in a line that starts with `> **Freeze`; until it is lifted only `[skip ci]` commits go to `main`.
+  **CI holds it too** (the owner's decision, 2026-12-26: there are two agents, both push without asking, and one forgotten
+  `[skip ci]` would deploy the site in the middle of the bank's review). The deploy job reads `TASKS.md` of the pushed
+  commit before the first step with the Cloudflare token (`tools/deploy/freeze.mjs`) and stops while the line is there, or
+  when the board cannot be read. Previews of pull requests and the daily rates go on as usual. The test
+  `crates/app/tests/freeze.rs` runs the lock and checks its place.
+- **The release commit itself takes the freeze line off** — only on the owner's «да», in the same push as the version: with
+  the line still there the job stops, and a `[skip ci]` commit after it would deploy nothing. The rest of the board waits
+  for a green CI. The release is put off after all — the line goes back at once, with `[skip ci]`. What the lock does not
+  stop: «Re-run» of an earlier run — it takes the board, and the workflow, of its own commit.
 - **After the push — wait for CI and say how it ended** (`gh run watch`). A red run does not remind of itself, and
   silence looks like success (Savio: a test did not compile on macOS for a month and a half).
 

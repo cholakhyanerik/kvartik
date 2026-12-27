@@ -28,6 +28,8 @@ Nothing changed in the app or on the site.
 - The task registry became a board of small cards, [TASKS.md](TASKS.md); its long notes moved to `docs/tasks/`, the checked
   facts about taxes and the market to `docs/research/`.
 - README.md is in English and in short lists; new entries of this file are in English too.
+- While the board has a freeze note, CI refuses to deploy the site to everyone: a release now needs the note taken off, not only
+  a push. Previews and the daily rates of the Central Bank go on as before.
 
 ### Fixed
 - Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out

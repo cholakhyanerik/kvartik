@@ -292,11 +292,21 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      # Из репозитория нужны только wrangler с замком и скрипты выкладки.
+      # Из репозитория нужны только wrangler с замком, скрипты выкладки
+      # и доска: файлы корня в такой checkout входят всегда (cone mode).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: tools/deploy
           persist-credentials: false
+
+      # Замок (решение человека 2026-12-26): на доске этого коммита стоит
+      # заморозка — задание кончается здесь, до первого шага с токеном
+      # Cloudflare, и не выкладывается ничего, даже предпросмотр сборки. Только
+      # у push в main: pull request выкладывается, как прежде (шапка
+      # `tools/deploy/freeze.mjs`; держит тест `crates/app/tests/freeze.rs`).
+      - name: Заморозки нет
+        if: github.event_name == 'push'
+        run: node tools/deploy/freeze.mjs TASKS.md
 
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
