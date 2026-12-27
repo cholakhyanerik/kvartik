@@ -41,8 +41,9 @@ description: "Hosting on Cloudflare Pages: deploy only by CI, previews, precompr
   выкладывает сайт всем, — выкладка курсов ЦБ по расписанию (с 0.0.138,
   `rates.yml`): выкладываемый сайт выкладка CI кладёт артефактом `site`
   перед выкладкой всем (хранится 30 дней — решение человека 2026-12-26, до того
-  неделю; прежние убирает только выкладка новых курсов, а каждый — около 11 МБ:
-  в 500 МБ, которые GitHub Free даёт артефактам, войдёт 45), а та берёт
+  неделю; прежние убирает каждый удачный прогон курсов, и когда курсы те же, —
+  с 0.0.311, решение человека 2026-12-26; новейший остаётся всегда; сколько их
+  бывает — ниже), а та берёт
   новейший, кладёт новый файл курсов и выкладывает, только если курсы изменились, программа курсов сходится
   с образцом, а каждый отдаваемый файл, кроме файла курсов, — байт в байт
   живой сайт, а `_headers`, функция сайта `_worker.js` и её адреса
@@ -64,6 +65,12 @@ description: "Hosting on Cloudflare Pages: deploy only by CI, previews, precompr
   на сайте не было до следующего удачного прогона. До него с 2026-11-18
   прогоны №2–31 — зелёные (№1 2026-11-17 упал на шаге «Курсы ЦБ», первым
   прогоном). Повторится сбой checkout — повтор шага решает человек.
+- **How many `site` artifacts pile up** (since 0.0.311; counted on 2026-12-27 from the runs since 2026-11-17). A
+  successful run of the rates leaves one; until the next one every deploy of CI adds its own, and the run itself adds
+  one before it cleans up. With two runs a day there were at most 11 deploys in 12 hours, so at most 13 artifacts,
+  about 145 MB; when a run of the rates fails and a whole day passes, 17 deploys, 19 artifacts, about 210 MB. One is
+  11 MB, and the 500 MB that GitHub Free gives to artifacts hold 45. The job of CI that deploys has no right to
+  remove them: `actions: write` does not stand next to the Cloudflare token (the owner's decision, 2026-12-26).
 - **Предпросмотр говорит, что он адрес проверки** (с 0.0.311, решение человека
   2026-12-24): заказы там принимает тестовый шлюз, а адрес открыт всем, —
   и «Купить», и страница заказа начинаются строкой `Key::CheckAddressNotice`

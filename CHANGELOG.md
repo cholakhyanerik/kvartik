@@ -35,6 +35,8 @@ How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/proces
   in the answer «When should I renew?». The words stay true when card payment opens: by card the key comes at once.
 - On the addresses where the site is tried before a release, «Buy Kvartik» and the order page say that the payment there is not
   real and a real card must not be typed in. This line is not on kvartik.com.
+- The daily deploy of the Central Bank rates removes the earlier copies of the site kept for it after every successful run, not
+  only when the rates are new. Nothing of it is seen on the site.
 - The project works the same way with Claude Code and with Gemini in Antigravity: one set of rules, skills, reviewers, hooks
   and one memory. `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` hold the same text, rewritten in English by the owner's common list
   of 19 rules.
