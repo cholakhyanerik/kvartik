@@ -87,6 +87,8 @@ description: "Hosting on Cloudflare Pages: deploy only by CI, previews, precompr
   `landing::check_address`, `crates/app/tests/check_address.rs` (куда её кладёт
   CI), шаг `checkAddress` проверки собранного сайта (`--only address`)
   и `check.sh`: у предпросмотра шесть страниц со строкой, у сайта всем — ни одной.
+- **A freeze stops the deploy to everyone** (2026-12-26, the owner's decision): `tools/deploy/freeze.mjs`, the step
+  «Заморозки нет» of the deploy job. How it works and how a release takes it off: `process/release.md`, «Rule 8».
 - **Программа — в `/app/`, корень — лендингу** (с 0.0.34, задача 65;
   лендинг — с 0.0.82): старый адрес программы `/#/…` скрипт лендинга ведёт
   в `/app/` с тем же `#/…` и строкой запроса (до 0.0.82 — переадресация

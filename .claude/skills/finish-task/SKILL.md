@@ -141,7 +141,9 @@ git push origin main
   path.
 - Nothing temporary goes into the commit (probes, logs, copies of `dist/`), nor `.claude/settings.local.json`; no files
   with CRLF: `git ls-files --eol -m -o --exclude-standard | grep w/crlf`.
-- A push to `main` deploys the site to everyone. Only a finished task with green checks goes, and nothing during a freeze.
+- A push to `main` deploys the site to everyone. Only a finished task with green checks goes, and nothing during a freeze:
+  while `TASKS.md` has the line `> **Freeze`, the deploy job stops with an error. The owner said «да» to a release — take
+  that line off in the release commit itself, not in the commit of the board after it (`process/release.md`, «Rule 8»).
   Not finished or a test failed — do not push: say what is in the way and what `git status` shows.
 - **Board, letters, rules and docs** go in commits of their own, with `[skip ci]`, and after the CI of a version is green:
   `[skip ci]` in the last commit of a push skips the run for all of it.

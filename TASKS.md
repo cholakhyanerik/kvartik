@@ -8,7 +8,7 @@ All open work, most important first. How the board is kept: `.claude/rules/proce
 «Plan» in [README.md](README.md). Done cards are deleted: their history is in [CHANGELOG.md](CHANGELOG.md) and git.
 
 - **Card:** `### KV-<id> · title`, then `type · priority · size · epic · who · waits for`, why, acceptance points. KV-90a is a
-  piece of KV-90. «задача 90» in older texts is KV-90. **Next free number: KV-184.**
+  piece of KV-90. «задача 90» in older texts is KV-90. **Next free number: KV-185.**
 - **Types** `feature` `ux` `chore` `test` `docs` `security` `ops` `bug` · **priority** `P1` needed for 1.0, `P2` should be,
   `P3` later · **size** `XS` ≤ 30 min, `S` ≤ half a day; bigger work is cut before it starts.
 - **Who:** `agent`, or `owner` where it takes the owner's signature, accounts, secrets or voice.
@@ -28,13 +28,12 @@ do not create it again. Without either of the two the function issues no receipt
 - [ ] a department with the tax regime `turnover_tax` in the VCR cabinet
 - [ ] at least one cashier there
 
-### KV-90b · Rehearse the refund receipt on the test till
-`ops · P1 · S · PAY · owner, then agent`
-The instruction was never tried live: `.claude/rules/features/deploy.md`, «Пройти до запуска».
-- [ ] one full refund of a test sale goes through in the cabinet, a second one is refused
-- [ ] the link of the refund receipt opens without signing in
-- [ ] no button «Оформить возврат» on the test till: stop and tell the agent
-- [ ] agent: the names of the fields seen go into «Чек возврата», item 4
+### KV-90t · Ask VCR about the limits of the free plan
+`ops · P2 · XS · PAY · owner`
+Offer 2.2 lets the free plan have limits and sales above them be declined, and no page names them (looked on 2026-12-27). A
+paid order would get its key but no receipt. [Notes](docs/tasks/090-card-payments.md), «VCR по первоисточникам», item 12.
+- [ ] the owner's «да», then the agent drafts two questions: what the limits are now, what the API answers at a limit
+- [ ] the answer is in the notes; an answer code the server does not know makes a card for the server
 
 ### KV-33a · Letters to 5–10 accountants
 `ops · P1 · S · BETA · owner`
@@ -145,21 +144,23 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 `chore · P1 · S · PAY · agent · waits for KV-90f, KV-90g`
 - [ ] `main` merged into the branch once more, no rewriting of history (the rules and docs of 2026-12-26 are in it already)
 - [ ] `after-yes.patch` applied, `vstavit-den.mjs` run: the day of the edition is the day of the push, Yerevan
-- [ ] the note «Для проверки» names the current VCR offer (2.1 since 2026-12-12, the draft says 2.0)
+- [ ] the note «Для проверки» still names the current VCR offer and DPA (2.2 and 1.1 of 2026-12-12, checked 2026-12-27), and
+      Germany is in the Agency's list of countries (ԱՏՊԳ-001/26)
+- [ ] the owner's word on item 9 of `что-изменилось.md` (the servers of VCR on the page): only with «да» it goes in
 - [ ] the day and a line about the policy in CHANGELOG.md and `notes.json`; `security-server.md` and `features/site-buy.md`
 
 ### KV-90i · Check and ship 0.0.311
 `chore · P1 · S · PAY · agent · waits for KV-90h`
 - [ ] all ten checks; a look at 360 and 1280 px in three languages, the policy too; a measurement if files of `/app` changed
-- [ ] one push to `main`, CI green (about 25 minutes); only then the board with `[skip ci]`
-- [ ] the freeze note above is taken off
+- [ ] the freeze note above is taken off in the release commit itself: while it stands, CI refuses to deploy to everyone
+- [ ] one push to `main`, CI green (about 25 minutes); only then the rest of the board with `[skip ci]`
 
 ### KV-90j · Look at the live site after the release
 `test · P1 · XS · PAY · agent · waits for KV-90i`
 - [ ] `/app/notes.json` is 0.0.311, `/api/order` answers `{"open":false}`, every page of the sitemap 200, links whole
 - [ ] the policy has the new day in three languages, the old one is at `/privacy/2026-12-24/`, terms are of 2026-12-24
 - [ ] no «Войти», no test-address line on kvartik.com (it is on a preview); the bank's nine points are in place
-- [ ] the next run of the rates is green
+- [ ] the next run of the rates is green and leaves one `site` artifact, also when the rates are the same
 
 ### KV-90k · After the release
 `ops · P2 · XS · PAY · owner · waits for KV-90j`
@@ -257,7 +258,7 @@ This closes KV-90 and frees KV-142, KV-144, KV-145 and KV-146.
 ### Only if it happens
 - **KV-90p** the bank asks for a working button: the preview `/buy/`, by the instruction «Если банк попросит работающую
   кнопку» in the notes; the line about a test address before the release — only on the owner's separate word.
-- **KV-90q** the Ministry of Economy (№ 2460614, no answer by 2026-12-25) names another receipt code: `RECEIPT.code`, and
+- **KV-90q** the Ministry of Economy (№ 2460614, no answer by 2026-12-26) names another receipt code: `RECEIPT.code`, and
   `RECEIPT.version` + 1, after asking the owner.
 - **KV-90r** an accountant passes about 30 IEs: measure an office of 100 — the office screen, the backup of all, memory.
 - **KV-90s** the free yearly «Pro» key of a beta accountant comes to its end: the owner decides what to offer (100 seats at the
@@ -356,6 +357,13 @@ In December the cabinet still had the old form 189.
 - [ ] `LLC_OPEN`; the hiding test goes; all ten checks and a look at every screen that names the form
 
 ## Waiting for a day or an event
+
+### KV-184 · Look into the VCR cabinet for a new offer
+`ops · P2 · XS · PAY · owner · 2027-01-26, then every month`
+VCR asks to accept a new version at sign-in; not accepted in 60 days after publication, it may end the agreement with 30 days'
+notice, and there would be no receipts. The seller has no other reason to sign in. Offer 2.2 is accepted (by 2026-12-26).
+- [ ] signed in; a window with a new version — its number and day written here before accepting, the agent reads what changed
+- [ ] letters of VCR about fees, limits or the API since the last look
 
 ### KV-36f · Compare the search reports with those of 2026-12-07
 `docs · P2 · XS · BETA · owner sends, agent compares · 2026-12-28`

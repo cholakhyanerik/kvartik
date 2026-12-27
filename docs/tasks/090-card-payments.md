@@ -4,6 +4,20 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-27, the owner's decisions of 2026-12-26 and what came of them.**
+- **A lock on the deploy during a freeze**: CI refuses to deploy to everyone while `TASKS.md` of the pushed commit has the line
+  `> **Freeze` (`tools/deploy/freeze.mjs`; `process/release.md`, «Rule 8»). So the release commit itself takes the line off;
+  «День выпуска 0.0.311», steps 3 and 5, say it.
+- **Earlier `site` artifacts are removed by every successful run of the rates**, also when the rates are the same; the deploy job
+  of CI does not get `actions: write`. In the branch, ships with 0.0.311.
+- **The refund receipt is rehearsed** in the VCR cabinet on the test till (2026-12-26, a whole receipt): the steps with the
+  names of the fields are in `features/deploy.md`, «Чек возврата». Part of the seats of «Pro» gets no card of its own: the
+  terms promise no partial refund.
+- **VCR's offer is 2.2 and its DPA 1.1** since 2026-12-12; what changed for us is below, «VCR по первоисточникам». The lines
+  «Для проверки» of the policy draft name them, and `after-yes.patch` is built again.
+- The plate above the screen at 360 × 640 in Armenian with two warnings stays as it is: a rare case.
+- No answer from the bank and from the Ministry of Economy (№ 2460614) yet, looked on 2026-12-26 in the evening.
+
 **2026-12-26, the branch `0.0.311` after the move of the rules.** `main` with the rules cut into parts and the docs in
 English is merged into the branch, conflicts and all; its code is the accepted one (`e92a0fb`), only comments, the test of the
 rules and the 30 days of the artifact `site` came from `main`. For the release day this changes in the steps below:
@@ -13,7 +27,7 @@ rules and the 30 days of the artifact `site` came from `main`. For the release d
   adds its own line, in English too. `notes.json` stays in three languages;
 - commits of the board go as «Board and letters: …» with `[skip ci]`.
 
-**Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт этапа 3 (запуск): ответы ՊԵԿ получены 2026-12-21 (Կ/58834-2026 → № 3-4/77174-2026, Կ/59077-2026 → ԿՊ//3-4/17095-2026), код в чеке выбран — 58.29 (решение человека 2026-12-21); **банк проверяет сайт с 24.12.2026** — мониторинг двумя командами, 4–5 рабочих дней: около 30.12.2026 или первые рабочие дни января; до его ответа — ни одного выпуска, кроме правок по его замечаниям и починки поломки с «да» человека; **0.0.311 готова в ветке `0.0.311` (с 2026-12-25 — и на GitHub, без pull request) и не выпущена** (слова главной и «Купить», предупреждение об опечатке в ՀՎՀՀ, строка адреса проверки) — выпуск с «да» человека после ответа банка, одной версией с новой редакцией политики (решение 2026-12-26; порядок дня — в записи, «День выпуска 0.0.311»); сайт готов: новые редакции условий и политики на сайте с 0.0.309 (2026-12-24), сверка по списку банка — в записи — и учётной записи покупателя (задача 179: сделана, включает человек); ՀՎՀՀ покупателя в заказе и в чеке — сделан в 0.0.306 (2026-12-23); письма продавцу о заказе, которому нужен человек, — в 0.0.307 (задача 180); этап 2 сделан — сессии 1–3 в 0.0.233–0.0.236 (2026-12-03; открытый ключ сервера — в 0.0.235, базы D1 привязаны в 0.0.238), сессия 4 — новые редакции условий и политики — вышла в 0.0.309; закрывается первой настоящей продажей; к запуску ждут: семя ключа сервера — секретом `LICENSE_KEY` у выкладки всем — кладёт человек сам (пару создал 2026-12-03); секреты шлюза и кассы VCR у выкладки всем и Worker'а — человек (у предпросмотров Pages человек положил их 2026-12-05 и оставляет для следующих прогонов, адрес предпросмотра в посты и письма не идёт, но тайной не является — он виден в открытом репозитории (человек, 2026-12-24); живой прогон на предпросмотре в тот же день прошёл — 31 из 31; шаги — в отчётах сессий 1–3; полуавтоматический режим VCR с паролем ՊԵԿ не используем — решение человека 2026-11-30); оферту V-POS IDBank человек подписал в отделении банка 2026-12-10; сайт банку на ревью отправляет человек: он готов (письмо банку — отдельно, по слову человека); работает ли кнопка на ревью на тестовом терминале — человек сообщит отдельно, до тех пор кнопка выключена со словами; полный список требований к сайту пришёл письмом банка 2026-12-14 — в записи со сверкой по пунктам (пробелы: «обработка персональных данных» в названии политики, отмена заказа, выдача ключа картой на виду, слова выключенной кнопки, «тест» в п. 2 и 4.5 условий) — «да» человека 2026-12-15: слова сайта, фраза о ключе и логотипы в подвале — в 0.0.287, тексты условий и политики — в 0.0.309; письмо в Министерство экономики о коде чека отправлено 2026-12-23 (№ 2460614), ответа пока нет (смотрели 2026-12-25); боевая касса VCR «Kvartik» подключена к ՊԵԿ и активирована с налогом с оборота 2026-12-09 (сертификат ՊԵԿ — от 06.12.2026; страницы «ՀԴՄ ներ» не было из-за прав пользователя кабинета — в записи, п. 3); остались отделы (Departments) — ответ Կ/58834-2026 пришёл, заводит человек — и ключ API боевой кассы — не выпускать до запуска; договора и платы нет; перед первой продажей — сверить у боевой кассы VCR реквизиты чека: сайт kvartik.com (у тестовой — example.com) и адрес — как на сайте (решение человека 2026-12-05); запасной план входа по ссылке на почту (2026-12-02) заменён вариантом А; банка не ждут замеры на конторе в 100 ИП — когда у бухгалтера беты больше ~30 ИП (задача 33)
+**Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт этапа 3 (запуск): ответы ՊԵԿ получены 2026-12-21 (Կ/58834-2026 → № 3-4/77174-2026, Կ/59077-2026 → ԿՊ//3-4/17095-2026), код в чеке выбран — 58.29 (решение человека 2026-12-21); **банк проверяет сайт с 24.12.2026** — мониторинг двумя командами, 4–5 рабочих дней: около 30.12.2026 или первые рабочие дни января; до его ответа — ни одного выпуска, кроме правок по его замечаниям и починки поломки с «да» человека; **0.0.311 готова в ветке `0.0.311` (с 2026-12-25 — и на GitHub, без pull request) и не выпущена** (слова главной и «Купить», предупреждение об опечатке в ՀՎՀՀ, строка адреса проверки) — выпуск с «да» человека после ответа банка, одной версией с новой редакцией политики (решение 2026-12-26; порядок дня — в записи, «День выпуска 0.0.311»); сайт готов: новые редакции условий и политики на сайте с 0.0.309 (2026-12-24), сверка по списку банка — в записи — и учётной записи покупателя (задача 179: сделана, включает человек); ՀՎՀՀ покупателя в заказе и в чеке — сделан в 0.0.306 (2026-12-23); письма продавцу о заказе, которому нужен человек, — в 0.0.307 (задача 180); этап 2 сделан — сессии 1–3 в 0.0.233–0.0.236 (2026-12-03; открытый ключ сервера — в 0.0.235, базы D1 привязаны в 0.0.238), сессия 4 — новые редакции условий и политики — вышла в 0.0.309; закрывается первой настоящей продажей; к запуску ждут: семя ключа сервера — секретом `LICENSE_KEY` у выкладки всем — кладёт человек сам (пару создал 2026-12-03); секреты шлюза и кассы VCR у выкладки всем и Worker'а — человек (у предпросмотров Pages человек положил их 2026-12-05 и оставляет для следующих прогонов, адрес предпросмотра в посты и письма не идёт, но тайной не является — он виден в открытом репозитории (человек, 2026-12-24); живой прогон на предпросмотре в тот же день прошёл — 31 из 31; шаги — в отчётах сессий 1–3; полуавтоматический режим VCR с паролем ՊԵԿ не используем — решение человека 2026-11-30); оферту V-POS IDBank человек подписал в отделении банка 2026-12-10; сайт банку на ревью отправляет человек: он готов (письмо банку — отдельно, по слову человека); работает ли кнопка на ревью на тестовом терминале — человек сообщит отдельно, до тех пор кнопка выключена со словами; полный список требований к сайту пришёл письмом банка 2026-12-14 — в записи со сверкой по пунктам (пробелы: «обработка персональных данных» в названии политики, отмена заказа, выдача ключа картой на виду, слова выключенной кнопки, «тест» в п. 2 и 4.5 условий) — «да» человека 2026-12-15: слова сайта, фраза о ключе и логотипы в подвале — в 0.0.287, тексты условий и политики — в 0.0.309; письмо в Министерство экономики о коде чека отправлено 2026-12-23 (№ 2460614), ответа пока нет (смотрели 2026-12-26); боевая касса VCR «Kvartik» подключена к ՊԵԿ и активирована с налогом с оборота 2026-12-09 (сертификат ՊԵԿ — от 06.12.2026; страницы «ՀԴՄ ներ» не было из-за прав пользователя кабинета — в записи, п. 3); остались отделы (Departments) — ответ Կ/58834-2026 пришёл, заводит человек — и ключ API боевой кассы — не выпускать до запуска; договора и платы нет; перед первой продажей — сверить у боевой кассы VCR реквизиты чека: сайт kvartik.com (у тестовой — example.com) и адрес — как на сайте (решение человека 2026-12-05); запасной план входа по ссылке на почту (2026-12-02) заменён вариантом А; банка не ждут замеры на конторе в 100 ИП — когда у бухгалтера беты больше ~30 ИП (задача 33)
 
 - **Объём:** M
 - **Приоритет:** высокий
@@ -739,11 +753,16 @@ rules and the 30 days of the artifact `site` came from `main`. For the release d
      пробное слияние 2026-12-26 — без споров); патч политики и день
      (`vstavit-den.mjs`); день выпуска — в `CHANGELOG.md` и `notes.json`, а о политике
      — строкой там же; `security.md` и `features/site.md`; номера строк реестра; Rust
-     и зависимости (Правило 3).
+     и зависимости (Правило 3). **И строка заморозки `> **Freeze` наверху TASKS.md
+     снимается в этом же коммите** (с 2026-12-26, решение человека): пока она стоит,
+     CI сайт всем не выкладывает (`process/release.md`, «Rule 8»).
   4. **Проверки** — агент: все десять, глазной прогон на 360 и 1280 на трёх языках,
      и политики тоже; файлы `/app` изменились — замер. Красное — выпуска нет.
-  5. **Отправка** — агент: ветка в `main`, один push; коммит реестра с `[skip ci]` —
-     только после зелёного CI, иначе GitHub пропустит и выкладку. CI — около 25 минут.
+  5. **Отправка** — агент: ветка в `main`, один push, и в его последнем коммите строки
+     `> **Freeze` уже нет; коммит реестра с `[skip ci]` — только после зелёного CI, иначе
+     GitHub пропустит и выкладку. CI — около 25 минут. Задание выкладки покраснело на
+     шаге «Заморозки нет» — строку забыли: снять её и отправить снова. Выпуск отложили
+     — вернуть строку сразу, с `[skip ci]`.
   6. **Живой сайт** — агент: `/app/notes.json` — 0.0.311; `/api/order` →
      `{"open":false}`; все страницы карты сайта — 200, ссылки целы; политика — с новым
      днём на трёх языках, прежняя — по `/privacy/2026-12-24/`, условия — от 24.12.2026;
@@ -1050,10 +1069,11 @@ rules and the 30 days of the artifact `site` came from `main`. For the release d
     человека): договор не подписан, денег не платили, отменять нечего —
     им не пишем. Вопросы, ответ 2026-11-28 и итог — в
     [docs/letters/README.md](../../docs/letters/README.md), «PayX+».
-- VCR по первоисточникам (сверено агентом 2026-11-30): оферта — версия 2.0
-  от 20.04.2026 (`vcr.am/en/legal/terms`); политика конфиденциальности —
-  2.2 от 26.11.2026 (`/en/legal/privacy`); DPA — 1.0 от 20.04.2026,
-  армянский и русский тексты — с 23.10.2026 (`/en/legal/dpa`);
+- VCR по первоисточникам (сверено агентом 2026-11-30, документы — снова
+  2026-12-27): оферта — версия 2.2 от 12.12.2026 (`vcr.am/en/legal/terms`; 2.1 — от
+  того же дня, до них — 2.0 от 20.04.2026); политика конфиденциальности —
+  2.2 от 26.11.2026 (`/en/legal/privacy`); DPA — 1.1 от 12.12.2026, до него — 1.0 от
+  20.04.2026 (`/en/legal/dpa`); что в них изменилось — п. 12 ниже;
   субобработчики — 1.1 от 19.09.2026 (`/en/legal/sub-processors`);
   «How VCR protects your data» (VCR сверил её 20.11.2026,
   `/en/p/security/site`); документация API (`/en/p/docs/v1`) и OpenAPI 3.1
@@ -1228,6 +1248,40 @@ rules and the 30 days of the artifact `site` came from `main`. For the release d
       в конце (13): всё, что 14(2) перечисляет по ответу Агентства
       24.1/62024-2026, — прочтение агента. Человек DPA принял 2026-11-30:
       при «Բ» к VCR уходят только тип покупателя и, когда нужен, ՀՎՀՀ.
+  12. **What changed with offer 2.2 and DPA 1.1** (read by the agent on 2026-12-27 on the open pages of vcr.am; the English
+      text prevails). The owner accepted the new offer in the window at sign-in, not later than 2026-12-26; the number in the
+      window was not written down, on the site 2.2 stood that day, and DPA 1.1 is its part (7.4).
+      - **The free plan** will not be abolished (3.2.2), but may have limits: they are counted by ՀՎՀՀ over all accounts
+        (3.2.2.1), a change is announced 30 days ahead by e-mail and in the cabinet (3.2.3), money is taken only after a paid plan
+        is chosen (3.2.4). Near a limit VCR warns; at the limit it «may decline Transactions» until the next period (3.2.7) —
+        sales and refunds alike (2.3).
+      - **No limits are published**: 37 open pages were read, among them the home page in three languages, the guides, the API
+        documentation and the OpenAPI. The home page says «Right now VCR is free for everyone», paid plans may come «for large
+        volumes or extra features». What the API answers at a limit is not written anywhere: a question to VCR (KV-90t).
+      - **What our server would do then** (`receiptStep`, `till`, `tellSeller`; code of 0.0.310). The key does not depend on the
+        receipt: the buyer gets it. With 400, 402, 422, 429, 503 or 409 with `pending` the receipt is `stuck` at once and is not
+        sent again; the seller gets the letter «чек не выписан» with VCR's words at the same sweep, every five minutes, and
+        sends the receipt again by hand when the limit is lifted, one order at a time. With 401 or 403 the letter is «касса VCR не
+        выписывает чеки»; when only the sale is refused and `whoami` answers, the ten attempts are spent in 10–50 minutes (one
+        a minute while the order page is open, one a sweep when it is not), then `stuck`. With 409 without `pending` the server looks through the list of sales first and tries again,
+        up to ten times.
+      - **A new version** binds only after it is accepted at sign-in (4.1, 14.1); not accepted in 60 days after publication — VCR
+        may end the agreement with 30 days' notice. The seller seldom needs the cabinet, so there is a reminder: KV-184.
+      - **Keys and cashiers** (5.2.3, 5.2.5): everything done with our API key, account or cashier counts as done by us, until we
+        tell VCR and revoke the key. A key leaked — both at once: revoke it and write to support. We also compensate VCR's
+        losses from a breach (6.5).
+      - **The test till** (5.2.7) is for tests only: its receipts are not given to buyers, and VCR may limit it or delete its data
+        any day. Load and security tests of VCR — only with its written consent (5.3.3): our checks use a stand-in till.
+      - VCR promises «reasonable efforts» instead of work around the clock (5.1.1) and is not liable for ՊԵԿ being unavailable
+        (11.4); after an error the state of the sale is looked up before it is sent again (11.5) — the server does so. A
+        breaking change of the API is announced 30 days ahead (3.4), the end of the service 90 days (3.5); for 30 days after
+        the agreement ends receipts can be downloaded, later — on a written request (13.8).
+      - **Terms of the DPA** are the same: a breach is reported within 72 hours (9.1), a new sub-processor 14 days ahead (7.1),
+        a material change 30 days ahead (16). New: a visit for an audit once a year, on 30 days' notice (12.2), and a material
+        change binds only when accepted (16).
+      - **Through whom the buyer's ՀՎՀՀ goes**: Vercel (the application), Neon (the database), Fly.io (the gateway to ՊԵԿ) — servers
+        in Frankfurt, Germany, companies of the USA. The rest of the list does not get the number of a sale; the mail service
+        (AWS SES, USA) would, with the buyer's e-mail, if VCR sent the receipt by letter: we do not ask for it.
 - Боевую кассу регистрировать в ՊԵԿ сейчас, не дожидаясь этапа 3
   (решение человека 2026-12-06; прежде — предложение агента «на этапе 3»):
   kvartik.com уже продаёт ключи переводом, и адрес сайта для заявления
@@ -1484,13 +1538,15 @@ rules and the 30 days of the artifact `site` came from `main`. For the release d
   покупателя», сверено 2026-11-30); своя почта — только если ссылки
   окажется мало (новый сервис и пункт политики — снова решение человека).
 - VCR бесплатен «пока». Оферта 2.0 от 20.04.2026 убрала плату 6 ֏ за
-  транзакцию и баланс, но п. 3.2 оставляет право ввести плату или платные
-  тарифы — с объявлением на сайте и письмом за 30 дней (п. 14.1); кто не
+  транзакцию и баланс, а 2.2 от 12.12.2026 обещает бесплатный план не отменять, но
+  позволяет ему пределы, а у предела — отказ в продаже (п. 3.2.2 и 3.2.7; пределы не
+  опубликованы, 2026-12-27; выше, «VCR по первоисточникам», п. 12). Платные тарифы —
+  с письмом и сообщением в кабинете за 30 дней (п. 3.2.3); кто не
   согласен, уходит без штрафа. Сервис молодой — на сайте «Since 2024»,
   DPA и список субобработчиков впервые опубликованы 20.04.2026, — и у
-  бесплатного тарифа гарантированного SLA нет: обещана «круглосуточная
-  работа» без чисел (п. 5.1.1), SLA по договору — только у платного
-  Enterprise, а ответственность перед бесплатным пользователем — до
+  бесплатного тарифа гарантированного SLA нет: обещаны «разумные усилия»,
+  а не работа без перерыва (п. 5.1.1), другие условия — только
+  отдельным письменным договором (п. 3.2.2), а ответственность перед бесплатным пользователем — до
   10 000 ֏ (п. 11.3). На этот случай — запасной путь через ՊԵԿ: вторая
   реализация того же trait (выше, «Чек за оплату картой»).
 - Ключ API VCR истекает: у каждого ключа срок от 3 до 60 месяцев («How VCR

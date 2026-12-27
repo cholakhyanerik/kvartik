@@ -4,6 +4,13 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-27.** The owner went through a refund in the VCR cabinet on the test till on 2026-12-26: a whole receipt, done and
+accepted, the link opens without signing in. The steps with the names of the fields are in `features/deploy.md`, «Чек
+возврата», item 4. For a refund by the server it shows nothing new about the API. The six reasons of the cabinet are those of
+`reason` in the OpenAPI, in the same order; ours is `customer_request`. The box «send the receipt to the buyer» stays off: it is
+the `receipt.email` of the API, and VCR does not get the buyer's e-mail. Under offer 2.2 a refund is a Transaction too, so a
+limit of the free plan would stop it as well (KV-90t).
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — чек возврата руками описан (`features/deploy.md`, «Чек возврата»: кабинет VCR, а запрос API — запасной путь; VCR ответил на все вопросы 2026-12-25), а сама задача ждёт банка: возврат через API он даст на рассмотрение, когда у магазина будет несколько настоящих платежей (специалист V-POS, 2026-11-26), — после задачи 90
 
 - **Объём:** M
@@ -42,9 +49,9 @@
 - Чек возврата нужен и при возврате письмом, до этой задачи: **как его выписать
   руками — `.claude/rules/features/deploy.md`, «Чек возврата»**. Решение человека
   2026-12-26: он выписывает его в кабинете VCR, а запрос API — запасной путь, когда
-  кабинетом нельзя. Запросы к базе держит тест `seller`. Вживую не проверено —
-  до запуска пройти раз на тестовой кассе, теперь кабинетом (шаг человека; там же,
-  «Пройти до запуска»; есть ли у тестовой кассы эта кнопка, мы не знаем).
+  кабинетом нельзя. Запросы к базе держит тест `seller`. Кабинетом
+  пройдено на тестовой кассе 2026-12-26 (там же, «Пройти до запуска»: и что ещё не
+  проверено), запрос API вживую не проверен.
 - **Вопросы к VCR закрыты**: ответ пришёл 2026-12-25 в 16:24 по Еревану
   ([docs/letters/README.md](../../docs/letters/README.md), «VCR»). Коротко: возврат по
   продаже через API — в кабинете, полный или частичный; второй, пока первый ждёт
