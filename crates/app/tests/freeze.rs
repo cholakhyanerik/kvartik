@@ -44,9 +44,10 @@ const LOCK: [&str; 3] = [
     "run: node tools/deploy/freeze.mjs TASKS.md",
 ];
 
-/// Замок стоит в `ci.yml` один раз, после checkout задания выкладки и раньше
-/// всего, что видит токен или выкладывает, — где бы оно ни стояло: и в `env`
-/// всего файла, и в другом задании. У курсов ЦБ его нет.
+/// Замок стоит в `ci.yml` один раз, после checkout задания выкладки, а всё, что
+/// видит токен или выкладывает, — в том же задании после него: ни в `env`
+/// всего файла, ни в другом задании, ни шагом, который идёт и после отказа.
+/// У курсов ЦБ замка нет.
 #[test]
 fn the_lock_stands_before_everything_that_deploys() {
     let mut wrong = Vec::new();
@@ -63,21 +64,42 @@ fn the_lock_stands_before_everything_that_deploys() {
         panic!("замок в ci.yml — {} раз, а ждали один", locks.len());
     };
     let step = run - (LOCK.len() - 1);
-    // Следом — пустая строка или следующий шаг: ключ, дописанный под `run`,
-    // — тоже часть шага.
-    let after = ci[run + 1].as_str();
-    if ci[step..=run] != LOCK || !(after.is_empty() || after.starts_with("- ")) {
-        wrong.push(format!("шаг замка другой: {:?}", &ci[step..=run + 1]));
+    // Шаг — до следующего `- `: ключ, дописанный под `run` после пустой строки
+    // или комментария, для YAML — тоже его часть.
+    let next = (run + 1..ci.len())
+        .find(|&at| ci[at].starts_with("- "))
+        .expect("шаг после замка");
+    let whole: Vec<&str> = ci[step..next]
+        .iter()
+        .map(String::as_str)
+        .filter(|line| !line.is_empty())
+        .collect();
+    if whole != LOCK {
+        wrong.push(format!("шаг замка другой: {whole:?}"));
     }
     if step < checkout {
         wrong.push("замок — до checkout: доски там ещё нет".to_owned());
     }
+    // Задание выкладки кончается следующим заданием: у имени — два пробела.
+    let end = text(".github/workflows/ci.yml")
+        .lines()
+        .enumerate()
+        .skip(deploy + 1)
+        .find(|(_, line)| {
+            line.starts_with("  ") && !line[2..].starts_with([' ', '#']) && line.len() > 2
+        })
+        .map_or(ci.len(), |(at, _)| at);
     let mut tokens = 0;
     for (at, line) in ci.iter().enumerate() {
         let deploys = line.contains("deploy.sh") || line.contains("wrangler");
         tokens += usize::from(line.contains("secrets."));
-        if at < step && (line.contains("secrets.") || deploys) {
-            wrong.push(format!("раньше замка, строка {}: {line}", at + 1));
+        if !(step..end).contains(&at) && (line.contains("secrets.") || deploys) {
+            wrong.push(format!("мимо замка, строка {}: {line}", at + 1));
+        }
+        // Такой шаг идёт и после отказа.
+        let stubborn = ["always()", "failure()", "cancelled()"];
+        if (step..end).contains(&at) && stubborn.iter().any(|word| line.contains(word)) {
+            wrong.push(format!("идёт и после отказа, строка {}: {line}", at + 1));
         }
     }
     if tokens == 0 {
@@ -112,6 +134,11 @@ fn the_lock_reads_the_board() {
     for (name, board, opens) in [
         ("заморозка", FROZEN.to_owned(), false),
         ("заморозка с CRLF", FROZEN.replace('\n', "\r\n"), false),
+        (
+            "другое слово",
+            FROZEN.replace("Freeze since", "Freezed since"),
+            false,
+        ),
         ("заморозка снята", LIFTED.to_owned(), true),
         ("снята, CRLF", LIFTED.replace('\n', "\r\n"), true),
         ("пустая доска", " \n".to_owned(), false),

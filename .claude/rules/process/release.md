@@ -110,6 +110,8 @@ a task done in part, or one that needs the owner's decision is not pushed: the r
   the line still there the job stops, and a `[skip ci]` commit after it would deploy nothing. The rest of the board waits
   for a green CI. The release is put off after all — the line goes back at once, with `[skip ci]`. What the lock does not
   stop: «Re-run» of an earlier run — it takes the board, and the workflow, of its own commit.
+  A version pushed by mistake does not reach the site, but must not stay in `main` either: the deploy of the rates takes
+  `tools/deploy` and the site function from there. Undo it with a reverting commit, `[skip ci]`.
 - **After the push — wait for CI and say how it ended** (`gh run watch`). A red run does not remind of itself, and
   silence looks like success (Savio: a test did not compile on macOS for a month and a half).
 
