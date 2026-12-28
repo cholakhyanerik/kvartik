@@ -30,6 +30,8 @@ Nothing changed in the app or on the site.
 - README.md is in English and in short lists; new entries of this file are in English too.
 - While the board has a freeze note, CI refuses to deploy the site to everyone: a release now needs the note taken off, not only
   a push. Previews and the daily rates of the Central Bank go on as before.
+- The weekly check of the laws is written down in the project, so Claude Code and Gemini can both make it, and a test finds an act
+  of the tax rules that the check has forgotten.
 
 ### Fixed
 - Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out

@@ -102,8 +102,12 @@ description: "Traps of the core: serde, «no value», device clock, reading type
   **Вторичный источник (обзор, блог, ответ ИИ) налоговое правило не
   подтверждает — подтверждает текст закона.** Новые редакции актов файла
   правил, постановление о ВНЖ по ИП, новости ՊԵԿ и проекты e-draft раз
-  в неделю смотрит routine Claude Code «Kvartik: еженедельная сверка
-  законов» (решение человека 2026-11-06; ссылка и что в ней — задача 47
-  в реестре): она только читает и докладывает, список актов и дни сверки
-  вписаны в её задание, и после правки источников `am.json` задание
-  обновляется рукой.
+  в неделю смотрит еженедельная сверка законов: она только читает
+  и докладывает. **The main text of the check and the main list of acts with
+  their days are the skill `law-check`** (`.claude/skills/law-check/SKILL.md`,
+  the owner's decision, 2026-12-28), and both agents read it. The routine of
+  Claude Code «Kvartik: еженедельная сверка законов» (since 2026-11-06; its link
+  is in the notes of KV-47) is a copy of it that only the owner changes. So after
+  a change of the sources in `am.json` the skill is changed in the same commit —
+  the test `crates/app/tests/law_check.rs` finds a missing act and an old day —
+  and the report names what to change in the routine.

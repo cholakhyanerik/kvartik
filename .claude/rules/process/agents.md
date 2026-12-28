@@ -55,6 +55,9 @@ Hence the order: **looking, searching and checking — in parallel; editing, run
 another, by one executor.** The scale fits the task: a wide review is worth it for the tax calculation or the data
 format, not for a typo in a label.
 
+The weekly check of the laws is the skill `law-check`; it runs in one tool at a time, and what to do when Claude Code stops
+for some days is written for the owner in `docs/gemini-backup.ru.md`.
+
 A job that keeps coming back becomes a skill, a check that must not depend on memory becomes a hook or a test, a lens
 that is asked for again becomes an agent — in `.claude/`, where both tools read it.
 
