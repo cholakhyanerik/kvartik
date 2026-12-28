@@ -3,6 +3,56 @@
 > Notes of the card KV-185 ([TASKS.md](../../TASKS.md)): the law, its readings, the words «было → стало», the places and the tests.
 > New notes go on top, in English, with a date.
 
+**2026-12-29: the words and the record are in the branch `0.0.311`, not released.** The owner's decisions of 2026-12-28:
+
+- the reading — «да»: two days are named, the advice is to pay by 2027-01-20; the words below — «да», with the two corrections under this list;
+- the sums for an ИП without income for 2026 and for one registered in 2027 stay, with the words «закон прямо не говорит»; no new question in the
+  profile;
+- the application to ՊԵԿ — «подаю»: the PDF without a signature is ready since 2026-12-29, the owner signs and sends it (KV-189);
+- the task of the routine of Claude Code is not edited now: after the trial of Gemini (KV-186) it moves to reading the skill from `main` (KV-187).
+
+**Correction 1, `DeadlineSafePaid`.** «Если вы заплатили взнос за январь в январе, второй раз платить не нужно» contradicts readings Б and В: by them the
+payment due by 2027-02-20 is already the next one, and whoever trusted the line and paid only by 2027-03-22 would be late. The owner's decision
+of 2026-11-26 about the line is taken back. Now: «Если вы уже заплатили в январе, февральский платёж не пропускайте: по одному из прочтений закона до
+20.02.2027 платят уже за февраль». Checked against the law on 2026-12-29 (arlis 235730): by reading А the one who pays every month from January
+pays nothing twice — the February money pays off the next premium. 46(10.1) counts 100 % of the monthly rate for each month of 2027, 14(4)
+wants a payment every month, 15(8) pays off the sum with the earlier deadline first; the last payment of the year is simply made a month earlier.
+The law does not say in so many words that money paid ahead waits for the next premium: 14(12) and the order in force since 2026-12-28 (news of ՊԵԿ
+№ 1930) give it back only on an application, nothing takes it away by itself.
+
+**Correction 2, the end of `GuideHealthAnswer`.** «Заплативший в январе не опоздает» is wrong for the one who paid on 25 January. Now: «…и заплативший до
+20 января не опоздает при любом прочтении. Дальше платите каждый месяц до 20-го, без пропуска в феврале.»
+
+**Words that differ from the table below.** The two corrections above are the owner's, word for word. The rest is the agent's proofreading: the
+meaning is the same. Two reviewers (tax, texts) read the change independently.
+
+| Key | in the table | in the code | why |
+|---|---|---|---|
+| `DeadlinesSafeNoShift`, ru, en, hy | «два дня… Здесь стоит второй… заплатить лучше до первого», “pay by the first”, «երկու օր ունի», «կարդալ «մինչև…»» | «две даты… Здесь стоит более поздняя… заплатить лучше до более ранней», “the later one… by the earlier one”, «երկու ամսաթիվ ունի», «ընթերցել որպես «մինչև…»» | «до первого» is read as «before the 1st of the month», «два дня» as «for two days»; «կարդալ «մինչև…»» as «read until» |
+| `GuideHealthReading`, ru, en, hy | «Почему два дня. Ст. 14, ч. 4 велит…» | «Почему у первого взноса медстраховки две даты. Закон ՀՕ-459-Ն, ст. 14, ч. 4, велит…» | on `/deadlines/` the paragraph stands under the premium of December and named neither the premium nor the law; hy: the articles are declined, «մինչև» stands before the day, as in the law |
+| `GuideHealthPayer`, ru, en, hy | «…беженцев, а уплаченный им взнос возвращают по заявлению в Фонд», “a premium they paid” | «…а взнос, уплаченный таким иностранцем, возвращают по заявлению в Фонд всеобщего медицинского страхования», “a premium paid by a foreigner without that status” | «им», “they” could be the refugees; the Fund was not named (the names are those of the news of ՊԵԿ № 1930) |
+| `GuideWhoHealth`, ru, en | «ИП с доходом за 2026 год» | «ИП, декларировавший доход за 2026 год,» | the law looks at the declared income; hy had it already |
+| `GuideHealthAfterYear`, `AnnualHealthAfterYear`, three languages | 12 months — «ст. 46, ч. 12» | «ст. 12, ч. 6, п. 3; ст. 46, ч. 12» | 46(12) names only the first day; the end is in 12(6)(3), and 46(20.2) calls it «12-ամսյա ժամանակահատված» |
+| `AnnualHealthAfterYear`, three languages | one text with the guide: «Кто заплатил…» | «Если вы заплатили… вы застрахованы… закон для вас не называет» | the screen speaks to the person, as before |
+| `GuideHealthPayment`, three languages | «возвращают по заявлению (ст. 14, ч. 12)» | «…по заявлению, в порядке, который установило правительство (ст. 14, ч. 12)» | the article says only «Կառավարության սահմանած կարգով»; the application is in that order |
+| `GuideHealthAnswer`, `CalendarSafeAbout`, hy | «կարելի է կարդալ և՛ «մինչև…»» | «կարելի է ընթերցել և՛ որպես «մինչև…»» | «read until 20.01.2027» |
+| `GuideHealthNoIncome`, `AnnualHealthMonthLaw`, hy | «…, արդյոք նա վճարում է, օրենքն ուղղակիորեն չի ասում» | «…, օրենքն ուղղակիորեն չի ասում՝ արդյոք նա պետք է վճարի» | the question read as one more condition |
+| `GuideHealthFirstSafe`, hy | «չուշանաք, մանրամասները՝» | «չուշանաք. մանրամասները՝» | two sentences |
+| `GuideDeadlinesAnswer`, hy | «ապահովագրավճարը ԱՁ-ն» | «ապահովագրավճարն ԱՁ-ն» | the article before a vowel (`every_string_follows_its_language`) |
+
+**The code.** `deadlines::first_days` gives both days to the words; `landing::health_income_year` and the yearly screen take the year of the income
+from the start of the record, not from the year of the screen. New tests, each seen red on a broken copy: core
+`no_words_let_the_february_premium_go`, site `the_health_guide_names_whom_the_law_is_silent_about` and `no_page_calls_the_health_law_a_bill`, browser
+`the_monthly_premium_names_whom_the_law_is_silent_about`. The days, the sums, the reminders and the data format are the same.
+
+**What the reviewers found and this task leaves as it is** (KV-190, KV-191, and a question to the owner in the report of 2026-12-29):
+- «заплатите до 20.01.2027» on 20 January itself: a payment counts on the day it reaches the budget (15(7)), so money sent that day may be a day
+  late by 46(12). «Хотя бы за день до срока» stands only in the guide, not in the reminder and the calendar;
+- 11(2) also names other groups for whom the state pays (since 2026 — a disability, a parent of a child with a disability; from 2028, by 45(1)(7)
+  «ա», — a mother of a child under two, one parent of three children and more), and 11(3) gives the more favourable rule to the one who is in two groups: the app asks only about the age of 65;
+- an ИП who stopped before 2027-01-01 and resumed in 2027 has the same two readings for the first premium after that;
+- from 2027-11-01 the guides turn to the year 2028: see KV-190.
+
 **2026-12-28: read and compared, nothing in the code yet.** The owner's decision of the same day: the words are prepared now, the
 code is changed in the next session, after the owner's «да» to the words and to the reading of the law. It ships together with
 0.0.311, before **2027-01-20**. The bank has not answered by **2027-01-11** — the owner decides separately.
@@ -217,15 +267,16 @@ The days do not change in any test: 20.02.2027 as the deadline of the core, 20.0
 
 ## The question to ՊԵԿ
 
-The draft of the application is [../letters/2026-12-28-pek-aroghj-vchar.hy.md](../letters/2026-12-28-pek-aroghj-vchar.hy.md): not sent, the owner
-files it. The answer will not come before 20 January: about 30 days, so the words above do not wait for it.
+The text of the application is [../letters/2026-12-28-pek-aroghj-vchar.hy.md](../letters/2026-12-28-pek-aroghj-vchar.hy.md): not sent, the owner
+signs and sends it (KV-189). The answer will not come before 20 January: about 30 days, so the words above do not wait for it.
 
 ## After the trial of Gemini (KV-186): what changes in the skill `law-check` and in the routine
 
 Kept here and not in the skill, so that the trial is honest: run it by the skill of the commit that added it, in a folder without this
 repository.
 
-- The list, after the line of 230432 (which stays while `am.json` refers to it):
+- The list, after the line of 230432 (which stays while `am.json` refers to it); the first of the two lines is in the branch `0.0.311` since
+  2026-12-29, because the test asks for it, and comes to `main` with the release:
   - `https://www.arlis.am/hy/acts/235730 | 2026-12-28 | ՀՕ-459-Ն «Առողջության համընդհանուր ապահովագրության մասին», edition of ՀՕ-500-Ն (articles 11, 12, 13, 14, 15, 45, 46)`
   - `https://www.arlis.am/hy/acts/235602 | 2026-12-28 | ՀՕ-500-Ն of 2026-12-09, amendments to ՀՕ-459-Ն (articles 9–12, 23–25)`
 - Check 4: the point about the bill Կ-50-30.10.2026-ԱռՀ-011/0 goes; instead of it — the draft e-draft.am № 11177 (ՀՕ-459-Ն, article 46, parts 9–9.3:

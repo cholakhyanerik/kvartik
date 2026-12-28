@@ -8,7 +8,7 @@ All open work, most important first. How the board is kept: `.claude/rules/proce
 «Plan» in [README.md](README.md). Done cards are deleted: their history is in [CHANGELOG.md](CHANGELOG.md) and git.
 
 - **Card:** `### KV-<id> · title`, then `type · priority · size · epic · who · waits for`, why, acceptance points. KV-90a is a
-  piece of KV-90. «задача 90» in older texts is KV-90. **Next free number: KV-189.**
+  piece of KV-90. «задача 90» in older texts is KV-90. **Next free number: KV-192.**
 - **Types** `feature` `ux` `chore` `test` `docs` `security` `ops` `bug` · **priority** `P1` needed for 1.0, `P2` should be,
   `P3` later · **size** `XS` ≤ 30 min, `S` ≤ half a day; bigger work is cut before it starts.
 - **Who:** `agent`, or `owner` where it takes the owner's signature, accounts, secrets or voice.
@@ -21,21 +21,21 @@ _Nothing._
 
 ## To do: can start now
 
-### KV-185a · Say «да» to the words about health insurance
-`docs · P1 · XS · TAX · owner · the sooner the better: the first premium may be due on 2027-01-20`
-The law ՀՕ-500-Ն is adopted (2026-12-09, published 2026-12-24), and the page `/health-insurance/` still says it is not. It is the page
-Google's AI answers showed most often. Words «было → стало» in three languages, the readings of the law and the tests:
-[docs/tasks/185-health-insurance-2027.md](docs/tasks/185-health-insurance-2027.md).
-- [ ] «да» or corrections to the words; «да» to the reading: two days are named, the advice is «заплатите до 20.01.2027»
-- [ ] the amounts stay counted for an ИП without income for 2026 and for one registered in 2027, and the words say the law is silent
-- [ ] the application to ՊԵԿ is filed or not: the draft is [docs/letters/2026-12-28-pek-aroghj-vchar.hy.md](docs/letters/2026-12-28-pek-aroghj-vchar.hy.md)
+### KV-189 · Sign the application to ՊԵԿ about the premium of 2027 and send it
+`ops · P1 · XS · TAX · owner · the answer takes about 30 days`
+The law ՀՕ-459-Ն can be read two ways about the first premium of an ИП. The owner decided to ask (2026-12-28). The PDF without a signature is
+in the owner's folder of letters: `dimum-pek-2026-12-29.pdf`; the text without the header is
+[docs/letters/2026-12-28-pek-aroghj-vchar.hy.md](docs/letters/2026-12-28-pek-aroghj-vchar.hy.md).
+- [ ] read and signed with ImID; signed on another day — the day in the PDF is changed first
+- [ ] sent to `secretariat@petekamutner.am` like the applications of 2026-12-16, after the owner's separate «да»; agents do not send it
+- [ ] agent: the day, the number and the term go into the table of [docs/letters/README.md](docs/letters/README.md)
 
 ### KV-187 · What the owner does so that Gemini can take over
 `ops · P2 · XS · TECH · owner`
 If the subscription of Claude stops, the weekly check of the laws stops with it. All steps: [docs/gemini-backup.ru.md](docs/gemini-backup.ru.md).
 - [ ] once, now: open `C:\dev\kvartik` in the Antigravity app and press «Trust» — without it the bans of the hooks do not work there
-- [ ] once, now: the task of the routine of Claude Code is brought in line with the skill `law-check` (the words are in the report of
-      2026-12-28), or it is told to read the skill from `main`
+- [ ] after the trial of Gemini (KV-186): the task of the routine of Claude Code is replaced by one line — read the skill `law-check` from
+      `main` and do what it says. Until then the task stays as it is, without the four edits by hand (the owner's decision, 2026-12-28)
 - [ ] only when Claude stops: the schedule of Gemini is made, tried with «Run Now» and switched on; when Claude is back — off again
 
 ### KV-90a · A department and a cashier on the production till
@@ -145,7 +145,7 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 ### KV-90f · The bank's answer
 `ops · P1 · XS · PAY · owner · waits for IDBank, about 2026-12-30 … first working days of January`
 - [ ] all remarks as a list, or «no remarks»
-- [ ] no answer by 2027-01-11 — the owner decides separately: health insurance (KV-185b) must be on the site before 2027-01-20
+- [ ] no answer by 2027-01-11 — the owner decides separately: health insurance (KV-185, in the branch) must be on the site before 2027-01-20
 - [ ] the owner's «да» to release 0.0.311 with the policy
 
 ### KV-90g · The bank's remarks in the branch and in the policy draft
@@ -155,11 +155,11 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 
 ### KV-90h · Put the release together
 `chore · P1 · S · PAY · agent · waits for KV-90f, KV-90g`
+Health insurance by the law ՀՕ-500-Ն (KV-185) is in 0.0.311 since 2026-12-29: the words, the record of 2027, CHANGELOG and `notes.json`.
 - [ ] `main` merged into the branch once more, no rewriting of history (the rules and docs of 2026-12-26 are in it already)
 - [ ] `after-yes.patch` applied, `vstavit-den.mjs` run: the day of the edition is the day of the push, Yerevan
 - [ ] the note «Для проверки» still names the current VCR offer and DPA (2.2 and 1.1 of 2026-12-12, checked 2026-12-27); the servers of
       VCR in Germany are on the page already (the owner's «да», 2026-12-27; the Agency's list ԱՏՊԳ-001/26, item 9)
-- [ ] KV-185b is in the branch
 - [ ] the day and a line about the policy in CHANGELOG.md and `notes.json`; `security-server.md` and `features/site-buy.md`
 
 ### KV-90i · Check and ship 0.0.311
@@ -172,6 +172,7 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 `test · P1 · XS · PAY · agent · waits for KV-90i`
 - [ ] `/app/notes.json` is 0.0.311, `/api/order` answers `{"open":false}`, every page of the sitemap 200, links whole
 - [ ] the policy has the new day in three languages, the old one is at `/privacy/2026-12-24/`, terms are of 2026-12-24
+- [ ] `/health-insurance/` in three languages says «заплатите до 20.01.2027» and has no section about the bill; `/calendar/ru.ics` says it too
 - [ ] no «Войти», no test-address line on kvartik.com (it is on a preview); the bank's nine points are in place
 - [ ] the next run of the rates is green and leaves one `site` artifact, also when the rates are the same
 
@@ -182,14 +183,6 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 - [ ] agent: the policy folder is marked as applied; the branch is deleted on the owner's word
 
 ## Waiting for release 0.0.311
-
-### KV-185b · Health insurance by the law ՀՕ-500-Ն: the words and the records
-`feature · P1 · S · TAX · agent · after KV-185a; ships with 0.0.311, before 2027-01-20` · [notes](docs/tasks/185-health-insurance-2027.md)
-The bank has not answered by **2027-01-11** — the owner decides separately how it goes out.
-- [ ] the words in three languages; the paragraph about the bill, its section and the anchor `#bill` are gone
-- [ ] the record of 2027 in `am.json` names the new edition (arlis 235730), `checked` 2026-12-28; the act is in the skill `law-check` too
-- [ ] the tests of the table in the notes; a look at the page, the deadlines, the yearly screen and the calendar in three languages
-- [ ] `features/site-guides.md` and `features/tax-deadlines.md`
 
 ### KV-182 · Update the dependencies
 `chore · P1 · S · TECH · agent`
@@ -279,7 +272,7 @@ This closes KV-90 and frees KV-142, KV-144, KV-145 and KV-146.
 ### Only if it happens
 - **KV-90p** the bank asks for a working button: the preview `/buy/`, by the instruction «Если банк попросит работающую
   кнопку» in the notes; the line about a test address before the release — only on the owner's separate word.
-- **KV-90q** the Ministry of Economy (№ 2460614, no answer by 2026-12-26) names another receipt code: `RECEIPT.code`, and
+- **KV-90q** the Ministry of Economy (№ 2460614, no answer by 2026-12-28) names another receipt code: `RECEIPT.code`, and
   `RECEIPT.version` + 1, after asking the owner.
 - **KV-90r** an accountant passes about 30 IEs: measure an office of 100 — the office screen, the backup of all, memory.
 - **KV-90s** the free yearly «Pro» key of a beta accountant comes to its end: the owner decides what to offer (100 seats at the
@@ -412,7 +405,8 @@ whose own start date is 2027-01-01.
 The trial of 2026-12-28 (Antigravity CLI 1.6.4) stopped at the first request: the limit was used up. The question is whether Gemini finds
 by itself what changed in the acts of the list, so nothing is added to the list and to check 4 before it.
 - [ ] one run in Antigravity, outside this folder, by the skill of the commit `c88a86e` (raw.githubusercontent.com), the model named; what it found and missed against the report of the routine of 2026-12-28; sites that did not open
-- [ ] after it the list and check 4 of `law-check` are brought up to date by the notes of KV-185, and the routine's words are given to the owner
+- [ ] after it the list and check 4 of `law-check` are brought up to date by the notes of KV-185 (in the branch 0.0.311 the act 235730 is in the
+      list already: its test asks for it), and the owner moves the routine to reading the skill from `main` (KV-187)
 
 ### KV-188 · Read the editions that take effect on 2027-01-01
 `docs · P1 · S · TAX · agent · from 2027-01-01, when arlis has them`
@@ -420,6 +414,21 @@ Seen on 2026-12-28: many acts of the rules file end on that day. The settlement 
 - [ ] the Tax Code (ՀՕ-309-Ն and others of 2026-07-03): every article of `am.json`, the records of 2027 with a new `checked`
 - [ ] ՀՕ-244-Ն after ՀՕ-493-Ն (it repeals article 9, part 10 — articles 5–7 are not named), the Labour Code
 - [ ] decision N 1976-Ն after N 1727-Ն and N 1900-Ն: the code of a service in the receipt from 2027-01-01 (ours is there, 58.29)
+
+### KV-191 · Who else does not pay the premium of health insurance
+`feature · P2 · S · TAX · owner decides, then agent · after 0.0.311` · [notes](docs/tasks/185-health-insurance-2027.md)
+By ՀՕ-459-Ն, 11(2) items 3–10, 11(3) and 14(2), the state also pays for some citizens who are residents: with a disability, a parent of a child
+with a disability (since 2026); a mother of a child under two, one parent of three children and more (from 2028, 45(1)(7) «ա»). The app
+counts 10,800 ֏ a month for them, and the guide does not name them.
+- [ ] `law-researcher` reads whether 11(3) covers an ИП of these groups; the owner chooses: words on the screen and in the guide, or an answer
+      in the profile
+- [ ] the same for an ИП who stopped before 2027-01-01 and resumed later: the first premium has two dates for them too, the app names one
+
+### KV-190 · The guides «Deadlines» and «Health insurance» for 2028
+`docs · P2 · XS · TAX · agent · before the first comparison of the rules on or after 2027-11-01` · [notes](docs/tasks/185-health-insurance-2027.md)
+From that day the guides turn to the next year. `/deadlines/` would still advise «первый — до 20.01.2027», and `/health-insurance/` would lose its
+answer: `deadlines::safe` exists for the first year only. The tests with numbers written by hand turn red, so it cannot ship silently.
+- [ ] words for a year without a first premium; both pages looked at with the day 2027-11-01
 
 ### KV-47b · Turnover of 60 days for a residence permit
 `feature · P2 · S · TAX · agent · waits for the decree; nothing before it (the owner's decision, 2026-11-04)` · [notes](docs/tasks/047-residence-turnover.md)
