@@ -2429,3 +2429,12 @@ wasm — +0,06 с установки service worker. У 0.0.174 — 2,94 с и 2
   2,85, 2,91 (медиана 2,79). Медианы новой — 2,77–2,82, прежней — 2,78–2,80: разница
   в пределах разброса, все ниже 2,85. Ночью того же дня обе были на 0,08–0,10 быстрее
   (запись выше): сдвинулись обе вместе, причина — компилятор или машина — не искалась.
+- **0.0.311, 2026-12-29 — health insurance by the law ՀՕ-500-Ն, KV-185 (the branch, not released).** In the app only strings and
+  the record of the rules changed. The main wasm as a brotli 11 copy is 204,885 B (the branch before it, 205,089; 0.0.310 on the site,
+  205,790). The working screen of the phone profile, scenario `measure`, Chrome 159.0.8154.113; 0.0.310 here is the live `/app/`,
+  downloaded by the FILES list of its `sw.js` and compressed the same way. The order of the builds alternates, 01:27–01:29, nothing of ours runs
+  beside; all rounds, s: run 1 (0.0.310 first) — 0.0.310 2.74, 2.75, 2.71, 2.71, 2.73 (median 2.73), 0.0.311 2.77, 2.69, 2.71, 2.73, 2.72
+  (median 2.72); run 2 (0.0.311 first) — 0.0.311 2.70, 2.73, 2.71, 2.71, 2.69 (median 2.71), 0.0.310 2.78, 2.74, 2.74, 2.70, 2.72 (median 2.74);
+  run 3 (0.0.310 first) — 0.0.310 2.75, 2.74, 2.75, 2.78, 2.74 (median 2.75), 0.0.311 2.75, 2.73, 2.74, 2.73, 2.72 (median 2.73). The new one is not
+  slower, all medians are below 2.85. Three runs an hour earlier, right after the builds, do not count: both versions were at 2.97–3.03, the
+  earlier one too.
