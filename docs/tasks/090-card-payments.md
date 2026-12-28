@@ -4,11 +4,16 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-29.** Health insurance by the law ՀՕ-500-Ն is in the branch `0.0.311`, and `after-yes.patch` is built again on top of it. The policy
+says one phrase more (the owner's words of 2026-12-28): after the servers in Germany — «Обе страны — в списке стран с достаточной защитой персональных
+данных (п. 3)»; compared with the scan of ԱՏՊԳ-001/26: Germany is line 9, the USA line 2, «կազմակերպություններ», and the servers are
+given by US companies.
+
 **2026-12-28.** No answer from the bank, VCR and the Ministry of Economy (№ 2460614) yet. The owner's decisions of 2026-12-27 and 28:
 - the servers of VCR are named on the page of the policy («на серверах в Германии, которые ей предоставляют компании США»): «да»; Germany is
   item 9 of the Agency's list ԱՏՊԳ-001/26 (read 2026-12-28), the words are in the drafts and in `after-yes.patch`;
 - the two questions about the limits of the free plan went to VCR on 2026-12-27 (KV-90t);
-- no answer of the bank by **2027-01-11** — the owner decides separately: the words about health insurance (KV-185b) ship with 0.0.311 and
+- no answer of the bank by **2027-01-11** — the owner decides separately: the words about health insurance (KV-185) ship with 0.0.311 and
   must be on the site before 2027-01-20.
 
 **2026-12-28, the electronic ՀԴՄ, by the texts of arlis.** The government decided which fields must use it: decision N 1926-Ն of 2026-12-24
