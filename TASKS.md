@@ -8,7 +8,7 @@ All open work, most important first. How the board is kept: `.claude/rules/proce
 «Plan» in [README.md](README.md). Done cards are deleted: their history is in [CHANGELOG.md](CHANGELOG.md) and git.
 
 - **Card:** `### KV-<id> · title`, then `type · priority · size · epic · who · waits for`, why, acceptance points. KV-90a is a
-  piece of KV-90. «задача 90» in older texts is KV-90. **Next free number: KV-185.**
+  piece of KV-90. «задача 90» in older texts is KV-90. **Next free number: KV-189.**
 - **Types** `feature` `ux` `chore` `test` `docs` `security` `ops` `bug` · **priority** `P1` needed for 1.0, `P2` should be,
   `P3` later · **size** `XS` ≤ 30 min, `S` ≤ half a day; bigger work is cut before it starts.
 - **Who:** `agent`, or `owner` where it takes the owner's signature, accounts, secrets or voice.
@@ -21,6 +21,23 @@ _Nothing._
 
 ## To do: can start now
 
+### KV-185a · Say «да» to the words about health insurance
+`docs · P1 · XS · TAX · owner · the sooner the better: the first premium may be due on 2027-01-20`
+The law ՀՕ-500-Ն is adopted (2026-12-09, published 2026-12-24), and the page `/health-insurance/` still says it is not. It is the page
+Google's AI answers showed most often. Words «было → стало» in three languages, the readings of the law and the tests:
+[docs/tasks/185-health-insurance-2027.md](docs/tasks/185-health-insurance-2027.md).
+- [ ] «да» or corrections to the words; «да» to the reading: two days are named, the advice is «заплатите до 20.01.2027»
+- [ ] the amounts stay counted for an ИП without income for 2026 and for one registered in 2027, and the words say the law is silent
+- [ ] the application to ՊԵԿ is filed or not: the draft is [docs/letters/2026-12-28-pek-aroghj-vchar.hy.md](docs/letters/2026-12-28-pek-aroghj-vchar.hy.md)
+
+### KV-187 · What the owner does so that Gemini can take over
+`ops · P2 · XS · TECH · owner`
+If the subscription of Claude stops, the weekly check of the laws stops with it. All steps: [docs/gemini-backup.ru.md](docs/gemini-backup.ru.md).
+- [ ] once, now: open `C:\dev\kvartik` in the Antigravity app and press «Trust» — without it the bans of the hooks do not work there
+- [ ] once, now: the task of the routine of Claude Code is brought in line with the skill `law-check` (the words are in the report of
+      2026-12-28), or it is told to read the skill from `main`
+- [ ] only when Claude stops: the schedule of Gemini is made, tried with «Run Now» and switched on; when Claude is back — off again
+
 ### KV-90a · A department and a cashier on the production till
 `ops · P1 · XS · PAY · owner`
 ՊԵԿ has answered about the receipt code (2026-12-21), so nothing holds this. The till «Kvartik» is active since 2026-12-09:
@@ -28,17 +45,12 @@ do not create it again. Without either of the two the function issues no receipt
 - [ ] a department with the tax regime `turnover_tax` in the VCR cabinet
 - [ ] at least one cashier there
 
-### KV-90t · Ask VCR about the limits of the free plan
-`ops · P2 · XS · PAY · owner`
-Offer 2.2 lets the free plan have limits and sales above them be declined, and no page names them (looked on 2026-12-27). A
-paid order would get its key but no receipt. [Notes](docs/tasks/090-card-payments.md), «VCR по первоисточникам», item 12.
-- [ ] the owner's «да», then the agent drafts two questions: what the limits are now, what the API answers at a limit
-- [ ] the answer is in the notes; an answer code the server does not know makes a card for the server
-
 ### KV-33a · Letters to 5–10 accountants
 `ops · P1 · S · BETA · owner`
 Nine out of ten relocated entrepreneurs file through an accountant: one accountant brings several users. Text:
 [docs/channels/posts.md](docs/channels/posts.md), § 5; the list: `plan.ru.md`, «Бухгалтеры».
+The first one came by themselves on 2026-12-27, with about 30 clients on turnover tax or micro ([notes](docs/tasks/033-beta.md)).
+- [ ] that accountant: a call and a trial key; answers about companies and about the protection of the clients' data
 - [ ] letters sent; the numbers sent and answered are written down, without names
 
 ### KV-33b · Publish the Armenian reel for accountants
@@ -133,6 +145,7 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 ### KV-90f · The bank's answer
 `ops · P1 · XS · PAY · owner · waits for IDBank, about 2026-12-30 … first working days of January`
 - [ ] all remarks as a list, or «no remarks»
+- [ ] no answer by 2027-01-11 — the owner decides separately: health insurance (KV-185b) must be on the site before 2027-01-20
 - [ ] the owner's «да» to release 0.0.311 with the policy
 
 ### KV-90g · The bank's remarks in the branch and in the policy draft
@@ -144,9 +157,9 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 `chore · P1 · S · PAY · agent · waits for KV-90f, KV-90g`
 - [ ] `main` merged into the branch once more, no rewriting of history (the rules and docs of 2026-12-26 are in it already)
 - [ ] `after-yes.patch` applied, `vstavit-den.mjs` run: the day of the edition is the day of the push, Yerevan
-- [ ] the note «Для проверки» still names the current VCR offer and DPA (2.2 and 1.1 of 2026-12-12, checked 2026-12-27), and
-      Germany is in the Agency's list of countries (ԱՏՊԳ-001/26)
-- [ ] the owner's word on item 9 of `что-изменилось.md` (the servers of VCR on the page): only with «да» it goes in
+- [ ] the note «Для проверки» still names the current VCR offer and DPA (2.2 and 1.1 of 2026-12-12, checked 2026-12-27); the servers of
+      VCR in Germany are on the page already (the owner's «да», 2026-12-27; the Agency's list ԱՏՊԳ-001/26, item 9)
+- [ ] KV-185b is in the branch
 - [ ] the day and a line about the policy in CHANGELOG.md and `notes.json`; `security-server.md` and `features/site-buy.md`
 
 ### KV-90i · Check and ship 0.0.311
@@ -169,6 +182,14 @@ owner's decision, 2026-12-26). Card payment and accounts do not open that day. S
 - [ ] agent: the policy folder is marked as applied; the branch is deleted on the owner's word
 
 ## Waiting for release 0.0.311
+
+### KV-185b · Health insurance by the law ՀՕ-500-Ն: the words and the records
+`feature · P1 · S · TAX · agent · after KV-185a; ships with 0.0.311, before 2027-01-20` · [notes](docs/tasks/185-health-insurance-2027.md)
+The bank has not answered by **2027-01-11** — the owner decides separately how it goes out.
+- [ ] the words in three languages; the paragraph about the bill, its section and the anchor `#bill` are gone
+- [ ] the record of 2027 in `am.json` names the new edition (arlis 235730), `checked` 2026-12-28; the act is in the skill `law-check` too
+- [ ] the tests of the table in the notes; a look at the page, the deadlines, the yearly screen and the calendar in three languages
+- [ ] `features/site-guides.md` and `features/tax-deadlines.md`
 
 ### KV-182 · Update the dependencies
 `chore · P1 · S · TECH · agent`
@@ -293,22 +314,16 @@ This closes KV-90 and frees KV-142, KV-144, KV-145 and KV-146.
 - [ ] KV-143a the legal term of a refund receipt is found in the law
 - [ ] KV-143b `reverse.do` and `refund.do`, one refund at a time, the receipt with its own idempotency key, `key_until` cleared
 
+## Waiting for an answer of VCR
+
+### KV-90t · The limits of the free plan of VCR
+`ops · P2 · XS · PAY · agent · waits for VCR, asked by the owner on 2026-12-27`
+Offer 2.2 lets the free plan have limits and sales above them be declined, and no page names them. A paid order would get its key but
+no receipt. The two questions: [docs/letters/README.md](docs/letters/README.md), «VCR»; [notes](docs/tasks/090-card-payments.md), «VCR по
+первоисточникам», item 12.
+- [ ] the answer is in the notes; an answer code the server does not know makes a card for the server
+
 ## Waiting for an answer of ՊԵԿ
-
-### KV-148b · Record the answer to letter 4
-`docs · P1 · XS · LLC · agent · waits for Կ/61276-2026 (registered 2026-12-11; the day is on e-request.am)`
-- [ ] number, date and all four answers in the notes and in [docs/letters/README.md](docs/letters/README.md)
-
-### KV-148c · Bring companies in line with the answer
-`feature · P1 · S · LLC · agent · after KV-148b` · [notes](docs/tasks/148-legal-forms.md)
-- [ ] answer 1: the yearly profit-tax return of a company and its line «на всякий случай»
-- [ ] answer 2: an entrepreneur with 20 % or more of a company
-- [ ] answer 3: a contract with a director who is a member; if it is a must, the salary goes to variant A
-
-### KV-148d · Health insurance of an employee and take-home pay
-`feature · P1 · S · LLC · agent · after KV-148b, answer 4`
-- [ ] the answer is compared with line [15] of the employee's statement; neither number says «не посчитано» any more
-- [ ] `DeadlinesMicroMonthly` no longer says these deadlines are missing
 
 ### KV-165b · The 10 % rate for R&D employees
 `feature · P2 · S · LLC · agent · waits for Կ/62300-2026, question 3, by 2027-01-12` · [notes](docs/tasks/165-rnd-rate.md)
@@ -326,6 +341,21 @@ Only for that move, not for companies (the owner's decision, 2026-12-16). [Notes
 
 One task by the owner's decision of 2026-12-07; these are its remaining steps. People see neither companies nor payroll until
 then: `crates/app/tests/llc_hidden.rs`.
+
+### KV-148c · Bring companies in line with the answer of ՊԵԿ
+`feature · P1 · S · LLC · agent` · [notes](docs/tasks/148-legal-forms.md), «2026-12-28»
+The answer to letter 4 came on 2026-12-28: ԿՊ//3-3/17289-2026.
+- [ ] no yearly profit-tax return for a year wholly on turnover tax: the deadline and its words «на всякий случай» go
+- [ ] the letter is a source of the record `profit_return`; a year in which the company left the regime keeps its deadline
+- [ ] the share of 20 %: words as they are, the day of the link is the day of registration or of the share
+- [ ] a director who is a member: variant Б stays, the salary is by choice; the application before 14:00 when the work starts that day
+
+### KV-148d · Health insurance of an employee and take-home pay
+`feature · P1 · S · LLC · agent · the new answer about the employee goes with KV-148e` · [notes](docs/tasks/148-legal-forms.md), «2026-12-28»
+The amounts are known now, by the law ՀՕ-500-Ն and the answer of ՊԵԿ; who pays depends on whether the employee was insured before.
+- [ ] amounts as data with their source, by the month of the salary; a new answer «insured before» — without it «не посчитано»
+- [ ] no salary or not enough: the employer pays; the numbers are compared with line [15] of the employee's statement
+- [ ] `DeadlinesMicroMonthly` no longer says these deadlines are missing
 
 ### KV-148e · Three fields at the next raise of the format
 `feature · P2 · S · LLC · agent`
@@ -366,14 +396,30 @@ notice, and there would be no receipts. The seller has no other reason to sign i
 - [ ] letters of VCR about fees, limits or the API since the last look
 
 ### KV-36f · Compare the search reports with those of 2026-12-07
-`docs · P2 · XS · BETA · owner sends, agent compares · 2026-12-28`
+`docs · P2 · XS · BETA · owner sends, agent compares · 2027-01-04`
+On 2026-12-28 there were no shots, and the connector of Cloudflare asked for a new sign-in.
 - [ ] new numbers of Google, Bing and Yandex next to the old ones in [docs/research/market.md](docs/research/market.md)
 
 ### KV-47a · Read the weekly check of the laws
-`docs · P2 · XS · TAX · agent · Monday 2026-12-28, then every week`
+`docs · P2 · XS · TAX · agent · Monday 2027-01-04, then every week`
+The text of the check and the list of acts: skill `law-check`. On 2026-12-28 both were «not yet».
 Two things are looked for: the decree on turnover for a residence permit (e-draft 10700) and the draft 10825 on micro-entrepreneurs,
 whose own start date is 2027-01-01.
 - [ ] «adopted» or «not yet», with the day, in the notes of KV-47 and KV-151
+
+### KV-186 · Try the check of the laws in Gemini
+`test · P2 · XS · TECH · agent · from 2027-01-02 21:52 Yerevan, when the weekly limit of Gemini renews`
+The trial of 2026-12-28 (Antigravity CLI 1.6.4) stopped at the first request: the limit was used up. The question is whether Gemini finds
+by itself what changed in the acts of the list, so nothing is added to the list and to check 4 before it.
+- [ ] one run in Antigravity, outside this folder, by the skill of the commit `c88a86e` (raw.githubusercontent.com), the model named; what it found and missed against the report of the routine of 2026-12-28; sites that did not open
+- [ ] after it the list and check 4 of `law-check` are brought up to date by the notes of KV-185, and the routine's words are given to the owner
+
+### KV-188 · Read the editions that take effect on 2027-01-01
+`docs · P1 · S · TAX · agent · from 2027-01-01, when arlis has them`
+Seen on 2026-12-28: many acts of the rules file end on that day. The settlement documents are KV-167c, health insurance is KV-185.
+- [ ] the Tax Code (ՀՕ-309-Ն and others of 2026-07-03): every article of `am.json`, the records of 2027 with a new `checked`
+- [ ] ՀՕ-244-Ն after ՀՕ-493-Ն (it repeals article 9, part 10 — articles 5–7 are not named), the Labour Code
+- [ ] decision N 1976-Ն after N 1727-Ն and N 1900-Ն: the code of a service in the receipt from 2027-01-01 (ours is there, 58.29)
 
 ### KV-47b · Turnover of 60 days for a residence permit
 `feature · P2 · S · TAX · agent · waits for the decree; nothing before it (the owner's decision, 2026-11-04)` · [notes](docs/tasks/047-residence-turnover.md)
