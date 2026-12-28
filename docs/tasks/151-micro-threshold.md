@@ -4,6 +4,11 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-28, the check of that Monday: not yet.** The draft 10825 is not a law: the last law that changed the Tax Code on arlis
+(230455) is ՀՕ-440-Ն of 2026-08-27, so by the published texts the threshold stays 24 million ֏ on 2027-01-01. The page of the draft
+on e-draft.am ends with proposals of 2026-11-23. The routine did not look for this draft by name; since that day the skill
+`law-check` does (check 4).
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт закона: проект Минфина e-draft 10825 (порог 50 млн, ст. 3 и 6 — вычет у покупателя) — не закон, сверено 2026-12-04; и ответов ՊԵԿ Կ/58834-2026 (до 21.12.2026) и Կ/59077-2026 (до 22.12.2026): до них вопросы 22–24 письмом не задавать (решение человека 2026-12-04; в письма 16.12.2026 они не вошли)
 
 - **Объём:** S — по закону и по решению человека; без них — ничего

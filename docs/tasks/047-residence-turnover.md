@@ -4,6 +4,15 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-28, where the check lives now.** The main text of the weekly check and the main list of acts are the skill `law-check`
+(`.claude/skills/law-check/SKILL.md`, the owner's decision, 2026-12-28); the routine below is its copy, changed only by the owner.
+Where the text below says that the list lives in the routine's task, read: in the skill.
+
+**2026-12-28, the check of that Monday: not yet.** The report of the routine has no adopted decree on the residence permit. The agent
+looked again on the same day: the latest decisions on e-gov.am, of 24 and 25 December, are about other things; the law ՀՕ-47-Ն on
+arlis is still the edition 232965 «01.11.2026-մինչ օրս», changed last by ՀՕ-428-Ն of 2026-08-27; the draft 10700 on e-draft.am has the
+same proposals of 2026-10-12 and no mark of adoption.
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт события: постановления правительства о порядке (его ищет еженедельная сверка законов)
 
 - **Объём:** S

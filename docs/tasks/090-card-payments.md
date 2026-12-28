@@ -4,6 +4,18 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-28.** No answer from the bank, VCR and the Ministry of Economy (№ 2460614) yet. The owner's decisions of 2026-12-27 and 28:
+- the servers of VCR are named on the page of the policy («на серверах в Германии, которые ей предоставляют компании США»): «да»; Germany is
+  item 9 of the Agency's list ԱՏՊԳ-001/26 (read 2026-12-28), the words are in the drafts and in `after-yes.patch`;
+- the two questions about the limits of the free plan went to VCR on 2026-12-27 (KV-90t);
+- no answer of the bank by **2027-01-11** — the owner decides separately: the words about health insurance (KV-185b) ship with 0.0.311 and
+  must be on the site before 2027-01-20.
+
+**2026-12-28, the electronic ՀԴՄ, by the texts of arlis.** The government decided which fields must use it: decision N 1926-Ն of 2026-12-24
+(<https://www.arlis.am/hy/acts/235626>, in force from 2027-01-01): from 2027-02-01 — goods sold through an electronic trading platform to private persons
+in Armenia. Services, and so the keys of Kvartik, are not named. By the news of ՊԵԿ № 1931 of 2026-12-24 the name and the code of a service must be in the receipt
+from 2027-01-01 when services are rendered; our receipt has both (58.29). The texts of 1976-Ն with these amendments are read in KV-188.
+
 **2026-12-27, the owner's decisions of 2026-12-26 and what came of them.**
 - **A lock on the deploy during a freeze**: CI refuses to deploy to everyone while `TASKS.md` of the pushed commit has the line
   `> **Freeze` (`tools/deploy/freeze.mjs`; `process/release.md`, «Rule 8»). So the release commit itself takes the line off;

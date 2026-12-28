@@ -151,7 +151,7 @@ All ten checks in order: skill `finish-task`. Never edit sources with text comma
 The owner switches between Claude Code and Gemini, and work must go on from the same place. Everything exists once, in `.claude/`;
 `.agents/` only points there. What one agent improves, the other one gets.
 
-- **Skills** `.claude/skills/`: `start-task`, `finish-task`, `browser-run`, `update-deps`.
+- **Skills** `.claude/skills/`: `start-task`, `finish-task`, `browser-run`, `update-deps`, `law-check`.
 - **Subagents** `.claude/agents/`: `reviewer-data`, `reviewer-tax`, `reviewer-security`, `reviewer-rust`, `reviewer-ui`, `refuter`,
   `law-researcher`. A new one also gets a short twin in `.agents/agents/`.
 - **Hooks** `.claude/hooks/`: `guard.mjs`, `after-write.mjs`, `session.mjs`; switched on in `.claude/settings.json` and `.agents/hooks.json`.
@@ -160,6 +160,8 @@ The owner switches between Claude Code and Gemini, and work must go on from the 
   index `MEMORY.md` — open it when it is not in your context yet — and the notes that fit the task. Learned something that outlives the
   session and is not in the repository — a note there: one fact per file, header `name`, `description`, `metadata: type` (user, feedback,
   project, reference), and a line in `MEMORY.md`. Update a note instead of adding a second one; never copy notes into the repository.
+  Control codes of requests and contacts of people (names, phones, mail, Telegram) never go into a note: their place is the owner's
+  folder `Kvartik-namakner`, and the note names the file there.
 
 ## Where the details are: `.claude/rules/`
 

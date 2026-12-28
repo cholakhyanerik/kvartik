@@ -4,6 +4,11 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-27, the first accountant from outside the circle of friends** (KV-33a): they answered in LinkedIn by themselves and offered
+their own clients. About 30 of them are on turnover tax or micro; there are companies (ՍՊԸ) too, how many was not said. They ask for a
+call and a trial, and ask about companies and about the protection of the clients' data. What we may promise today: companies are not
+open; the data stay in the browser of the accountant and in their own backup. No name and no links here.
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт человека: посты беты в LinkedIn опубликованы 2026-11-29 (`docs/channels/posts.md`, раздел 9) и 2026-12-11 (раздел 11: ключ на год — первым 10 ИП, а не 20); Telegram (раздел 12) — при публикации «первым 10» и коротко, как раздел 11; каждый пост — со строкой хэштегов (Правило 15, с 2026-12-11), набор утвердил человек 2026-12-11 (`plan.ru.md`, «Хэштеги», без `#релокантыАрмения`); сценарии роликов Instagram и TikTok ИП и бухгалтерам — `posts.md`, разделы 13 и 14 (черновики 2026-12-11), экран записан агентом (`tools/browser/reels.mjs`, 0.0.270; клипы — в `Kvartik-namakner\roliki\`), голос — синтетический, а не человека (решение человека 2026-12-12): клипы в новом дизайне, озвучка Azure AI Speech (`tools/browser/voice.mjs`) и сведение (`tools/browser/reel-cut.mjs`) — сделаны 2026-12-13 (0.0.279): 8 роликов в `roliki\gotovo\`, голос — в имени файла, какой пойдёт в ленту, выбирает человек; первый участник — 2026-12-09 (ИП с бухгалтером, ключ «Стандарт» на год), его первый отзыв 2026-12-09 — в записи (по нему — задачи 162–164: 163 сделана в 0.0.266, 162 — в 0.0.268, снимки системы к ней — задача 167), что ему мешало при подаче — человек сообщит после IV квартала; дальше — письма бухгалтерам с его почты (раздел 5), ответы и ключи участникам (раздел 7) и проверка удобства на пяти участниках (поручение 2026-11-30)
 
 - **Объём:** M

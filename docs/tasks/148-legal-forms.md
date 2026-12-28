@@ -4,6 +4,43 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-28, ՊԵԿ has answered letter 4: ԿՊ//3-3/17289-2026 of 2026-12-26** (in full: [docs/letters/README.md](../letters/README.md),
+«ՊԵԿ: письмо 4»). KV-148b is closed. What follows, for KV-148c and KV-148d; no code until then. Companies and payroll stay hidden
+(the owner's decision, 2026-12-28).
+
+- **Answer 1: no yearly profit-tax return.** A company on turnover tax is not a payer of profit tax and files no such return (Tax Code,
+  article 253, part 2). So the line «на всякий случай» goes: `DeadlineProfitReturnWhy`, `AnnualProfitReturn`,
+  `AnnualProfitReturnDeadline` and the deadline itself for a year wholly on turnover tax; `Kind::ProfitReturn` stays only for a year in which
+  the company left the regime (`payer`). Income of article 109, part 4 outside article 256 is no base for a payer of turnover tax. The letter
+  becomes a source of the record `profit_return`.
+- **Answer 2: the share of 20 %** ties both, the company and the ИП, from the day of the registration or of the share: neither can be on
+  turnover tax or micro. The words for an ИП are confirmed as they are; the question of the company's profile stays.
+- **Answer 3: nothing about a director who is a member.** Variant Б stays: the director's salary is by choice. New for the words of the
+  employee's form: the application before 14:00 of the same day when the work starts on the day of hiring.
+- **Answer 4 and the law ՀՕ-500-Ն** (arlis 235602, new edition of ՀՕ-459-Ն 235730; read 2026-12-28, checked by `law-researcher` and
+  `refuter`). The premium of an employee is 10,800 ֏ a month, and who pays it depends on **when the employee was insured**:
+
+  | Employee | Salary of the month, from each employer | From the salary | The employer | The state |
+  |---|---|---|---|---|
+  | **new**: 45(1)(6) «ա», 46(9.1) | up to 200,000 | 2,000 | 4,400 | 4,400 |
+  | | 200,001 – 500,000 | 4,800 | — | 6,000 |
+  | | from 500,001 | 10,800 ¹ | — | — |
+  | **insured before**: 45(1)(3), (4), 46(9.2), from January 2027 | any | 10,800 ¹ | — | — |
+  | the same, December 2026: 46(9) | up to 500,000 / more | 4,800 / 10,800 ¹ | — | 6,000 / — |
+
+  ¹ The law says «100 % of the rate is due» and does not say «is withheld»: that the employee pays it is a conclusion.
+  - *New* is who had a salary of 1 – 200,000 ֏ in November 2026 by the returns of 2026-12-25 and no status of an insured person: from the
+    salary of **December 2026**. Without a salary in November (hired in 2027 too) — from the salary of the month **after** the first month with one.
+  - *Insured before* is who had 200,001 ֏ or more in November 2025 or in a month of 2026: the premium does not go down with the salary for
+    12 months. What comes after those 12 months, the law does not say.
+  - No salary, or not enough, while the contract is in force — the employer pays (15(10)(1); 46(20.3)). Dismissed on the employer's initiative —
+    the employer pays two more months, to the account of the Fund (15(10.1)).
+  - The share of the state is named only for December 2026 and 2027 (46(17.1)): 2028 is a gap. Group 65+ is not in 9.1 and 9.2: the state pays.
+  - A draft is being discussed (e-draft.am № 11177, 2026-12-11 – 2026-12-26, not a law): 9.1 and 9.2 from December 2026, 9.3 repealed.
+  - For the app this is a new answer about the employee («insured before 2027 or not»), so it goes with the next raise of the format (KV-148e);
+    without the answer the premium stays «не посчитано».
+- **First request from outside the circle of friends** (2026-12-27): an accountant who offered their own clients asks about ՍՊԸ (KV-33a).
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт ответа ՊԵԿ на письмо 4 (подал человек 2026-12-10, зарегистрировано 2026-12-11 — Կ/61276-2026; срока ответа в квитанции нет — смотреть на e-request.am, ответ — почтой и бумагой; сверить перед этапом 6, а ответ на вопрос 4 — со строкой [15] справки: годовой расчёт налога на прибыль ООО, доля ИП в ООО, трудовой договор директора-участника, медстраховка работника с 2027 года) и человека: слова этапов 5а–5в, второе предложение о бухучёте и слова годовых ООО — на этапе 6 со снимками; сверка формы месячного расчёта в кабинете сделана 2026-12-11 (за ноябрь и декабрь — старая форма 189, кабинет под приказ N 727-Ն ещё не переделан; код не менять), человек повторит её перед этапом 6 и перед расчётом за декабрь (до 20.01.2027); этапы 1 (профиль и формат), 2 (налоги и сроки), 3 (документы), 4 (зарплата — ядро, задача 131 закрыта им), 5а (ООО в окне, формат 32), 5б (зарплата в окне) и 5в (числа месяца полями формы приказа ՊԵԿ N 300-Ն, правила 2026.16) сделаны в 0.0.258, 0.0.259, 0.0.261, 0.0.262, 0.0.263, 0.0.264 и 0.0.265; следующий — 6, запуск; ООО и зарплата людям не видны до этапа 6 (зарплата — до ответа ՊԵԿ о медстраховке; пункт политики о данных работника — на сайте с 0.0.309, 2026-12-24); ставка 10 % НИОКР — задача 165
 
 - **Объём:** L — ՍՊԸ на налоге с оборота «рядом с бухгалтером» (выбор
