@@ -27,6 +27,19 @@ How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/proces
   about numbers that start with 20: the check does not fit them. It will be seen when card payment opens.
 
 ### Changed
+- Health insurance of an ИП from 2027, by the law ՀՕ-500-Ն of 2026-12-09 (published 2026-12-24): the guide «Health insurance», the
+  deadlines, the reminder, the calendar and the yearly payments. The first premium has two possible dates, and both are named with
+  their articles: by 20.01.2027 (art. 46, part 12) and by 20.02.2027 (art. 14, part 4). The advice is to pay by 20.01.2027: that is in
+  time under any reading.
+- Whoever has already paid in January is told not to skip the February payment: under one reading of the law, the payment due by
+  20.02.2027 is already for February. Before, the app and the site said there was no need to pay again.
+- The guide says who pays by the law — an ИП who declared income for 2026, with no threshold — and that the law is silent about an ИП
+  without income and one registered in 2027; the yearly screen says it too, and still shows the sum. New in the guide: when a
+  premium counts as paid, which debt is paid off first and how money paid by mistake comes back.
+- The section about the bill is gone from the guide: the bill is a law now.
+- Tax rules: the record of the monthly premium from 2027 names the new edition of the law ՀՕ-459-Ն (arlis 235730), compared on
+  2026-12-28; this is now the day «the rules were checked against the law» on the site, in the app and in the calendars. The sums, the
+  deadlines and the days of the reminders are the same.
 - The home page of the site, «Where your data lives» and the answer on where it is kept: it is the app’s data that does not leave your
   device, not «your data» — the TIN of an order and the e-mail of an account you send to the site yourself.
   The line about ordering a key is shorter: what you send when you pay by card, what the buyer's account keeps, and that no
@@ -52,8 +65,8 @@ How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/proces
 - Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out
   without a word. They are cut into parts, and a test holds the limit.
 
-Nothing changed in the app. Card payment is closed, the buyer's account is off, the terms and the policy are those of 24.12.2026.
-The data format and the tax rules are the same. The app is built with Rust 1.101; the licence texts («About») carry the notice of
+In the app only the words about health insurance and the day of the last check of the rules changed. Card payment is closed, the buyer's account is off, the terms and the policy
+are those of 24.12.2026. The data format and the numbers of the tax rules are the same. The app is built with Rust 1.101; the licence texts («About») carry the notice of
 its standard library.
 
 ## 0.0.310 — 2026-12-24

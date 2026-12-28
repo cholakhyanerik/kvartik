@@ -868,13 +868,13 @@ fn monthly_health(all: &rules::Rules, year: u16) -> Option<(&rules::HealthInsura
 
 /// Пометка под днём срока в таблицах руководств — готовой разметкой. У
 /// первого взноса помесячной медстраховки (`deadlines::safe`: день у него
-/// — по прочтению программы, без переноса) — «надёжнее заплатить в январе,
-/// до …» и где об этом сказано (`answer`, уже разметкой: на странице
+/// — по прочтению программы, без переноса) — «заплатите до …, чтобы не
+/// опоздать при любом прочтении закона» и где об этом сказано (`answer`, уже разметкой: на странице
 /// медстраховки — словами, в таблице сроков — ссылкой на неё), в согласии
 /// с ответом сверху; у остальных — слова переноса ядра (`deadlines::moved`).
 /// `full` — и остальные строки ядра под первым взносом (с 0.0.210): что
-/// заплатившему в январе второй раз платить не нужно и о годовой ставке
-/// прошлого года. Они — в списке взносов страницы медстраховки, во всю
+/// заплатившему в январе нельзя пропускать февральский платёж (задача 185)
+/// и о годовой ставке прошлого года. Они — в списке взносов страницы медстраховки, во всю
 /// ширину, а в таблице сроков узкий столбец дня вытянули бы в столб текста:
 /// там — одна строка со ссылкой на ответ той страницы (решение агента
 /// 2026-11-26, Правило 14).
@@ -3716,7 +3716,10 @@ fn deadline_who(lang: Lang, all: &rules::Rules, kind: Kind) -> String {
             match rules::for_year(all.health_insurance(), year) {
                 Some(rule) => escape(&fill(
                     t(lang, Key::GuideWhoHealth),
-                    &[&rule.state_pays_from_age.to_string()],
+                    &[
+                        &health_income_year(rule).to_string(),
+                        &rule.state_pays_from_age.to_string(),
+                    ],
                 )),
                 None => String::new(),
             }
@@ -3986,17 +3989,10 @@ fn deadlines_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> 
             ))
         ));
     }
-    if let Some((_, due_day)) = monthly_health(all, year) {
-        out.push_str(&format!(
-            "        <p>{}</p>\n",
-            escape(&fill(
-                t(lang, Key::GuideHealthReading),
-                &[
-                    &i18n::month_day(lang, due_day),
-                    &i18n::month_day(lang, due_day)
-                ]
-            ))
-        ));
+    if let Some(reading) =
+        monthly_health(all, year).and_then(|(rule, due_day)| health_reading(lang, rule, due_day))
+    {
+        out.push_str(&format!("        <p>{}</p>\n", escape(&reading)));
     }
     out.push_str(&shift_note(lang, &terms));
     out.push_str(&subscription(lang));
@@ -4007,8 +4003,9 @@ fn deadlines_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> 
 /// `year` (`count` — у `deadlines::general` этого года) и главные из них —
 /// четыре дня квартала (`turnover_days`), день заявления (`turnover_application`),
 /// день годовых платежей за прошлый год (`profit_tax`, как у
-/// `deadlines::general`) и число месяца взноса медстраховки с года, с
-/// которого его платят помесячно (`monthly_health`). Дни — по закону, без
+/// `deadlines::general`), число месяца взноса медстраховки с года, с
+/// которого его платят помесячно (`monthly_health`), и день, до которого
+/// заплатить первый (`deadlines::safe`). Дни — по закону, без
 /// переноса: абзац цитируют без таблицы ниже, где у перенесённого
 /// «заплатить надёжнее до него». Чего-то нет в правилах года — нет и абзаца:
 /// половина ответа читалась бы целым.
@@ -4024,6 +4021,9 @@ fn deadlines_answer(lang: Lang, all: &rules::Rules, year: u16, count: usize) -> 
     let (Some(quarters), Some(application), Some(annual), Some((health, due_day))) =
         (quarters, application, annual, monthly_health(all, year))
     else {
+        return String::new();
+    };
+    let Some((first, _)) = deadlines::first_days(first_premium(health)) else {
         return String::new();
     };
     let count = u64::try_from(count).unwrap_or(u64::MAX);
@@ -4055,22 +4055,55 @@ fn deadlines_answer(lang: Lang, all: &rules::Rules, year: u16, count: usize) -> 
                 &i18n::deadline_day(lang, annual.due.month, annual.due.day),
                 &health.starts.year().to_string(),
                 &i18n::month_day(lang, due_day),
+                &i18n::date(lang, first),
             ],
         ))
     )
 }
 
+/// Год, за который ИП декларировал доход, чтобы платить взнос по записи
+/// `rule`: год до её начала — ՀՕ-459-Ն, ст. 45, ч. 1, п. 5 (за 2025-й —
+/// годовая ставка 2026-го) и п. 6, «բ» (за 2026-й — помесячно с 2027-го).
+fn health_income_year(rule: &rules::HealthInsurance) -> u16 {
+    rule.starts.year().saturating_sub(1)
+}
+
+/// Первый взнос помесячной записи `rule` — за январь года, с которого она
+/// действует: у него одного два дня (`deadlines::first_days`).
+fn first_premium(rule: &rules::HealthInsurance) -> Kind {
+    Kind::HealthMonth {
+        year: rule.starts.year(),
+        month: 1,
+    }
+}
+
+/// Почему у первого взноса две даты и чьё прочтение — сроки страниц
+/// (`Key::GuideHealthReading`): под ответом руководства медстраховки и под
+/// таблицей сроков. `due_day` — число месяца срока.
+fn health_reading(lang: Lang, rule: &rules::HealthInsurance, due_day: u8) -> Option<String> {
+    let (safe, by_law) = deadlines::first_days(first_premium(rule))?;
+    let day = i18n::month_day(lang, due_day);
+    Some(fill(
+        t(lang, Key::GuideHealthReading),
+        &[
+            &day,
+            &i18n::date(lang, by_law),
+            &i18n::date(lang, safe),
+            &day,
+        ],
+    ))
+}
+
 /// Руководство «Медстраховка ИП» (задача 128) по помесячной записи
 /// `health_insurance` года `year` (`monthly_health`): ответ сверху — с
-/// какого дня, сколько в месяц и за год, до какого числа, за кого платит
-/// государство и первый взнос года — днём по прочтению программы и днём
-/// с безопасной стороны, оба без переноса; под ним — оглавление
-/// и разделы: кто платит, сколько и когда (взносы года по месяцам — те же
+/// какого дня, сколько в месяц и за год, за кого платит государство, до
+/// какого дня заплатить первый взнос и какие у закона прочтения — днём
+/// с безопасной стороны и днём по прочтению программы, оба без переноса;
+/// под ним — почему два дня, оглавление и разделы: кто платит (и кого закон
+/// прямо не называет), сколько и когда (взносы года по месяцам — те же
 /// сроки, что в общем календаре), чем этот год отличается от года годовой
-/// ставки (запись года до `starts`), приостановка деятельности и — пока
-/// поправки к закону не приняты окончательно — что закон могут изменить
-/// (`Key::GuideHealthBillText`). Каждый раздел — с источником записи.
-/// Записи нет — нет и разделов.
+/// ставки (запись года до `starts`), приостановка деятельности. Каждый
+/// раздел — с источником записи. Записи нет — нет и разделов.
 fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> String {
     let Some((rule, due_day)) = monthly_health(all, year) else {
         return String::new();
@@ -4096,31 +4129,27 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
     let yearly = money(rule.monthly.saturating_mul(12));
     let age = rule.state_pays_from_age.to_string();
     let source = tax_source(lang, &rule.source);
-    // Первый взнос года — в ответе двумя днями по закону, без переноса:
-    // закон не говорит, за какой месяц платёж (ст. 14, ч. 4), поэтому день
-    // по прочтению программы («за месяц — до числа следующего» — `by_law`
-    // срока ядра) и день с безопасной стороны — то же число месяца самого
-    // взноса (`deadlines::safe`). Перенесённый с нерабочего дня ответ сроком
-    // не называет: перенос уплаты ՊԵԿ не подтверждал, а ответ цитируют без
-    // слов под ним (решение человека 2026-11-26; вопрос 16 письма ՊԵԿ
-    // задачи 82). ՊԵԿ ответил (ԿՊ//3-3/16168-2026 от 01.12.2026), пересказав
-    // ч. 4, а месяца не назвал: дни остались, и ответ это говорит словами
-    // (решение человека 2026-12-01). Январская строка взносов ниже,
-    // программа и календарь — так же: правило — в ядре.
+    // Первый взнос года — в ответе двумя днями по закону, без переноса: день
+    // с безопасной стороны (`deadlines::safe`; ст. 46, ч. 12 в редакции
+    // ՀՕ-500-Ն) и день по прочтению программы («за месяц — до числа
+    // следующего», ст. 14, ч. 4 — `by_law` срока ядра). Совет — заплатить до
+    // первого, а дальше каждый месяц, и в феврале тоже: по ст. 46, ч. 12
+    // февральский платёж — уже за февраль (решения человека 2026-12-28).
+    // Перенесённый с нерабочего дня ответ сроком не называет: перенос уплаты
+    // ՊԵԿ не подтверждал, а ответ цитируют без слов под ним (решение человека
+    // 2026-11-26). Январская строка взносов ниже, программа и календарь —
+    // так же: правило — в ядре.
     let Some(safe) = deadlines::safe(first.kind) else {
         return String::new();
     };
-    // Закон называет число каждого месяца после месяца, в котором ИП стал
-    // плательщиком, а не «за месяц — до числа следующего»: сроки страницы —
-    // прочтение программы, и это сказано сразу под ответом (сверка закона
-    // задачи 128, 2026-11-26).
-    let reading = escape(&fill(
-        t(lang, Key::GuideHealthReading),
-        &[
-            &i18n::month_day(lang, due_day),
-            &i18n::month_day(lang, due_day),
-        ],
-    ));
+    // Почему два дня и что сроки страницы — прочтение программы, сказано
+    // сразу под ответом (сверка закона задач 128 и 185).
+    let Some(reading) = health_reading(lang, rule, due_day) else {
+        return String::new();
+    };
+    let reading = escape(&reading);
+    let income = health_income_year(rule).to_string();
+    let safe_date = i18n::date(lang, safe);
     let mut out = format!(
         "{}        <p class=\"answer\">{}</p>\n{}        <p class=\"note\">{reading}</p>\n",
         short_mark(lang),
@@ -4128,13 +4157,15 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
             t(lang, Key::GuideHealthAnswer),
             &[
                 &i18n::date(lang, rule.starts),
+                &income,
                 &monthly,
                 &yearly,
-                &i18n::month_day(lang, due_day),
                 &age,
-                &year.to_string(),
+                &safe_date,
+                &safe_date,
                 &i18n::date(lang, first.by_law),
-                &i18n::date(lang, safe),
+                &i18n::deadline_day(lang, safe.month(), safe.day()),
+                &i18n::month_day(lang, due_day),
             ],
         )),
         byline(lang),
@@ -4154,8 +4185,12 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
             "who",
             text(Key::GuideHealthWho),
             format!(
-                "        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n",
+                "        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n",
                 text(Key::GuideHealthPayer),
+                escape(&fill(
+                    t(lang, Key::GuideHealthNoIncome),
+                    &[&income, &rule.starts.year().to_string(), &income]
+                )),
                 escape(&fill(t(lang, Key::GuideHealthState), &[&age, &age])),
                 text(Key::AnnualHealthEmployed),
                 text(Key::AnnualHealthStateless),
@@ -4195,6 +4230,7 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
                         &money(earlier.monthly.saturating_mul(12)),
                         &i18n::date(lang, due),
                         &rule.starts.year().to_string(),
+                        &income,
                     ],
                 )),
                 tax_source(lang, &earlier.source),
@@ -4207,7 +4243,9 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
                     &[
                         &before.to_string(),
                         &(before - 1).to_string(),
-                        &before.to_string()
+                        &before.to_string(),
+                        &rule.starts.year().to_string(),
+                        &income
                     ]
                 )),
             ),
@@ -4227,11 +4265,6 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
                 ],
             ))
         ),
-    ));
-    sections.push((
-        "bill",
-        text(Key::GuideHealthBill),
-        format!("        <p>{}</p>\n", text(Key::GuideHealthBillText)),
     ));
     // «На этой странице» — как у руководств с шагами (`on_page`, задача 173).
     out.push_str(&format!(
@@ -4260,7 +4293,8 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
 /// «Сколько и когда» руководства медстраховки: ставка за месяц и за год,
 /// число месяца — и взносы года `year` по месяцам (`months` — те же сроки,
 /// что в общем календаре, с переносом словами экрана сроков, а первый
-/// взнос года — как в ответе сверху, `row_note`), строка о
+/// взнос года — как в ответе сверху, `row_note`), как платить, чтобы взнос
+/// был уплачен в срок (`Key::GuideHealthPayment`), строка о
 /// переносе с источниками, источник записи и ссылка на все сроки года
 /// (руководство сроков, когда оно есть на день сверки `checked`).
 #[allow(clippy::too_many_arguments)]
@@ -4299,6 +4333,10 @@ fn health_months(
         ));
     }
     out.push_str("        </ul>\n");
+    out.push_str(&format!(
+        "        <p>{}</p>\n",
+        escape(t(lang, Key::GuideHealthPayment))
+    ));
     out.push_str(&format!("        <p>{}</p>\n", source.trim()));
     out.push_str(&shift_note(lang, months));
     if let Some(name) = guide_name(lang, Guide::Deadlines, checked) {
@@ -8111,6 +8149,11 @@ mod tests {
                     &i18n::deadline_day(lang, annual.month, annual.day),
                     &health.starts.year().to_string(),
                     &i18n::month_day(lang, due_day),
+                    // День с безопасной стороны — то же число самого января.
+                    &i18n::date(
+                        lang,
+                        Date::new(health.starts.year(), 1, due_day).expect("день"),
+                    ),
                 ],
             )));
             // Строка таблицы — у каждого срока, по порядку дней ядра (у первого
@@ -8238,6 +8281,14 @@ mod tests {
                 t(lang, Key::GuideHealthReading),
                 &[
                     &i18n::month_day(lang, due_day),
+                    &i18n::date(
+                        lang,
+                        Date::new(health.starts.year(), 2, due_day).expect("день"),
+                    ),
+                    &i18n::date(
+                        lang,
+                        Date::new(health.starts.year(), 1, due_day).expect("день"),
+                    ),
                     &i18n::month_day(lang, due_day),
                 ],
             )));
@@ -8293,8 +8344,10 @@ mod tests {
     /// декабрь платят в 2028-м), квартал — 20 января, апреля, июля и октября
     /// (НК 261(1), 262(1)), заявление — 20 февраля (254(1)(1)), годовые
     /// платежи за 2026 год — 20 апреля (136(4)), медстраховка с 2027 года —
-    /// до 20-го числа следующего месяца (ՀՕ-459-Ն, ст. 14, ч. 4). Дни — по
-    /// закону: 20.02.2027 — суббота, но в ответе перенос не назван.
+    /// каждый месяц до 20-го числа, а первый взнос — до 20.01.2027 (ՀՕ-459-Ն,
+    /// ст. 14, ч. 4 и ст. 46, ч. 12; решение человека 2026-12-28). Дни — по
+    /// закону: 20.02.2027 — суббота, но в ответе перенос не назван. У взноса
+    /// в столбце «Кто» — ИП с доходом за 2026 год.
     #[test]
     fn the_deadlines_answer_names_the_year_by_hand() {
         let russian = guide_sample(Lang::Ru, Guide::Deadlines);
@@ -8304,7 +8357,7 @@ mod tests {
             "на 2027 год не позднее 20 февраля",
             "за 2026 год не позднее 20 апреля",
             "с 2027 года",
-            "до 20-го числа каждого месяца после месяца, в котором стал плательщиком",
+            "ИП платит каждый месяц, до 20-го числа, а первый\u{a0}— до 20.01.2027, чтобы не опоздать при любом прочтении закона.",
             "<title>Сроки отчётности и платежей ИП в Армении на 2027 год</title>",
             // 20.02.2027 — суббота: срок — в понедельник, 22.02.2027.
             "<th scope=\"row\">22.02.2027<br />",
@@ -8312,6 +8365,8 @@ mod tests {
             "Перенесено с 20.02.2027",
             // Взнос за декабрь 2027 года — 20.01.2028, четверг.
             "20.01.2028",
+            "ИП, декларировавший доход за 2026 год,\u{a0}— гражданин Армении, иностранец с видом на жительство, ищущий убежища или беженец; \
+             за гражданина-резидента от 65 лет платит государство",
         ] {
             assert!(
                 russian.contains(piece),
@@ -8342,10 +8397,10 @@ mod tests {
     /// Руководство медстраховки (задача 128) — на своём языке, по адресу без
     /// года, и всё на нём — из ядра: ответ — с какого дня, сколько в месяц
     /// и за год, до какого числа, с какого возраста платит государство
-    /// и первый взнос года — днём по прочтению и днём с безопасной стороны,
+    /// и первый взнос года — днём с безопасной стороны и днём по прочтению,
     /// без переноса; оглавление по якорям разделов (кто
-    /// платит, сколько и когда, чем год отличается от прошлого, приостановка,
-    /// законопроект); взносы года по месяцам — те же, что у общего календаря;
+    /// платит, сколько и когда, чем год отличается от прошлого, приостановка);
+    /// взносы года по месяцам — те же, что у общего календаря;
     /// прошлый год — годовая ставка с порогом своей записи; у каждого раздела
     /// с числами — источник его записи. Ведёт на все сроки года.
     #[test]
@@ -8382,17 +8437,21 @@ mod tests {
             let deadlines::Kind::HealthMonth { month, .. } = first.kind else {
                 panic!("взнос месяца");
             };
+            let safe = Date::new(year, month, due_day).expect("день");
+            let income = (rule.starts.year() - 1).to_string();
             let answer = escape(&fill(
                 t(lang, Key::GuideHealthAnswer),
                 &[
                     &i18n::date(lang, rule.starts),
+                    &income,
                     &money(rule.monthly),
                     &money(rule.monthly * 12),
-                    &i18n::month_day(lang, due_day),
                     &rule.state_pays_from_age.to_string(),
-                    &year.to_string(),
+                    &i18n::date(lang, safe),
+                    &i18n::date(lang, safe),
                     &i18n::date(lang, first.by_law),
-                    &i18n::date(lang, Date::new(year, month, due_day).expect("день")),
+                    &i18n::deadline_day(lang, safe.month(), safe.day()),
+                    &i18n::month_day(lang, due_day),
                 ],
             ));
             let reading = format!(
@@ -8401,6 +8460,8 @@ mod tests {
                     t(lang, Key::GuideHealthReading),
                     &[
                         &i18n::month_day(lang, due_day),
+                        &i18n::date(lang, first.by_law),
+                        &i18n::date(lang, safe),
                         &i18n::month_day(lang, due_day)
                     ]
                 ))
@@ -8425,6 +8486,8 @@ mod tests {
                     text(Key::GuideOnPage)
                 ),
                 text(Key::GuideHealthPayer),
+                escape(&fill(t(lang, Key::GuideHealthNoIncome), &[&income, &start, &income])),
+                format!("        </ul>\n        <p>{}</p>\n", text(Key::GuideHealthPayment)),
                 escape(&fill(
                     t(lang, Key::GuideHealthState),
                     &[&rule.state_pays_from_age.to_string(), &rule.state_pays_from_age.to_string()],
@@ -8444,6 +8507,7 @@ mod tests {
                         &money(earlier.monthly * 12),
                         &i18n::date(lang, due),
                         &start,
+                        &income,
                     ],
                 )),
                 escape(&fill(
@@ -8453,9 +8517,8 @@ mod tests {
                 escape(&fill(t(lang, Key::GuideHealthAfterYear), &[&(rule.starts.year() - 1).to_string(), &start])),
                 escape(&fill(
                     t(lang, Key::GuideHealthNewIe),
-                    &[&(rule.starts.year() - 1).to_string(), &(rule.starts.year() - 2).to_string(), &(rule.starts.year() - 1).to_string()],
+                    &[&income, &(rule.starts.year() - 2).to_string(), &income, &start, &income],
                 )),
-                text(Key::GuideHealthBillText),
                 law_link(&rule.source.url, &rule.source.law, &rule.source.article),
                 law_link(&earlier.source.url, &earlier.source.law, &earlier.source.article),
                 format!(
@@ -8475,7 +8538,6 @@ mod tests {
                     )),
                 ),
                 ("stopped", text(Key::GuideHealthStopped)),
-                ("bill", text(Key::GuideHealthBill)),
             ] {
                 need.push(format!("<li><a href=\"#{id}\">{heading}</a></li>"));
                 need.push(format!("<h2 id=\"{id}\">{heading}</h2>"));
@@ -8531,15 +8593,16 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    /// Ответ руководства медстраховки (задача 128) — числами, написанными
-    /// рукой по файлу правил версии 2026.12: с 01.01.2027 — 10 800 ֏ в месяц,
-    /// 129 600 ֏ за год, до 20-го числа следующего месяца (ՀՕ-459-Ն, ст. 13,
-    /// ч. 1; ст. 14, ч. 4), за резидента от 65 лет платит государство
-    /// (ст. 11, ч. 2, п. 2). Взнос за январь 2027 года — по прочтению Kvartik
-    /// до 20.02.2027, а с безопасной стороны — до 20.01.2027: закон не
-    /// говорит, за какой месяц платёж, и 22.02.2027 (20-е — суббота) сроком
-    /// не назван — перенос уплаты ՊԵԿ не подтверждал (решение человека
-    /// 2026-11-26). За 2026 год — 129 600 ֏ одной суммой до 20.07.2026 при
+    /// Ответ руководства медстраховки (задачи 128 и 185) — числами,
+    /// написанными рукой по ՀՕ-459-Ն в редакции ՀՕ-500-Ն (arlis 235730,
+    /// сверено 2026-12-28): с 01.01.2027 платит ИП, декларировавший доход за
+    /// 2026 год (ст. 45, ч. 1, п. 6, «բ»), — 10 800 ֏ в месяц, 129 600 ֏ за
+    /// год (ст. 13, ч. 1; ст. 46, ч. 10.1), порога нет, за резидента от 65 лет
+    /// платит государство (ст. 11, ч. 2, п. 2). Первый взнос — до 20.01.2027
+    /// (ст. 46, ч. 12) или до 20.02.2027 (ст. 14, ч. 4), и 22.02.2027 (20-е —
+    /// суббота) сроком не назван — перенос уплаты ՊԵԿ не подтверждал. Совет —
+    /// до 20 января и без пропуска в феврале (решение человека 2026-12-28).
+    /// За 2026 год — 129 600 ֏ одной суммой до 20.07.2026 при
     /// обороте за 2025 год больше 2 400 000 ֏ (ст. 46, ч. 10, 12).
     /// По-английски число — порядковым: «by the 20th».
     #[test]
@@ -8549,13 +8612,12 @@ mod tests {
         let answer = piece(&russian, "<p class=\"answer\">", "</p>").expect("ответ");
         for want in [
             "С 01.01.2027",
-            "10\u{a0}800\u{a0}֏ в месяц",
-            "129\u{a0}600\u{a0}֏ за год",
-            "до 20-го числа каждого месяца после месяца, в котором стал плательщиком",
+            "который декларировал доход за 2026 год, платит взнос всеобщего медстрахования каждый месяц: \
+             10\u{a0}800\u{a0}֏, за год\u{a0}— 129\u{a0}600\u{a0}֏. Порога дохода нет.",
             "За гражданина Армении от 65 лет, если он резидент",
-            "Закон не уточняет, за какой месяц каждый платёж: по прочтению Kvartik взнос за январь 2027 года\u{a0}— до 20.02.2027, \
-             но надёжнее заплатить его в январе, до 20.01.2027. КГД (ՊԵԿ) в ответе на запрос автора программы, \
-             ԿՊ//3-3/16168-2026 от 01.12.2026, повторил закон, а за какой месяц платёж, прямо не назвал.",
+            "Первый взнос заплатите до 20.01.2027: закон можно прочесть и как «до 20.01.2027», и как «до 20.02.2027», \
+             и заплативший до 20 января не опоздает при любом прочтении. Дальше платите каждый месяц до 20-го, без \
+             пропуска в феврале.",
         ] {
             if !answer.contains(want) {
                 wrong.push(format!("нет «{want}» в ответе: {answer}"));
@@ -8572,6 +8634,25 @@ mod tests {
             if !answer.contains("20.01.2027") && !answer.contains("Jan 20, 2027") {
                 wrong.push(format!("{lang:?}: нет дня с безопасной стороны: {answer}"));
             }
+            // Конец ответа — слова человека 2026-12-28: важен день, а не
+            // «в январе», и февраль не пропускают.
+            let end = match lang {
+                Lang::Ru => {
+                    "и заплативший до 20 января не опоздает при любом прочтении. Дальше платите каждый месяц до 20-го, без \
+                     пропуска в феврале."
+                }
+                Lang::En => {
+                    "and paying by January 20 is in time under any reading. After that, pay every month by the 20th, February \
+                     included."
+                }
+                Lang::Am => {
+                    "և մինչև հունվարի 20-ը վճարողը ոչ մի ընթերցման դեպքում չի ուշանա։ Այնուհետև վճարեք ամեն ամիս՝ մինչև 20-ը, \
+                     առանց փետրվարը բաց թողնելու։"
+                }
+            };
+            if !answer.ends_with(&format!("{end}</p>")) {
+                wrong.push(format!("{lang:?}: конец ответа — не «{end}»: {answer}"));
+            }
         }
         // У руководства подачи (задача 156) взноса медстраховки нет.
         for guide in [Guide::Deadlines, Guide::Health] {
@@ -8584,14 +8665,15 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
-        // Под ответом — что «за месяц — до 20-го следующего» лишь прочтение
-        // ст. 14, ч. 4 (сверка закона задачи 128), а законопроект — с номером
-        // и днём первого чтения.
-        assert!(
-            russian.contains("Կ-50-30.10.2026-ԱռՀ-011/0")
-                && russian.contains("в первом чтении 18.11.2026"),
-            "законопроект без номера и дня"
-        );
+        // Под ответом — почему два дня: по ст. 14, ч. 4 и по ст. 46, ч. 12
+        // в новой редакции — и что ответ ՊԵԿ дан до поправок (задача 185).
+        for want in [
+            "если стал в январе\u{a0}— до 20.02.2027. Ст.\u{a0}46, ч.\u{a0}12 в новой редакции (ՀՕ-500-Ն) называет сам этот \
+             месяц\u{a0}— до 20.01.2027 включительно",
+            "ԿՊ//3-3/16168-2026 от 01.12.2026, дан до этих поправок",
+        ] {
+            assert!(russian.contains(want), "под ответом нет «{want}»");
+        }
         // Без вида на жительство не подлежат — кроме ищущих убежища и беженцев
         // (ст. 11, ч. 1, п. 2).
         assert!(
@@ -8630,32 +8712,101 @@ mod tests {
         );
     }
 
+    /// ИП без дохода за 2026 год и ИП, вставший на учёт в 2027-м, названы на
+    /// странице медстраховки на трёх языках, слова — рукой: платят ли они,
+    /// закон прямо не говорит (ՀՕ-459-Ն, ст. 45, ч. 1, п. 6 в редакции
+    /// ՀՕ-500-Ն; решение человека 2026-12-28). Молчание страницы читалось бы
+    /// как «не платят».
+    #[test]
+    fn the_health_guide_names_whom_the_law_is_silent_about() {
+        let mut wrong = Vec::new();
+        for (lang, want) in [
+            (
+                Lang::Ru,
+                "Дохода за 2026 год не было или ИП встал на учёт в 2027 году\u{a0}— платит ли он, закон прямо не говорит: \
+                 он называет только тех, кто декларировал доход за 2026 год (ст.\u{a0}45, ч.\u{a0}1, п.\u{a0}6). Сверьте \
+                 с бухгалтером.",
+            ),
+            (
+                Lang::En,
+                "If there was no income for 2026, or the IE registered in 2027, the law doesn't say directly whether they \
+                 pay: it names only those who declared income for 2026 (Art.\u{a0}45(1)(6)). Check with your accountant.",
+            ),
+            (
+                Lang::Am,
+                "Եթե 2026 թվականին եկամուտ չի եղել, կամ ԱՁ-ն հաշվառվել է 2027 թվականին, օրենքն ուղղակիորեն չի \
+                 ասում՝ արդյոք նա պետք է վճարի. այն նշում է միայն նրանց, ովքեր 2026 թվականի համար եկամուտ են հայտարարագրել \
+                 (հոդված\u{a0}45, մաս\u{a0}1, կետ\u{a0}6)։ Ճշտեք հաշվապահի հետ։",
+            ),
+        ] {
+            let html = guide_sample(lang, Guide::Health);
+            let who = piece(&html, "<h2 id=\"who\">", "<h2 id=\"amount\">").unwrap_or_default();
+            if !who.contains(&format!("<p>{}</p>", escape(want))) {
+                wrong.push(format!("{lang:?}: в «Кто платит» нет {want}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Закон ՀՕ-500-Ն принят 09.12.2026 и опубликован 24.12.2026 (arlis
+    /// 235602): страниц с разделом о законопроекте, его якорем и словами
+    /// «окончательно не принят» нет нигде — ни у руководств, ни у страницы
+    /// о налоге, ни у лендинга (задача 185).
+    #[test]
+    fn no_page_calls_the_health_law_a_bill() {
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let mut pages = vec![("лендинг", sample(lang)), ("о налоге", tax_sample(lang))];
+            pages.extend(Guide::ALL.map(|guide| ("руководство", guide_sample(lang, guide))));
+            for (page, html) in pages {
+                for old in [
+                    "id=\"bill\"",
+                    "#bill",
+                    "Կ-50-30.10.2026",
+                    "окончательно он не принят",
+                    "Закон могут изменить",
+                    "hasn't been finally adopted",
+                    "The law may change",
+                    "վերջնականապես այն ընդունված չէ",
+                    "Օրենքը կարող է փոխվել",
+                ] {
+                    if html.contains(&escape(old)) || html.contains(old) {
+                        wrong.push(format!("{lang:?}, {page}: «{old}»"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// Январская строка взносов (правка человека 2026-11-26) — в согласии
     /// с ответом медстраховки, рукой по файлу правил версии 2026.12: день по
     /// прочтению Kvartik — 20.02.2027, без переноса на 22.02.2027, а под ним
-    /// «надёжнее заплатить в январе, до 20.01.2027» и куда смотреть — ответ
+    /// «заплатите до 20.01.2027…» и куда смотреть — ответ
     /// сверху; в таблице сроков — ссылкой на ответ руководства медстраховки,
     /// и строка встаёт раньше заявления, перенесённого с субботы 20.02.2027
-    /// на 22.02.2027. Под «надёжнее» (с 0.0.210, решения человека
-    /// 2026-11-26) — что заплатившему в январе второй раз платить не нужно
-    /// и что заплатившему годовую ставку за 2026 год — уточнить у бухгалтера
-    /// (ст. 46, ч. 12); под словами о переносе — что у этого взноса переноса
+    /// на 22.02.2027. Под ней (решения человека 2026-11-26 и 2026-12-28) — что
+    /// заплатившему в январе февральский платёж пропускать нельзя
+    /// и что заплатившему годовую ставку за 2026 год — уточнить у бухгалтера;
+    /// под словами о переносе — оба дня этого взноса и что переноса у него
     /// нет. Остальные месяцы — как были: взнос за февраль — 22.03.2027,
     /// перенесён с субботы 20.03.2027.
     #[test]
     fn the_first_premium_row_agrees_with_the_answer() {
         let mut wrong = Vec::new();
         let russian = guide_sample(Lang::Ru, Guide::Health);
-        let more = "<br />Если вы заплатили взнос за январь в январе, второй раз платить не нужно<br />Если вы заплатили годовую ставку \
-                    за 2026 год, уточните у бухгалтера, нужен ли вам взнос за январь (ст.\u{a0}46, ч.\u{a0}12)</span>";
-        let no_shift = "<p>У взноса медстраховки за январь 2027 года день срока указан без переноса с нерабочего дня: \
-                        заплатить раньше безопаснее. За какой месяц каждый платёж, ответ ՊԵԿ на запрос автора \
-                        программы, ԿՊ//3-3/16168-2026 от 01.12.2026, прямо не говорит: он повторяет закон \
-                        ՀՕ-459-Ն (ст.\u{a0}14, ч.\u{a0}4).</p>";
+        let more = "<br />Если вы уже заплатили в январе, февральский платёж не пропускайте: по одному из прочтений закона до \
+                    20.02.2027 платят уже за февраль<br />Если вы заплатили годовую ставку за 2026 год, исключения для вас \
+                    закон не называет (ст.\u{a0}45, ч.\u{a0}1, п.\u{a0}6): уточните у бухгалтера, нужен ли вам взнос за \
+                    январь</span>";
+        let no_shift = "<p>У первого взноса медстраховки 2027 года две даты: закон ՀՕ-459-Ն можно прочесть как «до 20 января» \
+                        (ст.\u{a0}46, ч.\u{a0}12) и как «до 20 февраля» (ст.\u{a0}14, ч.\u{a0}4). Здесь стоит более \
+                        поздняя, без переноса с нерабочего дня, а заплатить лучше до более ранней. Ответ ՊԵԿ на запрос автора программы, \
+                        ԿՊ//3-3/16168-2026 от 01.12.2026, дан до поправок к закону.</p>";
         for want in [
             "<li><strong>20.02.2027</strong>\u{a0}— ",
             &format!(
-                "<span class=\"note\">Надёжнее заплатить в январе, до 20.01.2027\u{a0}— см. ответ сверху{more}</li>"
+                "<span class=\"note\">Заплатите до 20.01.2027, чтобы не опоздать при любом прочтении закона,\u{a0}— см. ответ сверху{more}</li>"
             ),
             no_shift,
             "<li><strong>22.03.2027</strong>\u{a0}— ",
@@ -8669,17 +8820,17 @@ mod tests {
             (
                 Lang::Ru,
                 "22.02.2027",
-                "Надёжнее заплатить в январе, до 20.01.2027\u{a0}— см. ответ сверху",
+                "Заплатите до 20.01.2027, чтобы не опоздать при любом прочтении закона,\u{a0}— см. ответ сверху",
             ),
             (
                 Lang::En,
                 "Feb 22, 2027",
-                "Safer to pay in January, by Jan 20, 2027\u{a0}— see the answer at the top",
+                "Pay by Jan 20, 2027 to be in time under any reading of the law\u{a0}— see the answer at the top",
             ),
             (
                 Lang::Am,
                 "22.02.2027",
-                "Ավելի ապահով է վճարել հունվարին՝ մինչև 20.01.2027, մանրամասները՝ վերևի պատասխանում",
+                "Վճարեք մինչև 20.01.2027, որպեսզի օրենքի ցանկացած ընթերցման դեպքում չուշանաք. մանրամասները՝ վերևի պատասխանում",
             ),
         ] {
             let html = guide_sample(lang, Guide::Health);
@@ -8693,11 +8844,11 @@ mod tests {
             }
         }
         let table = guide_sample(Lang::Ru, Guide::Deadlines);
-        let first = "<th scope=\"row\">20.02.2027<br />\n                <span class=\"note\">Надёжнее заплатить в январе, до 20.01.2027\u{a0}— \
+        let first = "<th scope=\"row\">20.02.2027<br />\n                <span class=\"note\">Заплатите до 20.01.2027, чтобы не опоздать при любом прочтении закона,\u{a0}— \
                      см. <a href=\"/ru/health-insurance/\">ответ сверху на странице о медстраховке</a></span></th>";
         // Остальные строки — в списке страницы медстраховки, во всю ширину,
         // а не в узком столбце дня таблицы сроков.
-        if table.contains("второй раз платить не нужно") {
+        if table.contains("февральский платёж не пропускайте") {
             wrong.push("в узком столбце таблицы сроков — все строки под взносом".to_owned());
         }
         let application = "<th scope=\"row\">22.02.2027<br />";
@@ -8720,11 +8871,11 @@ mod tests {
         for (lang, note) in [
             (
                 Lang::En,
-                "Safer to pay in January, by Jan 20, 2027\u{a0}— see <a href=\"/en/health-insurance/\">the answer at the top of the health insurance page</a>",
+                "Pay by Jan 20, 2027 to be in time under any reading of the law\u{a0}— see <a href=\"/en/health-insurance/\">the answer at the top of the health insurance page</a>",
             ),
             (
                 Lang::Am,
-                "Ավելի ապահով է վճարել հունվարին՝ մինչև 20.01.2027, մանրամասները՝ <a href=\"/health-insurance/\">առողջության ապահովագրավճարի էջի վերևի պատասխանում</a>",
+                "Վճարեք մինչև 20.01.2027, որպեսզի օրենքի ցանկացած ընթերցման դեպքում չուշանաք. մանրամասները՝ <a href=\"/health-insurance/\">առողջության ապահովագրավճարի էջի վերևի պատասխանում</a>",
             ),
         ] {
             if !guide_sample(lang, Guide::Deadlines).contains(note) {

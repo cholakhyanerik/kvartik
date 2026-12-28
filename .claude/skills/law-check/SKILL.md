@@ -62,6 +62,7 @@ The list: page of the act on arlis | day of the last comparison | law.
 - https://www.arlis.am/hy/acts/220084 | 2026-10-20 | government decision N 109-Ն (days off, 2026-01-29)
 - https://www.arlis.am/hy/acts/224823 | 2026-12-08 | ՀՕ-244-Ն «Կուտակային կենսաթոշակների մասին» (funded pensions; articles 5, 6, 7)
 - https://www.arlis.am/hy/acts/230432 | 2026-11-26 | ՀՕ-459-Ն «Առողջության համընդհանուր ապահովագրության մասին», edition of ՀՕ-135-Ն and ՀՕ-424-Ն (universal health insurance; articles 11, 12, 13, 14, 15, 45, 46)
+- https://www.arlis.am/hy/acts/235730 | 2026-12-28 | ՀՕ-459-Ն «Առողջության համընդհանուր ապահովագրության մասին», edition of ՀՕ-500-Ն (articles 11, 12, 13, 14, 15, 45, 46)
 - https://www.arlis.am/hy/acts/201280 | 2026-11-14 | ՀՕ-245-Ն (stamp duty for the protection of servicemen; edition of 2025)
 - https://www.arlis.am/hy/acts/230046 | 2026-12-08 | ՀՕ-245-Ն, edition of ՀՕ-326-Ն and ՀՕ-477-Ն (articles 9, 11, 12, 14, 15)
 - https://www.arlis.am/hy/acts/218648 | 2026-12-08 | ՀՕ-477-Ն, amendments to ՀՕ-245-Ն (the scale of the stamp duty of an ИП from 2026-01-01; articles 1, 2)

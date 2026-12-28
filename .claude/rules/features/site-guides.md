@@ -33,7 +33,7 @@ description: "Guides of the site: deadlines, health insurance, filing, paying, t
   разметка, что у лендинга, `landing::subscription`: на Windows кнопку
   снимает скрипт). Медстраховка — по записи года с `HealthBy::Month`
   (`monthly_health`): ответ, оглавление по якорям (`#who`, `#amount`,
-  `#before`, `#stopped`, `#bill` — навсегда), взносы года по месяцам,
+  `#before`, `#stopped` — навсегда), взносы года по месяцам,
   прошлый год — по записи с `HealthBy::Year`. Сверка закона 2026-11-26
   (law-researcher и вручную по arlis 230432) задала слова: государство
   платит только за гражданина-резидента от 65 лет (ст. 11, ч. 2, п. 2),
@@ -41,25 +41,33 @@ description: "Guides of the site: deadlines, health insurance, filing, paying, t
   каждого месяца после месяца, в котором ИП стал плательщиком», и «за
   месяц — до 20-го следующего» — прочтение программы, сказанное под ответом
   и под таблицей сроков (`Key::GuideHealthReading`), а «до 20-го» в ч. 4 —
-  без «включительно». Первый взнос года ответ называет двумя днями по закону,
-  без переноса: «по прочтению Kvartik — до 20.02.2027, но надёжнее в январе, до
-  20.01.2027» (`by_law` срока ядра и то же число месяца самого взноса), и
-  что ответ ՊԵԿ на запрос автора программы (ԿՊ//3-3/16168-2026 от 01.12.2026) месяца прямо не назвал, пересказав закон (с 0.0.224; до неё —
-  «страница обновится, когда ответит ՊԵԿ», вопрос 16 письма задачи 82):
-  закон не говорит, за какой месяц платёж, перенос уплаты ՊԵԿ не
+  без «включительно». The first premium of 2027 has two days, and since 0.0.311
+  (KV-185, the owner's decisions of 2026-12-28, law ՀՕ-500-Ն, arlis 235730) the
+  answer names both without a move from a day off: «заплатите до 20.01.2027:
+  закон можно прочесть и как «до 20.01.2027», и как «до 20.02.2027»» — art.
+  46(12) in its new wording and art. 14(4) (`deadlines::first_days`), — and ends
+  with «заплативший до 20 января не опоздает… Дальше платите каждый месяц до
+  20-го, без пропуска в феврале». The day matters, not «в январе», and nothing may
+  say that whoever paid in January may skip February: by 46(12) the payment due
+  by 20.02.2027 is already the next one (test
+  `i18n::tests::no_words_let_the_february_premium_go`). Under the answer: why two
+  dates, and that the reply of ՊԵԿ ԿՊ//3-3/16168-2026 came before the amendments.
+  The answer names who pays by the law — an ИП who declared income for 2026
+  (45(1)(6) «բ», no threshold); about one without income and one registered in
+  2027 the law is silent, and the page says so (`Key::GuideHealthNoIncome`), while
+  the app still counts the sum for them. Перенос уплаты ՊԵԿ не
   подтверждал, а ответ цитируют без слов под ним — перенесённый день
-  сроком в нём не назван, а «в январе» — потому что платёж, когда
-  обязанности ещё нет, ст. 14, ч. 12 зовёт ошибочным (решение человека
-  2026-11-26, «в январе» — по сверке law-researcher). Январская строка
+  сроком в нём не назван. Январская строка
   обеих таблиц взносов — в согласии с ответом (с 0.0.208, правка человека
   2026-11-26; с 0.0.209 правило — в ядре, `deadlines::safe`, а у сайта —
   только пометка `landing::row_note`): день по прочтению, без переноса,
-  и «Надёжнее заплатить в январе, до … — см. ответ сверху», в таблице
+  и «Заплатите до …, чтобы не опоздать при любом прочтении закона, — см. ответ сверху», в таблице
   сроков — ссылкой на ответ руководства медстраховки (у ответа самих
   сроков этих слов нет); январский взнос 20.02 — раньше заявления,
   перенесённого на 22.02; остальные месяцы — с переносом ядра. Так же —
   программа и календари (`features/tax-deadlines.md`, «Сроки»). С 0.0.210 под ней в
-  списке взносов страницы медстраховки — и «второй раз платить не нужно»,
+  списке взносов страницы медстраховки — и «февральский платёж не пропускайте»
+  (с 0.0.311; было «второй раз платить не нужно»),
   и о годовой ставке за 2026 год (`row_note` с `full`), а в таблице сроков —
   одна строка со ссылкой: узкий столбец дня вытянулся бы в столб (решение
   агента 2026-11-26); под списками сроков — что день этого взноса указан
@@ -72,20 +80,22 @@ description: "Guides of the site: deadlines, health insurance, filing, paying, t
   (`GuideHealthAfterYear`, как `AnnualHealthAfterYear`), у нового ИП года
   годовой ставки (`GuideHealthNewIe`, как `AnnualHealthNewIe`), у
   приостановки (`AnnualHealthStoppedInForce`): страница не шире программы.
-  Номер законопроекта и день первого чтения — в самом тексте
-  (`GuideHealthBillText`, решение агента 2026-11-26: законопроект не
-  правило, программа его не считает, а файл правил берёт источники только
-  с arlis.am и src.am). Нет дня сверки или записи —
+  Under the list of premiums: a premium counts as paid on the day it reaches the
+  budget, an older debt is paid off first, a payment nobody owed comes back on an
+  application (`GuideHealthPayment`, art. 15(7), 15(8), 14(12)). The section about
+  the bill and its anchor `#bill` are gone since 0.0.311: the law is adopted (test
+  `landing::no_page_calls_the_health_law_a_bill`). A bill is not a rule: when a page
+  has to name one, its number and day stand in the text, and the paragraph goes when
+  it becomes law. Нет дня сверки или записи —
   нет и страницы, и ссылок на неё (`guide_name`). Ведут на них подвал
   каждой страницы, кнопка «Все сроки на {год}» под сроками страницы о налоге
   и ссылка у каждого срока медстраховки. Текст — толкование закона,
-  утверждает человек; абзац о законопроекте (`Key::GuideHealthBillText`)
-  стоит, пока поправки к ՀՕ-459-Ն не приняты окончательно, — потом его
-  убирают, а запись правил обновляют. Числа против ядра и написанные рукой
+  утверждает человек. Числа против ядра и написанные рукой
   держат тесты `landing::the_deadlines_guide_takes_every_number_from_the_core`,
   `the_deadlines_answer_names_the_year_by_hand`,
   `the_health_guide_takes_every_number_from_the_core`,
-  `the_health_answer_names_the_numbers_by_hand`, описание —
+  `the_health_answer_names_the_numbers_by_hand`,
+  `the_health_guide_names_whom_the_law_is_silent_about`, описание —
   `guides_describe_themselves_for_search_engines`, а собранный сайт — шаг
   «руководство» `tools/browser/check.mjs`.
 - **Руководство «Как подать расчёт самому»** (с 0.0.253, задача 156,

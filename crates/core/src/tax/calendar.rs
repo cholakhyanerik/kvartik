@@ -198,8 +198,9 @@ fn uid(kind: Kind) -> String {
 }
 
 /// Платят ли к сроку налог: к нему — слова о дне зачисления на единый счёт
-/// (НК, ст. 18, ч. 4). Взнос медстраховки — не налог, и применима ли к нему
-/// эта норма, не сверено (ревью задачи 22): у его события этих слов нет.
+/// (НК, ст. 18, ч. 4). Взнос медстраховки — не налог: он платится не на единый
+/// счёт, а день поступления в бюджет считает своя норма (ՀՕ-459-Ն, ст. 15,
+/// ч. 7; сверено 2026-12-28), — у его события этих слов нет.
 const fn tax_payment(kind: Kind) -> bool {
     match kind {
         Kind::Turnover(_) | Kind::Annual(_) | Kind::Payroll { .. } => true,
@@ -461,9 +462,10 @@ fn safe_event(
     link: impl FnOnce(&mut Vec<String>),
 ) -> Option<Event> {
     let safe = deadlines::safe(deadline.kind).filter(|safe| *safe >= from)?;
+    let day = i18n::date(lang, safe);
     let mut lines = vec![fill(
         t(lang, Key::CalendarSafeAbout),
-        &[&i18n::date(lang, deadline.by_law), &i18n::date(lang, safe)],
+        &[&day, &i18n::date(lang, deadline.by_law), &day],
     )];
     lines.extend(deadlines::safe_annual(lang, deadline.kind));
     link(&mut lines);

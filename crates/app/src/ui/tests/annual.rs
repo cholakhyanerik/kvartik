@@ -331,6 +331,71 @@ async fn the_monthly_premium_is_due_by_the_20th() {
     assert!(wrong.is_empty(), "медстраховка помесячно: {wrong:#?}");
 }
 
+/// Помесячный взнос медстраховки 2027 года посчитан и тому, кого закон прямо
+/// не называет, — ИП без дохода за 2026 год и вставшему на учёт позже
+/// (ՀՕ-459-Ն, ст. 45, ч. 1, п. 6), — и экран годовых платежей говорит это на
+/// трёх языках, слова — рукой (решение человека 2026-12-28, задача 185). Год —
+/// из записи правил: за 2026-й, хоть экран и о 2027-м.
+#[wasm_bindgen_test]
+async fn the_monthly_premium_names_whom_the_law_is_silent_about() {
+    let year = seed(Person {
+        birth_year: Some(1990),
+        pension_joined: None,
+        pension_applied: None,
+        residency: Some(Residency::Citizen),
+        resident: None,
+        registered: Date::new(2022, 5, 12),
+        turnover_applied: None,
+        stops: Vec::new(),
+    })
+    .await;
+    let monthly = year.max(2027);
+    let mut wrong = Vec::new();
+    for (lang, want) in [
+        (
+            Lang::Ru,
+            "Если дохода за 2026 год вы не декларировали или встали на учёт позже, платите ли вы, закон прямо не говорит",
+        ),
+        (
+            Lang::En,
+            "If you declared no income for 2026 or registered later, the law doesn't say directly whether you pay",
+        ),
+        (
+            Lang::Am,
+            "Եթե 2026 թվականի համար եկամուտ չեք հայտարարագրել կամ հաշվառվել եք ավելի ուշ, օրենքն ուղղակիորեն չի \
+             ասում՝ արդյոք պետք է վճարեք",
+        ),
+    ] {
+        Device::new().set_ui_lang(lang);
+        let (host, mounted) = mount_at(ANNUAL);
+        if !wait_for(&host, t(lang, Key::AnnualSumOf)).await {
+            wrong.push(format!("{lang:?}: экран годовых платежей не открылся"));
+        }
+        for _ in year..monthly {
+            let next: Option<HtmlElement> = host
+                .query_selector(&format!(
+                    "#annual button[aria-label=\"{}\"]",
+                    t(lang, Key::AnnualNextYear)
+                ))
+                .ok()
+                .flatten()
+                .map(JsCast::unchecked_into);
+            match next {
+                Some(next) => next.click(),
+                None => wrong.push(format!("{lang:?}: нет стрелки следующего года")),
+            }
+        }
+        if !wait_for(&host, want).await {
+            wrong.push(format!("{lang:?}: на экране {monthly} года нет «{want}»"));
+        }
+        drop(mounted);
+        host.remove();
+        set_hash("");
+    }
+    forget_device();
+    assert!(wrong.is_empty(), "кого закон не называет: {wrong:#?}");
+}
+
 /// Нажать ответ `answer` в группе полей с заголовком `legend`; `false` —
 /// такой группы или ответа нет.
 pub(super) fn choose(host: &HtmlElement, legend: &str, answer: &str) -> bool {

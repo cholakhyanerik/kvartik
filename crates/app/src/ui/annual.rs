@@ -650,8 +650,15 @@ enum Note {
         income: i64,
         over: i64,
     },
-    HealthMonthLaw,
-    HealthAfterYear,
+    /// Год, за который ИП декларировал доход: помесячный взнос платят по нему
+    /// (ՀՕ-459-Ն, ст. 45, ч. 1, п. 6) — год до начала записи правил, а не до
+    /// года экрана.
+    HealthMonthLaw(u16),
+    /// Годовая ставка заплачена за `before`, а экран — о помесячном `year`.
+    HealthAfterYear {
+        before: u16,
+        year: u16,
+    },
     HealthEmployed,
     HealthStateless,
     HealthBelow {
@@ -758,8 +765,14 @@ impl Note {
                 t(lang, Key::AnnualHealthYearWhy),
                 &[&year.to_string(), &money(income), &money(over)],
             ),
-            Self::HealthMonthLaw => t(lang, Key::AnnualHealthMonthLaw).to_owned(),
-            Self::HealthAfterYear => t(lang, Key::AnnualHealthAfterYear).to_owned(),
+            Self::HealthMonthLaw(income) => {
+                let income = income.to_string();
+                fill(t(lang, Key::AnnualHealthMonthLaw), &[&income, &income])
+            }
+            Self::HealthAfterYear { before, year } => fill(
+                t(lang, Key::AnnualHealthAfterYear),
+                &[&before.to_string(), &year.to_string()],
+            ),
             Self::HealthEmployed => t(lang, Key::AnnualHealthEmployed).to_owned(),
             Self::HealthStateless => t(lang, Key::AnnualHealthStateless).to_owned(),
             Self::HealthBelow { year, income, over } => fill(
@@ -1144,8 +1157,9 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
             amount,
             after,
         } => {
-            let mut notes = vec![Note::HealthMonthLaw];
             let rule = rules::for_year(rules::armenia().health_insurance(), year);
+            let income = rule.map_or(previous, |rule| rule.starts.year().saturating_sub(1));
+            let mut notes = vec![Note::HealthMonthLaw(income)];
             if let (Some(resumed), Some(rule)) = (after, rule) {
                 notes.push(Note::HealthResumedMonthly {
                     stopped: rule.starts,
@@ -1155,7 +1169,10 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
             let after_year = rules::for_year(rules::armenia().health_insurance(), previous)
                 .is_some_and(|rule| matches!(rule.by, HealthBy::Year { .. }));
             if after_year {
-                notes.push(Note::HealthAfterYear);
+                notes.push(Note::HealthAfterYear {
+                    before: previous,
+                    year,
+                });
             }
             notes.push(Note::HealthEmployed);
             if stateless {
