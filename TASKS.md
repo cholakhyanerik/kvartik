@@ -33,29 +33,7 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 
 ## In progress
 
-### KV-148 · Companies and payroll: numbers and deadlines by the answer of ՊԵԿ
-`feature · P1 · agent · plan 1.2`
-
-**Goal.** The app counts a company (ՍՊԸ) on turnover tax and the pay of an employee in full, by the answer of ՊԵԿ to letter 4
-(ԿՊ//3-3/17289-2026 of 2026-12-26) and the law ՀՕ-500-Ն: no «на всякий случай», no «не посчитано» where the law gives the number. People still
-see neither companies nor payroll: opening them is KV-192. Notes: [docs/tasks/148-legal-forms.md](docs/tasks/148-legal-forms.md), «2026-12-28».
-
-**To do**
-- [ ] no yearly profit-tax return for a year wholly on turnover tax: the deadline and its words «на всякий случай» go; a year in which the
-      company left the regime keeps its deadline; the letter is a source of the record `profit_return`
-- [ ] health insurance of an employee: amounts as data with their source, by the month of the salary; a new answer about the employee
-      («insured before» or not) — without it «не посчитано»; no salary or not enough — the employer pays; take-home pay and a full month
-- [ ] a director who is a member: the salary stays by choice (variant Б); the application about a new employee before 14:00 when the work
-      starts that day
-- [ ] one raise of the data format for all of it: the day of the application after a link with a company has ended, with «Подано» on the
-      deadlines screen; the answer about the social payment from a day, earlier months do not change; the day of leaving and the answers merge
-      apart (`fields::APART`)
-- [ ] `DeadlinesMicroMonthly` and `LlcAccounting` say what the app counts now
-
-**Done when**
-- the numbers are compared by hand with the law and with line [15] of the employee's statement; every new test was seen red
-- a backup of 0.0.310 opens, a sample of it is in the repository; companies and payroll stay hidden: `crates/app/tests/llc_hidden.rs`
-- all ten checks are green in the branch `0.0.312`, on top of `0.0.311`: it ships by KV-182
+Nothing: the next session takes the first epic of *To do*.
 
 ## To do: can start now
 
@@ -165,14 +143,15 @@ test address» on previews, health insurance (KV-185). It ships together with th
 ### KV-182 · Release 0.0.312: companies' numbers, dependencies, new rule numbers
 `chore · P1 · agent · plan 1.0`
 
-**Goal.** What the freeze held back is out: the branch `0.0.312`, the dependencies of the last days and one numbering of the rules in the whole
-repository.
+**Goal.** What the freeze held back is out: the branch `0.0.312` (companies and payroll by the answer of ՊԵԿ, done and checked on 2026-12-29, hidden from
+people until KV-192), the dependencies of the last days and one numbering of the rules in the whole repository.
 
 **Needs first**
 - release 0.0.311 is on the site (KV-90)
 
 **To do**
-- [ ] `main` merged into `0.0.312`, the day in CHANGELOG.md and `notes.json`
+- [ ] `main` merged into `0.0.312`, the day in CHANGELOG.md and `notes.json`; the ten checks again on the merged code; the format goes from 35 to 36, and
+      the sample `v36` is in the branch
 - [ ] dependencies, skill `update-deps`. Seen on 2026-12-29: `wasm-bindgen` 0.2.131 with `js-sys` and `web-sys` 0.3.108,
       `wasm-bindgen-futures` 0.4.81, `wasm-bindgen-test` 0.3.81, `uuid` 1.30.0; Trunk 0.22.3 is installed, the project says 0.22.2. Versions and
       sums in `ci.yml`, `Trunk.toml`, README.md. An update is a version of its own: 0.0.313
@@ -245,10 +224,13 @@ is open. The first request from outside came on 2026-12-27. Notes: [docs/tasks/1
 - owner: how many «Pro» seats a company takes, and at what price
 - owner: the payroll form in the cabinet once more, before 2027-01-20 — does the return for December have the columns [1.5.1], [1.14.2], [3.7]; in
   December it still had the old form 189
+- owner: five places where the law on health insurance can be read two ways; the app has taken one reading in each. The list with the reading taken: the
+  notes, «Questions for the owner» of 2026-12-29
 
 **To do**
-- [ ] «Профиль ИП», «ИП в программе», «Добавить ИП», `LlcAccounting`, `AnnualOrganization` fit a company; all words of companies and payroll go to the
-      owner on shots, in three languages
+- [ ] the five readings by the owner's answers: the rules are in `payroll_health` of `am.json` and `tax/payroll.rs`
+- [ ] «Профиль ИП», «ИП в программе», «Добавить ИП», `LlcAccounting`, `AnnualOrganization`, `CalendarSubscribeHint` («сроки всех ИП») fit a
+      company; all words of companies and payroll go to the owner on shots, in three languages
 - [ ] after the owner's «да»: `PAYROLL_OPEN` and `LLC_OPEN`, the hiding test goes; the format is raised if the fields of an employee changed since the
       last raise
 - [ ] landing, calculator and /accountants/ speak to entrepreneurs and companies and no longer say there is no payroll; README.md, the plan row 1.2
