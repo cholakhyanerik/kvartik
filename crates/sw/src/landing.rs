@@ -4185,13 +4185,14 @@ fn health_guide(lang: Lang, all: &rules::Rules, year: u16, checked: Date) -> Str
             "who",
             text(Key::GuideHealthWho),
             format!(
-                "        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n",
+                "        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n        <p>{}</p>\n",
                 text(Key::GuideHealthPayer),
                 escape(&fill(
                     t(lang, Key::GuideHealthNoIncome),
                     &[&income, &rule.starts.year().to_string(), &income]
                 )),
                 escape(&fill(t(lang, Key::GuideHealthState), &[&age, &age])),
+                text(Key::GuideHealthStateOthers),
                 text(Key::AnnualHealthEmployed),
                 text(Key::AnnualHealthStateless),
                 source.trim_start(),
@@ -8366,7 +8367,7 @@ mod tests {
             // Взнос за декабрь 2027 года — 20.01.2028, четверг.
             "20.01.2028",
             "ИП, декларировавший доход за 2026 год,\u{a0}— гражданин Армении, иностранец с видом на жительство, ищущий убежища или беженец; \
-             за гражданина-резидента от 65 лет платит государство",
+             за граждан-резидентов от 65 лет, а также с инвалидностью и ещё нескольких групп платит государство",
         ] {
             assert!(
                 russian.contains(piece),
@@ -8492,6 +8493,7 @@ mod tests {
                     t(lang, Key::GuideHealthState),
                     &[&rule.state_pays_from_age.to_string(), &rule.state_pays_from_age.to_string()],
                 )),
+                text(Key::GuideHealthStateOthers),
                 text(Key::AnnualHealthEmployed),
                 text(Key::AnnualHealthStateless),
                 escape(&fill(
@@ -8597,8 +8599,9 @@ mod tests {
     /// написанными рукой по ՀՕ-459-Ն в редакции ՀՕ-500-Ն (arlis 235730,
     /// сверено 2026-12-28): с 01.01.2027 платит ИП, декларировавший доход за
     /// 2026 год (ст. 45, ч. 1, п. 6, «բ»), — 10 800 ֏ в месяц, 129 600 ֏ за
-    /// год (ст. 13, ч. 1; ст. 46, ч. 10.1), порога нет, за резидента от 65 лет
-    /// платит государство (ст. 11, ч. 2, п. 2). Первый взнос — до 20.01.2027
+    /// год (ст. 13, ч. 1; ст. 46, ч. 10.1), порога нет, за резидента от 65 лет,
+    /// с инвалидностью и ещё нескольких групп платит государство (ст. 11, ч. 2,
+    /// п. 2–5 и 8–10; ст. 14, ч. 2). Первый взнос — до 20.01.2027
     /// (ст. 46, ч. 12) или до 20.02.2027 (ст. 14, ч. 4), и 22.02.2027 (20-е —
     /// суббота) сроком не назван — перенос уплаты ՊԵԿ не подтверждал. Совет —
     /// до 20 января и без пропуска в феврале (решение человека 2026-12-28).
@@ -8614,7 +8617,7 @@ mod tests {
             "С 01.01.2027",
             "который декларировал доход за 2026 год, платит взнос всеобщего медстрахования каждый месяц: \
              10\u{a0}800\u{a0}֏, за год\u{a0}— 129\u{a0}600\u{a0}֏. Порога дохода нет.",
-            "За гражданина Армении от 65 лет, если он резидент",
+            "За граждан Армении\u{a0}— резидентов от 65 лет, а также с инвалидностью и ещё нескольких групп взнос платит государство.",
             "Первый взнос заплатите до 20.01.2027: закон можно прочесть и как «до 20.01.2027», и как «до 20.02.2027», \
              и заплативший до 20 января не опоздает при любом прочтении. Дальше платите каждый месяц до 20-го, без \
              пропуска в феврале.",
@@ -8743,6 +8746,130 @@ mod tests {
             let who = piece(&html, "<h2 id=\"who\">", "<h2 id=\"amount\">").unwrap_or_default();
             if !who.contains(&format!("<p>{}</p>", escape(want))) {
                 wrong.push(format!("{lang:?}: в «Кто платит» нет {want}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// За кого ещё из ИП платит государство (KV-191, решение человека
+    /// 2026-12-29) — абзацем «Кто платит» на трёх языках, слова рукой, сразу
+    /// после абзаца о 65 годах: группы ст. 11, ч. 2, п. 3 и 8 — уже сейчас
+    /// (ст. 45, ч. 1, п. 2), п. 6 и 7 — с 2028 года (ст. 45, ч. 1, п. 7), более
+    /// выгодные условия — ст. 11, ч. 3, возврат — ст. 46, ч. 16 (arlis 235730,
+    /// сверено 2026-12-29). И в ответе сверху, и в столбце «Кого касается»
+    /// таблицы сроков — не одни только 65 лет.
+    #[test]
+    fn the_health_guide_names_the_other_groups_the_state_pays_for() {
+        let mut wrong = Vec::new();
+        for (lang, want, answer, who) in [
+            (
+                Lang::Ru,
+                "Государство платит и за ИП\u{a0}— гражданина-резидента из других групп ст.\u{a0}11, ч.\u{a0}2 (п.\u{a0}3–10): например, за человека с инвалидностью (п.\u{a0}3) или за одного из родителей ребёнка с инвалидностью (п.\u{a0}8), а с 2028 \
+                 года\u{a0}— и за мать ребёнка до двух лет и одного из родителей трёх и более несовершеннолетних детей \
+                 (п.\u{a0}6 и\u{a0}7; ст.\u{a0}45, ч.\u{a0}1, п.\u{a0}7). Кто и ИП, и в одной из этих групп, для того действуют более выгодные условия (ст.\u{a0}11, ч.\u{a0}3). Уже уплаченное возвращают по заявлению в Фонд \
+                 (ст.\u{a0}46, ч.\u{a0}16). Записан ли ваш статус, уточните в Фонде.",
+                "За граждан Армении\u{a0}— резидентов от 65 лет, а также с инвалидностью и ещё нескольких групп взнос платит \
+                 государство.",
+                "за граждан-резидентов от 65 лет, а также с инвалидностью и ещё нескольких групп платит государство",
+            ),
+            (
+                Lang::En,
+                "The state also pays for an IE who is an Armenian citizen and resident and belongs to another group of Art.\u{a0}11(2), items\u{a0}3–10: for example, a person with a disability (item\u{a0}3) or one parent of a child with a disability \
+                 (item\u{a0}8), and from 2028 also a mother of a child under two and one parent of three or more minor \
+                 children (items\u{a0}6 and\u{a0}7; Art.\u{a0}45(1)(7)). Whoever is both an IE and in one of these groups gets the more favorable terms (Art.\u{a0}11(3)). Money already paid is returned on an application to the Fund \
+                 (Art.\u{a0}46(16)). Check with the Fund whether your status is on record.",
+                "For Armenian citizens who are residents and are 65 or over, have a disability or belong to one of several other groups, the state pays.",
+                "for citizens who are residents and are 65 or over, have a disability or belong to one of several other groups, the state pays",
+            ),
+            (
+                Lang::Am,
+                "Պետությունը վճարում է նաև 11-րդ հոդվածի 2-րդ մասի այլ խմբերում (կետեր\u{a0}3–10) ընդգրկված ՀՀ քաղաքացի ռեզիդենտ ԱՁ-ի փոխարեն, \
+                 օրինակ՝ հաշմանդամություն ունեցող անձի (կետ\u{a0}3) կամ հաշմանդամություն ունեցող երեխայի ծնողներից մեկի \
+                 (կետ\u{a0}8), իսկ 2028 թվականից՝ նաև մինչև երկու տարեկան երեխա խնամող մոր և երեք կամ ավելի անչափահաս \
+                 երեխա խնամող ծնողներից մեկի (կետեր\u{a0}6 և\u{a0}7, հոդված\u{a0}45, մաս\u{a0}1, կետ\u{a0}7)։ Եթե անձը և՛ ԱՁ է, և՛ այս խմբերից մեկում է, նրա համար գործում են առավել բարենպաստ պայմանները (հոդված\u{a0}11, \
+                 մաս\u{a0}3)։ Արդեն վճարված գումարը վերադարձվում է Հիմնադրամին ներկայացված դիմումով (հոդված\u{a0}46, \
+                 մաս\u{a0}16)։ Ճշտեք Հիմնադրամում՝ արդյոք ձեր կարգավիճակը գրանցված է։",
+                "65 և ավելի տարեկան, ինչպես նաև հաշմանդամություն ունեցող և մի քանի այլ խմբերի ՀՀ քաղաքացի ռեզիդենտների փոխարեն \
+                 ապահովագրավճարը վճարում է պետությունը։",
+                "65 և ավելի տարեկան, ինչպես նաև հաշմանդամություն ունեցող և մի քանի այլ խմբերի ՀՀ քաղաքացի ռեզիդենտների փոխարեն \
+                 վճարում է պետությունը",
+            ),
+        ] {
+            let html = guide_sample(lang, Guide::Health);
+            let section = piece(&html, "<h2 id=\"who\">", "<h2 id=\"amount\">").unwrap_or_default();
+            let elderly = escape(&fill(t(lang, Key::GuideHealthState), &["65", "65"]));
+            if !section.contains(&format!(
+                "<p>{elderly}</p>\n        <p>{}</p>\n",
+                escape(want)
+            )) {
+                wrong.push(format!(
+                    "{lang:?}: после абзаца о 65 годах нет {want}: {section}"
+                ));
+            }
+            let short = piece(&html, "<p class=\"answer\">", "</p>").unwrap_or_default();
+            if !short.contains(&escape(answer)) {
+                wrong.push(format!("{lang:?}: в ответе нет «{answer}»: {short}"));
+            }
+            let table = guide_sample(lang, Guide::Deadlines);
+            // Одиннадцать взносов 2027 года: за декабрь платят в 2028-м.
+            let rows = table.matches(&format!("{}</td>", escape(who))).count();
+            if rows != 11 {
+                wrong.push(format!(
+                    "{lang:?}: «{who}» в таблице сроков — {rows} раз, а не 11"
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Слова страницы медстраховки о дне уплаты и о 12 месяцах страховки —
+    /// рукой, на трёх языках (решения человека 2026-12-29): платить хотя бы за
+    /// рабочий день до срока (ст. 15, ч. 7), а 12 месяцев у ИП — со ссылкой на
+    /// ст. 46, ч. 12 (начало) и ч. 20.2 («12-ամսյա ժամանակահատված»), а не на
+    /// ст. 12, ч. 6, п. 3: та считает конец от периода уплаты (arlis 235730,
+    /// сверено 2026-12-29).
+    #[test]
+    fn the_health_guide_names_the_working_day_and_the_twelve_months() {
+        let mut wrong = Vec::new();
+        for (lang, wants, old) in [
+            (
+                Lang::Ru,
+                [
+                    "<p>Платите хотя бы за рабочий день до срока: взнос считается уплаченным в день, когда деньги поступили в \
+                     бюджет (ст.\u{a0}15, ч.\u{a0}7). Если есть долг",
+                    "застрахован 12\u{a0}месяцев с 1-го числа месяца после уплаты (ст.\u{a0}46, ч.\u{a0}12 и\u{a0}20.2), но",
+                ],
+                "ст.\u{a0}12, ч.\u{a0}6",
+            ),
+            (
+                Lang::En,
+                [
+                    "<p>Pay at least one working day before the deadline: the premium counts as paid on the day the money \
+                     reaches the budget (Art.\u{a0}15(7)). If there is a debt",
+                    "is insured for 12\u{a0}months from the 1st of the month after paying (Art.\u{a0}46(12) and\u{a0}(20.2)), but",
+                ],
+                "12(6)",
+            ),
+            (
+                Lang::Am,
+                [
+                    "<p>Վճարեք ժամկետից առնվազն մեկ աշխատանքային օր առաջ. ապահովագրավճարը վճարված է համարվում այն օրը, երբ \
+                     գումարը մուտքագրվել է բյուջե (հոդված\u{a0}15, մաս\u{a0}7)։ Եթե կա",
+                    "ապահովագրված է 12\u{a0}ամիս՝ վճարմանը հաջորդող ամսվա 1-ից (հոդված\u{a0}46, մասեր\u{a0}12 և\u{a0}20.2), բայց",
+                ],
+                "հոդված\u{a0}12, մաս\u{a0}6",
+            ),
+        ] {
+            let html = guide_sample(lang, Guide::Health);
+            for want in wants {
+                if !html.contains(want) {
+                    wrong.push(format!("{lang:?}: нет «{want}»"));
+                }
+            }
+            for text in [html.as_str(), t(lang, Key::AnnualHealthAfterYear)] {
+                if text.contains(old) {
+                    wrong.push(format!("{lang:?}: 12 месяцев — со ссылкой на {old}"));
+                }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

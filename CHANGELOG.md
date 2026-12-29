@@ -36,9 +36,19 @@ How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/proces
 - The guide says who pays by the law — an ИП who declared income for 2026, with no threshold — and that the law is silent about an ИП
   without income and one registered in 2027; the yearly screen says it too, and still shows the sum. New in the guide: when a
   premium counts as paid, which debt is paid off first and how money paid by mistake comes back.
+- A premium counts as paid on the day the money reaches the budget (art. 15, part 7), so the advice is to pay at least one working
+  day before the deadline. The reminder of a premium says it, and so do its events in both calendars, the guide and, once under
+  the list, the deadlines screen. Money sent on the last day could have been late, and only the guide said so. The notes of a
+  reminder are now in smaller type, as on the deadlines screen, so that it still fits a phone.
+- The state pays the premium not only from the age of 65: the guide now names the other groups of the law too — a disability, one
+  parent of a child with a disability, and from 2028 a mother of a child under two and one parent of three children or more — and
+  its answer at the top and the table of deadlines say that there are such groups. The yearly screen tells a citizen about the
+  first two under the monthly premium; the sum there does not change, and the words say so.
+- The 12 months of insurance of whoever paid the annual rate for 2026 now stand with the articles that name them: art. 46, parts 12
+  and 20.2.
 - The section about the bill is gone from the guide: the bill is a law now.
 - Tax rules: the record of the monthly premium from 2027 names the new edition of the law ՀՕ-459-Ն (arlis 235730), compared on
-  2026-12-28; this is now the day «the rules were checked against the law» on the site, in the app and in the calendars. The sums, the
+  2026-12-29; this is now the day «the rules were checked against the law» on the site, in the app and in the calendars. The sums, the
   deadlines and the days of the reminders are the same.
 - The home page of the site, «Where your data lives» and the answer on where it is kept: it is the app’s data that does not leave your
   device, not «your data» — the TIN of an order and the e-mail of an account you send to the site yourself.

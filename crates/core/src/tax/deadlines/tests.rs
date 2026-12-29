@@ -1279,6 +1279,45 @@ fn the_first_monthly_premium_says_what_to_do_by_the_day() {
     assert!(wrong.is_empty(), "строки под взносом за январь: {wrong:#?}");
 }
 
+/// Слова о дне уплаты взноса медстраховки (ՀՕ-459-Ն, ст. 15, ч. 7; решение
+/// человека 2026-12-29) — у взноса, годового и месячного, и ни у какого
+/// другого срока; и среди строк под каждым сроком ([`notes`]) их нет: на экране
+/// сроков они стоят один раз под списком.
+#[test]
+fn only_a_premium_says_when_it_counts_as_paid() {
+    let mut wrong = Vec::new();
+    let year = general(day(2026, 1, 1), day(2027, 12, 31));
+    let mut premiums = 0;
+    for deadline in &year {
+        let health = matches!(
+            deadline.kind,
+            Kind::HealthYear(_) | Kind::HealthMonth { .. }
+        );
+        premiums += usize::from(health);
+        for lang in Lang::ALL {
+            let words = premium_early(lang, deadline.kind);
+            if words.is_some() != health {
+                wrong.push(format!("{lang:?} {:?}: {words:?}", deadline.kind));
+            }
+            for today in [None, Some(day(2027, 1, 15)), Some(day(2027, 1, 25))] {
+                let lines = notes(lang, deadline.kind, deadline.by_law, today);
+                if words.is_some_and(|words| lines.iter().any(|line| line.contains(words))) {
+                    wrong.push(format!(
+                        "{lang:?} {:?} {today:?}: под каждым сроком: {lines:#?}",
+                        deadline.kind
+                    ));
+                }
+            }
+        }
+    }
+    // Годовой 2026 года и одиннадцать месячных 2027-го: за декабрь — уже
+    // в 2028-м.
+    if premiums != 12 || year.len() <= premiums {
+        wrong.push(format!("взносов {premiums} из {} сроков", year.len()));
+    }
+    assert!(wrong.is_empty(), "день уплаты взноса: {wrong:#?}");
+}
+
 /// Напоминание о взносе за январь 2027 года — к 20.01.2027, дню
 /// с безопасной стороны: с 13 января, «через 7 дней», — о 20 января; после
 /// него — к самому сроку, 20.02.2027, за неделю, как у всех; между ними —

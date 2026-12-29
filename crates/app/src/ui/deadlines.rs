@@ -166,7 +166,9 @@ fn filing(data: Option<&ProfileData>, kind: Kind) -> Option<Filing> {
 /// уплаты» и почему его нет, без «срок прошёл» и без слов о переносе — день
 /// давно прошёл (`When::Unmarked`, решение человека 2026-12-04). Заявление
 /// года микропредпринимательства — со словами, что поданное отмечают на экране
-/// сроков ([`filing`], задача 139).
+/// сроков ([`filing`], задача 139). У взноса медстраховки — ещё и что платить
+/// надо хотя бы за рабочий день до срока (`deadlines::premium_early`, решение
+/// человека 2026-12-29).
 #[component]
 pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
     let lang = ctx.lang;
@@ -201,9 +203,13 @@ pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
                                     (!calm).then(|| {
                                         deadlines::notes(lang.get(), deadline.kind, by_law, ctx.today)
                                             .into_iter()
-                                            .map(|note| view! { <span>{note}</span> })
+                                            .map(|note| view! { <span class="reminder-note">{note}</span> })
                                             .collect_view()
                                     })
+                                }}
+                                {move || {
+                                    deadlines::premium_early(lang.get(), deadline.kind)
+                                        .map(|note| view! { <span class="reminder-note">{note}</span> })
                                 }}
                                 {todo.map(|key| view! { <span>{tr(lang, key)}</span> })}
                             </a>
@@ -652,6 +658,17 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
             (gaps, overdue, ahead, shorts)
         })
     });
+    // Есть ли в списке взнос медстраховки — его срок: слова о дне его уплаты
+    // стоят под списком один раз (`deadlines::premium_early`).
+    let premium = Memo::new(move |_| {
+        list.with(|list| {
+            let (_, _, ahead, _) = list.as_ref()?;
+            ahead
+                .iter()
+                .map(|(deadline, _, _)| deadline.kind)
+                .find(|kind| matches!(kind, Kind::HealthYear(_) | Kind::HealthMonth { .. }))
+        })
+    });
     view! {
         // У ՍՊԸ — свой перечень: годовых платежей, медстраховки и декларации
         // у организации нет (задача 148, этапы 2–3).
@@ -707,6 +724,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
         })}
         <p class="hint">{tr(lang, Key::DeadlinesShiftRule)}</p>
         <p class="hint">{move || paid::pay_early(lang.get())}</p>
+        {move || premium.get().map(|kind| view! { <p class="hint">{move || deadlines::premium_early(lang.get(), kind)}</p> })}
         <Calendar ctx mine=Signal::derive(move || {
             list.with(|list| {
                 list.as_ref()

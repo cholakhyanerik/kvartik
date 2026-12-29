@@ -437,6 +437,83 @@ fn the_first_monthly_premium_has_its_safe_day() {
     assert!(wrong.is_empty(), "взнос за январь в календаре: {wrong:#?}");
 }
 
+/// Когда взнос медстраховки считается уплаченным (ՀՕ-459-Ն, ст. 15, ч. 7;
+/// решение человека 2026-12-29), говорит каждое событие взноса — месячного
+/// и дня с безопасной стороны, а годового, пока он в календаре, — в обоих
+/// календарях, по разу, и только оно: у налога — слова о едином счёте, у заявлений и декларации — ни тех, ни
+/// других. Слова — рукой, на трёх языках.
+#[test]
+fn a_premium_says_when_it_counts_as_paid() {
+    let mut wrong = Vec::new();
+    for (lang, premium, tax) in [
+        (
+            Lang::Ru,
+            "Взнос медстраховки считается уплаченным в день, когда деньги поступили в бюджет (закон ՀՕ-459-Ն, ст.\u{a0}15, ч.\u{a0}7): платите хотя бы за рабочий день до срока.",
+            "Налог считается заплаченным",
+        ),
+        (
+            Lang::En,
+            "The health insurance premium counts as paid on the day the money reaches the budget (Law ՀՕ-459-Ն, \
+             Art.\u{a0}15(7)): pay at least one working day before the deadline.",
+            "Tax counts as paid",
+        ),
+        (
+            Lang::Am,
+            "Առողջության ապահովագրավճարը վճարված է համարվում այն օրը, երբ գումարը մուտքագրվել է բյուջե (ՀՕ-459-Ն օրենք, հոդված\u{a0}15, մաս\u{a0}7). վճարեք ժամկետից առնվազն մեկ աշխատանքային օր առաջ։",
+            "Հարկը համարվում է վճարված",
+        ),
+    ] {
+        let profile = programmer();
+        let documents: &[Document] = &[];
+        let books = Books {
+            documents,
+            operations: &[],
+            profile: Some(&profile),
+            closings: &[],
+            openings: &[],
+            paid: &[],
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
+            unreadable: 0,
+        };
+        let mine = personal(books, day(2027, 1, 10), lang, APP_URL).expect("сроки есть");
+        for (calendar, text) in [("общий", public(lang)), ("личный", mine)] {
+            let (_, events) = parse(&text);
+            let mut kinds = [0_usize; 3];
+            for event in &events {
+                let uid = event.one("UID");
+                let description = event.text("DESCRIPTION");
+                let health = uid.contains("health-");
+                let taxed = uid.contains("turnover-") || uid.contains("annual-");
+                kinds[usize::from(health) + 2 * usize::from(taxed)] += 1;
+                let times = description.matches(premium).count();
+                if times != usize::from(health) {
+                    wrong.push(format!(
+                        "{lang:?}, {calendar}, {uid}: слов о взносе {times}: {description}"
+                    ));
+                }
+                if description.contains(tax) != taxed {
+                    wrong.push(format!(
+                        "{lang:?}, {calendar}, {uid}: слова о налоге не там: {description}"
+                    ));
+                }
+            }
+            if kinds.contains(&0) {
+                wrong.push(format!(
+                    "{lang:?}, {calendar}: проверять нечего — прочих, взносов и налогов {kinds:?}"
+                ));
+            }
+            for uid in ["health-2027-01@", "health-2027-01-safe@", "health-2027-02@"] {
+                if !events.iter().any(|event| event.one("UID").contains(uid)) {
+                    wrong.push(format!("{lang:?}, {calendar}: нет события {uid}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "день уплаты взноса: {wrong:#?}");
+}
+
 /// Гражданин 1990 года рождения, ИП с 2022 года, программист по списку
 /// 142-Ն (1 %).
 fn programmer() -> ProfileData {

@@ -493,7 +493,7 @@ pub fn notes(lang: Lang, kind: Kind, by_law: Date, today: Option<Date>) -> Vec<S
 
 /// Строка под первым взносом помесячной медстраховки ([`safe`]) для того,
 /// кто заплатил годовую ставку прошлого года: застрахован он 12 месяцев
-/// с месяца после оплаты (ՀՕ-459-Ն, ст. 46, ч. 12), но исключения из
+/// с месяца после оплаты (ՀՕ-459-Ն, ст. 46, ч. 12 и 20.2), но исключения из
 /// помесячного взноса закон для него не называет (ст. 45, ч. 1, п. 6), а нужен
 /// ли взнос за уже оплаченный месяц, прямо не говорит, — уточнить
 /// у бухгалтера. Знать,
@@ -509,6 +509,32 @@ pub fn safe_annual(lang: Lang, kind: Kind) -> Option<String> {
     let rule = rules::for_year(rules::armenia().health_insurance(), before)?;
     matches!(rule.by, HealthBy::Year { .. })
         .then(|| fill(t(lang, Key::DeadlineSafeAnnual), &[&before.to_string()]))
+}
+
+/// Когда взнос медстраховки считается уплаченным и что платить надо хотя бы за
+/// рабочий день до срока — у срока `kind`, к которому платят взнос; `None` —
+/// у остальных. Уплаченное учитывают днём поступления в бюджет (ՀՕ-459-Ն,
+/// ст. 15, ч. 7 — и в редакции 2026 года, arlis 230432, и в ՀՕ-500-Ն, arlis
+/// 235730; сверено 2026-12-29), и ушедшее в сам день срока может опоздать. У
+/// налога норма и слова свои (`paid::pay_early`). Говорят это напоминание,
+/// оба календаря — у каждого взноса — и экран сроков — один раз под списком,
+/// а не под каждым сроком: поэтому строки нет среди [`notes`] (решение
+/// человека 2026-12-29).
+pub fn premium_early(lang: Lang, kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::HealthYear(_) | Kind::HealthMonth { .. } => {
+            Some(t(lang, Key::DeadlinesPayPremiumEarly))
+        }
+        Kind::Turnover(_)
+        | Kind::Application(_)
+        | Kind::MicroApplication(_)
+        | Kind::MicroReport(_)
+        | Kind::ProfitReturn { .. }
+        | Kind::Annual(_)
+        | Kind::MicroAnnual(_)
+        | Kind::Payroll { .. }
+        | Kind::Declaration(_) => None,
+    }
 }
 
 /// Строка под списком сроков, в котором есть первый взнос помесячной

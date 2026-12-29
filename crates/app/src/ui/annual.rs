@@ -654,6 +654,9 @@ enum Note {
     /// (ՀՕ-459-Ն, ст. 45, ч. 1, п. 6) — год до начала записи правил, а не до
     /// года экрана.
     HealthMonthLaw(u16),
+    /// Гражданину: за кого ещё из ИП платит государство, а сумма этого не
+    /// учитывает (`Key::AnnualHealthOtherGroups`; KV-191).
+    HealthOtherGroups,
     /// Годовая ставка заплачена за `before`, а экран — о помесячном `year`.
     HealthAfterYear {
         before: u16,
@@ -773,6 +776,7 @@ impl Note {
                 t(lang, Key::AnnualHealthAfterYear),
                 &[&before.to_string(), &year.to_string()],
             ),
+            Self::HealthOtherGroups => t(lang, Key::AnnualHealthOtherGroups).to_owned(),
             Self::HealthEmployed => t(lang, Key::AnnualHealthEmployed).to_owned(),
             Self::HealthStateless => t(lang, Key::AnnualHealthStateless).to_owned(),
             Self::HealthBelow { year, income, over } => fill(
@@ -1160,6 +1164,11 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
             let rule = rules::for_year(rules::armenia().health_insurance(), year);
             let income = rule.map_or(previous, |rule| rule.starts.year().saturating_sub(1));
             let mut notes = vec![Note::HealthMonthLaw(income)];
+            // Группы ст. 11, ч. 2, п. 3 и 8 — только граждане-резиденты:
+            // иностранцу со статусом этих слов нет.
+            if residency == Some(Residency::Citizen) {
+                notes.push(Note::HealthOtherGroups);
+            }
             if let (Some(resumed), Some(rule)) = (after, rule) {
                 notes.push(Note::HealthResumedMonthly {
                     stopped: rule.starts,

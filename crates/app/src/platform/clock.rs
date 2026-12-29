@@ -30,5 +30,22 @@ pub fn local_date(at: Timestamp) -> Option<Date> {
 
 /// Сегодня — по календарю устройства.
 pub fn today() -> Option<Date> {
+    #[cfg(all(test, target_arch = "wasm32"))]
+    if let Some(day) = PRETENDED.get() {
+        return Some(day);
+    }
     local_date(now())
+}
+
+#[cfg(all(test, target_arch = "wasm32"))]
+thread_local! {
+    static PRETENDED: std::cell::Cell<Option<Date>> = const { std::cell::Cell::new(None) };
+}
+
+/// Как будто сегодня день `day` — браузерным тестам: напоминание о взносе
+/// медстраховки бывает неделю в месяц, и без этого тест проверял бы его только
+/// в эти дни. `None` — снова день устройства. Момент ([`now`]) прежний.
+#[cfg(all(test, target_arch = "wasm32"))]
+pub(crate) fn pretend_today(day: Option<Date>) {
+    PRETENDED.set(day);
 }

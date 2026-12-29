@@ -35,9 +35,9 @@ description: "Guides of the site: deadlines, health insurance, filing, paying, t
   (`monthly_health`): ответ, оглавление по якорям (`#who`, `#amount`,
   `#before`, `#stopped` — навсегда), взносы года по месяцам,
   прошлый год — по записи с `HealthBy::Year`. Сверка закона 2026-11-26
-  (law-researcher и вручную по arlis 230432) задала слова: государство
-  платит только за гражданина-резидента от 65 лет (ст. 11, ч. 2, п. 2),
-  иностранец с видом на жительство — сам; ст. 14, ч. 4 называет «до 20-го
+  (law-researcher и вручную по arlis 230432) задала слова: за
+  гражданина-резидента от 65 лет платит государство (ст. 11, ч. 2, п. 2),
+  иностранец с видом на жительство — сам (другие группы — ниже); ст. 14, ч. 4 называет «до 20-го
   каждого месяца после месяца, в котором ИП стал плательщиком», и «за
   месяц — до 20-го следующего» — прочтение программы, сказанное под ответом
   и под таблицей сроков (`Key::GuideHealthReading`), а «до 20-го» в ч. 4 —
@@ -55,7 +55,20 @@ description: "Guides of the site: deadlines, health insurance, filing, paying, t
   The answer names who pays by the law — an ИП who declared income for 2026
   (45(1)(6) «բ», no threshold); about one without income and one registered in
   2027 the law is silent, and the page says so (`Key::GuideHealthNoIncome`), while
-  the app still counts the sum for them. Перенос уплаты ՊԵԿ не
+  the app still counts the sum for them. **Whom the state pays for** (KV-191, the
+  owner's decision of 2026-12-29, the law read twice that day): not only from the age of
+  65. A citizen and resident of the groups 11(2)(3)–(5) and (8)–(10) — since 2026
+  (45(1)(2)), of (6) and (7) — from 2028 (45(1)(7) «ա»); an ИП who is in such a group too
+  gets the more favourable terms (11(3)), stops being a payer (12(4)), the state pays
+  (14(2)), money paid comes back from the Fund (46(16)). The paragraph after the one about
+  65 (`GuideHealthStateOthers`), the answer and the column «Кто»
+  (`GuideWhoHealth`) say it in words; nobody is asked and no sum changes. Not a plain
+  «does not pay»: the status starts with the entry in the register of the Fund, for a
+  parent — on their application (12(1)(2)), so the paragraph ends with «записан ли ваш
+  статус, уточните в Фонде». 46(9) and 9.1, where such people pay first, are about
+  employees. The paragraph names items 3–10: part 2 also has 11–15, employees and people who
+  rent out a flat, and the state does not pay for those. Test `landing::the_health_guide_names_the_other_groups_the_state_pays_for`.
+  Перенос уплаты ՊԵԿ не
   подтверждал, а ответ цитируют без слов под ним — перенесённый день
   сроком в нём не назван. Январская строка
   обеих таблиц взносов — в согласии с ответом (с 0.0.208, правка человека
@@ -80,9 +93,13 @@ description: "Guides of the site: deadlines, health insurance, filing, paying, t
   (`GuideHealthAfterYear`, как `AnnualHealthAfterYear`), у нового ИП года
   годовой ставки (`GuideHealthNewIe`, как `AnnualHealthNewIe`), у
   приостановки (`AnnualHealthStoppedInForce`): страница не шире программы.
-  Under the list of premiums: a premium counts as paid on the day it reaches the
-  budget, an older debt is paid off first, a payment nobody owed comes back on an
-  application (`GuideHealthPayment`, art. 15(7), 15(8), 14(12)). The section about
+  Under the list of premiums: pay at least one working day before the deadline, because a
+  premium counts as paid on the day it reaches the budget (the words of 2026-12-29; «за
+  день» would be a Sunday for 20.09.2027 and 20.12.2027), an older debt is paid off first,
+  a payment nobody owed comes back on an application (`GuideHealthPayment`, art. 15(7),
+  15(8), 14(12)). The 12 months of insurance of whoever paid the annual rate stand with
+  art. 46(12) and 46(20.2), not with 12(6)(3), which counts the end from the period paid for
+  (test `landing::the_health_guide_names_the_working_day_and_the_twelve_months`). The section about
   the bill and its anchor `#bill` are gone since 0.0.311: the law is adopted (test
   `landing::no_page_calls_the_health_law_a_bill`). A bill is not a rule: when a page
   has to name one, its number and day stand in the text, and the paragraph goes when

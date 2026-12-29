@@ -4494,6 +4494,13 @@ ul.deadlines {
   text-decoration: none;
 }
 
+/* Пояснения под сроком — мельче дела, как в списке экрана сроков: у взноса
+   медстраховки их три, и по-армянски напоминание было бы выше экрана
+   телефона (KV-191). */
+.reminder-note {
+  font-size: var(--font-size-sm);
+}
+
 .annual-line dd {
   font-variant-numeric: tabular-nums;
 }

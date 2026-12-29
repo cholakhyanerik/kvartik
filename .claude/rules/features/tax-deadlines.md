@@ -92,6 +92,15 @@ description: "Annual payments (profit tax, social payment, stamp duty, health in
   в день зачисления на единый счёт и совет «платите хотя бы за рабочий день
   до срока и днём, до 17:00» (с 0.0.267, решение человека 2026-12-11; час —
   `tax::paid::PAY_BEFORE`, слова — `tax::paid::pay_early`).
+  A premium of health insurance has a rule and a line of its own (since 0.0.311, KV-191, the
+  owner's decision of 2026-12-29; `deadlines::premium_early`): it counts as paid on the day the
+  money reaches the budget (ՀՕ-459-Ն, art. 15(7)), so «платите хотя бы за рабочий день до
+  срока», without the hour of the cabinet. It stands in the reminder of the premium, in every
+  event of a premium of both calendars, the one of 20.01.2027 too, and once under the list of
+  the deadlines screen, right after the line about the tax and only when the list has a
+  premium — never under each deadline, so it is not among `deadlines::notes`. The reminder of the
+  first premium then has three notes: they are in small type (`.reminder-note`), or in Armenian it
+  would be taller than the phone's screen (752 px of 780 at a width of 360; 578 with it).
   Взнос медстраховки за январь 2027 года — первый помесячный (с 0.0.209,
   решения человека 2026-11-26: сайт, программа и календарь говорят одно;
   `deadlines::safe`): срок — день по прочтению программы, 20.02.2027, без
@@ -126,6 +135,11 @@ description: "Annual payments (profit tax, social payment, stamp duty, health in
   2026 (45(1)(6) «բ»); about an ИП without it and about one registered later it is silent, so the
   yearly screen says that the sum is there in case they pay (`AnnualHealthMonthLaw`; the year is
   `rule.starts` minus one, not the year of the screen). No new question in the profile.
+  The same goes for a citizen with a disability and for one parent of a child with a disability,
+  for whom the state pays by the law (11(2)(3) and (8), 11(3); KV-191, the owner's decision of
+  2026-12-29): the sum stays, and a line under it says that it does not take this into account
+  (`AnnualHealthOtherGroups`) — only when the profile says «citizen»: a foreigner is not in these
+  groups. More about the groups: `site-guides.md`.
 - **Сроки в календаре** (с 0.0.54, `tax::calendar`): на экране сроков —
   личный файл `.ics` с несделанными сроками на год вперёд и суммами на
   день выгрузки (налог кончившегося квартала, годовые платежи,

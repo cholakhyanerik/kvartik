@@ -200,7 +200,8 @@ fn uid(kind: Kind) -> String {
 /// Платят ли к сроку налог: к нему — слова о дне зачисления на единый счёт
 /// (НК, ст. 18, ч. 4). Взнос медстраховки — не налог: он платится не на единый
 /// счёт, а день поступления в бюджет считает своя норма (ՀՕ-459-Ն, ст. 15,
-/// ч. 7; сверено 2026-12-28), — у его события этих слов нет.
+/// ч. 7; сверено 2026-12-28), — у его события этих слов нет, а есть свои
+/// (`deadlines::premium_early`).
 const fn tax_payment(kind: Kind) -> bool {
     match kind {
         Kind::Turnover(_) | Kind::Annual(_) | Kind::Payroll { .. } => true,
@@ -218,7 +219,8 @@ const fn tax_payment(kind: Kind) -> bool {
 }
 
 /// Слова о сроке, общие для обоих календарей: кому декларация, с какого
-/// дня перенесён срок и когда налог считается заплаченным.
+/// дня перенесён срок и когда налог или взнос медстраховки считается
+/// заплаченным.
 fn common_lines(lang: Lang, deadline: Deadline, lines: &mut Vec<String>) {
     if matches!(deadline.kind, Kind::Declaration(_)) {
         lines.push(t(lang, Key::DeadlinesDeclarationAbout).to_owned());
@@ -229,6 +231,7 @@ fn common_lines(lang: Lang, deadline: Deadline, lines: &mut Vec<String>) {
     if tax_payment(deadline.kind) {
         lines.push(paid::pay_early(lang));
     }
+    lines.extend(deadlines::premium_early(lang, deadline.kind).map(str::to_owned));
 }
 
 /// Описание события общего календаря: кого срок касается не всех — слова
@@ -468,6 +471,9 @@ fn safe_event(
         &[&day, &i18n::date(lang, deadline.by_law), &day],
     )];
     lines.extend(deadlines::safe_annual(lang, deadline.kind));
+    // И у этого дня: заплаченное в сам день 20 января поступит в бюджет, может
+    // быть, позже (решение человека 2026-12-29).
+    lines.extend(deadlines::premium_early(lang, deadline.kind).map(str::to_owned));
     link(&mut lines);
     Some(Event {
         uid: format!("{prefix}{}-safe@kvartik.com", uid(deadline.kind)),
