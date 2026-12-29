@@ -84,13 +84,16 @@ The new version and every change of README.md and of the rules get their own lin
 
 ## 4. The board (rule 5)
 
-- Delete the finished card, and its notes in `docs/tasks/` when no other card needs them; name the deletion in the report.
-- Go through *Waiting*: did a card wait for this task, or for something it brought (code, an answer, a decision of the
-  owner on the way)? Take that off: the card moves to *To do* when nothing else holds it, or keeps the rest of what it
+- Compare the work with *To do* and *Done when* of the epic, line by line: an epic is closed whole. Something is left — finish it
+  now; only what nobody could do in this session (a person, an answer, a day) moves, with its reason, into the epic that waits for it.
+- Delete the finished epic, and its notes in `docs/tasks/` when no other epic needs them; name the deletion in the report.
+- Go through *Waiting* and *Calendar*: did an epic wait for this task, or for something it brought (code, an answer, a decision of the
+  owner on the way)? Take that off: the epic moves to *To do* when nothing else holds it, or keeps the rest of what it
   waits for. Name what became free.
-- Correct facts in the neighbouring cards: moved lines, a point of the code that is gone. The meaning and the fate of a
-  card the owner ordered are not yours to change.
-- New work found on the way — a new small card in its place by importance. A bug found on the way is not a card: it is
+- Correct facts in the neighbouring epics: moved lines, a point of the code that is gone. The meaning and the fate of an
+  epic the owner ordered are not yours to change.
+- New work found on the way — a line in the epic it belongs to; a new epic only for a new large part of the project. A bug found
+  on the way does not go on the board: it is
   fixed right after this task, in the same session (rule 6).
 
 ## 5. CHANGELOG.md (rule 7)
@@ -182,7 +185,7 @@ In the language the owner wrote in:
 - what is done, and what of it the owner will see;
 - the checks: what passed, what failed — plainly, with the output;
 - the new version; changes of README.md and of the rules, each on its own line;
-- the board: the deleted card, new cards, what became free; bugs found and fixed;
+- the board: the deleted epic, what was added to the others, what became free; bugs found and fixed;
 - decisions you took yourself, with the reason (rule 12);
 - what to look at: shots in `target/look/task-<id>/`, a list for iPhone and Safari;
 - how CI ended;

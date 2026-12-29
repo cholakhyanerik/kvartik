@@ -68,7 +68,7 @@ All ten checks in order: skill `finish-task`. Never edit sources with text comma
    installed `rustc`. They differ — raise it and adapt the code; do not silence warnings with `allow`.
    *Why:* the project is checked by the compiler that builds it. → `process/deps.md`, skill `update-deps`
 2. **Dependencies first.** Work starts with `cargo outdated --workspace` and `trunk --version` (skill `start-task`); there are
-   updates — update and adapt the code, do not roll back. During a release freeze the update becomes the first card after it.
+   updates — update and adapt the code, do not roll back. During a release freeze the update goes into the first epic after it.
    *Why:* small updates are cheap; late ones break things and leave holes open.
 3. **Optimised code, always**: no needless work, bytes or waiting. Goals of a release build on a mid-range phone: first visit
    3 s, repeat visit 1 s, response in the same frame, PDF 1 s, idle — zero work. Anything new in the main wasm comes with
@@ -78,10 +78,12 @@ All ten checks in order: skill `finish-task`. Never edit sources with text comma
    with `#[serde(default)]`, renaming only by a migration with a sample of the old backup; a backup newer than the app is
    refused; `match` on domain enums without `_`. A fix comes with a test that was seen red. All ten checks are green.
    *Why:* the data exist only on the person's device, and nobody can restore a lost record. → `process/compat.md`, `process/checks.md`
-5. **[TASKS.md](TASKS.md) is the board**, like Jira or Trello, with cards as small as possible. Every session: update and improve
-   the cards, add new work, delete what is done. Long notes of a card: `docs/tasks/`.
-   *Why:* any session, of either agent, continues where the last one stopped. → `process/registry.md`
-6. **A bug found is fixed in the same session**, never filed as a card; new ideas and improvements go to the board. Only a bug
+5. **[TASKS.md](TASKS.md) is the board of epics**, like Jira or Trello; there is none — create it. One epic is one large finished part
+   of the project with everything that belongs to it: the goal, what to do, what counts as done. It is not many small cards, and it
+   fits one session. **A session takes one epic and does it whole**, from start to end, never half. A new project starts with the epics
+   that lead to 1.0. Every session: update and improve the epics, delete what is done. Long notes: `docs/tasks/`. In the other rules «task»
+   means an epic. *Why:* any session, of either agent, starts from a clear goal and leaves a finished part behind. → `process/registry.md`
+6. **A bug found is fixed in the same session**, never filed on the board; new ideas and improvements go to the board. Only a bug
    that cannot be fixed without the owner's decision is written there, as `bug`.
    *Why:* the fix is cheapest while the code is in hand; filed bugs reach people.
 7. **After every task: CHANGELOG.md, version, README.md, and these rules or the matching file of `.claude/rules/` — always in
