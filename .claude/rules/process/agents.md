@@ -66,7 +66,7 @@ that is asked for again becomes an agent — in `.claude/`, where both tools rea
 **Every command a task needs is run without asking**: `cargo build`, `clippy`, `test`, `outdated`, `update`,
 `upgrade`, `trunk build`, `trunk serve` for a look, a PDF, `git status`, `git diff`, reading and editing project files.
 Permission for the **next step** of the same task is not asked either: rules 2, 4 and 7 already say what follows the
-code. Something is unclear — take the most reasonable option, write down in short which one and why (in the card, the
+code. Something is unclear — take the most reasonable option, write down in short which one and why (in the epic, the
 commit or the report), and go on: a question stops the work until it is answered, while a written decision is read in
 the report and undone when the owner disagrees (the owner's decision, 2026-11-14).
 
@@ -74,7 +74,7 @@ What this does **not** cancel:
 
 - **The report**: what is done, what broke, which decisions the agent took, what went to the board and into the rules,
   what to look at. A failed test is named plainly.
-- **Decisions kept for the owner**: whether a line of the plan is closed (rule 7), the fate of a card the owner ordered
+- **Decisions kept for the owner**: whether a line of the plan is closed (rule 7), the fate of an epic the owner ordered
   (rule 5), **the reading of tax law** and texts with legal weight (the disclaimer, licence terms, privacy policy),
   prices and tariffs, any new request to an outside address. They are proposed, not taken silently — and they do not
   stop the work: the agent does the rest, takes the option that does not make the decision, and puts the proposal with
