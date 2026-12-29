@@ -1,6 +1,22 @@
 {
   "notes": [
     {
+      "version": "0.0.312",
+      "date": "2026-12-29",
+      "hy": [
+        "Ժամկետների էկրանին և ձեր օրացույցի ֆայլում «մեկ տարի առաջ» սխալ բառերի փոխարեն հիմա գրված է «առաջիկա մեկ տարվա»։ Հաշիվները, հարկը և ժամկետները նույնն են, իսկ «Ծրագրի մասին» էկրանին աղբյուրների ցանկում ավելացել է ՊԵԿ-ի 26.12.2026-ի պատասխանը։",
+        "Այս տարբերակով արված պահուստային պատճենը նախորդ տարբերակները չեն բացի և կասեն ինչու, իսկ նախորդ պատճենները բացվում են, ինչպես առաջ։ Եթե ունեք մի քանի սարք, թարմացրեք ծրագիրը բոլորում։"
+      ],
+      "ru": [
+        "На армянском экран сроков и файл вашего календаря говорили «год назад» вместо «на год вперёд» — исправлено. Счета, налог и сроки прежние, а на экране «О программе» в списке источников появился ответ ՊԵԿ от 26.12.2026.",
+        "Резервную копию, сделанную этой версией, прежние версии не откроют и скажут почему, а прежние копии открываются, как раньше. Если устройств несколько, обновите программу на всех."
+      ],
+      "en": [
+        "In Armenian, the Deadlines screen and your calendar file said “a year ago” instead of “for the year ahead”: fixed. Invoices, tax and deadlines are the same, and the sources on the About screen now include the SRC’s reply of 26.12.2026.",
+        "Earlier versions won’t open a backup made by this one and will say why, while earlier backups open as before. If you have several devices, update the app on all of them."
+      ]
+    },
+    {
       "version": "0.0.311",
       "date": "2026-12-24",
       "hy": [
@@ -269,19 +285,6 @@
       ],
       "en": [
         "This version changes the kvartik.com site: the home page says who Kvartik is for, has “Get a free month” and an example quarter in numbers, the calculator shows annual payments under “Show”, prices include the free month, “Buy” has numbered steps, and the guides have “In short” and “Next”. Nothing has changed in the app."
-      ]
-    },
-    {
-      "version": "0.0.292",
-      "date": "2026-12-15",
-      "hy": [
-        "Եթե ծրագրի տվյալները չեն կարդացվել, ընտրացանկի որոնումը դա ասում է բառերով, ոչ թե անվերջ «Բեռնվում է…»։"
-      ],
-      "ru": [
-        "Поиск в меню, если данные программы не прочитались, говорит это словами, а не «Загрузка…» без конца."
-      ],
-      "en": [
-        "If the app's data could not be read, the menu search now says so in words instead of showing “Loading…” forever."
       ]
     }
   ]

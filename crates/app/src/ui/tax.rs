@@ -42,7 +42,7 @@ use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::release;
 use kvartik_core::tax::annual::{self, Annual};
 use kvartik_core::tax::closing::Closing;
-use kvartik_core::tax::deadlines::{self, Kind, Reminder, When};
+use kvartik_core::tax::deadlines::{self, AfterRelated, Kind, Reminder, When};
 use kvartik_core::tax::opening::{self, Opening};
 use kvartik_core::tax::paid::{Paid, PaidError, Payment};
 use kvartik_core::tax::report;
@@ -1537,8 +1537,8 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
             }
         })}
         // Первый год без связи ՍՊԸ (`Related::freed_in`, задача 148, этап 5а):
-        // налог с оборота — только по заявлению до 20 февраля, и программа
-        // его не видит.
+        // налог с оборота — только по заявлению до 20 февраля. Подано ли оно
+        // и в срок ли, говорит день, отмеченный на экране сроков (KV-148).
         {move || {
             // В году микропредпринимательства налога с оборота программа не
             // считает, и слов о нём нет (ревью налога этапа 5а).
@@ -1546,15 +1546,29 @@ fn TaxBody(ctx: Ctx, router: Router) -> impl IntoView {
                 return None;
             }
             let year = quarter.get().year();
-            let until = sources.profiles.with(|profile| {
-                profile
-                    .filter(|data| data.form.is_company())
-                    .and_then(|data| data.related)
-                    .filter(|related| related.freed_in(year))
-                    .and_then(Related::until)
+            let (until, filed) = sources.profiles.with(|profile| {
+                let data = profile?;
+                let filed = deadlines::after_related(data, year)?;
+                let filed = match filed {
+                    AfterRelated::Unmarked => None,
+                    AfterRelated::OnTime(day) => Some(day),
+                    // Год без налога с оборота — своим предупреждением вместо
+                    // расчёта (`Leaving::LateAfterRelated`).
+                    AfterRelated::Late { .. } => return None,
+                };
+                Some((data.related.and_then(Related::until)?, filed))
             })?;
             Some(view! {
-                <p class="hint">{move || fill(t(lang.get(), Key::TaxAfterRelated), &[&i18n::date(lang.get(), until)])}</p>
+                <p class="hint">{move || {
+                    let lang = lang.get();
+                    let until = i18n::date(lang, until);
+                    match filed {
+                        None => fill(t(lang, Key::TaxAfterRelated), &[&until]),
+                        Some(day) => {
+                            fill(t(lang, Key::TaxAfterRelatedFiled), &[&until, &i18n::date(lang, day)])
+                        }
+                    }
+                }}</p>
             })
         }}
         <OpeningEntry ctx quarter tax />
@@ -2575,6 +2589,17 @@ impl Alert {
                         ),
                         None => fill(t(lang, Key::TaxLeftRelated), &[&i18n::date(lang, *since)]),
                     },
+                    // Заявление на первый год без связи подано позже срока
+                    // (KV-148): уход — с 1 января этого года.
+                    Leaving::LateAfterRelated { until, filed, due } => fill(
+                        t(lang, Key::TaxAfterRelatedLate),
+                        &[
+                            &i18n::date(lang, *until),
+                            &from.year().to_string(),
+                            &i18n::date(lang, *filed),
+                            &i18n::date(lang, *due),
+                        ],
+                    ),
                 }
             }
             Self::Unrated(rows) => fill(t(lang, Key::TaxUnrated), &[&count(*rows)]),

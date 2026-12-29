@@ -4057,5 +4057,29 @@ fn a_link_that_ended_closes_only_its_years() {
     if freed.regime != Regime::Turnover || !new_year.freed_in(2027) {
         wrong.push(format!("конец связи 1 января: {:?}", freed.regime));
     }
+    // Заявление на 2027 год отмечено поданным: 22 февраля — срок с переносом,
+    // и год обычный; 23-го — поздно, и с 1 января — НДС: налога нет, к
+    // бухгалтеру (НК, ст. 254, ч. 1, п. 1; ст. 59, ч. 1, п. 1; KV-148).
+    let filed = |on: u8| {
+        let mut data = llc(Some(short));
+        data.turnover_after_related.insert(2027, day(2027, 2, on));
+        tax(Some(&data), &rows, &[], quarter(2027, 1))
+    };
+    let on_time = filed(22);
+    if on_time.regime != Regime::Turnover || on_time.known() != Some(10_000) {
+        wrong.push(format!("подано в срок: {:?}", on_time.regime));
+    }
+    let late = filed(23);
+    let left = Regime::Left {
+        from: day(2027, 1, 1),
+        why: Leaving::LateAfterRelated {
+            until: day(2026, 6, 1),
+            filed: day(2027, 2, 23),
+            due: day(2027, 2, 22),
+        },
+    };
+    if late.regime != left || !late.lines.is_empty() {
+        wrong.push(format!("подано поздно: {:?} {:?}", late.regime, late.lines));
+    }
     assert!(wrong.is_empty(), "связь, которая кончилась: {wrong:#?}");
 }

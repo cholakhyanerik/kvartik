@@ -224,6 +224,7 @@ impl Profiles {
             }
             Filing::Micro(year) => Some((&mut data.micro_applied, year)),
             Filing::AfterMicro(year) => Some((&mut data.turnover_after_micro, year)),
+            Filing::AfterRelated(year) => Some((&mut data.turnover_after_related, year)),
         };
         if let Some((days, year)) = days {
             match day {
@@ -267,6 +268,9 @@ pub(super) enum Filing {
     /// О налоге с оборота после ухода с микропредпринимательства в году
     /// (`ProfileData::turnover_after_micro`).
     AfterMicro(u16),
+    /// О налоге с оборота на первый год без связи у ՍՊԸ
+    /// (`ProfileData::turnover_after_related`, KV-148).
+    AfterRelated(u16),
 }
 
 /// Профиль, с которым работает окно, и его логотип — одним чтением.
@@ -1245,6 +1249,7 @@ impl Form {
             form: legal,
             micro_applied: BTreeMap::new(),
             turnover_after_micro: BTreeMap::new(),
+            turnover_after_related: BTreeMap::new(),
             director,
             related,
             person: Person {
@@ -2296,6 +2301,7 @@ fn CompanyFields(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> imp
                         {tr(lang, Key::RelatedSince)}
                         <input type="date" bind:value=form.related_since />
                     </label>
+                    <p class="hint">{tr(lang, Key::RelatedSinceHint)}</p>
                 </Show>
                 // Сохранена связь, которая кончилась, а выбран «да»: не
                 // запрет, а слова, что ответ откроет прошлые закрытые годы

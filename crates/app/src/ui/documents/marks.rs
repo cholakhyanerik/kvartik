@@ -511,6 +511,7 @@ pub(super) fn SettlementFile(ctx: Ctx, document: Document) -> impl IntoView {
             Some(AccDocError::Closed) => Key::SettleFileClosed,
             Some(AccDocError::RelatedUnknown) => Key::SettleFileRelatedUnknown,
             Some(AccDocError::Related) => Key::SettleFileRelated,
+            Some(AccDocError::LateApplication) => Key::SettleFileLateApplication,
             Some(AccDocError::NoRate) => Key::SettleFileRate,
             Some(AccDocError::OldRate) => Key::SettleFileOld,
             Some(

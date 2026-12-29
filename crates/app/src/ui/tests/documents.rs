@@ -1258,18 +1258,16 @@ async fn documents_are_found_opened_and_marked_paid() {
         Some(open) => open.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("нет строки первого счёта".to_owned()),
     }
-    sleep(200).await;
+    // Адрес приходит событием, а карточка — следом за ним: ждём её, а не
+    // времени — под нагрузкой 200 мс не хватало (Firefox, 2026-12-29).
+    if !wait_selector(&host, ".docs.opened .docs-detail").await
+        || !wait_until(|| button(&host, &[t(lang, Key::DocMarkPaid)]).is_some()).await
+    {
+        wrong.push("карточка не открылась".to_owned());
+    }
     let address = crate::platform::hash();
     if address != format!("#/documents/{}", first.id()) {
         wrong.push(format!("адрес карточки — {address}"));
-    }
-    if host
-        .query_selector(".docs.opened .docs-detail")
-        .ok()
-        .flatten()
-        .is_none()
-    {
-        wrong.push("карточка не открылась".to_owned());
     }
     match button(&host, &[t(lang, Key::DocMarkPaid)]) {
         Some(paid) => paid.click(),
@@ -1318,14 +1316,12 @@ async fn documents_are_found_opened_and_marked_paid() {
             None => wrong.push(format!("нет поля {label:?}")),
         }
     }
-    sleep(100).await;
     let ten = i18n::money(lang, Money::new(1_000, Currency::Usd));
-    let said = host.text_content().unwrap_or_default();
     for doubt in [
         fill(t(lang, Key::PaymentOver), &[&ten]),
         t(lang, Key::PaymentAhead).to_owned(),
     ] {
-        if !said.contains(&doubt) {
+        if !wait_for(&host, &doubt).await {
             wrong.push(format!("форма оплаты не сказала «{doubt}»"));
         }
     }
@@ -1341,10 +1337,11 @@ async fn documents_are_found_opened_and_marked_paid() {
         Some(back) => back.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("у карточки нет «назад»".to_owned()),
     }
-    sleep(200).await;
-    if crate::platform::hash() != "#/documents"
-        || host.query_selector(".docs.opened").ok().flatten().is_some()
-    {
+    let back_to_list = || {
+        crate::platform::hash() == "#/documents"
+            && host.query_selector(".docs.opened").ok().flatten().is_none()
+    };
+    if !wait_until(back_to_list).await {
         wrong.push(format!(
             "«назад» не вернул к списку: {}",
             crate::platform::hash()
@@ -1707,7 +1704,6 @@ impl Drop for FontServer {
     }
 }
 
-/// Подождать элемент по селектору; `false` — не дождались за пять секунд.
 /// Подождать, пока `ready` не станет правдой; `false` — не дождались за пять
 /// секунд. Для состояния, которое приходит событием своей задачей, — карточки
 /// по адресу после сообщения (Правило 2: тест ждёт состояния, а не времени).
@@ -1721,6 +1717,7 @@ pub(super) async fn wait_until(ready: impl Fn() -> bool) -> bool {
     false
 }
 
+/// Подождать элемент по селектору; `false` — не дождались за пять секунд.
 pub(super) async fn wait_selector(host: &HtmlElement, selector: &str) -> bool {
     for _ in 0..100 {
         if host.query_selector(selector).ok().flatten().is_some() {
@@ -1867,7 +1864,7 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
 
     // Черновик: строка списка открывает форму, а в ней — «Как будет выглядеть».
     crate::platform::set_hash("#/documents");
-    sleep(200).await;
+    wait_selector(&host, "a.entry[href=\"#/documents\"]").await;
     match host
         .query_selector("a.entry[href=\"#/documents\"]")
         .ok()
@@ -1876,7 +1873,7 @@ async fn issued_document_gives_a_pdf_and_a_draft_a_preview() {
         Some(entry) => entry.unchecked_into::<HtmlElement>().click(),
         None => wrong.push("в списке нет черновика".to_owned()),
     }
-    sleep(200).await;
+    wait_until(|| button(&host, &[t(lang, Key::DocPreview)]).is_some()).await;
     match button(&host, &[t(lang, Key::DocPreview)]) {
         Some(preview) => preview.click(),
         None => wrong.push("в форме черновика нет «Как будет выглядеть»".to_owned()),
@@ -2908,7 +2905,12 @@ async fn the_income_row_is_set_in_the_card_and_kept_by_the_act() {
     }
     sleep(50).await;
     chosen("", &mut wrong);
-    sleep(200).await;
+    for _ in 0..100 {
+        if saved_kind().await.0.is_none() {
+            break;
+        }
+        sleep(50).await;
+    }
     if saved_kind().await.0.is_some() {
         wrong.push("«по коду» не вернулось".to_owned());
     }
@@ -3340,24 +3342,29 @@ async fn settlement_documents_are_marked_and_listed() {
         wrong.push("после отметки в карточке ссылка «Как выписать расчётный документ»".to_owned());
     }
 
+    // Экран и список меняются событием адреса: ждём их, а не времени —
+    // под нагрузкой 200 мс не хватало (Chrome, 2026-12-29).
     crate::platform::set_hash("#/documents");
-    sleep(200).await;
-    let rows = listed_rows(&host);
-    if rows.len() != 1 || !rows[0].contains(&ahead_chip) {
+    let one_left = || {
+        let rows = listed_rows(&host);
+        rows.len() == 1 && rows[0].contains(&ahead_chip)
+    };
+    if !wait_until(one_left).await {
+        let rows = listed_rows(&host);
         wrong.push(format!("после отметки в списке без отметки: {rows:?}"));
     }
     match button(&host, &[t(lang, Key::SettleShowAll)]) {
         Some(all) => all.click(),
         None => wrong.push("нет «Показать все»".to_owned()),
     }
-    sleep(100).await;
-    if listed_rows(&host).len() != 3 {
+    if !wait_until(|| listed_rows(&host).len() == 3).await {
         wrong.push(format!("«Показать все»: {:?}", listed_rows(&host)));
     }
 
     crate::platform::set_hash(&format!("#/documents/{}", late.id()));
-    sleep(200).await;
-    match fieldset().and_then(|box_| button(&box_, &[t(lang, Key::SignRemove)])) {
+    let remove = || fieldset().and_then(|box_| button(&box_, &[t(lang, Key::SignRemove)]));
+    wait_until(|| remove().is_some()).await;
+    match remove() {
         Some(remove) => remove.click(),
         None => wrong.push("нет «Снять отметку»".to_owned()),
     }

@@ -176,6 +176,7 @@ use std::ops::RangeBounds;
 use serde::{Deserialize, Serialize};
 
 use super::closing::Closing;
+use super::deadlines::AfterRelated;
 use super::opening::{self, Opening};
 use super::paid::Paid;
 use super::rules::{self, Exclusion, Percent, Rate, Rule, Version};
@@ -575,6 +576,11 @@ pub enum Leaving {
     /// — 20 дней на заявление ст. 255, ч. 2 (ревью этапа 3: 1 января в словах
     /// было бы неправдой о профиле и о сроке заявления).
     Related(Date),
+    /// Первый год без связи у ՍՊԸ, а заявление о налоге с оборота подано
+    /// `filed`, позже срока `due`: с 1 января — плательщик НДС (ст. 254, ч. 1,
+    /// п. 1; ст. 59, ч. 1, п. 1; `deadlines::after_related`, KV-148). `until` —
+    /// день, когда связь кончилась.
+    LateAfterRelated { until: Date, filed: Date, due: Date },
 }
 
 impl Leaving {
@@ -582,7 +588,11 @@ impl Leaving {
     pub const fn micro(self) -> bool {
         match self {
             Self::MicroThreshold | Self::MicroPreviousYear | Self::MicroCode(_) => true,
-            Self::Threshold | Self::Code(_) | Self::PreviousYear | Self::Related(_) => false,
+            Self::Threshold
+            | Self::Code(_)
+            | Self::PreviousYear
+            | Self::Related(_)
+            | Self::LateAfterRelated { .. } => false,
         }
     }
 }
@@ -630,6 +640,18 @@ pub fn after_micro(profile: Option<&ProfileData>, left: Date) -> Option<AfterMic
     } else {
         AfterMicro::Outside(applied)
     })
+}
+
+/// Уход с 1 января `start` у ՍՊԸ, чьё заявление на первый год без связи подано
+/// позже срока ([`Leaving::LateAfterRelated`]).
+fn late_after_related(profile: &ProfileData, start: Date) -> Option<(Date, Leaving)> {
+    let until = profile.related?.until()?;
+    match super::deadlines::after_related(profile, start.year())? {
+        AfterRelated::Late { filed, due } => {
+            Some((start, Leaving::LateAfterRelated { until, filed, due }))
+        }
+        AfterRelated::Unmarked | AfterRelated::OnTime(_) => None,
+    }
 }
 
 /// День заявления, если оно подано в срок ([`after_micro`]): с дня ухода
@@ -1585,20 +1607,23 @@ fn year(
     // в налог не идёт, как после закрывающего кода. Ушёл раньше — по порогу
     // или коду — тот уход и остаётся. Связь, которая кончилась
     // (`Related::Ended`, с формата 32), года её появления не открывает, а год,
-    // на 1 января которого её уже нет, — обычный (`Related::closes`).
+    // на 1 января которого её уже нет, — обычный (`Related::closes`), пока
+    // заявление на него не отмечено поданным позже срока (KV-148).
     let related = profile
         .and_then(|profile| profile.related)
-        .and_then(|related| Some((related.since()?, related.closes(start, quarter.last_day())?)));
-    if let Some((day, since)) = related {
+        .and_then(|related| {
+            let day = related.since()?;
+            let since = related.closes(start, quarter.last_day())?;
+            Some((since, Leaving::Related(day)))
+        })
+        .or_else(|| late_after_related(profile?, start));
+    if let Some((since, why)) = related {
         let earlier = match regime {
             Regime::Left { from, .. } => from <= since,
             Regime::Turnover | Regime::Micro => false,
         };
         if !earlier {
-            regime = Regime::Left {
-                from: since,
-                why: Leaving::Related(day),
-            };
+            regime = Regime::Left { from: since, why };
             for (date, id, _, _) in &rows {
                 if *date >= since {
                     taxed.remove(id);

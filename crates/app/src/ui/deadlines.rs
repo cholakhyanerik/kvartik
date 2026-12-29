@@ -24,7 +24,7 @@ use kvartik_core::tax::deadlines::{
     self, AHEAD_DAYS, Applying, Deadline, Kind, Reminder, When, what,
 };
 use kvartik_core::tax::paid::{self, Payment};
-use kvartik_core::tax::payroll;
+use kvartik_core::tax::payroll::{self, Due};
 use kvartik_core::tax::turnover::Books;
 use leptos::ev::MouseEvent;
 use leptos::html::A;
@@ -37,6 +37,7 @@ use super::backup::BackupChip;
 use super::form::FieldError;
 use super::icon::{Icon, icon};
 use super::ledger::tax_part;
+use super::payroll::PAYROLL_OPEN;
 use super::profile::Filing;
 use super::route::{Router, Screen};
 use super::split::screen;
@@ -99,35 +100,26 @@ pub(super) const fn place(kind: Kind) -> Screen {
     }
 }
 
-/// Удержанное с зарплаты месяца — у срока месячного расчёта на экране сроков
-/// (задача 148, этап 5б): сумма посчитанного без взноса медстраховки
-/// (`payroll::Month::withheld_counted`; `None` — не посчитано ничего) и всё ли
-/// посчитано.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Withheld {
-    counted: Option<i64>,
-    complete: bool,
-}
-
 /// Срок на экране сроков: сам срок, насколько он близок и к какому дню
-/// и удержанное за месяц у месячного расчёта.
-type Ahead = (Deadline, Option<(When, Date)>, Option<Withheld>);
+/// и сколько перечислить за месяц у месячного расчёта (`payroll::Due`,
+/// задача 148, этап 5б): со взносами медстраховки, когда они посчитаны у всех.
+type Ahead = (Deadline, Option<(When, Date)>, Option<Due>);
 
 /// Удержанное за месяц срока `kind`, если это месячный расчёт агента за
 /// месяц, кончившийся до `today`: зарплату вносят после конца месяца, и у ещё
 /// идущего «посчитано не всё» было бы шумом (глазной прогон 0.0.264).
-fn withheld(books: Books<'_>, kind: Kind, today: Date) -> Option<Withheld> {
+fn withheld(books: Books<'_>, kind: Kind, today: Date) -> Option<Due> {
     let Kind::Payroll { year, month } = kind else {
         return None;
     };
     if Date::new(year, month, 1).is_none_or(|first| first.last_of_month() >= today) {
         return None;
     }
-    let month = payroll::Month::of(books.employees, books.salaries, year, month);
-    Some(Withheld {
-        counted: month.withheld_counted(),
+    let due = payroll::Month::of(books.employees, books.salaries, year, month).due();
+    Some(Due {
         // Нечитаемые записи работников — сумма неполна (ревью налога 0.0.264).
-        complete: month.complete_without_health() && books.payroll_unreadable == 0,
+        complete: due.complete && books.payroll_unreadable == 0,
+        ..due
     })
 }
 
@@ -135,13 +127,17 @@ fn withheld(books: Books<'_>, kind: Kind, today: Date) -> Option<Withheld> {
 /// «Подано» на экране сроков (задача 139): о микропредпринимательстве на год
 /// и о налоге с оборота после ухода с него — `Application` года, отмеченного
 /// микропредпринимательством: другого заявления о налоге с оборота у такого
-/// года не бывает (`deadlines::between`). Заявление нового ИП отмечает своя
-/// карточка на главном, а заявления следующих лет не отмечаются вовсе.
+/// года не бывает (`deadlines::between`), — и заявление первого года без связи
+/// у ՍՊԸ (KV-148). Заявление нового ИП отмечает своя карточка на главном,
+/// а заявления следующих лет не отмечаются вовсе.
 fn filing(data: Option<&ProfileData>, kind: Kind) -> Option<Filing> {
     match kind {
         Kind::MicroApplication(year) => Some(Filing::Micro(year)),
         Kind::Application(year) if data.is_some_and(|data| data.micro_in(year)) => {
             Some(Filing::AfterMicro(year))
+        }
+        Kind::Application(year) if data.is_some_and(|data| data.freed_in(year)) => {
+            Some(Filing::AfterRelated(year))
         }
         Kind::Application(_)
         | Kind::Turnover(_)
@@ -391,7 +387,7 @@ fn Row(
     soon: Option<(When, Date)>,
     today: Option<Date>,
     short: bool,
-    #[prop(default = None)] withheld: Option<Withheld>,
+    #[prop(default = None)] withheld: Option<Due>,
 ) -> impl IntoView {
     let soon = soon.filter(|_| !deadline.finished());
     view! {
@@ -427,11 +423,19 @@ fn Row(
                                 .map(|note| view! { <span>{note}</span> })
                                 .collect_view()
                         }}
-                        // Месячный расчёт: удержанное с зарплаты месяца — без
-                        // взноса медстраховки, и так и сказано (задача 148).
-                        {withheld.map(|Withheld { counted, complete }| view! {
-                            {counted.map(|sum| view! {
-                                <span>{move || fill(t(lang.get(), Key::DeadlinePayrollWithheld), &[&i18n::money(lang.get(), Money::new(sum, Currency::Amd))])}</span>
+                        // Месячный расчёт: сколько перечислить с зарплаты месяца
+                        // — со взносами медстраховки или без них, и так
+                        // и сказано (задача 148).
+                        {withheld.map(|Due { counted, with_health, complete }| view! {
+                            {counted.map(|sum| {
+                                let key = if with_health {
+                                    Key::DeadlinePayrollDue
+                                } else {
+                                    Key::DeadlinePayrollWithheld
+                                };
+                                view! {
+                                    <span>{move || fill(t(lang.get(), key), &[&i18n::money(lang.get(), Money::new(sum, Currency::Amd))])}</span>
+                                }
                             })}
                             {(!complete).then(|| view! { <span>{tr(lang, Key::DeadlinePayrollPartial)}</span> })}
                         })}
@@ -465,6 +469,7 @@ fn FiledRow(
             data.and_then(|data| match filing {
                 Filing::Micro(year) => data.micro_applied_in(year),
                 Filing::AfterMicro(year) => data.turnover_after_micro_in(year),
+                Filing::AfterRelated(year) => data.turnover_after_related_in(year),
                 Filing::NewIe => data.person.turnover_applied,
             })
         })
@@ -541,7 +546,9 @@ fn FiledRow(
                         <div class="notice-row">
                             <p class="deadline-done">{move || {
                                 let lang = lang.get();
-                                fill(t(lang, Key::DeadlineAppliedOn), &[&i18n::date(lang, filed)])
+                                let late = matches!(filing, Filing::AfterRelated(_)) && filed > deadline.day;
+                                let key = if late { Key::DeadlineAppliedLate } else { Key::DeadlineAppliedOn };
+                                fill(t(lang, key), &[&i18n::date(lang, filed)])
                             }}</p>
                             <button type="button" class="secondary" disabled=move || busy.get() on:click=move |_| set(None)>
                                 <span class="label">{tr(lang, Key::DocUnannul)}</span>
@@ -685,6 +692,13 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                 matches!(deadline.kind, Kind::Turnover(quarter) if shorts.contains(&quarter))
             };
             let empty = overdue.is_none() && ahead.is_empty();
+            // Заявление первого года без связи, чей срок прошёл: отметить
+            // поданное или поправить день можно и после (KV-148).
+            let passed = ctx.today.and_then(|today| {
+                ctx.sources.profiles.with(|data| {
+                    data.and_then(|data| deadlines::after_related_passed(data, today))
+                })
+            });
             let declaration = ahead.iter().any(|(deadline, _, _)| matches!(deadline.kind, Kind::Declaration(_)));
             // Слова о месячном расчёте микропредприятия говорят, что этих сроков
             // в списке нет, — а со сроками зарплаты (задача 148, этап 5б) они
@@ -704,6 +718,10 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                 .find(|kind| deadlines::safe(*kind).is_some());
             view! {
                 <ul class="list deadlines">
+                    {passed.map(|(year, deadline)| {
+                        let soon = Some((When::Overdue, deadline.day));
+                        view! { <FiledRow ctx deadline soon filing=Filing::AfterRelated(year) /> }
+                    })}
                     {overdue.map(|Reminder { deadline, when: soon, day }| view! { <Row lang deadline soon=Some((soon, day)) today=ctx.today short=short(&deadline) /> })}
                     {ahead
                         .into_iter()
@@ -717,7 +735,16 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                 </ul>
                 {empty.then(|| view! { <p class="hint">{tr(lang, Key::DeadlinesNone)}</p> })}
                 {declaration.then(|| view! { <p class="hint">{tr(lang, Key::DeadlinesDeclarationAbout)}</p> })}
-                {micro.then(|| view! { <p class="hint">{tr(lang, Key::DeadlinesMicroMonthly)}</p> })}
+                // Зарплата открыта — слова зовут завести работников: их сроки
+                // встанут в список сами.
+                {micro.then(|| {
+                    let key = if PAYROLL_OPEN {
+                        Key::DeadlinesMicroMonthlyPayroll
+                    } else {
+                        Key::DeadlinesMicroMonthly
+                    };
+                    view! { <p class="hint">{tr(lang, key)}</p> }
+                })}
                 {no_shift.map(|kind| view! { <p class="hint">{move || deadlines::no_shift(lang.get(), kind)}</p> })}
                 <Gaps lang gaps company=ctx.sources.profiles.company() />
             }

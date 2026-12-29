@@ -186,3 +186,11 @@ description: "Traps of wasm32: time, panics, splitting the wasm, wasm-opt, Lepto
   целиком (паника в консоли выше «Failed to detect…», `process/checks.md`),
   не фильтруя строки, и только потом заводить запись в реестре с текстом
   и шагами.
+- **A browser test waits for a state, never for a time** (2026-12-29, KV-148, Chrome 159 and Firefox 162). Three tests went red one at a time while
+  other work ran on the machine: `settlement_documents_are_marked_and_listed`, `documents_are_found_opened_and_marked_paid` (`sleep(200)` after a
+  change of the address, which comes as an event of its own) and `a_backup_takes_one_tap_after_the_password` (it read the base before the
+  window had forgotten the key). Use `wait_until`, `wait_selector` or a loop over the base. The proof is a delay in the window, not a second
+  run: with 400 ms before the router opens a card the old tests are red and the new ones green. A delay of every address merges two moves
+  into one and shows nothing.
+- **`a_frame_that_does_not_come_says_so…` red next to another red test is an echo, not a second defect**: a panic does not unwind in wasm, the thread
+  counts as panicking for good, and `take_hook` of that test refuses («cannot modify the panic hook from a panicking thread»). Look at the first one.

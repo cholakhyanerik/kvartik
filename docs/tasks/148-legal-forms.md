@@ -4,8 +4,33 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-29, the answer is in the code: 0.0.312, branch `0.0.312` on top of `0.0.311`, not released.** What is done is in CHANGELOG.md and
+`.claude/rules/features/llc-payroll.md`; it ships by KV-182, and people see it only after KV-192. The law was read again before the code (arlis
+235730 for ՀՕ-459-Ն, 230455 for the Tax Code, 224823 for ՀՕ-244-Ն, 234662 for the order N 300-Ն) and the scan of the letter was read in full.
+Three reviews (tax, data, words) found 33 things; what held is fixed. The new tests of the core were seen red on 22 broken lines.
+
+**Added to what the entry below says:**
+- Premiums for 2026 do not go into the monthly return at all (ՀՕ-459-Ն, 46(14)); the order N 727-Ն has the columns since December 2026. The screen
+  shows no numbers for them in December 2026, only words.
+- 14(3) and 15(10)(1) are in force from 2027-01-01 (45(1)(8)); for December 2026 «the employer pays when there is no salary» is 46(20) and (20.3).
+- A citizen under 18 is in none of the parts 9–9.3 of article 46: no premium until the month after the 18th birthday.
+- ՀՕ-244-Ն: the flat social payment starts with the salary of the month after the application or the pension age (6(4)), and the duty ends
+  from the 1st of the month after the application (5(7)).
+
+**Questions for the owner, all before people see payroll (KV-192).** The program has taken the option in brackets, and the screens say where the law is
+not plain:
+1. «The salary is not enough for the premium»: compared with what is left after income tax, social payment and stamp duty (taken), or with the
+   accrued salary. The payer differs only for very small salaries.
+2. Whether 4,800 ֏ of part 9 (December 2026) and the whole rate of part 9.2 are withheld from the salary (taken) — the law says «withheld» only
+   about 2,000 and 4,800 of part 9.1.
+3. The first month for those hired after November 2026: the month after the first one with a salary, not before February 2027 (taken), or one month
+   later: 45(1)(6) «ա», second sentence, speaks of returns filed «as of» a month. In the form it is only a suggestion.
+4. Whether the withheld premium reduces the base of income tax: no (taken); the Tax Code, 147(1)(29), names premiums paid «for a person».
+5. An employee who paid the premium for 2026 as an ИП: the law gives no number; the form says «check with your accountant».
+6. All words of these screens, on shots in three languages.
+
 **2026-12-28, ՊԵԿ has answered letter 4: ԿՊ//3-3/17289-2026 of 2026-12-26** (in full: [docs/letters/README.md](../letters/README.md),
-«ՊԵԿ: письмо 4»). KV-148b is closed. What follows, for KV-148c and KV-148d; no code until then. Companies and payroll stay hidden
+«ՊԵԿ: письмо 4»). KV-148b is closed. What follows, for KV-148c and KV-148d. Companies and payroll stay hidden
 (the owner's decision, 2026-12-28).
 
 - **Answer 1: no yearly profit-tax return.** A company on turnover tax is not a payer of profit tax and files no such return (Tax Code,

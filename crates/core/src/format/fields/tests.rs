@@ -15,6 +15,7 @@ use crate::model::document::{
     DocKind, Document, DocumentData, Item, Payment, Settlement, SettlementKind,
 };
 use crate::model::money::Currency;
+use crate::model::payroll::{Employee, EmployeeData, Insured, Social};
 use crate::model::profile::ProfileData;
 use crate::model::record::RecordMeta;
 use crate::model::text::{Line, Lines};
@@ -683,4 +684,116 @@ fn a_moved_repeat_merges_whole() {
         Some(moved.data().next),
         "телефон не взял сдвиг"
     );
+}
+
+/// Работник на двух устройствах (формат 36, KV-148): одно вписало день
+/// увольнения, другое позже — имя, ответы о соцплатеже с мая и о медстраховке:
+/// остаётся всё. А день увольнения раньше дня приёма, правленого на другом,
+/// вместе не бывает — тогда запись целиком поздняя.
+#[test]
+fn leaving_and_the_answers_of_an_employee_merge_apart() {
+    let date = |year: u16, month: u8, day: u8| Date::new(year, month, day).expect("дата");
+    let before = Employee::create(
+        EmployeeData {
+            name: line("Արամ"),
+            hired: date(2026, 1, 15),
+            left: None,
+            social: Some(Social::Graded),
+            social_later: Vec::new(),
+            insured: None,
+            state_pays_from: None,
+        },
+        at(1_000),
+    )
+    .expect("работник");
+    let edited = |now: i64, change: &dyn Fn(&mut EmployeeData)| {
+        let mut data = before.data().clone();
+        change(&mut data);
+        let after = before
+            .edit(data, at(now))
+            .expect("годен")
+            .expect("правка есть");
+        stamped(&before, &after)
+    };
+    let left = edited(2_000, &|data| data.left = Some(date(2027, 6, 30)));
+    let answered = edited(3_000, &|data| {
+        data.answer_social(Social::Flat, Some(date(2027, 5, 1)))
+            .expect("перемена");
+        data.insured = Some(Insured::Before);
+        data.state_pays_from = Some(date(2028, 3, 1));
+        // И имя — поле `data`: увольнение не должно уйти вместе с ним.
+        data.name = line("Արամ Պետրոսյան");
+    });
+    for (stored, incoming) in [(&left, &answered), (&answered, &left)] {
+        let (result, _) = merged(KINDS, stored, incoming);
+        let data = result.expect("слито").data().clone();
+        assert_eq!(data.left, Some(date(2027, 6, 30)));
+        assert_eq!(data.social_in(2027, 4), Some(Social::Graded));
+        assert_eq!(data.social_in(2027, 5), Some(Social::Flat));
+        assert_eq!(data.insured, Some(Insured::Before));
+        assert_eq!(data.state_pays_from, Some(date(2028, 3, 1)));
+        assert_eq!(data.name.as_str(), "Արամ Պետրոսյան");
+    }
+    let moved = edited(4_000, &|data| data.hired = date(2027, 7, 1));
+    let (result, _) = merged(KINDS, &left, &moved);
+    let data = result.expect("поздняя запись целиком").data().clone();
+    assert_eq!((data.hired, data.left), (date(2027, 7, 1), None));
+}
+
+/// Ответ о соцплатеже и его перемены — одно поле слияния (ревью reviewer-data
+/// KV-148): одно устройство записало перемену с мая, другое позже исправило
+/// ответ обо всех месяцах, — остаётся позднее исправление целиком, а не оно до
+/// мая и чужая перемена после. И наоборот: поздняя перемена — вместе со своим
+/// первым ответом.
+#[test]
+fn the_social_answer_merges_with_its_changes() {
+    let date = |year: u16, month: u8, day: u8| Date::new(year, month, day).expect("дата");
+    let before = Employee::create(
+        EmployeeData {
+            name: line("Արամ"),
+            hired: date(2026, 1, 15),
+            left: None,
+            social: Some(Social::Graded),
+            social_later: Vec::new(),
+            insured: None,
+            state_pays_from: None,
+        },
+        at(1_000),
+    )
+    .expect("работник");
+    let answered = |social: Social, from: Option<Date>, now: i64| {
+        let mut data = before.data().clone();
+        data.answer_social(social, from).expect("ответ");
+        let after = before
+            .edit(data, at(now))
+            .expect("годен")
+            .expect("правка есть");
+        stamped(&before, &after)
+    };
+    let may = Some(date(2027, 5, 1));
+    let mut wrong = Vec::new();
+    for (case, first, second, want) in [
+        (
+            "позднее исправление",
+            answered(Social::Flat, may, 2_000),
+            answered(Social::Exempt, None, 3_000),
+            [Some(Social::Exempt), Some(Social::Exempt)],
+        ),
+        (
+            "поздняя перемена",
+            answered(Social::Exempt, None, 2_000),
+            answered(Social::Flat, may, 3_000),
+            [Some(Social::Graded), Some(Social::Flat)],
+        ),
+    ] {
+        for (stored, incoming) in [(&first, &second), (&second, &first)] {
+            let (result, _) = merged(KINDS, stored, incoming);
+            let data = result.unwrap_or_else(|| stored.clone()).data().clone();
+            let got = [data.social_in(2027, 4), data.social_in(2027, 5)];
+            if got != want {
+                wrong.push(format!("{case}: {got:?}, а ждали {want:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

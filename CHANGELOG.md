@@ -17,6 +17,38 @@ How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/proces
 
 ---
 
+## 0.0.312 — 2026-12-29
+
+For an ИП almost nothing changed: companies (ՍՊԸ) and payroll stay hidden. They are now counted by the reply of ՊԵԿ
+ԿՊ//3-3/17289-2026 of 26.12.2026 and by the law ՀՕ-459-Ն as amended by ՀՕ-500-Ն.
+
+### Added
+- Payroll counts the health insurance premium of an employee from the salary of December 2026: how much is withheld from the salary, how
+  much the employer pays, take-home pay after everything and how much to pay for the month in total. The form of the employee asks since
+  when they are insured, suggests the month of the first premium and asks from which month the state pays for them; without the answer the
+  premium stays «not calculated», not zero. When there was no salary, or it is not enough, the employer pays. The numbers for the monthly
+  return have the premium from January 2027: premiums for 2026 do not go into it.
+- The answer about an employee's social payment can change from a month: earlier months stay as they were. Before, a new answer
+  recounted the past months too.
+- A company whose link with others has ended marks the day of the application for its first year without the link on the deadlines screen.
+  Filed after the deadline, it makes the company a VAT payer from 1 January: the app then counts no turnover tax for that year and says why.
+
+### Changed
+- A company on turnover tax has no deadline of the yearly profit tax return any more: by the reply of ՊԵԿ it files none (Tax Code,
+  art. 253, part 2). A year in which it left turnover tax keeps the deadline.
+- «About» names the new reply of ՊԵԿ among the sources of the rules.
+
+### Fixed
+- In Armenian, the deadlines screen, its hint about the calendar and the file of your calendar said «մեկ տարի առաջ» — «a year ago» — instead
+  of «for the year ahead».
+- A month of payroll with no salary entered showed «0 ֏» to withhold. Now it has no total until a salary is entered.
+- On the deadlines screen, the calendar buttons touched the text above and below them: now there is space between them.
+
+The data format is 36: an employee has the changes of the answer about the social payment, since when they are insured and from which month the
+state pays, a company's profile the day of the application after a link; on two devices the day of leaving and the answers about an employee
+merge each on its own. Earlier versions will not open a backup of this one and will say why; earlier backups open as before. The rules
+are 2026.17: new are the premium of an employee from 2026-12-01 and from 2027-01-01 (ՀՕ-459-Ն, art. 45 and 46); no other number changed.
+
 ## 0.0.311 — 2026-12-24
 
 ### Added

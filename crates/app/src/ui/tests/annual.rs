@@ -1125,9 +1125,9 @@ async fn a_micro_application_is_marked_filed_on_the_deadlines_screen() {
 /// ՍՊԸ (задача 148, этап 2): его профиль кладёт копия или код другого
 /// устройства, а не окно. Годовых платежей «за себя» у него нет: на главном
 /// их карточки нет, строка экрана налога говорит «у ООО их нет», а экран
-/// годовых платежей — почему, и что о годовом расчёте налога на прибыль
-/// закон прямо не говорит, без карточек платежей; срок этого расчёта — на
-/// экране сроков со словами, почему он там (этап 3). О взаимосвязанных лицах
+/// годовых платежей — почему, и что на налоге с оборота годового расчёта
+/// налога на прибыль нет (ответ ՊԵԿ, KV-148), без карточек платежей; срока
+/// этого расчёта на экране сроков тоже нет. О взаимосвязанных лицах
 /// он не ответил — экран налога называет это пропуском, а слов ԱՁ о доле
 /// в фирме у него нет.
 #[wasm_bindgen_test]
@@ -1211,12 +1211,8 @@ async fn an_llc_has_no_annual_payments_and_is_asked_about_related_parties() {
     if !wait_for(&host, t(lang, Key::AnnualOrganization)).await {
         wrong.push("экран годовых не сказал, что у ՍՊԸ их нет".to_owned());
     }
-    // Год на налоге с оборота — и срок расчёта на экране сроков стоит: слова
-    // о нём есть (этап 3).
     match text_of(&host, "#annual") {
-        Some(screen)
-            if screen.contains(t(lang, Key::AnnualProfitReturn))
-                && screen.contains(t(lang, Key::AnnualProfitReturnDeadline)) => {}
+        Some(screen) if screen.contains(t(lang, Key::AnnualProfitReturn)) => {}
         other => wrong.push(format!("о годовом расчёте налога на прибыль: {other:?}")),
     }
     if host
@@ -1228,13 +1224,17 @@ async fn an_llc_has_no_annual_payments_and_is_asked_about_related_parties() {
         wrong.push("у ՍՊԸ карточки платежей".to_owned());
     }
 
-    // Годовой расчёт налога на прибыль — на экране сроков, на всякий случай,
-    // и строка под ним говорит почему (задача 148, этап 3; решение человека
-    // 2026-12-08). Какой год в окне сроков — зависит от сегодня: до 20 апреля
-    // — прошлый, потом — этот.
+    // Срока годового расчёта налога на прибыль на экране сроков нет: год
+    // целиком на налоге с оборота. Какой год был бы — зависит от сегодня: до
+    // 20 апреля — прошлый, потом — этот. Ждём свой перечень ՍՊԸ и квартал.
     set_hash("#/deadlines");
-    if !wait_for(&host, t(lang, Key::DeadlineProfitReturnWhy)).await {
-        wrong.push("на экране сроков нет строки о годовом расчёте ՍՊԸ".to_owned());
+    let listed = super::documents::wait_until(|| {
+        super::section_text(&host, "deadlines").contains(t(lang, Key::DeadlinesShiftRule))
+    })
+    .await;
+    if !listed || !super::section_text(&host, "deadlines").contains(t(lang, Key::DeadlinesAboutLlc))
+    {
+        wrong.push("экран сроков ՍՊԸ не открылся со своим перечнем".to_owned());
     }
     let named = |screen: &str| {
         [today.year() - 1, today.year()].iter().any(|year| {
@@ -1245,8 +1245,8 @@ async fn an_llc_has_no_annual_payments_and_is_asked_about_related_parties() {
         })
     };
     match text_of(&host, "#deadlines") {
-        Some(screen) if named(&screen) => {}
-        other => wrong.push(format!("срок годового расчёта ՍՊԸ: {other:?}")),
+        Some(screen) if !named(&screen) => {}
+        other => wrong.push(format!("лишний срок годового расчёта ՍՊԸ: {other:?}")),
     }
     drop(mounted);
     host.remove();

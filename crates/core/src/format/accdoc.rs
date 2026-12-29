@@ -79,6 +79,7 @@ use crate::model::ledger::{Flow, Row, Source};
 use crate::model::money::{Currency, Lumas, MoneyError, div_round_half_away_from_zero};
 use crate::model::profile::{LegalForm, Localized, ProfileData};
 use crate::model::text::{Line, Lines};
+use crate::tax::deadlines::{self, AfterRelated};
 use crate::tax::{rules, turnover};
 
 /// Вид документа об услугах в схеме (`AccDocTypeType`).
@@ -133,6 +134,9 @@ pub enum AccDocError {
     /// У ՍՊԸ взаимосвязанные лица с дня услуги или раньше: налога с оборота
     /// и особого режима нет — к бухгалтеру (шапка модуля).
     Related,
+    /// Заявление ՍՊԸ о налоге с оборота на этот год — первый без связи — подано
+    /// позже срока: особого режима нет весь год — к бухгалтеру (KV-148).
+    LateApplication,
     /// Сумма в валюте без курса: сумм в драмах нет.
     NoRate,
     /// Услуга в валюте до 2026-07-01: курс — на день выписки расчётного
@@ -357,6 +361,16 @@ fn supply(document: &Document, profile: Option<&ProfileData>) -> Result<(), AccD
         match profile.related {
             None => return Err(AccDocError::RelatedUnknown),
             Some(related) if related.closed_on(day) => return Err(AccDocError::Related),
+            // Заявление на первый год без связи подано позже срока — весь год
+            // налога с оборота нет (KV-148).
+            Some(_)
+                if matches!(
+                    deadlines::after_related(profile, day.year()),
+                    Some(AfterRelated::Late { .. })
+                ) =>
+            {
+                return Err(AccDocError::LateApplication);
+            }
             Some(_) => {}
         }
     }

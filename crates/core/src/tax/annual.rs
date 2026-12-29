@@ -219,7 +219,7 @@ fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joi
         // года — с 1 января, и месяцев года нет вовсе.
         Regime::Left {
             from,
-            why: why @ (Leaving::Code(_) | Leaving::Related(_)),
+            why: why @ (Leaving::Code(_) | Leaving::Related(_) | Leaving::LateAfterRelated { .. }),
         } if from.day() == 1 => (
             Some(from.month() - 1).filter(|month| *month >= 1),
             Some((from, why)),
@@ -238,9 +238,10 @@ fn months(person: Option<&Person>, year: u16, regime: Regime, joined: Option<Joi
         .map(|joined| joined.from)
         .or(registered.filter(|day| day.year() == year));
     let last = match (start, left) {
-        (Some(start), Some((from, Leaving::Code(_) | Leaving::Related(_)))) if from <= start => {
-            None
-        }
+        (
+            Some(start),
+            Some((from, Leaving::Code(_) | Leaving::Related(_) | Leaving::LateAfterRelated { .. })),
+        ) if from <= start => None,
         _ => last,
     };
     let span = first.zip(last).filter(|(first, last)| first <= last);
@@ -1055,31 +1056,35 @@ pub struct Annual {
 }
 
 impl Annual {
-    /// Стоит ли за этот год срок годового расчёта налога на прибыль ՍՊԸ
-    /// (`deadlines::Kind::ProfitReturn`, задача 148, этап 3; решение человека
-    /// 2026-12-08, вариант А): у организации (`own` — нет) за год, в котором
-    /// она хоть день была на налоге с оборота. Один признак у списка сроков
-    /// и экрана годовых платежей: экран не обещает срока, которого в списке
-    /// нет (ревью этапа 3), — в годы общего режима, микропредпринимательства
-    /// и до регистрации его нет.
-    pub fn profit_return(&self) -> bool {
+    /// Был ли этот год у ՍՊԸ целиком на налоге с оборота — с регистрации,
+    /// если она в нём же: тогда годового расчёта налога на прибыль нет (НК,
+    /// ст. 253, ч. 2; ответ ՊԵԿ ԿՊ//3-3/17289-2026 от 26.12.2026, вопрос 1),
+    /// и экран годовых платежей это говорит. До 0.0.312 срок стоял на всякий
+    /// случай.
+    pub fn no_profit_return(&self) -> bool {
+        self.company_on_turnover() && self.profit_payer().is_none()
+    }
+
+    /// Организация, которая в этом году хоть день была на налоге с оборота.
+    fn company_on_turnover(&self) -> bool {
         !self.own && self.status == Status::Turnover && self.months.span.is_some()
     }
 
     /// День, с которого ՍՊԸ в этом году ушло с налога с оборота — по
     /// связанности, порогу или закрывающему коду (`Months::left`), — и стало
     /// плательщиком налога на прибыль: годовой расчёт за такой год подают
-    /// (НК, ст. 103, ч. 1, п. 1; ст. 134, ч. 1), и слова под сроком и на
-    /// экране годовых платежей говорят это, а не «на всякий случай» (решение
-    /// человека 2026-12-08 по ревью этапа 3). Уход с микропредпринимательства
+    /// (НК, ст. 103, ч. 1, п. 1; ст. 134, ч. 1), и срок
+    /// (`deadlines::Kind::ProfitReturn`) стоит только за него; слова под
+    /// сроком и на экране годовых платежей — одни (решение человека 2026-12-08
+    /// по ревью этапа 3 задачи 148). Уход с микропредпринимательства
     /// сюда не идёт: с него — налог с оборота по заявлению или к бухгалтеру.
-    /// `None` — в год срока ушло не было, или срока у года нет.
+    /// `None` — ухода в этом году не было.
     pub fn profit_payer(&self) -> Option<Date> {
         self.months
             .left
             .filter(|(_, why)| !why.micro())
             .map(|(from, _)| from)
-            .filter(|_| self.profit_return())
+            .filter(|_| self.company_on_turnover())
     }
 }
 

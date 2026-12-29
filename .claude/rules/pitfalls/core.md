@@ -29,6 +29,12 @@ description: "Traps of the core: serde, «no value», device clock, reading type
   `data`, не находит его, берёт момент `since` — и при слиянии правка дня
   увольнения с новой версии пропала бы молча. Поэтому строка в `APART` у вида,
   который знает прежняя версия того же номера, ждёт подъёма формата.
+  **And the raise alone is not enough** (review of 0.0.312, 2026-12-29): records written before it have their moment on the
+  field `data`, and the merge asks for the moment of `data.left`, does not find it and takes `since` — an edit made by an
+  earlier version is lost without a word. For the employee it does no harm, since nobody has such records; for a kind people
+  have, the moment of `data` has to be carried over to the new field when a record of an earlier format is read. And two fields
+  one command writes together (`social` and `social_later`) are one field of the merge (`fields::JOINED`), or two devices make
+  a history nobody entered.
 - **Правка выпущенного документа, которая меняет его отпечаток, — для
   слияния второй выпуск** (найдено тестом 0.0.286, 2026-12-15): отпечаток
   (`Document::issue_print`) берёт данные документа целиком, кроме курса, вида

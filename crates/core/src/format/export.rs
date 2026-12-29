@@ -719,10 +719,10 @@ pub fn closings_sheet<'a>(
 /// он работал, а зарплата не внесена: суммы пустые, а сверка говорит почему.
 /// Убранные работники и зарплаты в лист не идут, как в расчёт. Неизвестное —
 /// пустая ячейка, а не ноль (Правило 6): соцплатёж и гербовый сбор без ответа
-/// о работнике, взнос медстраховки — всегда (его программа не считает, шапка
-/// `tax::payroll`), и «на руки» — без него, так и названо в заголовке; сверка
-/// называет причину — нет ответа о соцплатеже или нет правил программы на
-/// этот месяц (ревью налога 0.0.264). «Не внесена» — только у месяцев,
+/// о них, взнос медстраховки — доля работника и доля работодателя порознь —
+/// без ответа, с каких пор работник застрахован, и «на руки», когда хоть одно
+/// удержание не посчитано; сверка называет причину — нет ответа или нет правил
+/// программы на этот месяц (ревью налога 0.0.264, KV-148). «Не внесена» — только у месяцев,
 /// кончившихся до дня выгрузки `today`, как статусы выгрузки книги: зарплату
 /// месяца вносят после него; часы без даты — таких строк нет вовсе.
 pub fn payroll_sheet(
@@ -740,9 +740,9 @@ pub fn payroll_sheet(
             Cell::text(employee.data().name.as_str())
         })
     };
-    let social = |id: RecordId| {
+    let social = |id: RecordId, number: u8| {
         employee(id)
-            .and_then(|employee| employee.data().social)
+            .and_then(|employee| employee.data().social_in(year, number))
             .map_or(Cell::Empty, |social| {
                 Cell::Text(t(lang, payroll::social_key(social)).to_owned())
             })
@@ -753,23 +753,32 @@ pub fn payroll_sheet(
         let heading = Cell::Text(i18n::month_heading(lang, year, number, 0));
         for line in &month.lines {
             let withholding = line.withholding;
-            let answered =
-                employee(line.employee).is_some_and(|employee| employee.data().social.is_some());
-            let check = match (withholding.withheld_without_health(), answered) {
-                (Some(_), _) => Cell::Empty,
-                (None, false) => Cell::Text(t(lang, Key::ExportPayrollUncounted).to_owned()),
-                (None, true) => Cell::Text(t(lang, Key::ExportPayrollNoRule).to_owned()),
+            let answers = employee(line.employee)
+                .map(|employee| payroll::Answers::on(employee.data(), year, number));
+            let answered = answers.is_some_and(|answers| answers.social.is_some());
+            let insured = answers.is_some_and(|answers| !answers.uninsured());
+            let check = match (withholding.withheld_without_health(), withholding.health) {
+                (Some(_), Some(_)) => Cell::Empty,
+                (None, _) if !answered => {
+                    Cell::Text(t(lang, Key::ExportPayrollUncounted).to_owned())
+                }
+                (Some(_), None) if !insured => {
+                    Cell::Text(t(lang, Key::ExportPayrollUninsured).to_owned())
+                }
+                (Some(_), None) => Cell::Text(t(lang, Key::PremiumNotCounted).to_owned()),
+                (None, _) => Cell::Text(t(lang, Key::ExportPayrollNoRule).to_owned()),
             };
             rows.push(vec![
                 heading.clone(),
                 name(line.employee),
-                social(line.employee),
+                social(line.employee, number),
                 drams(Some(withholding.gross)),
                 drams(withholding.income_tax),
                 drams(withholding.social),
                 drams(withholding.stamp),
-                drams(withholding.health),
-                drams(withholding.net_without_health()),
+                drams(withholding.health.map(|health| health.withheld)),
+                drams(withholding.health.map(|health| health.employer)),
+                drams(withholding.net()),
                 check,
             ]);
         }
@@ -780,7 +789,8 @@ pub fn payroll_sheet(
             rows.push(vec![
                 heading.clone(),
                 name(id),
-                social(id),
+                social(id, number),
+                Cell::Empty,
                 Cell::Empty,
                 Cell::Empty,
                 Cell::Empty,
@@ -799,8 +809,9 @@ pub fn payroll_sheet(
         Key::WithholdingIncomeTax,
         Key::AnnualSocial,
         Key::AnnualStamp,
-        Key::ExportHealth,
-        Key::WithholdingNet,
+        Key::WithholdingHealth,
+        Key::PremiumEmployer,
+        Key::WithholdingNetAll,
         Key::ExportPayrollCheck,
     ];
     Sheet {

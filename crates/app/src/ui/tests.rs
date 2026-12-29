@@ -3905,7 +3905,17 @@ async fn a_backup_takes_one_tap_after_the_password() {
     if !wait(&host, &password_field).await {
         wrong.push("пароль сменён — а пароль копии не спрошен".to_owned());
     }
-    if matches!(crate::store::autobackup::load_copy().await, Ok(Some(_))) {
+    // Поле пароля видно и до ответа базы, а забывает ключ окно своей задачей
+    // после него: ждём её (в Firefox 2026-12-29 чтение её обогнало).
+    let mut kept = true;
+    for _ in 0..100 {
+        kept = matches!(crate::store::autobackup::load_copy().await, Ok(Some(_)));
+        if !kept {
+            break;
+        }
+        sleep(50).await;
+    }
+    if kept {
         wrong.push("пароль сменён — а ключ копии не забыт".to_owned());
     }
     drop(mounted);

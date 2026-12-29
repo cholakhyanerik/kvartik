@@ -591,6 +591,24 @@ fn an_llc_file_follows_its_related_answer() {
             want,
         );
     }
+    // Первый год без связи — 2026-й, а заявление на него подано позже срока,
+    // 20 февраля, пятницы: особого режима нет весь год (KV-148).
+    for (filed, want) in [(20, None), (21, Some(AccDocError::LateApplication))] {
+        let mut profile = llc.clone();
+        profile.related = Some(Related::Ended(Link {
+            since: day(2025, 3, 1),
+            until: day(2025, 12, 1),
+        }));
+        profile
+            .turnover_after_related
+            .insert(2026, day(2026, 2, filed));
+        check(
+            &mut wrong,
+            &format!("заявление {filed} февраля"),
+            accdoc(&document, Some(&profile)),
+            want,
+        );
+    }
     let ie = profile();
     check(
         &mut wrong,

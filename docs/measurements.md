@@ -2447,3 +2447,11 @@ wasm — +0,06 с установки service worker. У 0.0.174 — 2,94 с и 2
   (0.0.311 first) — 0.0.311 2.72, 2.74, 2.73, 2.75, 2.71 (median 2.73), 0.0.310 2.75, 2.71, 2.77, 2.73, 2.74 (median 2.74); run 3 (0.0.310 first) —
   0.0.310 2.75, 2.70, 2.71, 2.70, 2.72 (median 2.71), 0.0.311 2.77, 2.73, 2.73, 2.74, 2.70 (median 2.73). The difference is within the spread, all medians
   are below 2.85.
+- **0.0.312, 2026-12-30 — KV-148, companies and payroll by the answer of ՊԵԿ (the branch, not released).** Both stay hidden; what reaches the main
+  wasm is strings, the record of the rules and the fields of the data format 36. The main wasm as a brotli 11 copy is 205,749 B (0.0.311, 205,052;
+  0.0.310 on the site, 205,790), 34 wasm files. The working screen of the phone profile, scenario `measure`, Chrome 159.0.8154.113, 0.0.310 is the live
+  `/app/` as in the entries above; the order of the builds alternates, 00:21–00:24, nothing of ours runs beside; all rounds, s: run 1 (0.0.310 first) —
+  0.0.310 2.74, 2.68, 2.69, 2.72, 2.68 (median 2.69), 0.0.312 2.75, 2.77, 2.68, 2.76, 2.72 (median 2.75); run 2 (0.0.312 first) — 0.0.312 2.69, 2.69,
+  2.69, 2.67, 2.72 (median 2.69), 0.0.310 2.81, 2.71, 2.72, 2.76, 2.66 (median 2.72); run 3 (0.0.310 first) — 0.0.310 2.67, 2.68, 2.70, 2.68, 2.69
+  (median 2.68), 0.0.312 2.78, 2.71, 2.74, 2.68, 2.76 (median 2.74). The means of 15 rounds are 2.71 and 2.72: the difference is within the spread, all
+  medians are below 2.80.

@@ -1,12 +1,12 @@
 //! Зарплата в окне (задача 148, этап 5б). Экран открыт только браузерным
 //! тестам (`payroll::PAYROLL_OPEN`), и здесь он и проверяется: людям зарплату
-//! покажут после ответа ՊԵԿ о медстраховке и новой редакции политики (тест
-//! `crates/app/tests/llc_hidden.rs`).
+//! откроет KV-192 (тест `crates/app/tests/llc_hidden.rs`).
 
 use kvartik_core::i18n::{self, Key, Lang, t};
 use kvartik_core::model::date::Date;
 use kvartik_core::model::money::{Currency, Money};
-use kvartik_core::model::payroll::{Employee, Salary, Social};
+use kvartik_core::model::payroll::{Employee, EmployeeData, Insured, Salary, Social};
+use kvartik_core::model::text::Line;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::HtmlElement;
@@ -15,7 +15,7 @@ use super::annual::choose;
 use super::documents::forget_device;
 use super::{button, field, mount_at, sleep, type_into, wait_for};
 use crate::platform::{clock, set_hash};
-use crate::store::{Store, StoreError};
+use crate::store::{Store, StoreError, Writes};
 
 /// Текст страницы теста.
 fn text(host: &HtmlElement) -> String {
@@ -283,10 +283,12 @@ async fn employees_and_salaries_through_the_payroll_screen() {
             let health = fields
                 .iter()
                 .any(|(own, _)| own == "1.14.2" || own == "3.7");
-            if health != form.employee.health.is_some() {
+            // За месяцы, взносы которых в расчёт не вносят (закон ՀՕ-459-Ն,
+            // ст. 46, ч. 14), вместо граф — слова.
+            if health != (form.employee.health.is_some() && numbers.health_in_return) {
                 wrong.push(format!(
-                    "графа медстраховки на экране — {health}, а в форме месяца — {:?}",
-                    form.employee.health
+                    "графа медстраховки на экране — {health}, а в форме месяца — {:?}, в расчёт вносят — {}",
+                    form.employee.health, numbers.health_in_return
                 ));
             }
             if text(&host).contains(t(lang, Key::PayrollFormIncomplete)) {
@@ -450,4 +452,246 @@ async fn employees_and_salaries_through_the_payroll_screen() {
     forget_device();
     crate::store::delete_database(crate::store::DB_NAME).await;
     assert!(wrong.is_empty(), "зарплата в окне: {wrong:#?}");
+}
+
+/// Открыть форму работника `name` из списка; `false` — не открылась.
+async fn open_employee(host: &HtmlElement, name: &str) -> bool {
+    let lang = Lang::Ru;
+    let entry = super::documents::row_with(host, ".payroll-staff-list", name)
+        .and_then(|row| row.query_selector("button").ok().flatten())
+        .map(JsCast::unchecked_into::<HtmlElement>);
+    match entry {
+        Some(entry) => entry.click(),
+        None => return false,
+    }
+    wait_for(host, t(lang, Key::EmployeeRemove)).await
+}
+
+/// «Сохранить» формы работника: у строк зарплаты над ней — такая же кнопка.
+fn form_save(host: &HtmlElement) -> Option<HtmlElement> {
+    host.query_selector(".payroll-staff form button[type=submit]")
+        .ok()
+        .flatten()
+        .map(JsCast::unchecked_into)
+}
+
+/// Взнос медстраховки и перемена ответа — через форму работника (KV-148).
+/// Арам, 600 000 ֏ со ступенью: подоходный 120 000, соцплатёж 35 000, сбор
+/// 1 000; ответили «застрахован раньше» — взнос 10 800 (и за декабрь 2026
+/// года, и с 2027), на руки 433 200. Ани, 100 000 ֏, впервые с этого месяца:
+/// 20 000, 5 000, 1 000, из зарплаты 2 000 и 4 400 за счёт работодателя, на
+/// руки 72 000. Итог: удержать 194 800, за счёт работодателя 4 400,
+/// перечислить 199 200; графа 3.7 — 17 200. День первого взноса форма
+/// подсказывает по дню приёма. Другой ответ о соцплатеже спрашивает день, и
+/// с ним прежний месяц не меняется, а «Убрать последнюю перемену» возвращает
+/// прежний ответ.
+#[wasm_bindgen_test]
+async fn the_premium_and_a_changed_answer_through_the_form() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let lang = Lang::Ru;
+    crate::store::device::Device::new().set_ui_lang(lang);
+    let today = clock::today().expect("часы теста с датой");
+    let hired = first_of_last_month();
+    // Месяц, который экран показывает первым, — как `payroll::first_month`.
+    let shown = match kvartik_core::tax::deadlines::payroll_month(hired.year(), hired.month()) {
+        Some(deadline) if deadline.day >= today => hired,
+        _ => Date::new(today.year(), today.month(), 1).expect("первое число месяца"),
+    };
+    let next = shown.last_of_month().add_days(1).expect("следующий месяц");
+    let worker = |name: &str, insured: Option<Insured>| {
+        Employee::create(
+            EmployeeData {
+                name: Line::new(name).expect("имя"),
+                hired,
+                left: None,
+                social: Some(Social::Graded),
+                social_later: Vec::new(),
+                insured,
+                state_pays_from: None,
+            },
+            clock::now(),
+        )
+        .expect("работник")
+    };
+    let aram = worker("Արամ", None);
+    let ani = worker("Անի", Some(Insured::Since(shown)));
+    let mut writes = Writes::default();
+    for (employee, gross) in [(&aram, 600_000), (&ani, 100_000)] {
+        writes.insert(employee);
+        let salary = Salary::set(
+            None,
+            employee,
+            shown.year(),
+            shown.month(),
+            gross,
+            clock::now(),
+        )
+        .expect("зарплата")
+        .expect("новая");
+        writes.insert(&salary);
+    }
+    super::documents::commit(writes).await;
+    let (host, mounted) = mount_at("#/payroll");
+    let mut wrong = Vec::new();
+    // Ответа у Арама нет: взнос не посчитан, итог — без него, и так назван.
+    for words in [
+        t(lang, Key::InsuredUnknown),
+        t(lang, Key::PayrollWithheldAll),
+        t(lang, Key::WithholdingNet),
+    ] {
+        if !wait_for(&host, words).await {
+            wrong.push(format!("без ответа о медстраховке нет «{words}»"));
+        }
+    }
+    if !open_employee(&host, "Արամ").await {
+        wrong.push("форма Арама не открылась".to_owned());
+    }
+    let legend = t(lang, Key::InsuredLegend);
+    if !choose(&host, legend, t(lang, Key::InsuredSince)) {
+        wrong.push("ответа «впервые» не выбрать".to_owned());
+    }
+    let hint = kvartik_core::tax::payroll::first_premium(hired).map(Date::iso);
+    let mut filled = None;
+    for _ in 0..40 {
+        filled = field(&host, t(lang, Key::InsuredSinceDay), 0).map(|input| input.value());
+        if filled == hint {
+            break;
+        }
+        sleep(50).await;
+    }
+    if filled != hint {
+        wrong.push(format!("день первого взноса {filled:?}, а не {hint:?}"));
+    }
+    if !text(&host).contains(t(lang, Key::InsuredSinceHint)) {
+        wrong.push("у дня первого взноса нет слов, как его узнать".to_owned());
+    }
+    // «Не знаю» снимает ответ, и поля дня нет.
+    if !choose(&host, legend, t(lang, Key::AnswerUnknown))
+        || !wait_gone(&host, t(lang, Key::InsuredSinceHint)).await
+    {
+        wrong.push("«Не знаю» не сняло ответа".to_owned());
+    }
+    if !choose(&host, legend, t(lang, Key::InsuredBefore)) {
+        wrong.push("ответа «раньше» не выбрать".to_owned());
+    }
+    // Другой ответ о соцплатеже — и поле дня.
+    if field(&host, t(lang, Key::SocialFrom), 0).is_some() {
+        wrong.push("день перемены спрошен до перемены".to_owned());
+    }
+    if !choose(&host, t(lang, Key::SocialLegend), t(lang, Key::SocialFlat)) {
+        wrong.push("другого ответа о соцплатеже не выбрать".to_owned());
+    }
+    if !wait_for(&host, t(lang, Key::SocialFromHint)).await {
+        wrong.push("у перемены ответа нет слов о дне".to_owned());
+    }
+    match field(&host, t(lang, Key::SocialFrom), 0) {
+        Some(input) => type_into(&input, &next.iso()),
+        None => wrong.push("нет поля дня перемены".to_owned()),
+    }
+    match form_save(&host) {
+        Some(save) => save.click(),
+        None => wrong.push("нет «Сохранить» у формы".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::EmployeeSaved)).await {
+        wrong.push(format!("ответы не сохранились: {}", text(&host)));
+    }
+    let aram_data = |employees: &[Employee]| {
+        employees
+            .iter()
+            .find(|employee| employee.id() == aram.id())
+            .map(|employee| employee.data().clone())
+    };
+    match stored().await.map(|(employees, _)| aram_data(&employees)) {
+        Ok(Some(data))
+            if data.insured == Some(Insured::Before)
+                && data.social_in(shown.year(), shown.month()) == Some(Social::Graded)
+                && data.social_in(next.year(), next.month()) == Some(Social::Flat) => {}
+        other => wrong.push(format!("в базе не те ответы: {other:?}")),
+    }
+    for (what, value) in [
+        ("на руки Арама", 433_200),
+        ("на руки Ани", 72_000),
+        ("удержать из зарплат", 194_800),
+        ("за счёт работодателя", 4_400),
+        ("перечислить всего", 199_200),
+    ] {
+        if !wait_for(&host, &drams(lang, value)).await {
+            wrong.push(format!("{what}: нет {value}"));
+        }
+    }
+    // Графы взносов — с месяца, за который их вносят в расчёт; за декабрь
+    // 2026 года — слова, что графы может не быть, а перечислить взнос нужно
+    // (закон ՀՕ-459-Ն, ст. 46, ч. 14).
+    let numbers = stored().await.ok().and_then(|(employees, salaries)| {
+        kvartik_core::tax::payroll::Numbers::of(&employees, &salaries, shown.year(), shown.month())
+    });
+    match numbers.map(|numbers| {
+        let form = &numbers.form;
+        (
+            numbers.health_in_return,
+            form.employee
+                .health
+                .clone()
+                .zip(form.summary.health.clone()),
+        )
+    }) {
+        Some((in_return, Some((column, total)))) => {
+            let not_yet = i18n::fill(t(lang, Key::PayrollFormHealthNotYet), &[&column, &total]);
+            let fields = form_fields(&host);
+            let filled = fields
+                .iter()
+                .any(|(own, text)| *own == total && text.contains(&drams(lang, 17_200)));
+            if filled != in_return || text(&host).contains(&not_yet) == in_return {
+                wrong.push(format!(
+                    "взносы в расчёт вносят — {in_return}, а графа {total} с суммой — {filled}: {fields:?}"
+                ));
+            }
+        }
+        other => wrong.push(format!("у формы месяца нет граф взноса: {other:?}")),
+    }
+    for key in [
+        Key::WithholdingNetAll,
+        Key::PayrollToPay,
+        Key::PremiumEmployer,
+    ] {
+        if !text(&host).contains(t(lang, key)) {
+            wrong.push(format!("нет подписи «{}»", t(lang, key)));
+        }
+    }
+    // Перемена видна в форме, и её убирают.
+    if !open_employee(&host, "Արամ").await {
+        wrong.push("форма Арама не открылась снова".to_owned());
+    }
+    let since = i18n::fill(
+        t(lang, Key::SocialSince),
+        &[&i18n::date(lang, next), t(lang, Key::SocialFlat)],
+    );
+    if !wait_for(&host, &since).await {
+        wrong.push(format!("в форме нет «{since}»"));
+    }
+    match button(&host, &[t(lang, Key::SocialUndo)]) {
+        Some(undo) => undo.click(),
+        None => wrong.push("нет «Убрать последнюю перемену»".to_owned()),
+    }
+    if !wait_gone(&host, &since).await {
+        wrong.push("убранная перемена осталась в форме".to_owned());
+    }
+    match form_save(&host) {
+        Some(save) => save.click(),
+        None => wrong.push("нет «Сохранить» после отмены".to_owned()),
+    }
+    if !wait_for(&host, t(lang, Key::EmployeeSaved)).await {
+        wrong.push("отмена перемены не сохранилась".to_owned());
+    }
+    match stored().await.map(|(employees, _)| aram_data(&employees)) {
+        Ok(Some(data))
+            if data.social_later.is_empty() && data.social_now() == Some(Social::Graded) => {}
+        other => wrong.push(format!("перемена не убрана: {other:?}")),
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    assert!(wrong.is_empty(), "медстраховка в окне: {wrong:#?}");
 }

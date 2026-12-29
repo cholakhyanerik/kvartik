@@ -279,27 +279,21 @@ fn Payments(
 ) -> impl IntoView {
     let year = annual.year;
     // Годовых платежей «за себя» у ՍՊԸ нет ни в каком году (задача 148,
-    // этап 2), а годовой расчёт налога на прибыль — вопрос к бухгалтеру:
-    // подаёт ли его ՍՊԸ на налоге с оборота, закон прямо не говорит.
+    // этап 2).
     if !annual.own {
-        // Срок годового расчёта — на экране сроков только за год, где он стоит
-        // (`Annual::profit_return`): слова не обещают срока, которого в списке
-        // нет (ревью этапа 3 задачи 148).
-        // В год ухода с налога с оборота посреди года — что с этого дня
-        // расчёт подают, а не «на всякий случай» (решение человека
-        // 2026-12-08), теми же словами, что под сроком.
-        let deadline = annual.profit_return();
+        // Годовой расчёт налога на прибыль: за год целиком на налоге с оборота
+        // его нет (ответ ՊԵԿ, KV-148), а в год ухода с него — с какого дня
+        // его подают, теми же словами, что под сроком (решение человека
+        // 2026-12-08); в годы общего режима — ничего: их считает бухгалтер.
+        let none = annual.no_profit_return();
         let payer = annual.profit_payer();
         return view! {
             <div class="notice">
                 <p>{tr(lang, Key::AnnualOrganization)}</p>
-                <p>{tr(lang, Key::AnnualProfitReturn)}</p>
-                {match payer {
-                    Some(day) => Some(view! {
-                        <p>{move || fill(t(lang.get(), Key::DeadlineProfitReturnPayer), &[&i18n::date(lang.get(), day)])}</p>
-                    }.into_any()),
-                    None => deadline.then(|| view! { <p>{tr(lang, Key::AnnualProfitReturnDeadline)}</p> }.into_any()),
-                }}
+                {none.then(|| view! { <p>{tr(lang, Key::AnnualProfitReturn)}</p> })}
+                {payer.map(|day| view! {
+                    <p>{move || fill(t(lang.get(), Key::DeadlineProfitReturnPayer), &[&i18n::date(lang.get(), day)])}</p>
+                })}
             </div>
         }
         .into_any();
@@ -323,7 +317,8 @@ fn Payments(
                     | Leaving::MicroThreshold
                     | Leaving::MicroPreviousYear
                     | Leaving::MicroCode(_)
-                    | Leaving::Related(_),
+                    | Leaving::Related(_)
+                    | Leaving::LateAfterRelated { .. },
                 ))
                 | None => None,
             };

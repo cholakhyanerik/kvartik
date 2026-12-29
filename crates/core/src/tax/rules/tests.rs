@@ -69,6 +69,7 @@ fn file(exclusions: &[Value], pensions: &[Value]) -> String {
         "payroll_social": [],
         "minimum_wage": [],
         "payroll_stamp": [],
+        "payroll_health": [],
         "payroll_form": [],
         "turnover_expenses": [],
         "turnover_carry": [],
@@ -189,6 +190,7 @@ fn the_built_in_file_is_sound() {
     assert!(!rules.payroll_social().is_empty());
     assert!(!rules.minimum_wage().is_empty());
     assert!(!rules.payroll_stamp().is_empty());
+    assert!(!rules.payroll_health().is_empty());
     assert!(!rules.payroll_form().is_empty());
     assert!(!rules.turnover_expenses().is_empty());
     assert!(!rules.turnover_form().is_empty());
@@ -932,7 +934,7 @@ fn version_parse_is_strict() {
 
 /// Отпечаток значений текущей версии правил: её запись и FNV-1a значений
 /// файла ([`values`]).
-const PINNED: (&str, u64) = ("2026.16", 0xfc9d_e8e2_6311_d705);
+const PINNED: (&str, u64) = ("2026.17", 0x9fc1_27fc_b994_3859);
 
 /// Значения файла правил одной строкой: всё, кроме версии и источников, —
 /// JSON с ключами по алфавиту. Источник — когда сверили и где лежит
@@ -1047,7 +1049,7 @@ fn values_see_rules_not_sources() {
     assert_eq!(print(&base), print(&spaced), "пробелы — не новое правило");
     let reordered = format!(
         r#"{{"days_off": [], "deadline_shift": [], "funded_pension": [{}], "health_insurance": [], "high_tech": [],
-            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "payroll_tax": [], "payroll_social": [], "minimum_wage": [], "payroll_stamp": [], "payroll_form": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
+            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "payroll_tax": [], "payroll_social": [], "minimum_wage": [], "payroll_stamp": [], "payroll_health": [], "payroll_form": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
             "turnover_carry": [], "turnover_due": [], "turnover_exclusions": [{}], "turnover_expenses": [], "turnover_form": [], "turnover_place": [], "turnover_rates": [],
             "turnover_threshold": [], "rate_day": [], "version": "2026.1"}}"#,
         pension("2014-01-01", None),
@@ -2048,6 +2050,101 @@ fn the_payroll_form_is_checked() {
         }
     }
     assert!(wrong.is_empty(), "форма месячного расчёта: {wrong:#?}");
+}
+
+const PAYROLL_HEALTH: &str = "payroll_health";
+
+/// Запись взноса медстраховки работника (KV-148) — ступени, как в законе
+/// ՀՕ-459-Ն, ст. 46, ч. 9.1 и 9.2.
+fn payroll_health(from: &str, until: Option<&str>) -> Value {
+    timed(
+        json!({
+            "rate": 10800,
+            "first": [
+                {"up_to": 200000, "withheld": 2000, "employer": 4400},
+                {"up_to": null, "withheld": 10800, "employer": 0}
+            ],
+            "before": [{"up_to": null, "withheld": 10800, "employer": 0}],
+            "in_return": true
+        }),
+        from,
+        until,
+    )
+}
+
+/// Взнос работника: ступени растут, последняя — без верха, доли вместе не
+/// больше ставки, дни — целые месяцы; ступень находится по зарплате с верхом
+/// включительно. Забытый верх — ошибка разбора, а не «без верха».
+#[test]
+fn the_employee_premium_is_checked() {
+    let mut wrong = Vec::new();
+    let file = |record: Value| Rules::parse(&file_of(PAYROLL_HEALTH, &[record]));
+    match file(payroll_health("2026-12-01", None)) {
+        Ok(rules) => {
+            let steps = &rules.payroll_health()[0].first;
+            for (gross, withheld) in [(0, 2_000), (200_000, 2_000), (200_001, 10_800)] {
+                let got = PayrollHealth::step(steps, gross).map(|step| step.withheld);
+                if got != Some(withheld) {
+                    wrong.push(format!("{gross}: {got:?}"));
+                }
+            }
+        }
+        Err(error) => wrong.push(format!("годный взнос: {error:?}")),
+    }
+    let changed = |key: &str, value: Value| with(payroll_health("2026-12-01", None), key, value);
+    let step = |up_to: Value, withheld: i64, employer: i64| json!({"up_to": up_to, "withheld": withheld, "employer": employer});
+    for (case, record) in [
+        ("ставка ноль", changed("rate", json!(0))),
+        ("ступеней нет", changed("before", json!([]))),
+        (
+            "последняя ступень с верхом",
+            changed("before", json!([step(json!(200000), 2000, 0)])),
+        ),
+        (
+            "ступени не растут",
+            changed(
+                "first",
+                json!([
+                    step(json!(500000), 2000, 0),
+                    step(json!(200000), 4800, 0),
+                    step(Value::Null, 10800, 0)
+                ]),
+            ),
+        ),
+        (
+            "ступень после последней",
+            changed(
+                "first",
+                json!([step(Value::Null, 2000, 0), step(Value::Null, 10800, 0)]),
+            ),
+        ),
+        (
+            "доли больше ставки",
+            changed("before", json!([step(Value::Null, 10000, 1000)])),
+        ),
+        (
+            "ничего не удержать",
+            changed("before", json!([step(Value::Null, 0, 10800)])),
+        ),
+        ("с середины месяца", payroll_health("2026-12-02", None)),
+        (
+            "конец не в конце месяца",
+            payroll_health("2026-12-01", Some("2026-12-30")),
+        ),
+    ] {
+        let got = file(record);
+        if got != Err(RulesError::Unusable(at(PAYROLL_HEALTH, 0))) {
+            wrong.push(format!("{case}: {got:?}"));
+        }
+    }
+    let got = file(changed(
+        "before",
+        json!([{"withheld": 10800, "employer": 0}]),
+    ));
+    if !matches!(got, Err(RulesError::Malformed(_))) {
+        wrong.push(format!("нет ключа верха: {got:?}"));
+    }
+    assert!(wrong.is_empty(), "взнос работника: {wrong:#?}");
 }
 
 const CARRY: &str = "turnover_carry";

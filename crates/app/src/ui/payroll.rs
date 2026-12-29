@@ -4,10 +4,9 @@
 //!
 //! # Людям пока не видно
 //!
-//! Зарплату людям покажут после ответа ՊԵԿ о взносе медстраховки работника
-//! и новой редакции политики конфиденциальности (решение человека 2026-12-08,
-//! п. 5): имя работника — персональные данные третьего лица. До того экран
-//! открыт только браузерным тестам окна — [`PAYROLL_OPEN`] = `cfg!(test)`: в
+//! Зарплату людям откроет KV-192: слова экрана утверждает человек (решение
+//! 2026-12-08), а ответ ՊԵԿ о взносе медстраховки и пункт политики о данных
+//! работника уже есть. До того экран открыт только браузерным тестам окна — [`PAYROLL_OPEN`] = `cfg!(test)`: в
 //! сборке для людей нет ни строки на экране налога ([`PayrollEntry`]), ни
 //! раздела в окне (`ui/mod.rs`), ни адреса `#/payroll` — он ведёт на главный
 //! (`Screen::from_hash`), а код экрана ([`page`]) компилятор выбрасывает
@@ -18,11 +17,12 @@
 //!
 //! # Что считает и чего нет
 //!
-//! Считает ядро (`tax::payroll`): подоходный налог, соцплатёж и гербовый сбор
-//! с начисленной зарплаты — по ответу о работнике (`Social`), а без ответа —
-//! «не посчитан», не ноль (Правило 6). Взнос медстраховки работника программа
-//! не считает — ждёт ответа ՊԵԿ, удерживается ли он из зарплаты с 2027 года
-//! (письмо 4, вопрос 4), — и «на руки» — без него, так и названо. Отказа
+//! Считает ядро (`tax::payroll`): подоходный налог, соцплатёж, гербовый сбор
+//! и с 0.0.312 взнос медстраховки (KV-148) — долю из зарплаты и долю за счёт
+//! работодателя — по ответам о работнике (`Social`, `Insured`), а без ответа —
+//! «не посчитан», не ноль (Правило 6): без взноса и «на руки», и итог — «без
+//! взноса медстраховки», так и названы. Ответ о соцплатеже меняют с месяца
+//! (`EmployeeData::answer_social`): прежние месяцы остаются как были. Отказа
 //! работника от предела базы соцплатежа (ՀՕ-244-Ն, ст. 6, ч. 11) программа не
 //! знает и говорит это (решение человека 2026-12-08, п. 4). Отпуска,
 //! больничные, премии, совместительство и расчёт при увольнении — у бухгалтера.
@@ -43,12 +43,13 @@ use kvartik_core::i18n::{self, Key, Lang, fill, t};
 use kvartik_core::model::date::Date;
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::payroll::{
-    Employee, EmployeeData, EmployeeError, Salary, SalaryData, SalaryError, Social,
+    self as staff, Employee, EmployeeData, EmployeeError, Insured, Salary, SalaryData, SalaryError,
+    Social, SocialChange,
 };
 use kvartik_core::model::record::{RecordId, Timestamp};
 use kvartik_core::model::text::Line;
 use kvartik_core::tax::deadlines;
-use kvartik_core::tax::payroll::{self, Month, Numbers, Withholding};
+use kvartik_core::tax::payroll::{self, Answers, Month, Numbers, Withholding};
 use kvartik_core::tax::rules::Percent;
 use leptos::ev::MouseEvent;
 use leptos::html::A;
@@ -69,8 +70,8 @@ use crate::platform::clock;
 use crate::platform::file::Download;
 use crate::store::{Store, StoreError, Writes};
 
-/// Открыта ли зарплата: до ответа ՊԵԿ о медстраховке и новой редакции
-/// политики — только в браузерных тестах окна (шапка модуля). В выпускной
+/// Открыта ли зарплата: до KV-192 — только в браузерных тестах окна (шапка
+/// модуля). В выпускной
 /// сборке это `false`, и экрана нет вовсе.
 pub(super) const PAYROLL_OPEN: bool = cfg!(test);
 
@@ -246,8 +247,14 @@ struct Shown {
     hired: Date,
     name: String,
     social: Option<Social>,
+    /// Нет ответа, с каких пор застрахован, а он нужен: иностранца без права
+    /// проживания закон не страхует.
+    uninsured: bool,
     gross: Option<i64>,
     withholding: Option<Withholding>,
+    /// Работал, а зарплата не внесена: сколько взноса медстраховки платит
+    /// работодатель, если её не было (`payroll::unpaid_premium`).
+    unpaid: Option<i64>,
 }
 
 /// Месяц: срок месячного расчёта, работники месяца — кто работал хоть день
@@ -270,14 +277,17 @@ fn MonthView(
                     let data = employee.data();
                     let gross = Salary::current(salaries, employee.id(), year, number)
                         .map(|salary| salary.data().gross);
+                    let answers = Answers::on(data, year, number);
                     (data.employed_in(year, number) || gross.is_some()).then(|| Shown {
                         id: employee.id(),
                         hired: data.hired,
                         name: data.name.as_str().to_owned(),
-                        social: data.social,
+                        social: answers.social,
+                        uninsured: answers.uninsured(),
                         gross,
-                        withholding: gross
-                            .map(|gross| Withholding::of(gross, data.social, year, number)),
+                        withholding: gross.map(|gross| Withholding::of(gross, data, year, number)),
+                        unpaid: payroll::unpaid_premium(data, year, number)
+                            .filter(|unpaid| gross.is_none() && *unpaid > 0),
                     })
                 })
                 .collect();
@@ -447,6 +457,23 @@ fn FormNumbers(
     let social = numbers.social();
     let stamp = numbers.stamp();
     let incomplete = income_tax.is_none() || social.is_none() || stamp.is_none();
+    let health = numbers.health();
+    // Графы взноса медстраховки — у редакций с декабря 2026 года; за месяцы,
+    // взносы которых в расчёт не вносят (закон ՀՕ-459-Ն, ст. 46, ч. 14), — слова
+    // вместо граф, которых в форме может не быть.
+    let (shown, not_in_return) = columns
+        .health
+        .clone()
+        .zip(form.summary.health.clone())
+        .map_or((None, None), |columns| {
+            if numbers.health_in_return {
+                (Some(columns), None)
+            } else {
+                (None, Some(columns))
+            }
+        });
+    let health_missing = shown.is_some() && !incomplete && health.is_none();
+    let (health_column, health_total) = shown.unzip();
     let employees = numbers
         .rows
         .iter()
@@ -465,8 +492,7 @@ fn FormNumbers(
                     {field(&columns.income_tax, Key::WithholdingIncomeTax, Cell::drams(row.income_tax, Key::AnnualUnknown), true)}
                     {field(&columns.social, Key::AnnualSocial, Cell::drams(row.social, Key::AnnualUnknown), false)}
                     {field(&columns.stamp, Key::AnnualStamp, Cell::drams(row.stamp, Key::AnnualUnknown), false)}
-                    // Взнос медстраховки программа не считает (шапка модуля).
-                    {columns.health.as_ref().map(|number| field(number, Key::AnnualHealth, Cell::Words(Key::AnnualUnknown), false))}
+                    {health_column.as_ref().map(|number| field(number, Key::AnnualHealth, Cell::drams(row.health, Key::AnnualUnknown), false))}
                     {field(&columns.hours, Key::PayrollFormHours, Cell::Words(Key::PayrollFormYours), true)}
                 </ul>
                 {row.unanswered.then(|| view! { <p class="hint">{tr(lang, Key::PayrollFormUnanswered)}</p> })}
@@ -515,35 +541,61 @@ fn FormNumbers(
                 {sum(&summary.income_tax_due, Key::PayrollFormIncomeTaxDue, income_tax)}
                 {sum(&summary.social, Key::PayrollFormSocialDue, social)}
                 {sum(&summary.stamp, Key::PayrollFormStampDue, stamp)}
-                {summary.health.as_ref().map(|number| sum(number, Key::PayrollFormHealthDue, None))}
+                {health_total.as_ref().map(|number| sum(number, Key::PayrollFormHealthDue, health))}
             </ul>
             {incomplete.then(|| view! { <p class="hint">{tr(lang, Key::PayrollFormIncomplete)}</p> })}
+            {health_missing.then(|| view! { <p class="hint">{tr(lang, Key::PayrollFormHealthMissing)}</p> })}
+            {not_in_return.map(|(column, total)| view! {
+                <p class="hint">{move || fill(t(lang.get(), Key::PayrollFormHealthNotYet), &[&column, &total])}</p>
+            })}
             <p class="hint">{move || fill(t(lang.get(), Key::PayrollFormNotCovered), &[&columns.income_tax])}</p>
         </section>
     }
 }
 
-/// Итог месяца: начислено всем и удержать без взноса медстраховки — или что
-/// посчитано не всё и у кого зарплата не внесена.
+/// Итог месяца: начислено всем, удержать, взносы медстраховки за счёт
+/// работодателя и сколько перечислить всего, — а без ответа о медстраховке хоть
+/// у одного — удержать без неё, так и названо; и у кого зарплата не внесена.
 #[component]
 fn Totals(lang: ReadSignal<Lang>, totals: Month, missing: Vec<String>) -> impl IntoView {
     let gross = totals.gross();
-    let withheld = totals.withheld_without_health();
+    let employer = totals.health().map(|health| health.employer);
+    let sums = match (totals.withheld(), employer, totals.to_pay()) {
+        (Some(withheld), Some(employer), Some(to_pay)) => {
+            let mut sums = vec![(Key::PayrollWithheldFull, Some(withheld))];
+            if employer > 0 {
+                sums.push((Key::PremiumEmployer, Some(employer)));
+            }
+            sums.push((Key::PayrollToPay, Some(to_pay)));
+            sums
+        }
+        _ => vec![(Key::PayrollWithheldAll, totals.withheld_without_health())],
+    };
     let names = missing.join(", ");
+    // Зарплаты нет ни у кого — итога нет: ноль выглядел бы расчётом, а взнос
+    // медстраховки за месяц без зарплаты платит работодатель (Правило 6).
+    let entered = !totals.lines.is_empty();
     view! {
-        <dl class="pairs payroll-totals">
-            <div>
-                <dt>{tr(lang, Key::PayrollGrossAll)}</dt>
-                <dd>{move || drams(lang.get(), gross)}</dd>
-            </div>
-            <div>
-                <dt>{tr(lang, Key::PayrollWithheldAll)}</dt>
-                <dd>{move || withheld.map_or_else(|| t(lang.get(), Key::AnnualUnknown).to_owned(), |sum| drams(lang.get(), sum))}</dd>
-            </div>
-        </dl>
+        {entered.then(|| view! {
+            <dl class="pairs payroll-totals">
+                <Sum lang label=Key::PayrollGrossAll value=Some(gross) />
+                {sums.into_iter().map(|(label, value)| view! { <Sum lang label value /> }).collect_view()}
+            </dl>
+        })}
         {(!missing.is_empty()).then(|| view! {
             <p role="status">{move || fill(t(lang.get(), Key::PayrollMissing), &[&names])}</p>
         })}
+    }
+}
+
+/// Строка суммы: подпись и драмы, а «нет значения» — словами, а не нулём.
+#[component]
+fn Sum(lang: ReadSignal<Lang>, label: Key, value: Option<i64>) -> impl IntoView {
+    view! {
+        <div>
+            <dt>{tr(lang, label)}</dt>
+            <dd>{move || value.map_or_else(|| t(lang.get(), Key::AnnualUnknown).to_owned(), |sum| drams(lang.get(), sum))}</dd>
+        </div>
     }
 }
 
@@ -582,8 +634,10 @@ fn SalaryRow(
         hired: _,
         name,
         social,
+        uninsured,
         gross: saved,
         withholding,
+        unpaid,
     } = row;
     let filled = saved
         .map(|gross| i18n::amount(lang.get_untracked(), Money::new(gross, Currency::Amd)))
@@ -638,6 +692,7 @@ fn SalaryRow(
                 Some(social) => t(lang.get(), payroll::social_key(social)),
                 None => t(lang.get(), Key::SocialUnknown),
             }}</p>
+            {uninsured.then(|| view! { <p class="hint">{tr(lang, Key::InsuredUnknown)}</p> })}
             <div class="payroll-field">
                 <label>
                     {tr(lang, Key::SalaryGross)}
@@ -653,8 +708,11 @@ fn SalaryRow(
                 tried
                 error=move || text.with(|text| gross(lang.get(), text).is_none().then_some(Key::SalaryInvalid))
             />
+            {unpaid.map(|sum| view! {
+                <p class="hint">{move || fill(t(lang.get(), Key::PayrollUnpaidPremium), &[&drams(lang.get(), sum)])}</p>
+            })}
             {withholding.map(|withholding| view! {
-                <Withholdings lang withholding />
+                <Withholdings lang withholding uninsured />
                 <button type="button" class="link" on:click=remove>{tr(lang, Key::SalaryRemove)}</button>
             })}
         </li>
@@ -662,39 +720,40 @@ fn SalaryRow(
 }
 
 /// Удержания с зарплаты работника: что не посчитано — словами, а не нулём.
+/// На руки — после всех, а без взноса медстраховки — так и названо; взнос не
+/// посчитан, хоть ответ о ней есть, или лёг на работодателя целиком — почему.
 #[component]
-fn Withholdings(lang: ReadSignal<Lang>, withholding: Withholding) -> impl IntoView {
-    let amount = move |value: Option<i64>| {
-        move || {
-            value.map_or_else(
-                || t(lang.get(), Key::AnnualUnknown).to_owned(),
-                |sum| drams(lang.get(), sum),
-            )
+fn Withholdings(
+    lang: ReadSignal<Lang>,
+    withholding: Withholding,
+    uninsured: bool,
+) -> impl IntoView {
+    let health = withholding.health;
+    let employer = health
+        .map(|health| health.employer)
+        .filter(|employer| *employer > 0);
+    let (net, take_home) = match withholding.net() {
+        Some(net) => (Key::WithholdingNetAll, Some(net)),
+        None => (Key::WithholdingNet, withholding.net_without_health()),
+    };
+    let why = match health {
+        None if uninsured => None,
+        None if withholding.withheld_without_health().is_none() => Some(Key::PremiumNeedsSocial),
+        None => Some(Key::PremiumNotCounted),
+        Some(health) => {
+            (health.withheld == 0 && health.employer > 0).then_some(Key::PremiumNotEnough)
         }
     };
     view! {
         <dl class="pairs">
-            <div>
-                <dt>{tr(lang, Key::WithholdingIncomeTax)}</dt>
-                <dd>{amount(withholding.income_tax)}</dd>
-            </div>
-            <div>
-                <dt>{tr(lang, Key::AnnualSocial)}</dt>
-                <dd>{amount(withholding.social)}</dd>
-            </div>
-            <div>
-                <dt>{tr(lang, Key::AnnualStamp)}</dt>
-                <dd>{amount(withholding.stamp)}</dd>
-            </div>
-            <div>
-                <dt>{tr(lang, Key::AnnualHealth)}</dt>
-                <dd>{amount(withholding.health)}</dd>
-            </div>
-            <div>
-                <dt>{tr(lang, Key::WithholdingNet)}</dt>
-                <dd>{amount(withholding.net_without_health())}</dd>
-            </div>
+            <Sum lang label=Key::WithholdingIncomeTax value=withholding.income_tax />
+            <Sum lang label=Key::AnnualSocial value=withholding.social />
+            <Sum lang label=Key::AnnualStamp value=withholding.stamp />
+            <Sum lang label=Key::WithholdingHealth value=health.map(|health| health.withheld) />
+            <Sum lang label=net value=take_home />
+            {employer.map(|employer| view! { <Sum lang label=Key::PremiumEmployer value=Some(employer) /> })}
         </dl>
+        {why.map(|key| view! { <p class="hint">{tr(lang, key)}</p> })}
     }
 }
 
@@ -868,13 +927,82 @@ const fn employee_key(error: EmployeeError) -> Key {
     match error {
         EmployeeError::NoName => Key::EmployeeNameMissing,
         EmployeeError::Backwards => Key::EmployeeBackwards,
+        EmployeeError::SocialOrder => Key::EmployeeSocialOrder,
+        EmployeeError::NotMonth => Key::EmployeeDayInvalid,
         EmployeeError::Removed => Key::EmployeeGone,
     }
 }
 
-/// Форма работника: имя, дни приёма и увольнения и как он платит соцплатёж.
-/// У дня приёма — заявка о регистрации работника до начала работы. Новый —
-/// `employee` = `None`; у записанного — ещё «Убрать работника».
+/// Какой ответ о медстраховке выбран в форме (`Insured`; день первого взноса —
+/// своим полем).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum InsuredAnswer {
+    Before,
+    Since,
+}
+
+/// «Не знаю» — ответ, который снимает выбранное: радиокнопку иначе не снять.
+#[component]
+fn NoAnswer<T>(
+    lang: ReadSignal<Lang>,
+    name: &'static str,
+    chosen: RwSignal<Option<T>>,
+) -> impl IntoView
+where
+    T: Copy + PartialEq + Send + Sync + 'static,
+{
+    view! {
+        <label class="choice">
+            <input
+                type="radio"
+                name=name
+                prop:checked=move || chosen.with(Option::is_none)
+                on:change=move |_| chosen.set(None)
+            />
+            {tr(lang, Key::AnswerUnknown)}
+        </label>
+    }
+}
+
+/// Перемены ответа о соцплатеже — строками: каким он был сначала и с каких
+/// месяцев поменялся, — и «Убрать последнюю перемену» (`undo`).
+#[component]
+fn SocialChanges(
+    lang: ReadSignal<Lang>,
+    first: Option<Social>,
+    #[prop(into)] changes: Signal<Vec<SocialChange>>,
+    undo: impl Fn() + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let words = |lang: Lang, social: Option<Social>| match social {
+        Some(social) => t(lang, payroll::social_key(social)),
+        None => t(lang, Key::SocialUnknown),
+    };
+    move || {
+        let changes = changes.get();
+        (!changes.is_empty()).then(|| {
+            view! {
+                <p class="hint">{move || fill(t(lang.get(), Key::SocialFirst), &[words(lang.get(), first)])}</p>
+                {changes
+                    .into_iter()
+                    .map(|SocialChange { from, social }| view! {
+                        <p class="hint">{move || {
+                            let lang = lang.get();
+                            fill(t(lang, Key::SocialSince), &[&i18n::date(lang, from), words(lang, Some(social))])
+                        }}</p>
+                    })
+                    .collect_view()}
+                <button type="button" class="link" on:click=move |_| undo()>{tr(lang, Key::SocialUndo)}</button>
+            }
+        })
+    }
+}
+
+/// Форма работника: имя, дни приёма и увольнения, как он платит соцплатёж
+/// и с каких пор застрахован. У дня приёма — заявка о регистрации работника до
+/// начала работы. Другой ответ о соцплатеже, чем записанный, спрашивает день,
+/// с которого он другой: пусто — прежний был ошибкой. Первый взнос
+/// медстраховки форма подсказывает по дню приёма (`payroll::first_premium`).
+/// Новый — `employee` = `None`; у записанного — ещё «Убрать работника».
 #[component]
 fn EmployeeForm(
     ctx: tax::Ctx,
@@ -904,9 +1032,80 @@ fn EmployeeForm(
             .map(Date::iso)
             .unwrap_or_default(),
     );
-    let social = RwSignal::new(data.as_ref().and_then(|data| data.social));
+    let first = data.as_ref().and_then(|data| data.social);
+    let changes = RwSignal::new(
+        data.as_ref()
+            .map(|data| data.social_later.clone())
+            .unwrap_or_default(),
+    );
+    // Ответ, который действует сейчас, — без ещё не записанной правки.
+    let current =
+        move || changes.with(|changes| changes.last().map_or(first, |change| Some(change.social)));
+    let social = RwSignal::new(data.as_ref().and_then(EmployeeData::social_now));
+    let social_from = RwSignal::new(String::new());
+    let changed =
+        move || current().is_some() && social.get().is_some() && social.get() != current();
+    let undo =
+        move || {
+            changes.update(|changes| {
+                changes.pop();
+            });
+            social.set(changes.with_untracked(|changes| {
+                changes.last().map_or(first, |change| Some(change.social))
+            }));
+            social_from.set(String::new());
+        };
+    let saved = data.as_ref().and_then(|data| data.insured);
+    let insured = RwSignal::new(saved.map(|insured| match insured {
+        Insured::Before => InsuredAnswer::Before,
+        Insured::Since(_) => InsuredAnswer::Since,
+    }));
+    let state_from = RwSignal::new(
+        data.as_ref()
+            .and_then(|data| data.state_pays_from)
+            .map(Date::iso)
+            .unwrap_or_default(),
+    );
+    let insured_since = RwSignal::new(match saved {
+        Some(Insured::Since(day)) => day.iso(),
+        Some(Insured::Before) | None => String::new(),
+    });
+    let since = move || insured.get() == Some(InsuredAnswer::Since);
+    // Пустой день первого взноса — подсказкой по дню приёма.
+    Effect::new(move |_| {
+        if since()
+            && insured_since.with_untracked(String::is_empty)
+            && let Some(day) = hired
+                .with(|text| Date::from_iso(text.trim()))
+                .and_then(payroll::first_premium)
+        {
+            insured_since.set(day.iso());
+        }
+    });
     let tried = RwSignal::new(false);
     let busy = RwSignal::new(false);
+    // Ответы о соцплатеже с новым — или почему его не принять.
+    let answered = move |mut data: EmployeeData| -> Result<EmployeeData, Key> {
+        // «Не знаю» — только без перемен: ответ снимается у всех месяцев.
+        let Some(answer) = social.get() else {
+            if data.social_later.is_empty() {
+                data.social = None;
+            }
+            return Ok(data);
+        };
+        let from = social_from.with(|text| {
+            let text = text.trim();
+            if text.is_empty() || !changed() {
+                Ok(None)
+            } else {
+                Date::from_iso(text)
+                    .map(Some)
+                    .ok_or(Key::EmployeeDayInvalid)
+            }
+        })?;
+        data.answer_social(answer, from).map_err(employee_key)?;
+        Ok(data)
+    };
     let read = move || -> Option<EmployeeData> {
         let name = name.with(|text| Line::new(text.trim()).ok())?;
         let hired = hired.with(|text| Date::from_iso(text.trim()))?;
@@ -918,12 +1117,32 @@ fn EmployeeForm(
                 Date::from_iso(text).map(Some)
             }
         })?;
+        let insured = match insured.get() {
+            None => None,
+            Some(InsuredAnswer::Before) => Some(Insured::Before),
+            Some(InsuredAnswer::Since) => {
+                let day = insured_since.with(|text| Date::from_iso(text.trim()))?;
+                Some(Insured::Since(staff::month_of(day)))
+            }
+        };
+        let state_pays_from = state_from.with(|text| {
+            let text = text.trim();
+            if text.is_empty() {
+                Some(None)
+            } else {
+                Date::from_iso(text).map(|day| Some(staff::month_of(day)))
+            }
+        })?;
         let data = EmployeeData {
             name,
             hired,
             left,
-            social: social.get(),
+            social: first,
+            social_later: changes.get(),
+            insured,
+            state_pays_from,
         };
+        let data = answered(data).ok()?;
         data.check().ok().map(|()| data)
     };
     let save = move |event: leptos::ev::SubmitEvent| {
@@ -978,6 +1197,20 @@ fn EmployeeForm(
             }
         });
     };
+    // День перемены ответа: не читается или не позже прежней. Прочие поля
+    // здесь — любые годные: спрашивается только ответ.
+    let social_problem = move || {
+        let blank = EmployeeData {
+            name: Line::default(),
+            hired: Date::new(Date::MIN_YEAR, 1, 1)?,
+            left: None,
+            social: first,
+            social_later: changes.get(),
+            insured: None,
+            state_pays_from: None,
+        };
+        answered(blank).err()
+    };
     let left_problem = move || {
         let hired = hired.with(|text| Date::from_iso(text.trim()));
         left.with(|text| {
@@ -1017,7 +1250,52 @@ fn EmployeeForm(
                 <Choice lang name="social" label=Key::SocialFlat value=Social::Flat chosen=social />
                 <Choice lang name="social" label=Key::SocialExempt value=Social::Exempt chosen=social />
                 <Choice lang name="social" label=Key::SocialForeigner value=Social::Foreigner chosen=social />
-                <p class="hint">{tr(lang, Key::SocialHint)}</p>
+                // С переменами ответа «не знаю» сняло бы и их: сначала
+                // убирают перемену. Поэтому нет и слов, что его выбирают.
+                <Show when=move || changes.with(Vec::is_empty)>
+                    <NoAnswer lang name="social" chosen=social />
+                </Show>
+                <Show when=changed>
+                    <label>
+                        {tr(lang, Key::SocialFrom)}
+                        <input type="date" bind:value=social_from />
+                    </label>
+                    <p class="hint">{tr(lang, Key::SocialFromHint)}</p>
+                </Show>
+                <FieldError lang tried error=social_problem />
+                <SocialChanges lang first changes undo />
+                <Show when=move || changes.with(Vec::is_empty)>
+                    <p class="hint">{tr(lang, Key::SocialHint)}</p>
+                </Show>
+            </fieldset>
+            <fieldset class="group">
+                <legend>{tr(lang, Key::InsuredLegend)}</legend>
+                <Choice lang name="insured" label=Key::InsuredBefore value=InsuredAnswer::Before chosen=insured />
+                <Choice lang name="insured" label=Key::InsuredSince value=InsuredAnswer::Since chosen=insured />
+                <NoAnswer lang name="insured" chosen=insured />
+                <Show when=since>
+                    <label>
+                        {tr(lang, Key::InsuredSinceDay)}
+                        <input type="date" bind:value=insured_since />
+                    </label>
+                    <p class="hint">{tr(lang, Key::InsuredSinceHint)}</p>
+                </Show>
+                <FieldError
+                    lang
+                    tried
+                    error=move || (since() && insured_since.with(|text| Date::from_iso(text.trim()).is_none())).then_some(Key::EmployeeDayInvalid)
+                />
+                <p class="hint">{tr(lang, Key::InsuredHint)}</p>
+                <label>
+                    {tr(lang, Key::StatePaysFrom)}
+                    <input type="date" bind:value=state_from />
+                </label>
+                <p class="hint">{tr(lang, Key::StatePaysFromHint)}</p>
+                <FieldError
+                    lang
+                    tried
+                    error=move || state_from.with(|text| !text.trim().is_empty() && Date::from_iso(text.trim()).is_none()).then_some(Key::EmployeeDayInvalid)
+                />
             </fieldset>
             <div class="actions">
                 <button type="submit" disabled=move || busy.get()>

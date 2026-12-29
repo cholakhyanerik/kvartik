@@ -1373,11 +1373,12 @@ fn unknown_values_stay_empty() {
 /// 1 000 000), на руки без медстраховки 224 000; Ани (ответа нет) — 200 000:
 /// подоходный 40 000, соцплатёж и сбор — пусто, а не ноль, и сверка говорит
 /// почему; Гор работал, а зарплаты нет — пустые суммы и сверка; убранный
-/// Давид в лист не идёт. Медстраховка — всегда пусто: её программа не
-/// считает. Все уволены 31 октября — других месяцев в листе нет.
+/// Давид в лист не идёт. Взнос медстраховки у Арама и на руки — пусто:
+/// ответа о ней нет, и сверка говорит это. Все уволены 31 октября — других
+/// месяцев в листе нет.
 #[test]
 fn the_payroll_sheet_has_the_year_by_month() {
-    use crate::model::payroll::{Employee, EmployeeData, Salary, Social};
+    use crate::model::payroll::{Employee, EmployeeData, Insured, Salary, Social};
     let worker = |name: &str, social: Option<Social>| {
         Employee::create(
             EmployeeData {
@@ -1385,6 +1386,9 @@ fn the_payroll_sheet_has_the_year_by_month() {
                 hired: day(2026, 10, 1),
                 left: Some(day(2026, 10, 31)),
                 social,
+                social_later: Vec::new(),
+                insured: None,
+                state_pays_from: None,
             },
             at(1_000),
         )
@@ -1414,7 +1418,7 @@ fn the_payroll_sheet_has_the_year_by_month() {
         Some(day(2026, 12, 9)),
     );
     assert_eq!(sheet.name, t(Lang::Ru, Key::PayrollTitle));
-    assert_eq!(sheet.columns.len(), 10);
+    assert_eq!(sheet.columns.len(), 11);
     let month = text("октябрь 2026 г.");
     let graded = text(t(Lang::Ru, Key::SocialGraded));
     let flat = text(t(Lang::Ru, Key::SocialFlat));
@@ -1431,8 +1435,9 @@ fn the_payroll_sheet_has_the_year_by_month() {
                 drams(15_000),
                 drams(1_000),
                 Cell::Empty,
-                drams(224_000),
                 Cell::Empty,
+                Cell::Empty,
+                text(t(Lang::Ru, Key::ExportPayrollUninsured)),
             ],
             vec![
                 month.clone(),
@@ -1444,12 +1449,14 @@ fn the_payroll_sheet_has_the_year_by_month() {
                 Cell::Empty,
                 Cell::Empty,
                 Cell::Empty,
+                Cell::Empty,
                 text(t(Lang::Ru, Key::ExportPayrollUncounted)),
             ],
             vec![
                 month,
                 text("Գոռ"),
                 flat,
+                Cell::Empty,
                 Cell::Empty,
                 Cell::Empty,
                 Cell::Empty,
@@ -1474,18 +1481,39 @@ fn the_payroll_sheet_has_the_year_by_month() {
             hired: day(2025, 10, 1),
             left: None,
             social: Some(Social::Graded),
+            social_later: Vec::new(),
+            insured: Some(Insured::Before),
+            state_pays_from: None,
         },
         at(1_000),
     )
     .expect("работник");
-    let pay = [Salary::set(None, &old, 2025, 10, 300_000, at(2_000))
-        .expect("зарплата")
-        .expect("новая")];
+    let salary = |year: u16, month: u8| {
+        Salary::set(None, &old, year, month, 300_000, at(2_000))
+            .expect("зарплата")
+            .expect("новая")
+    };
+    let pay = [salary(2025, 10), salary(2026, 10), salary(2027, 1)];
+    // Застрахованный раньше: октябрь 2026 года — взнос не посчитан, правила
+    // программы — с декабря; январь 2027 года — 10 800 из зарплаты, на руки
+    // 224 000 − 10 800 = 213 200, работодатель — 0.
+    let row = |year: u16| {
+        payroll_sheet(Lang::Ru, std::slice::from_ref(&old), &pay, year, None)
+            .rows
+            .remove(0)
+    };
+    let october = row(2026);
+    assert_eq!(october[7..10], [Cell::Empty, Cell::Empty, Cell::Empty]);
+    assert_eq!(october[10], text(t(Lang::Ru, Key::PremiumNotCounted)));
+    assert_eq!(
+        row(2027)[7..],
+        [drams(10_800), drams(0), drams(213_200), Cell::Empty]
+    );
     let sheet = payroll_sheet(Lang::Ru, &[old], &pay, 2025, Some(day(2026, 12, 9)));
     let october = sheet
         .rows
         .iter()
         .find(|row| row[3] == drams(300_000))
         .expect("строка октября");
-    assert_eq!(october[9], text(t(Lang::Ru, Key::ExportPayrollNoRule)));
+    assert_eq!(october[10], text(t(Lang::Ru, Key::ExportPayrollNoRule)));
 }

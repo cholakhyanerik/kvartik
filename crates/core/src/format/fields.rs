@@ -78,6 +78,7 @@ use crate::model::client::Client;
 use crate::model::document::Document;
 use crate::model::ledger::Operation;
 use crate::model::logo::{IssuedLogo, Logo};
+use crate::model::payroll::Employee;
 use crate::model::profile::Profile;
 use crate::model::record::{Edits, RecordMeta, Timestamp};
 
@@ -123,26 +124,50 @@ const APART: &[(&str, &[&str])] = &[
             "micro",
             "micro_applied",
             "turnover_after_micro",
+            "turnover_after_related",
             "director",
             "related",
             "person",
         ],
     ),
-    // Работника здесь нет — его `data` сливается одним полем. День увольнения
-    // и ответ о соцплатеже отдельно (ревью этапа 4 задачи 148) — только с
-    // новым номером формата: 0.0.263 знает формат 32 и виды работника, а без
-    // этой строки момент `data.left` у неё выпал бы из слияния, и правка дня
-    // увольнения с новой версии потерялась бы молча (ревью reviewer-data
-    // 0.0.264; запись задачи 148, «К следующему подъёму формата»).
+    // Работник — с версии формата 36 (KV-148): день увольнения, ответ
+    // о соцплатеже (с переменами, [`JOINED`]) и два ответа о медстраховке правят
+    // порознь, а имя и день приёма — одним полем. До подъёма строки здесь быть не могло: 0.0.263 знает формат
+    // 32 и виды работника, а без строки момент `data.left` у неё выпал бы из
+    // слияния, и правка дня увольнения потерялась бы молча (ревью
+    // reviewer-data 0.0.264). День увольнения раньше дня приёма, правленого на
+    // другом устройстве, — запись, которую её вид не читает: такая сливается
+    // целиком (`backup::merge`).
+    // Моменты, которые ставили версии 32–35, — у поля `data`, и слияние их не
+    // переводит: работников у людей в этих версиях нет — зарплату не открывали
+    // (`llc_hidden.rs`). У вида, записи которого у людей есть, поле, вынесенное
+    // из `data`, требует перевода моментов (`pitfalls/core.md`).
+    (
+        Employee::KIND,
+        &["left", "social", "insured", "state_pays_from"],
+    ),
 ];
+
+/// Поля `data`, которые сливаются вместе с другим полем: вид, поле и поле
+/// слияния, в котором оно лежит. Первый ответ о соцплатеже и его перемены —
+/// один ответ: правит их одна команда (`EmployeeData::answer_social`),
+/// и позднее исправление обо всех месяцах с чужой переменой было бы историей,
+/// которой не вводил никто (ревью reviewer-data KV-148).
+const JOINED: &[(&str, &str, &str)] = &[(Employee::KIND, "social_later", "data.social")];
 
 /// Поле слияния, в котором лежит путь `path` записи вида `kind`: поле
 /// верхнего уровня — само, поле `data` — своё, если сливается само по себе
-/// ([`APART`]), иначе — `data`.
+/// ([`APART`]) или с другим ([`JOINED`]), иначе — `data`.
 fn unit_of<'p>(kind: &str, path: &'p str) -> &'p str {
     let Some(inner) = path.strip_prefix("data.") else {
         return path;
     };
+    if let Some((_, _, unit)) = JOINED
+        .iter()
+        .find(|(name, field, _)| *name == kind && *field == inner)
+    {
+        return unit;
+    }
     let apart = APART
         .iter()
         .find(|(name, _)| *name == kind)

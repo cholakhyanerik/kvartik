@@ -56,6 +56,7 @@ fn shift_rules() -> Rules {
         "payroll_social": [],
         "minimum_wage": [],
         "payroll_stamp": [],
+        "payroll_health": [],
         "payroll_form": [],
         "turnover_expenses": [],
         "turnover_carry": [],
@@ -1940,12 +1941,11 @@ fn llc() -> ProfileData {
 /// Сроки ՍՊԸ на налоге с оборота — кварталы и заявление 20 февраля
 /// (суббота — 22-е), как у ԱՁ, а годовых платежей, медстраховки и декларации
 /// нет: у организации их не бывает (задача 148, этап 2). Без проживания
-/// в профиле список не «неполон». Годовой расчёт налога на прибыль за год
-/// на налоге с оборота — до 20 апреля следующего (НК, ст. 134, ч. 1), на
-/// всякий случай: подаёт ли его ՍՊԸ на налоге с оборота, закон прямо не
-/// говорит (решение человека 2026-12-08, вариант А).
+/// в профиле список не «неполон». Годового расчёта налога на прибыль за год
+/// на налоге с оборота нет: такое ՍՊԸ — не плательщик этого налога (НК,
+/// ст. 253, ч. 2; ответ ՊԵԿ ԿՊ//3-3/17289-2026 от 26.12.2026, вопрос 1).
 #[test]
-fn an_llc_has_quarters_the_application_and_the_profit_return() {
+fn an_llc_has_quarters_and_the_application_only() {
     let profile = llc();
     let got = listed(&between(
         books(Some(&profile), &[]),
@@ -1957,13 +1957,6 @@ fn an_llc_has_quarters_the_application_and_the_profit_return() {
         (day(2027, 1, 20), Kind::Turnover(quarter(2026, 4))),
         (day(2027, 2, 22), Kind::Application(2027)),
         (day(2027, 4, 20), Kind::Turnover(quarter(2027, 1))),
-        (
-            day(2027, 4, 20),
-            Kind::ProfitReturn {
-                year: 2026,
-                payer: None,
-            },
-        ),
         (day(2027, 7, 20), Kind::Turnover(quarter(2027, 2))),
         (day(2027, 10, 20), Kind::Turnover(quarter(2027, 3))),
     ];
@@ -1984,10 +1977,10 @@ fn an_llc_has_quarters_the_application_and_the_profit_return() {
 /// III и IV кварталов остаются (в октябре до 5-го — налог с оборота), а
 /// с 2027 года сроков налога с оборота нет вовсе (ст. 255, ч. 1, п. 3;
 /// ст. 254, ч. 3, п. 5); с 1 октября — нет и IV квартала. Годовой расчёт
-/// налога на прибыль за 2026 год — у всех трёх: часть года они на налоге
-/// с оборота (этап 3); со связью с 1 января 2026 года — ни кварталов, ни
-/// расчёта: год на налоге с оборота не был ни дня, и его налоги считает
-/// бухгалтер. Задача 148, этапы 2–3; дни недели — по Python.
+/// налога на прибыль за 2026 год — только у двух со связью: с её дня они
+/// плательщики налога на прибыль (ст. 103, ч. 1, п. 1), а у остановленного —
+/// нет; со связью с 1 января 2026 года — ни кварталов, ни расчёта: год на
+/// налоге с оборота не был ни дня, и его налоги считает бухгалтер. Задача 148, этапы 2–3; дни недели — по Python.
 #[test]
 fn an_llc_stops_applies_and_closes_like_the_law_says() {
     let kinds = |profile: &ProfileData| -> Vec<Kind> {
@@ -2008,10 +2001,6 @@ fn an_llc_stops_applies_and_closes_like_the_law_says() {
         != [
             Kind::Turnover(quarter(2026, 3)),
             Kind::Turnover(quarter(2026, 4)),
-            Kind::ProfitReturn {
-                year: 2026,
-                payer: None,
-            },
         ]
     {
         wrong.push(format!("остановлен с 15 декабря: {got:?}"));
@@ -2032,7 +2021,7 @@ fn an_llc_stops_applies_and_closes_like_the_law_says() {
             Kind::Turnover(quarter(2026, 4)),
             Kind::ProfitReturn {
                 year: 2026,
-                payer: Some(day(2026, 10, 5)),
+                payer: day(2026, 10, 5),
             },
         ]
     {
@@ -2045,7 +2034,7 @@ fn an_llc_stops_applies_and_closes_like_the_law_says() {
             Kind::Turnover(quarter(2026, 3)),
             Kind::ProfitReturn {
                 year: 2026,
-                payer: Some(day(2026, 10, 1)),
+                payer: day(2026, 10, 1),
             },
         ]
     {
@@ -2059,22 +2048,27 @@ fn an_llc_stops_applies_and_closes_like_the_law_says() {
     assert!(wrong.is_empty(), "сроки ՍՊԸ: {wrong:#?}");
 }
 
-/// Годовой расчёт налога на прибыль ՍՊԸ (задача 148, решение человека
-/// 2026-12-08, вариант А): срок — 20 апреля следующего года по записи
+/// Годовой расчёт налога на прибыль ՍՊԸ — только за год, в котором оно ушло
+/// с налога с оборота: срок — 20 апреля следующего года по записи
 /// `profit_return` (НК, ст. 134, ч. 1; 20.04.2027 — вторник, по Python),
-/// источник — она же, а под днём на каждом языке — почему он стоит «на всякий
-/// случай». У ԱՁ на налоге с оборота его нет: налог на прибыль ԱՁ — твёрдой
-/// суммой, без расчёта (ст. 125, ч. 3), и в общем календаре всех ИП — тоже.
+/// источник — она же, с ответом ՊԵԿ, а под днём на каждом языке — с какого дня
+/// ООО плательщик налога на прибыль. За год целиком на налоге с оборота, у ԱՁ
+/// (налог на прибыль — твёрдой суммой, ст. 125, ч. 3) и в общем календаре всех
+/// ИП его нет.
 #[test]
-fn an_llc_files_the_profit_return_just_in_case() {
+fn an_llc_files_the_profit_return_only_after_leaving() {
     let mut wrong = Vec::new();
-    let profile = llc();
-    let found = between(
-        books(Some(&profile), &[]),
-        day(2027, 1, 1),
-        day(2027, 12, 31),
-    );
-    match found
+    let year = |profile: &ProfileData| {
+        between(
+            books(Some(profile), &[]),
+            day(2027, 1, 1),
+            day(2027, 12, 31),
+        )
+    };
+    let whole = llc();
+    let mut related = llc();
+    related.related = Some(crate::model::profile::Related::Since(day(2026, 10, 5)));
+    match year(&related)
         .iter()
         .find(|deadline| matches!(deadline.kind, Kind::ProfitReturn { year: 2026, .. }))
     {
@@ -2083,39 +2077,33 @@ fn an_llc_files_the_profit_return_just_in_case() {
         {
             for lang in Lang::ALL {
                 let lines = notes(lang, deadline.kind, deadline.by_law, None);
-                if lines != [t(lang, Key::DeadlineProfitReturnWhy)] {
+                let want = fill(
+                    t(lang, Key::DeadlineProfitReturnPayer),
+                    &[&i18n::date(lang, day(2026, 10, 5))],
+                );
+                if lines != [want] {
                     wrong.push(format!("{lang:?}: под сроком {lines:?}"));
                 }
                 if !what(lang, deadline.kind).contains("2026") {
                     wrong.push(format!("{lang:?}: в словах нет года"));
                 }
             }
+            let sources = sources(deadline.kind);
+            if sources.len() != 1
+                || !sources[0].article.contains("134")
+                || sources[0].letters.len() != 1
+            {
+                wrong.push(format!("источник: {sources:?}"));
+            }
         }
-        other => wrong.push(format!("ՍՊԸ: {other:?}")),
+        other => wrong.push(format!("ՍՊԸ, ушедшее с режима: {other:?}")),
     }
-    // Год ухода с налога с оборота посреди года — под сроком не «на всякий
-    // случай», а что с дня ухода ООО — плательщик налога на прибыль и расчёт
-    // подают (решение человека 2026-12-08 по ревью этапа 3).
-    let left = Kind::ProfitReturn {
-        year: 2026,
-        payer: Some(day(2026, 10, 5)),
-    };
-    for lang in Lang::ALL {
-        let lines = notes(lang, left, day(2027, 4, 20), None);
-        let want = fill(
-            t(lang, Key::DeadlineProfitReturnPayer),
-            &[&i18n::date(lang, day(2026, 10, 5))],
-        );
-        if lines != [want] {
-            wrong.push(format!("{lang:?}: год ухода — {lines:?}"));
-        }
-    }
-    let sources = sources(Kind::ProfitReturn {
-        year: 2026,
-        payer: None,
-    });
-    if sources.len() != 1 || !sources[0].article.contains("134") {
-        wrong.push(format!("источник: {sources:?}"));
+    // Экран годовых платежей говорит «не подаёт» только о годе целиком на
+    // налоге с оборота.
+    let says_none =
+        |profile: &ProfileData| annual::year(books(Some(profile), &[]), 2026).no_profit_return();
+    if !says_none(&whole) || says_none(&related) {
+        wrong.push("«годового расчёта нет» — не о том годе".to_owned());
     }
     let ie = ProfileData {
         person: Person {
@@ -2124,13 +2112,95 @@ fn an_llc_files_the_profit_return_just_in_case() {
         },
         ..ProfileData::default()
     };
-    let all = between(books(Some(&ie), &[]), day(2026, 1, 1), day(2028, 12, 31))
+    let all = year(&whole)
         .into_iter()
+        .chain(year(&ie))
         .chain(general(day(2026, 1, 1), day(2028, 12, 31)));
     for deadline in all {
         if matches!(deadline.kind, Kind::ProfitReturn { .. }) {
-            wrong.push(format!("у ԱՁ: {deadline:?}"));
+            wrong.push(format!("лишний срок: {deadline:?}"));
         }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Первый год без связи (НК, ст. 254, ч. 1, п. 1): связь с 1 марта по
+/// 1 сентября 2026 года, 2027 год — первый без неё, срок — 20 февраля 2027
+/// года, суббота, с переносом 22-е, понедельник (по Python). Отметка «подано»
+/// в срок — сделано; 23 февраля — поздно; без отметки — неизвестно; после
+/// срока строка ещё есть, чтобы отметить или поправить день; год дня без
+/// связи и ԱՁ — ничего; день прежнего ответа не читается.
+#[test]
+fn the_first_year_without_the_link_has_its_application() {
+    use crate::model::profile::{Link, Related};
+    let mut profile = llc();
+    profile.related = Some(Related::Ended(Link {
+        since: day(2026, 3, 1),
+        until: day(2026, 9, 1),
+    }));
+    let done = |profile: &ProfileData| {
+        between(
+            books(Some(profile), &[]),
+            day(2027, 1, 10),
+            day(2027, 12, 31),
+        )
+        .into_iter()
+        .find(|deadline| deadline.kind == Kind::Application(2027))
+        .map(|deadline| (deadline.day, deadline.done))
+    };
+    let mut wrong = Vec::new();
+    for (filed, want) in [
+        (None, AfterRelated::Unmarked),
+        (
+            Some(day(2027, 2, 22)),
+            AfterRelated::OnTime(day(2027, 2, 22)),
+        ),
+        (
+            Some(day(2027, 2, 23)),
+            AfterRelated::Late {
+                filed: day(2027, 2, 23),
+                due: day(2027, 2, 22),
+            },
+        ),
+    ] {
+        profile.turnover_after_related = filed.map(|day| (2027, day)).into_iter().collect();
+        profile.check().expect("годный профиль");
+        let on_time = matches!(want, AfterRelated::OnTime(_));
+        if after_related(&profile, 2027) != Some(want) {
+            wrong.push(format!("{filed:?}: {:?}", after_related(&profile, 2027)));
+        }
+        // Поданное позже срока — год без налога с оборота: сроков его в списке
+        // нет, и годового расчёта на прибыль «не подают» экран не говорит.
+        let late = matches!(want, AfterRelated::Late { .. });
+        let listed = (!late).then_some((day(2027, 2, 22), on_time));
+        let year = annual::year(books(Some(&profile), &[]), 2027);
+        if year.no_profit_return() == late {
+            wrong.push(format!("{filed:?}: годовой расчёт — {:?}", year.status));
+        }
+        if done(&profile) != listed {
+            wrong.push(format!("{filed:?}: в списке {:?}", done(&profile)));
+        }
+        let passed = after_related_passed(&profile, day(2027, 2, 23))
+            .map(|(year, deadline)| (year, deadline.day, deadline.done));
+        if passed != Some((2027, day(2027, 2, 22), on_time)) {
+            wrong.push(format!("{filed:?}: после срока {passed:?}"));
+        }
+    }
+    if after_related_passed(&profile, day(2027, 2, 22)).is_some() {
+        wrong.push("в сам день срока строка — в списке, а не второй".to_owned());
+    }
+    // И в январе следующего года, пока закрывают IV квартал, — до его срока,
+    // 20 января 2028 года, четверга; потом строки нет.
+    let january = |on: u8| after_related_passed(&profile, day(2028, 1, on)).map(|(year, _)| year);
+    if (january(20), january(21)) != (Some(2027), None) {
+        wrong.push(format!("январь: {:?} {:?}", january(20), january(21)));
+    }
+    if after_related(&profile, 2028).is_some() || after_related(&llc(), 2027).is_some() {
+        wrong.push("заявление у года, который не первый без связи".to_owned());
+    }
+    profile.related = Some(Related::No);
+    if profile.turnover_after_related_in(2027).is_some() {
+        wrong.push("день прежнего ответа прочитан".to_owned());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -2152,6 +2222,9 @@ fn payroll_months_are_due_by_the_20th() {
             hired: day(2026, 11, 15),
             left: Some(day(2027, 2, 10)),
             social: Some(Social::Graded),
+            social_later: Vec::new(),
+            insured: None,
+            state_pays_from: None,
         },
         Timestamp::from_unix_millis(1_000),
     )
@@ -2238,6 +2311,9 @@ fn payroll_deadlines_are_in_the_list_and_the_reminders() {
             hired: day(2026, 10, 1),
             left: None,
             social: Some(Social::Graded),
+            social_later: Vec::new(),
+            insured: None,
+            state_pays_from: None,
         },
         Timestamp::from_unix_millis(1_000),
     )
@@ -2297,6 +2373,9 @@ fn a_paid_month_keeps_its_deadline_and_unreadable_staff_is_named() {
         hired: day(2026, 3, 10),
         left: None,
         social: Some(Social::Graded),
+        social_later: Vec::new(),
+        insured: None,
+        state_pays_from: None,
     };
     let employee = Employee::create(data.clone(), at(1_000)).expect("работник");
     let march = Salary::set(None, &employee, 2026, 3, 300_000, at(2_000))

@@ -1558,6 +1558,121 @@ impl Rule for PayrollStamp {
     }
 }
 
+/// Ступень взноса медстраховки работника ([`PayrollHealth`]): до зарплаты
+/// `up_to` включительно — сколько удерживают из зарплаты и сколько платит за
+/// свой счёт работодатель, драмы; остальное до полной ставки платит
+/// государство.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PremiumStep {
+    /// Ключ обязателен, как у [`Exclusion::until`]: последняя ступень —
+    /// `null`.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub up_to: Option<i64>,
+    pub withheld: i64,
+    pub employer: i64,
+}
+
+/// Взнос медстраховки работника за месяц (`tax::payroll`, KV-148; по закону
+/// ՀՕ-459-Ն в редакции ՀՕ-500-Ն, сверено по тексту arlis 235730
+/// 2026-12-29, и по ответу ՊԵԿ ԿՊ//3-3/17289-2026, вопрос 4). Запись — о месяце
+/// зарплаты. Кто сколько платит, решает не только зарплата, но и то, с каких
+/// пор работник застрахован (`model::payroll::Insured`):
+///
+/// - `first` — впервые с зарплаты за декабрь 2026 года или позже (ст. 45,
+///   ч. 1, п. 6 «ա»; ст. 46, ч. 9.1, 9.3): 2 000 ֏ из зарплаты и 4 400 ֏
+///   работодатель при зарплате до 200 000 ֏, 4 800 ֏ — до 500 000 ֏, выше —
+///   вся ставка;
+/// - `before` — раньше, по зарплате больше 200 000 ֏ у одного работодателя
+///   (ст. 45, ч. 1, п. 3, 4): за декабрь 2026 года — 4 800 ֏ при зарплате до
+///   500 000 ֏ (ст. 46, ч. 9), с января 2027 года — вся ставка при любой
+///   (ч. 9.2).
+///
+/// Слово «удерживают» закон говорит только о 2 000 и 4 800 ֏ ч. 9.1; что из
+/// зарплаты и 4 800 ֏ ч. 9, и вся ставка, — прочтение программы: своими
+/// средствами работодатель платит, когда зарплаты нет или её не хватает (ст. 15,
+/// ч. 10, п. 1; ст. 46, ч. 20, 20.3), а иначе — только если сам захочет (ст. 14,
+/// ч. 9). Ст. 14, ч. 3 и ст. 15, ч. 10 действуют с 2027 года (ст. 45, ч. 1,
+/// п. 8), а за декабрь 2026 года — ч. 20 и 20.3 ст. 46.
+///
+/// Для месяцев до декабря 2026 года записи нет: взнос платили не все
+/// и 12 месяцев подряд, что бы ни стало с зарплатой, — программа его не
+/// считает.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayrollHealth {
+    /// Ставка за месяц, драмы (ст. 13, ч. 1).
+    pub rate: i64,
+    pub first: Vec<PremiumStep>,
+    pub before: Vec<PremiumStep>,
+    /// Вносят ли взнос в месячный расчёт агента: за 2026 год — нет (ст. 46,
+    /// ч. 14), с 2027 — да (ст. 15, ч. 1).
+    pub in_return: bool,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl PayrollHealth {
+    /// Ступень шкалы `steps` для зарплаты `gross`.
+    pub fn step(steps: &[PremiumStep], gross: i64) -> Option<PremiumStep> {
+        steps
+            .iter()
+            .copied()
+            .find(|step| step.up_to.is_none_or(|up_to| gross <= up_to))
+    }
+}
+
+impl Rule for PayrollHealth {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Взнос один на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    /// Ступени растут, последняя — без верха, и доли вместе не больше ставки;
+    /// дни — целые месяцы: взнос — за месяц.
+    fn usable(&self) -> bool {
+        let sound = |steps: &[PremiumStep]| {
+            let rising = steps
+                .windows(2)
+                .all(|pair| match (pair[0].up_to, pair[1].up_to) {
+                    (Some(low), Some(high)) => low < high,
+                    (Some(_), None) => true,
+                    (None, _) => false,
+                });
+            let whole = steps.last().is_some_and(|step| step.up_to.is_none())
+                && steps[0].up_to.is_none_or(|up_to| up_to > 0);
+            let shares = steps.iter().all(|step| {
+                step.withheld > 0
+                    && step.employer >= 0
+                    && step
+                        .withheld
+                        .checked_add(step.employer)
+                        .is_some_and(|sum| sum <= self.rate)
+            });
+            rising && whole && shares
+        };
+        let months = self.from.day() == 1
+            && self
+                .until
+                .is_none_or(|until| until.last_of_month() == until);
+        self.rate > 0 && sound(&self.first) && sound(&self.before) && months
+    }
+}
+
 /// Как приказ называет месячный расчёт агента — от этого слова срока
 /// (`deadlines::Kind::Payroll`). Расширяется, смысл вариантов не меняется
 /// (Правило 2). В файле — `"stamp"`, `"other"`.
@@ -1746,11 +1861,13 @@ impl Rule for PayrollForm {
 /// последний день — день `due` следующего года (НК, ст. 134, ч. 1: «մինչև
 /// հաշվետու ժամանակաշրջանին հաջորդող հարկային տարվա ապրիլի 20-ը ներառյալ»;
 /// по закону, сверено по тексту arlis 230455 и 219122 2026-12-08). Срок —
-/// у ՍՊԸ на налоге с оборота на всякий случай: подаёт ли его такое ՍՊԸ, закон
-/// прямо не говорит (решение человека 2026-12-08, вариант А — «лишний срок
-/// безопаснее пропущенного», как у отчёта микропредприятия), а у ԱՁ его нет:
-/// налог на прибыль ԱՁ на налоге с оборота — твёрдой суммой за месяц, без
-/// расчёта (ст. 125, ч. 3). Запись — об отчётном годе, как у отчёта.
+/// у ՍՊԸ за год, в котором оно ушло с налога с оборота: с дня ухода оно —
+/// плательщик налога на прибыль (ст. 103, ч. 1, п. 1). За год целиком на
+/// налоге с оборота расчёта нет: такое ՍՊԸ — не плательщик налога на прибыль
+/// (ст. 253, ч. 2; ответ ՊԵԿ ԿՊ//3-3/17289-2026 от 26.12.2026, вопрос 1; до
+/// 0.0.312 срок стоял на всякий случай). У ԱՁ его нет: налог на прибыль ԱՁ на
+/// налоге с оборота — твёрдой суммой за месяц, без расчёта (ст. 125, ч. 3).
+/// Запись — об отчётном годе, как у отчёта.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProfitReturn {
@@ -2046,6 +2163,8 @@ pub struct Rules {
     payroll_social: Vec<PayrollSocial>,
     minimum_wage: Vec<MinimumWage>,
     payroll_stamp: Vec<PayrollStamp>,
+    /// Взнос медстраховки работника (KV-148).
+    payroll_health: Vec<PayrollHealth>,
     /// Номера граф месячного расчёта агента (задача 148, этап 5в).
     payroll_form: Vec<PayrollForm>,
     turnover_expenses: Vec<Expenses>,
@@ -2115,6 +2234,7 @@ impl Rules {
         check("payroll_social", &rules.payroll_social)?;
         check("minimum_wage", &rules.minimum_wage)?;
         check("payroll_stamp", &rules.payroll_stamp)?;
+        check("payroll_health", &rules.payroll_health)?;
         check("payroll_form", &rules.payroll_form)?;
         check("turnover_expenses", &rules.turnover_expenses)?;
         check("turnover_carry", &rules.turnover_carry)?;
@@ -2224,6 +2344,7 @@ impl Rules {
             payroll_social,
             minimum_wage,
             payroll_stamp,
+            payroll_health,
             payroll_form,
             turnover_expenses,
             turnover_carry,
@@ -2258,6 +2379,7 @@ impl Rules {
         all.extend(of(payroll_social));
         all.extend(of(minimum_wage));
         all.extend(of(payroll_stamp));
+        all.extend(of(payroll_health));
         all.extend(of(payroll_form));
         all.extend(of(turnover_expenses));
         all.extend(of(turnover_carry));
@@ -2366,6 +2488,11 @@ impl Rules {
     /// Гербовый сбор с зарплаты работника (задача 131).
     pub fn payroll_stamp(&self) -> &[PayrollStamp] {
         &self.payroll_stamp
+    }
+
+    /// Взнос медстраховки работника (KV-148).
+    pub fn payroll_health(&self) -> &[PayrollHealth] {
+        &self.payroll_health
     }
 
     /// Номера граф месячного расчёта агента (задача 148, этап 5в).

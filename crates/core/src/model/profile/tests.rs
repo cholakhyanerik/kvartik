@@ -33,7 +33,7 @@ const SAMPLE: &str = concat!(
     r#""swift":"ARMIAM22","correspondent":"Citibank N.A., New York\nSWIFT: CITIUS33"}],"#,
     r#""activities":["62.01.0","70.22.0"],"kinds":{"70.22.0":"other"},"regime":"turnover","#,
     r#""micro":[2027,2028],"micro_applied":{"2027":"2027-02-10"},"#,
-    r#""turnover_after_micro":{"2027":"2027-09-08"},"#,
+    r#""turnover_after_micro":{"2027":"2027-09-08"},"turnover_after_related":{},"#,
     r#""director":{"name":{"hy":"","ru":"","en":""},"position":{"hy":"","ru":"","en":""}},"#,
     r#""related":null,"#,
     r#""person":{"birth_year":1970,"pension_joined":true,"pension_applied":"2019-03-14","#,
@@ -49,7 +49,7 @@ const EMPTY: &str = concat!(
     r#""data":{"form":"ie","name":{"hy":"","ru":"","en":""},"tin":null,"registration":"","#,
     r#""address":{"hy":"","ru":"","en":""},"phone":"","email":null,"accounts":[],"#,
     r#""activities":[],"kinds":{},"regime":null,"micro":[],"micro_applied":{},"#,
-    r#""turnover_after_micro":{},"#,
+    r#""turnover_after_micro":{},"turnover_after_related":{},"#,
     r#""director":{"name":{"hy":"","ru":"","en":""},"position":{"hy":"","ru":"","en":""}},"#,
     r#""related":null,"#,
     r#""person":{"birth_year":null,"pension_joined":null,"pension_applied":null,"residency":null,"#,
@@ -69,7 +69,7 @@ const LLC: &str = concat!(
     r#""en":"Abovyan St 1, Yerevan 0001, Armenia"},"#,
     r#""phone":"","email":null,"accounts":[],"#,
     r#""activities":["62.01.0"],"kinds":{},"regime":"turnover","#,
-    r#""micro":[],"micro_applied":{},"turnover_after_micro":{},"#,
+    r#""micro":[],"micro_applied":{},"turnover_after_micro":{},"turnover_after_related":{},"#,
     r#""director":{"name":{"hy":"Աննա Հակոբյան","ru":"Анна Акопян","en":"Anna Hakobyan"},"#,
     r#""position":{"hy":"Տնօրեն","ru":"Директор","en":"Director"}},"#,
     r#""related":"no","#,
@@ -325,6 +325,39 @@ fn llc_profiles_without_an_answer_still_read() {
     );
 }
 
+/// Профили версий 31–35 — без дня заявления после связи — читаются без него
+/// (KV-148, формат 36), а день пишется и читается у ՍՊԸ; у ԱՁ он — порча,
+/// как и ответ о связи, а год — из календаря.
+#[test]
+fn profiles_without_the_day_after_a_link_still_read() {
+    let day_of = |text: &str| {
+        serde_json::from_str::<Profile>(text).map(|profile| {
+            (
+                profile.data().turnover_after_related.clone(),
+                serde_json::to_string(&profile).expect("профиль пишется"),
+            )
+        })
+    };
+    let old = LLC.replacen(r#""turnover_after_related":{},"#, "", 1);
+    assert_ne!(old, LLC);
+    let (days, written) = day_of(&old).expect("профиль версии 35 читается");
+    assert!(days.is_empty());
+    assert_eq!(written, LLC, "пишется уже в новой форме");
+    let marked = |text: &str, year: &str| {
+        text.replacen(
+            r#""turnover_after_related":{}"#,
+            &format!(r#""turnover_after_related":{{"{year}":"2027-02-10"}}"#),
+            1,
+        )
+    };
+    let filled = marked(LLC, "2027");
+    let (days, written) = day_of(&filled).expect("день читается");
+    assert_eq!(days, BTreeMap::from([(2027, day(2027, 2, 10))]));
+    assert_eq!(written, filled);
+    assert!(day_of(&marked(SAMPLE, "2027")).is_err(), "день у ԱՁ");
+    assert!(day_of(&marked(LLC, "0")).is_err(), "год вне календаря");
+}
+
 /// Данные чужой правовой формы — порча при чтении и отказ команды: у ՍՊԸ —
 /// данные человека для годовых платежей ԱՁ, у ԱՁ — директор и ответ
 /// о взаимосвязанных лицах; незнакомая форма — тоже порча, а не ԱՁ (задача
@@ -397,6 +430,7 @@ fn the_form_keeps_what_it_does_not_show() {
     existing.micro = BTreeSet::from([2027]);
     existing.micro_applied = BTreeMap::from([(2027, day(2027, 2, 10))]);
     existing.turnover_after_micro = BTreeMap::from([(2027, day(2027, 9, 8))]);
+    existing.turnover_after_related = BTreeMap::from([(2027, day(2027, 2, 10))]);
     existing.related = Some(Related::Since(day(2026, 12, 5)));
     // Так собирает данные форма окна ՍՊԸ: без дней, с формой нового профиля
     // (ԱՁ — форма прежнего её не меняет), директором и ответом из полей.
@@ -418,6 +452,10 @@ fn the_form_keeps_what_it_does_not_show() {
     );
     assert_eq!(typed.micro_applied, existing.micro_applied);
     assert_eq!(typed.turnover_after_micro, existing.turnover_after_micro);
+    assert_eq!(
+        typed.turnover_after_related,
+        existing.turnover_after_related
+    );
     assert_eq!(typed.name.hy.as_str(), "Նոր անուն", "имя — из формы");
     assert_eq!(typed.phone.as_str(), "+374 10 123456", "телефон — из формы");
     assert!(typed.tin.is_none(), "ՀՎՀՀ — из формы, а форма его стёрла");

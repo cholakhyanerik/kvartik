@@ -21,6 +21,9 @@ fn director() -> EmployeeData {
         hired: day(2026, 1, 15),
         left: None,
         social: Some(Social::Graded),
+        social_later: Vec::new(),
+        insured: None,
+        state_pays_from: None,
     }
 }
 
@@ -29,10 +32,23 @@ fn director() -> EmployeeData {
 /// образца.
 #[test]
 fn data_shape_is_pinned() {
-    const EMPLOYEE: &str =
-        r#"{"name":"Արամ Պետրոսյան","hired":"2026-01-15","left":null,"social":"graded"}"#;
+    const EMPLOYEE: &str = concat!(
+        r#"{"name":"Արամ Պետրոսյան","hired":"2026-01-15","left":null,"social":"graded","#,
+        r#""social_later":[{"from":"2027-05-01","social":"flat"}],"#,
+        r#""insured":{"since":"2026-12-01"},"state_pays_from":"2028-03-01"}"#
+    );
     let employee: EmployeeData = serde_json::from_str(EMPLOYEE).expect("работник читается");
-    assert_eq!(employee, director());
+    let filled = EmployeeData {
+        social_later: vec![SocialChange {
+            from: day(2027, 5, 1),
+            social: Social::Flat,
+        }],
+        insured: Some(Insured::Since(day(2026, 12, 1))),
+        state_pays_from: Some(day(2028, 3, 1)),
+        ..director()
+    };
+    assert_eq!(employee, filled);
+    assert!(!filled.state_pays_in(2028, 2) && filled.state_pays_in(2028, 3));
     assert_eq!(
         serde_json::to_string(&employee).ok().as_deref(),
         Some(EMPLOYEE)
@@ -45,6 +61,74 @@ fn data_shape_is_pinned() {
     assert_eq!(serde_json::to_string(&data).ok(), Some(salary));
 }
 
+/// Работник прежних версий формата (32–35) — без новых ответов: ответ
+/// о соцплатеже — обо всех месяцах, о медстраховке — «не ответил», а не
+/// «нет». Прочие ответы о медстраховке в данных — словами шапки модуля.
+#[test]
+fn employees_without_the_new_answers_still_read() {
+    const OLD: &str =
+        r#"{"name":"Արամ Պետրոսյան","hired":"2026-01-15","left":null,"social":"graded"}"#;
+    let old: EmployeeData = serde_json::from_str(OLD).expect("прежний работник читается");
+    assert_eq!(old, director());
+    assert_eq!(old.social_in(2020, 1), Some(Social::Graded));
+    for (text, insured) in [
+        (r#""before""#, Insured::Before),
+        (r#"{"since":"2027-02-01"}"#, Insured::Since(day(2027, 2, 1))),
+    ] {
+        assert_eq!(serde_json::to_string(&insured).ok().as_deref(), Some(text));
+        assert_eq!(serde_json::from_str::<Insured>(text).ok(), Some(insured));
+    }
+}
+
+/// Ответ о соцплатеже: первый — обо всех месяцах, без дня; перемена — с месяца
+/// своего дня, а прежние месяцы как были; без дня — исправление последнего
+/// отрезка; исправленный обратно — перемены нет; не позже прежней — отказ.
+#[test]
+fn the_social_answer_changes_from_its_month() {
+    use Social::{Exempt, Flat, Foreigner, Graded};
+    let mut data = EmployeeData {
+        social: None,
+        ..director()
+    };
+    // Первый ответ: день не нужен и не запоминается.
+    data.answer_social(Foreigner, Some(day(2027, 3, 1)))
+        .expect("первый ответ");
+    assert_eq!((data.social, data.social_later.len()), (Some(Foreigner), 0));
+    data.answer_social(Graded, Some(day(2027, 3, 20)))
+        .expect("вид на жительство с марта");
+    let seen: Vec<_> = [(2027, 2), (2027, 3), (2028, 1)]
+        .into_iter()
+        .map(|(year, month)| data.social_in(year, month))
+        .collect();
+    assert_eq!(seen, [Some(Foreigner), Some(Graded), Some(Graded)]);
+    assert_eq!(data.social_later[0].from, day(2027, 3, 1));
+    // Тот же ответ — ничего.
+    let same = data.clone();
+    data.answer_social(Graded, Some(day(2027, 8, 1)))
+        .expect("тот же ответ");
+    assert_eq!(data, same);
+    // Не позже прежней перемены — отказ, и данные прежние.
+    assert_eq!(
+        data.answer_social(Flat, Some(day(2027, 3, 31))),
+        Err(EmployeeError::SocialOrder)
+    );
+    assert_eq!(data, same);
+    // Без дня — прежний ответ был ошибкой: с марта — другой, до марта — тот же.
+    data.answer_social(Exempt, None).expect("исправление");
+    assert_eq!(
+        (data.social_in(2027, 2), data.social_in(2027, 3)),
+        (Some(Foreigner), Some(Exempt))
+    );
+    // Исправили на прежний — перемены не было.
+    data.answer_social(Foreigner, None).expect("исправление");
+    assert_eq!((data.social, data.social_later.len()), (Some(Foreigner), 0));
+    data.answer_social(Flat, Some(day(2027, 5, 1)))
+        .expect("перемена");
+    data.undo_social();
+    assert_eq!(data.social_now(), Some(Foreigner));
+    data.check().expect("годен");
+}
+
 /// Чего команда не пишет, то при чтении — порча, а не тихо пропущенное:
 /// работник без имени и уволенный раньше приёма, зарплата не больше нуля,
 /// сверх предела и за месяц не из календаря.
@@ -55,6 +139,14 @@ fn what_commands_never_write_is_damage() {
         r#"{"name":"Ա","hired":"2026-01-15","left":"2026-01-14","social":null}"#,
         r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":"half"}"#,
         r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":null,"passport":"AB1"}"#,
+        // Перемена не с первого дня месяца, не по порядку и с лишним полем;
+        // первый взнос не с первого дня месяца; незнакомый ответ.
+        r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":null,"social_later":[{"from":"2027-05-02","social":"flat"}]}"#,
+        r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":null,"social_later":[{"from":"2027-05-01","social":"flat"},{"from":"2027-05-01","social":"exempt"}]}"#,
+        r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":null,"social_later":[{"from":"2027-05-01","social":"flat","why":"?"}]}"#,
+        r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":null,"insured":{"since":"2026-12-02"}}"#,
+        r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":null,"state_pays_from":"2028-03-02"}"#,
+        r#"{"name":"Ա","hired":"2026-01-15","left":null,"social":null,"insured":"later"}"#,
     ];
     for text in damaged {
         assert!(

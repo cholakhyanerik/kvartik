@@ -289,6 +289,9 @@ struct Amount {
     drams: Option<i64>,
     partial: Option<Key>,
     short: Option<Date>,
+    /// В сумме есть взносы медстраховки: день их уплаты считает своя норма, и
+    /// событие говорит её словами (`Key::DeadlinesPayPremiumEarly`).
+    premium: bool,
 }
 
 /// Сумма к сроку `kind` по книге на день `today`; `None` — к сроку платить
@@ -328,6 +331,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
                     Payment::Short(day) => Some(day),
                     Payment::Marked(_) | Payment::Unmarked => None,
                 },
+                premium: false,
             })
         }
         Kind::Turnover(quarter) if quarter.last_day() < today => {
@@ -337,6 +341,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
                 drams: (complete || !tax.lines.is_empty()).then_some(tax.tax),
                 partial: (!complete).then_some(Key::TaxPartial),
                 short: None,
+                premium: false,
             })
         }
         Kind::Annual(year) => {
@@ -345,6 +350,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
                 drams: Some(drams),
                 partial: (!total.complete).then_some(Key::AnnualPartialCard),
                 short: None,
+                premium: false,
             })
         }
         Kind::HealthYear(year) => match annual(year).health {
@@ -352,6 +358,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
                 drams: Some(drams),
                 partial: None,
                 short: None,
+                premium: false,
             }),
             _ => None,
         },
@@ -360,6 +367,7 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
                 drams: Some(drams),
                 partial: None,
                 short: None,
+                premium: false,
             }),
             _ => None,
         },
@@ -378,28 +386,34 @@ fn amount(books: Books<'_>, today: Date, kind: Kind, years: &mut Vec<Annual>) ->
                 drams: Some(drams),
                 partial: partial.then_some(Key::AnnualPartialCard),
                 short: None,
+                premium: false,
             })
         }
-        // Месячный расчёт агента (задача 148, этап 5б): удержанное с зарплаты
-        // месяца — без взноса медстраховки работника, его программа не считает,
-        // и событие это говорит; посчитано не всё — так и сказано, с суммой
-        // посчитанного. Только у кончившегося месяца, как налог квартала:
+        // Месячный расчёт агента (задача 148, этап 5б): что перечислить
+        // с зарплаты месяца — со взносами медстраховки, когда они посчитаны
+        // у всех (KV-148), а иначе без них, и событие это говорит; посчитано
+        // не всё — так и сказано, с суммой посчитанного. Только у кончившегося месяца, как налог квартала:
         // зарплату месяца вносят после его конца, и «посчитано не всё» у ещё
         // идущего было бы шумом (глазной прогон 0.0.264).
         Kind::Payroll { year, month }
             if Date::new(year, month, 1).is_some_and(|first| first.last_of_month() < today) =>
         {
-            let month = payroll::Month::of(books.employees, books.salaries, year, month);
+            let due = payroll::Month::of(books.employees, books.salaries, year, month).due();
             Some(Amount {
-                drams: month.withheld_counted(),
+                drams: due.counted,
                 partial: Some(
-                    if month.complete_without_health() && books.payroll_unreadable == 0 {
-                        Key::PayrollCalendarNoHealth
-                    } else {
-                        Key::PayrollCalendarPartial
+                    match (
+                        due.complete && books.payroll_unreadable == 0,
+                        due.with_health,
+                    ) {
+                        (true, true) => Key::PayrollCalendarHealth,
+                        (true, false) => Key::PayrollCalendarNoHealth,
+                        (false, true) => Key::DeadlinePayrollPartial,
+                        (false, false) => Key::PayrollCalendarPartial,
                     },
                 ),
                 short: None,
+                premium: due.with_health,
             })
         }
         Kind::Turnover(_)
@@ -427,6 +441,7 @@ fn personal_lines(
         drams,
         partial,
         short,
+        premium,
     }) = amount
     {
         if let Some(drams) = drams {
@@ -440,6 +455,9 @@ fn personal_lines(
             short.map(|day| fill(t(lang, Key::CalendarPaidShort), &[&i18n::date(lang, day)])),
         );
         lines.extend(partial.map(|key| t(lang, key).to_owned()));
+        if premium {
+            lines.push(t(lang, Key::DeadlinesPayPremiumEarly).to_owned());
+        }
     }
     common_lines(lang, deadline, &mut lines);
     lines.push(fill(t(lang, Key::CalendarOpen), &[app_url]));

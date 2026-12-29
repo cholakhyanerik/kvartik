@@ -1030,6 +1030,9 @@ fn the_personal_calendar_has_the_payroll_month() {
             hired: day(2026, 10, 1),
             left: None,
             social: Some(Social::Graded),
+            social_later: Vec::new(),
+            insured: None,
+            state_pays_from: None,
         },
         Timestamp::from_unix_millis(1_000),
     )
@@ -1091,6 +1094,43 @@ fn the_personal_calendar_has_the_payroll_month() {
         november.contains(t(Lang::Ru, Key::PayrollCalendarPartial)),
         "{november}"
     );
+    // Со взносами (KV-148): январь 2027 года, застрахован раньше — 76 000 и взнос
+    // 10 800; сумма — вместе с ним, и событие говорит, когда уплачен взнос: он
+    // идёт не на единый счёт (закон ՀՕ-459-Ն, ст. 15, ч. 7).
+    let mut data = employees[0].data().clone();
+    data.insured = Some(crate::model::payroll::Insured::Before);
+    let insured = Employee::create(data, Timestamp::from_unix_millis(1_000)).expect("работник");
+    let january = Salary::set(
+        None,
+        &insured,
+        2027,
+        1,
+        300_000,
+        Timestamp::from_unix_millis(2_000),
+    )
+    .expect("зарплата")
+    .expect("новая");
+    let events = personal_events(
+        Books {
+            employees: std::slice::from_ref(&insured),
+            salaries: std::slice::from_ref(&january),
+            ..books
+        },
+        day(2027, 2, 5),
+    );
+    let january = events
+        .iter()
+        .find(|(id, _, _)| id == "mine-payroll-2027-01@kvartik.com")
+        .map(|(_, _, text)| text.clone())
+        .unwrap_or_default();
+    let sum = format!("К уплате: 86{NBSP}800{NBSP}֏{NBSP}— по данным Kvartik на 05.02.2027.");
+    for words in [
+        sum.as_str(),
+        t(Lang::Ru, Key::PayrollCalendarHealth),
+        t(Lang::Ru, Key::DeadlinesPayPremiumEarly),
+    ] {
+        assert!(january.contains(words), "нет «{words}»: {january}");
+    }
     // Нечитаемая запись работника (ревью налога 0.0.264): октябрь — «посчитано
     // не всё», и описание файла называет такие записи.
     let broken = Books {

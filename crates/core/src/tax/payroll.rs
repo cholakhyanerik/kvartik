@@ -2,7 +2,8 @@
 //! подоходный налог, соцплатёж и гербовый сбор, которые агент — ՍՊԸ или
 //! ԱՁ, выплачивающие зарплату, — исчисляет, удерживает и до 20-го следующего
 //! месяца отражает в месячном расчёте и перечисляет (файл правил:
-//! `payroll_tax`, `payroll_social`, `minimum_wage`, `payroll_stamp`; по
+//! `payroll_tax`, `payroll_social`, `minimum_wage`, `payroll_stamp`,
+//! `payroll_health`; по
 //! закону, сверено по тексту arlis 2026-12-08 — шапки записей в
 //! `tax::rules`).
 //!
@@ -10,7 +11,12 @@
 //!
 //! - Подоходный налог — ставка с начисленной зарплаты (НК, ст. 150, ч. 1;
 //!   ст. 152, ч. 1). Соцплатёж и гербовый сбор базу не уменьшают: такого
-//!   вычета в ст. 147 НК нет.
+//!   вычета в ст. 147 НК нет. Взнос медстраховки за счёт работодателя — доход,
+//!   который не облагается (ст. 147, ч. 1, п. 29), и в базу не идёт; уменьшает
+//!   ли базу доля, удержанная из зарплаты, тот же пункт прямо не говорит, а
+//!   графа 1.13 расчёта считается со всей зарплаты (приказ N 300-Ն,
+//!   приложение N 1, п. 10): программа не уменьшает, и экран это говорит
+//!   (прочтение агента, KV-192 — вопрос человеку; сверено 2026-12-29).
 //! - Соцплатёж — по ответу о работнике (`model::payroll::Social`): со
 //!   ступенью или без, а с части зарплаты сверх `cap_wages` минимальных
 //!   зарплат — ничего (ՀՕ-244-Ն, ст. 6, ч. 2, 3, 6, 7). Ответа нет — «не
@@ -22,23 +28,33 @@
 //!   `rules::Percent::of`).
 //! - Иностранец без права проживания не платит ни соцплатежа, ни гербового
 //!   сбора (ՀՕ-244-Ն, ст. 5, ч. 3; ՀՕ-245-Ն, ст. 11, ч. 2, п. 3).
+//! - Взнос медстраховки (KV-148; файл правил: `payroll_health`; по закону
+//!   ՀՕ-459-Ն в редакции ՀՕ-500-Ն, сверено по тексту arlis 235730 2026-12-29,
+//!   и по ответу ՊԵԿ ԿՊ//3-3/17289-2026, вопрос 4) — ступенью по зарплате
+//!   месяца и по ответу, с каких пор работник застрахован
+//!   (`model::payroll::Insured`): часть удерживают из зарплаты, часть платит за
+//!   свой счёт работодатель, остальное — государство ([`Premium`]). Ответа
+//!   нет — «не посчитан», а не ноль.
+//! - Договор в силе, а зарплаты за месяц нет или её не хватает на взнос, —
+//!   взнос платит работодатель (ст. 15, ч. 10, п. 1; ст. 46, ч. 20.3).
+//!   «Не хватает» закон не определяет: программа сравнивает долю работника
+//!   с тем, что остаётся после подоходного налога, соцплатежа и сбора, —
+//!   больше остатка удержать всё равно не из чего (прочтение программы).
+//!   Месяц без зарплаты программа видит как «не внесена», и сумма, которую
+//!   тогда платит работодатель, — отдельно ([`unpaid_premium`]).
+//! - Иностранца без права проживания закон не страхует (ст. 11, ч. 1, п. 2) —
+//!   взноса нет, и ответа о нём не нужно.
 //! - На руки — начисленное без всех удержаний, и только когда посчитаны все,
 //!   медстраховка тоже ([`Withholding::net`]); без неё — отдельно
 //!   ([`Withholding::net_without_health`]), и так и названо.
 //!
 //! # Чего здесь нет
 //!
-//! Взноса медстраховки работника. В 2026 году его платят только с зарплаты от
-//! 200 001 ֏ у одного работодателя, 4 800 или 10 800 ֏, а начатый — 12 месяцев
-//! и при меньшей зарплате, и в месячный расчёт он не идёт (ՀՕ-459-Ն, ст. 45,
-//! ч. 1, п. 3–4; ст. 46, ч. 9, 11, 14); с 2027 года — 10 800 ֏ за каждого
-//! работника через агента и в месячном расчёте (ст. 13, ч. 1; ст. 14, ч. 3;
-//! ст. 15, ч. 1; ст. 45, ч. 1, п. 6, 8), а удерживается ли он из зарплаты,
-//! закон прямо не говорит — слова «պահում» о нём нет (сверено по тексту
-//! arlis 230432 2026-12-08). Как его считать, решает человек (отчёт этапа 4
-//! задачи 148); до того [`Withholding::health`] — всегда «не посчитан»,
-//! а с ним и «на руки», и полнота месяца: на руки без него — не на руки, если
-//! взнос удерживается из зарплаты (ревью этапа 4, Правило 6). Предел базы
+//! Взноса медстраховки за месяцы до декабря 2026 года: его платили только
+//! с зарплаты от 200 001 ֏ и ещё 12 месяцев, что бы с ней ни стало (ст. 45,
+//! ч. 1, п. 3–4; ст. 46, ч. 9), — такие месяцы «не посчитаны». Двух месяцев
+//! взноса после увольнения по инициативе работодателя: их платят прямо Фонду
+//! (ст. 15, ч. 10.1), и экран говорит об этом словами. Предел базы
 //! соцплатежа — у всех: отказ от него заявлением (ՀՕ-244-Ն, ст. 6, ч. 11)
 //! программа пока не спрашивает. Отпусков, больничных, премий, расчёта при
 //! увольнении нет вовсе (запись задачи 131, «Чего не делать»).
@@ -46,8 +62,128 @@
 use super::rules::{self, Rule, Rules};
 use crate::i18n::Key;
 use crate::model::date::Date;
-use crate::model::payroll::{Employee, Salary, Social};
+use crate::model::payroll::{Employee, EmployeeData, Insured, Salary, Social};
 use crate::model::record::RecordId;
+
+/// Взнос медстраховки работника за месяц: кто сколько платит, драмы.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Premium {
+    /// Удерживают из зарплаты — строка [15] справки работнику (приказ
+    /// N 300-Ն, приложение N 5).
+    pub withheld: i64,
+    /// Платит работодатель за свой счёт.
+    pub employer: i64,
+}
+
+impl Premium {
+    /// Взноса с зарплаты этого месяца нет.
+    const NONE: Self = Self {
+        withheld: 0,
+        employer: 0,
+    };
+
+    /// Сколько за месяц перечисляет агент: удержанное и своё — графа 1.14.2
+    /// месячного расчёта.
+    pub const fn due(self) -> i64 {
+        self.withheld + self.employer
+    }
+}
+
+/// Ответы о работнике, от которых зависят удержания месяца; `None` — не
+/// ответил.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Answers {
+    /// Как платит соцплатёж — в этом месяце.
+    pub social: Option<Social>,
+    /// С каких пор застрахован.
+    pub insured: Option<Insured>,
+    /// Платит ли за него в этом месяце государство.
+    pub state_pays: bool,
+}
+
+impl Answers {
+    /// Ответы работника `data` на месяц `month` года `year`.
+    pub fn on(data: &EmployeeData, year: u16, month: u8) -> Self {
+        Self {
+            social: data.social_in(year, month),
+            insured: data.insured,
+            state_pays: data.state_pays_in(year, month),
+        }
+    }
+
+    /// Нужен ли ответ, с каких пор застрахован, а его нет: за иностранца без
+    /// права проживания и за того, за кого платит государство, взноса нет.
+    pub fn uninsured(self) -> bool {
+        self.insured.is_none() && !self.state_pays && self.social != Some(Social::Foreigner)
+    }
+}
+
+/// Взнос медстраховки по правилам `all` на день `day` — первый день месяца —
+/// с зарплаты `gross` драмов, от которой после остальных удержаний остаётся
+/// `rest`; `None` — не посчитан: нет ответа, правила на месяц или остатка.
+fn premium(
+    all: &Rules,
+    day: Option<Date>,
+    answers: Answers,
+    gross: i64,
+    rest: Option<i64>,
+) -> Option<Premium> {
+    if answers.social == Some(Social::Foreigner) || answers.state_pays {
+        return Some(Premium::NONE);
+    }
+    let rule = || on(all.payroll_health(), day);
+    let steps = match answers.insured? {
+        // Раньше первого месяца взноса закон о работнике ещё не действует
+        // (ст. 45, ч. 1, п. 6 «ա») — правила для этого не нужно.
+        Insured::Since(since) if day? < since => return Some(Premium::NONE),
+        Insured::Since(_) => &rule()?.first,
+        Insured::Before => &rule()?.before,
+    };
+    let step = rules::PayrollHealth::step(steps, gross)?;
+    Some(if rest? >= step.withheld {
+        Premium {
+            withheld: step.withheld,
+            employer: step.employer,
+        }
+    } else {
+        Premium {
+            withheld: 0,
+            employer: step.withheld + step.employer,
+        }
+    })
+}
+
+/// Сколько взноса медстраховки платит за свой счёт работодатель, если зарплаты
+/// за месяц не было, а договор в силе (закон ՀՕ-459-Ն, ст. 15, ч. 10, п. 1;
+/// ст. 46, ч. 20.3 — «сумму ч. 9.1»); `None` — не посчитано, `Some(0)` —
+/// взноса нет.
+pub fn unpaid_premium(data: &EmployeeData, year: u16, month: u8) -> Option<i64> {
+    premium(
+        rules::armenia(),
+        Date::new(year, month, 1),
+        Answers::on(data, year, month),
+        0,
+        Some(0),
+    )
+    .map(Premium::due)
+}
+
+/// С зарплаты за какой месяц первый взнос у работника, принятого `hired`, —
+/// подсказка форме, а решает человек: зарплату у прежнего работодателя
+/// программа не знает. Работал уже в ноябре 2026 года — с первого месяца
+/// правила, декабря (ст. 45, ч. 1, п. 6 «ա», первое предложение); принят позже
+/// — с месяца после первого месяца с зарплатой, а этот первый — не раньше
+/// января 2027 года. Это прочтение программы: второе предложение говорит
+/// о расчётах, поданных «по состоянию на» месяц, и читается и на месяц позже,
+/// — слова формы так и говорят. `None` — правила нет.
+pub fn first_premium(hired: Date) -> Option<Date> {
+    let start = rules::armenia().payroll_health().first()?.from;
+    if hired < start {
+        return Some(start);
+    }
+    let next = |day: Date| day.last_of_month().add_days(1);
+    next(hired.max(next(start)?))
+}
 
 /// Удержания с зарплаты одного работника за месяц. «Нет значения» — `None`:
 /// правила на месяц нет или ответа о соцплатеже нет.
@@ -61,21 +197,27 @@ pub struct Withholding {
     pub social: Option<i64>,
     /// Гербовый сбор.
     pub stamp: Option<i64>,
-    /// Взнос медстраховки — пока не считается (шапка модуля).
-    pub health: Option<i64>,
+    /// Взнос медстраховки (шапка модуля).
+    pub health: Option<Premium>,
 }
 
 impl Withholding {
     /// Удержания с зарплаты `gross` драмов за месяц `month` года `year`
-    /// у работника, который платит соцплатёж так: `social` (`None` — не
-    /// ответил). Правила — на первый день месяца: запись правил — о месяце
-    /// зарплаты.
-    pub fn of(gross: i64, social: Option<Social>, year: u16, month: u8) -> Self {
-        Self::by(rules::armenia(), gross, social, year, month)
+    /// у работника `data` — по его ответам на этот месяц. Правила — на первый
+    /// день месяца: запись правил — о месяце зарплаты.
+    pub fn of(gross: i64, data: &EmployeeData, year: u16, month: u8) -> Self {
+        Self::by(
+            rules::armenia(),
+            gross,
+            Answers::on(data, year, month),
+            year,
+            month,
+        )
     }
 
-    /// То же по правилам `all` — для тестов с правилами из текста.
-    pub fn by(all: &Rules, gross: i64, answer: Option<Social>, year: u16, month: u8) -> Self {
+    /// То же по правилам `all` и ответам `answers` — для тестов.
+    pub fn by(all: &Rules, gross: i64, answers: Answers, year: u16, month: u8) -> Self {
+        let answer = answers.social;
         let day = Date::new(year, month, 1);
         let income_tax = on(all.payroll_tax(), day).map(|rule| rule.rate.of(gross));
         let social = answer.and_then(|social| match social {
@@ -105,12 +247,16 @@ impl Withholding {
             }
             None => None,
         };
-        Self {
+        let taxed = Self {
             gross,
             income_tax,
             social,
             stamp,
             health: None,
+        };
+        Self {
+            health: premium(all, day, answers, gross, taxed.net_without_health()),
+            ..taxed
         }
     }
 
@@ -127,13 +273,16 @@ impl Withholding {
             .map(|withheld| self.gross - withheld)
     }
 
+    /// Все удержания с зарплаты, доля взноса медстраховки тоже; `None` — хоть
+    /// одно не посчитано (Правило 6).
+    pub fn withheld(&self) -> Option<i64> {
+        Some(self.withheld_without_health()? + self.health?.withheld)
+    }
+
     /// На руки — начисленное без всех удержаний; `None` — хоть одно не
-    /// посчитано, взнос медстраховки тоже: пока его программа не считает,
-    /// на руки — всегда «не посчитано» (Правило 6).
+    /// посчитано, взнос медстраховки тоже.
     pub fn net(&self) -> Option<i64> {
-        let health = self.health?;
-        self.withheld_without_health()
-            .map(|withheld| self.gross - withheld - health)
+        self.withheld().map(|withheld| self.gross - withheld)
     }
 }
 
@@ -186,7 +335,7 @@ impl Month {
             match Salary::current(salaries, employee.id(), year, month) {
                 Some(salary) => lines.push(Line {
                     employee: employee.id(),
-                    withholding: Withholding::of(salary.data().gross, data.social, year, month),
+                    withholding: Withholding::of(salary.data().gross, data, year, month),
                 }),
                 None if data.employed_in(year, month) => missing.push(employee.id()),
                 None => {}
@@ -231,6 +380,46 @@ impl Month {
         self.sum(Withholding::withheld_without_health)
     }
 
+    /// Взносы медстраховки всех — доли работников и работодателя порознь;
+    /// `None` — у кого-то не посчитан или зарплаты нет ни у кого: ноль выглядел
+    /// бы расчётом (Правило 6).
+    pub fn health(&self) -> Option<Premium> {
+        if self.lines.is_empty() {
+            return None;
+        }
+        Some(Premium {
+            withheld: self.sum(|withholding| withholding.health.map(|health| health.withheld))?,
+            employer: self.sum(|withholding| withholding.health.map(|health| health.employer))?,
+        })
+    }
+
+    /// Удержано у всех, доли взноса медстраховки тоже; `None` — у кого-то хоть
+    /// одно не посчитано.
+    pub fn withheld(&self) -> Option<i64> {
+        self.sum(Withholding::withheld)
+    }
+
+    /// Что за месяц перечислить: удержанное и взносы медстраховки за счёт
+    /// работодателя; `None` — у кого-то не посчитано.
+    pub fn to_pay(&self) -> Option<i64> {
+        Some(self.withheld()? + self.health()?.employer)
+    }
+
+    /// Сумма для срока месячного расчёта — экран сроков и личный календарь
+    /// говорят одно ([`Due`]).
+    pub fn due(&self) -> Due {
+        let health = self.health().map(Premium::due);
+        let counted = self.withheld_counted();
+        Due {
+            counted: match health {
+                Some(health) => counted.map(|counted| counted.saturating_add(health)),
+                None => counted,
+            },
+            with_health: health.is_some(),
+            complete: self.complete_without_health(),
+        }
+    }
+
     /// Сумма того, что из удержаний без медстраховки посчитано, — для срока,
     /// когда посчитано не всё (личный календарь, `tax::calendar`); `None` —
     /// не посчитано ничего: ноль выглядел бы расчётом (Правило 6).
@@ -250,8 +439,7 @@ impl Month {
     }
 
     /// Полон ли месяц: зарплата внесена у всех, кто работал, и все удержания
-    /// посчитаны, медстраховка тоже — пока её программа не считает, месяц
-    /// с зарплатой полон не бывает (шапка модуля).
+    /// посчитаны, медстраховка тоже.
     pub fn complete(&self) -> bool {
         self.missing.is_empty()
             && self
@@ -271,6 +459,20 @@ impl Month {
     }
 }
 
+/// Сумма месячного расчёта к его сроку ([`Month::due`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Due {
+    /// Посчитанное из того, что перечислить; `None` — не посчитано ничего:
+    /// ноль выглядел бы расчётом (Правило 6).
+    pub counted: Option<i64>,
+    /// Вошли ли взносы медстраховки: посчитаны у всех, у кого внесена
+    /// зарплата. Иначе сумма — без них, и слова это говорят.
+    pub with_health: bool,
+    /// Всё ли остальное посчитано: зарплата внесена у всех, кто работал,
+    /// и ответ о соцплатеже есть у каждого.
+    pub complete: bool,
+}
+
 /// Работник в разделе I месячного расчёта — строка на каждого, кто работал
 /// в месяце, «независимо от того, получал ли он доход» (приказ N 300-Ն,
 /// приложение N 1, п. 2 порядка), и на каждого с внесённой зарплатой.
@@ -285,6 +487,9 @@ pub struct Row {
     pub social: Option<i64>,
     /// Гербовый сбор (1.14.1) — так же.
     pub stamp: Option<i64>,
+    /// Взнос медстраховки (1.14.2) — сколько за работника перечисляет агент,
+    /// удержанное и своё ([`Premium::due`]); так же.
+    pub health: Option<i64>,
     /// Ответа о соцплатеже нет: тогда не узнать и того, не иностранец ли он
     /// без статуса проживания — а тот идёт в раздел II, а не сюда.
     pub unanswered: bool,
@@ -333,6 +538,10 @@ pub struct Numbers {
     /// зарплата не внесена: строки в разделе I у них нет, а без зарплаты
     /// раздел II неполон.
     pub foreigners_missing: Vec<RecordId>,
+    /// Вносят ли взнос медстраховки в расчёт за этот месяц
+    /// (`rules::PayrollHealth::in_return`): за декабрь 2026 года графа в
+    /// приказе есть, а по закону взносы 2026 года в расчёт не вносят.
+    pub health_in_return: bool,
 }
 
 impl Numbers {
@@ -362,7 +571,7 @@ impl Numbers {
             let Some(employee) = find(line.employee) else {
                 continue;
             };
-            let social = employee.data().social;
+            let social = employee.data().social_in(year, month);
             let withholding = line.withholding;
             if social == Some(Social::Foreigner) {
                 let (income, count, tax) = paid.get_or_insert((0, 0, Some(0)));
@@ -378,6 +587,7 @@ impl Numbers {
                     income_tax: withholding.income_tax,
                     social: withholding.social,
                     stamp: withholding.stamp,
+                    health: withholding.health.map(Premium::due),
                     unanswered: social.is_none(),
                 });
             }
@@ -386,7 +596,7 @@ impl Numbers {
             let Some(employee) = find(*id) else {
                 continue;
             };
-            let social = employee.data().social;
+            let social = employee.data().social_in(year, month);
             if social == Some(Social::Foreigner) {
                 foreigners_missing.push(*id);
             } else {
@@ -396,6 +606,7 @@ impl Numbers {
                     income_tax: None,
                     social: None,
                     stamp: None,
+                    health: None,
                     unanswered: social.is_none(),
                 });
             }
@@ -427,6 +638,8 @@ impl Numbers {
             rows,
             foreigners,
             foreigners_missing,
+            health_in_return: on(rules::armenia().payroll_health(), Date::new(year, month, 1))
+                .is_some_and(|rule| rule.in_return),
         }
     }
 
@@ -474,6 +687,12 @@ impl Numbers {
     /// Гербовый сбор к уплате (3.6).
     pub fn stamp(&self) -> Option<i64> {
         self.sum(|row| row.stamp)
+    }
+
+    /// Взнос медстраховки к уплате (3.7) — удержанное и за счёт работодателя;
+    /// `None` — числа неполны или взнос у кого-то не посчитан.
+    pub fn health(&self) -> Option<i64> {
+        self.sum(|row| row.health)
     }
 }
 

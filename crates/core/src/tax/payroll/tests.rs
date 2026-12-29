@@ -2,14 +2,15 @@
 //! (НК, ст. 150, ч. 1 — 20 %; ՀՕ-244-Ն, ст. 6 — 5 %, 10 % минус 25 000 ֏,
 //! предел — 15 × 75 000 = 1 125 000 ֏; ՀՕ-245-Ն, ст. 12 — 1 000 / 15 000 ֏,
 //! ст. 11, ч. 2, п. 3 — без права проживания сбора нет; лумы отбрасываются —
-//! НК, ст. 318, ч. 1), а не тем же кодом (Правило 2). Кто посчитал: агент
+//! НК, ст. 318, ч. 1; ՀՕ-459-Ն, ст. 46, ч. 9–9.3 — взнос медстраховки, шапки
+//! его тестов), а не тем же кодом (Правило 2). Кто посчитал: агент
 //! (Claude) вручную по тексту arlis 2026-12-08, рецензент reviewer-tax
 //! пересчитал каждое число в тот же день; бухгалтер их не сверял (бухгалтера
 //! у проекта нет — решение человека 2026-11-01).
 
 use super::*;
 use crate::model::date::Date;
-use crate::model::payroll::{EmployeeData, Social};
+use crate::model::payroll::{EmployeeData, Insured, Social};
 use crate::model::record::Timestamp;
 use crate::model::text::Line as Text;
 
@@ -23,7 +24,23 @@ fn day(year: u16, month: u8, day: u8) -> Date {
 
 /// Март 2026 года — правила всех трёх удержаний действуют.
 fn march(gross: i64, social: Option<Social>) -> Withholding {
-    Withholding::of(gross, social, 2026, 3)
+    by(gross, social, None, 2026, 3)
+}
+
+/// Удержания по правилам программы у работника с такими ответами.
+fn by(
+    gross: i64,
+    social: Option<Social>,
+    insured: Option<Insured>,
+    year: u16,
+    month: u8,
+) -> Withholding {
+    let answers = Answers {
+        social,
+        insured,
+        state_pays: false,
+    };
+    Withholding::by(rules::armenia(), gross, answers, year, month)
 }
 
 /// Каждый случай — подоходный налог, соцплатёж, гербовый сбор и на руки,
@@ -71,9 +88,12 @@ fn withholdings_follow_the_law_case_by_case() {
         if seen != want {
             wrong.push(format!("{gross} {social:?}: {seen:?}, а ждали {want:?}"));
         }
-        // Медстраховку программа пока не считает — и на руки «не посчитано».
-        if got.health.is_some() || got.net().is_some() {
-            wrong.push(format!("{gross}: медстраховка или на руки посчитаны"));
+        // Ответа о медстраховке нет — и на руки «не посчитано»; а иностранца
+        // без права проживания закон не страхует (ՀՕ-459-Ն, ст. 11, ч. 1,
+        // п. 2), и ответа не нужно.
+        let known = social == Foreigner;
+        if got.health.is_some() != known || got.net() != known.then_some(net) {
+            wrong.push(format!("{gross} {social:?}: взнос {:?}", got.health));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -96,7 +116,7 @@ fn what_is_unknown_stays_unknown() {
         ),
         (Some(60_000), None, None, None)
     );
-    let old = Withholding::of(300_000, Some(Social::Graded), 2025, 6);
+    let old = by(300_000, Some(Social::Graded), None, 2025, 6);
     assert_eq!(
         (
             old.income_tax,
@@ -106,7 +126,7 @@ fn what_is_unknown_stays_unknown() {
         ),
         (Some(60_000), None, None, None)
     );
-    let older = Withholding::of(300_000, Some(Social::Graded), 2022, 12);
+    let older = by(300_000, Some(Social::Graded), None, 2022, 12);
     assert_eq!(
         (older.income_tax, older.withheld_without_health()),
         (None, None)
@@ -120,10 +140,238 @@ fn employee(name: &str, hired: Date, social: Option<Social>, now: i64) -> Employ
             hired,
             left: None,
             social,
+            social_later: Vec::new(),
+            insured: None,
+            state_pays_from: None,
         },
         at(now),
     )
     .expect("работник")
+}
+
+/// Взнос медстраховки работника — случаями, посчитанными руками по тексту
+/// закона ՀՕ-459-Ն в редакции ՀՕ-500-Ն (arlis 235730; ст. 13, ч. 1; ст. 45,
+/// ч. 1, п. 3, 4, 6 «ա»; ст. 46, ч. 9–9.3; агент 2026-12-29) и по ответу ՊԵԿ
+/// ԿՊ//3-3/17289-2026, вопрос 4: сколько удержать, сколько за счёт
+/// работодателя и сколько на руки. Все — со ступенью соцплатежа: от 200 000
+/// подоходный 40 000, соцплатёж 10 000, сбор 1 000, остаётся 149 000.
+#[test]
+fn the_premium_follows_the_law_case_by_case() {
+    let december = Insured::Since(day(2026, 12, 1));
+    let february = Insured::Since(day(2027, 2, 1));
+    // (год, месяц, зарплата, ответ, удержать, работодатель, на руки)
+    let cases = [
+        // Впервые, ч. 9.1, п. 1: до 200 000 включительно.
+        (2026, 12, 200_000, december, 2_000, 4_400, 147_000),
+        // На драм больше — п. 2: 40 000,2 и 10 000,05 — без лумов.
+        (2026, 12, 200_001, december, 4_800, 0, 144_201),
+        (2027, 3, 500_000, december, 4_800, 0, 369_200),
+        // П. 3 — вся ставка: остаётся 374 001.
+        (2027, 3, 500_001, december, 10_800, 0, 363_201),
+        // Раньше: за декабрь 2026 года — ч. 9, с января 2027 — ч. 9.2, при любой
+        // зарплате.
+        (2026, 12, 200_000, Insured::Before, 4_800, 0, 144_200),
+        (2026, 12, 500_001, Insured::Before, 10_800, 0, 363_201),
+        (2027, 1, 200_000, Insured::Before, 10_800, 0, 138_200),
+        // Принят в январе 2027 года: первый взнос — с февраля. От 100 000 —
+        // 20 000, 5 000 и 1 000, остаётся 74 000.
+        (2027, 1, 100_000, february, 0, 0, 74_000),
+        (2027, 2, 100_000, february, 2_000, 4_400, 72_000),
+        // Не хватает: от 3 000 остаётся 3 000 − 600 − 150 − 1 000 = 1 250 —
+        // взнос целиком у работодателя (ст. 15, ч. 10, п. 1).
+        (2027, 2, 3_000, december, 0, 6_400, 1_250),
+        // От 4 000 — ровно 2 000: хватает.
+        (2027, 2, 4_000, december, 2_000, 4_400, 0),
+        // И вся ставка: от 15 000 остаётся 10 250 — меньше 10 800.
+        (2027, 2, 15_000, Insured::Before, 0, 10_800, 10_250),
+        // До декабря 2026 года тому, чей первый взнос с декабря, — ничего.
+        (2026, 3, 100_000, december, 0, 0, 74_000),
+    ];
+    let mut wrong = Vec::new();
+    for (year, month, gross, insured, withheld, employer, net) in cases {
+        let got = by(gross, Some(Social::Graded), Some(insured), year, month);
+        let want = Some(Premium { withheld, employer });
+        if got.health != want || got.net() != Some(net) {
+            wrong.push(format!(
+                "{month:02}.{year} {gross} {insured:?}: {:?} и {:?}, а ждали {want:?} и {net}",
+                got.health,
+                got.net()
+            ));
+        }
+    }
+    // Застрахованному раньше взнос до декабря 2026 года программа не считает,
+    // и без ответа — тоже: не ноль.
+    for (insured, year, month) in [(Some(Insured::Before), 2026, 11), (None, 2027, 1)] {
+        let got = by(300_000, Some(Social::Graded), insured, year, month);
+        if got.health.is_some() || got.net().is_some() {
+            wrong.push(format!("{month:02}.{year} {insured:?}: {:?}", got.health));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Зарплаты за месяц не было, а договор в силе — взнос платит работодатель:
+/// впервые застрахованному — 2 000 + 4 400 (ст. 46, ч. 20.3, 9.1, п. 1),
+/// раньше — 4 800 за декабрь 2026 года (ч. 20, ч. 9, п. 1) и вся ставка
+/// с 2027 (ст. 15, ч. 10, п. 1); подсказка первого месяца взноса — по
+/// ст. 45, ч. 1, п. 6 «ա».
+#[test]
+fn an_unpaid_month_and_the_first_premium_follow_the_law() {
+    let mut wrong = Vec::new();
+    let mut data = employee("Արամ", day(2026, 1, 1), Some(Social::Graded), 1)
+        .data()
+        .clone();
+    let december = Insured::Since(day(2026, 12, 1));
+    for (insured, year, month, want) in [
+        (Some(december), 2026, 12, Some(6_400)),
+        (Some(december), 2027, 5, Some(6_400)),
+        (Some(Insured::Before), 2026, 12, Some(4_800)),
+        (Some(Insured::Before), 2027, 5, Some(10_800)),
+        (Some(Insured::Since(day(2027, 6, 1))), 2027, 5, Some(0)),
+        (Some(Insured::Before), 2026, 11, None),
+        (None, 2027, 5, None),
+    ] {
+        data.insured = insured;
+        let got = unpaid_premium(&data, year, month);
+        if got != want {
+            wrong.push(format!(
+                "{month:02}.{year} {insured:?}: {got:?}, а не {want:?}"
+            ));
+        }
+    }
+    // 65 лет исполнилось в мае 2027 года: за май взнос ещё есть, с июня платит
+    // государство (ст. 12, ч. 4), и прежние месяцы — как были.
+    data.insured = Some(Insured::Before);
+    data.state_pays_from = Some(day(2027, 6, 1));
+    let withheld = |month: u8| {
+        Withholding::of(300_000, &data, 2027, month)
+            .health
+            .map(|health| health.withheld)
+    };
+    if (withheld(5), withheld(6)) != (Some(10_800), Some(0))
+        || unpaid_premium(&data, 2027, 6) != Some(0)
+    {
+        wrong.push(format!(
+            "65 лет в мае: {:?}, {:?}",
+            withheld(5),
+            withheld(6)
+        ));
+    }
+    data.insured = None;
+    if !Answers::on(&data, 2027, 5).uninsured() || Answers::on(&data, 2027, 6).uninsured() {
+        wrong.push("ответ спрошен там, где взнос платит государство".to_owned());
+    }
+    for (hired, want) in [
+        // Зарплата за ноябрь 2026 года есть — с декабря.
+        (day(2026, 11, 30), day(2026, 12, 1)),
+        // Принят позже: месяц после первого с зарплатой, а этот первый — не
+        // раньше января 2027 года.
+        (day(2026, 12, 1), day(2027, 2, 1)),
+        (day(2027, 1, 15), day(2027, 2, 1)),
+        (day(2027, 3, 10), day(2027, 4, 1)),
+        (day(2027, 12, 31), day(2028, 1, 1)),
+    ] {
+        let got = first_premium(hired);
+        if got != Some(want) {
+            wrong.push(format!("принят {hired:?}: {got:?}, а не {want:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Месяц со взносами: январь 2027 года, 200 000 впервые и 500 001 раньше.
+/// Удержать без взносов 51 000 + 126 000 = 177 000, взносов из зарплаты
+/// 2 000 + 10 800, за счёт работодателя 4 400; перечислить 194 200 — это
+/// и сумма срока. Числа расчёта: 1.14.2 — 6 400 и 10 800, 3.7 — 17 200. Без
+/// ответа хоть у одного — сумма срока без взносов, и так и названа.
+#[test]
+fn a_month_with_premiums_is_whole() {
+    let with = |name: &str, insured: Option<Insured>, now: i64| {
+        let mut data = employee(name, day(2026, 1, 1), Some(Social::Graded), now)
+            .data()
+            .clone();
+        data.insured = insured;
+        Employee::create(data, at(now)).expect("работник")
+    };
+    let first = with("Արամ", Some(Insured::Since(day(2026, 12, 1))), 1_000);
+    let before = with("Անի", Some(Insured::Before), 2_000);
+    let unknown = with("Գոռ", None, 3_000);
+    let salary = |who: &Employee, month: u8, year: u16, gross: i64| {
+        Salary::set(None, who, year, month, gross, at(9_000))
+            .expect("зарплата")
+            .expect("новая")
+    };
+    let pay = [
+        salary(&first, 1, 2027, 200_000),
+        salary(&before, 1, 2027, 500_001),
+        salary(&unknown, 1, 2027, 200_000),
+        salary(&first, 12, 2026, 200_000),
+    ];
+    let staff = [first.clone(), before.clone()];
+    let month = Month::of(&staff, &pay, 2027, 1);
+    assert!(month.complete());
+    assert_eq!(
+        month.health(),
+        Some(Premium {
+            withheld: 12_800,
+            employer: 4_400
+        })
+    );
+    assert_eq!(month.withheld_without_health(), Some(177_000));
+    assert_eq!(month.withheld(), Some(189_800));
+    assert_eq!(month.to_pay(), Some(194_200));
+    assert_eq!(
+        month.due(),
+        Due {
+            counted: Some(194_200),
+            with_health: true,
+            complete: true
+        }
+    );
+    let numbers = Numbers::of(&staff, &pay, 2027, 1).expect("форма есть");
+    let mut rows: Vec<Option<i64>> = numbers.rows.iter().map(|row| row.health).collect();
+    rows.sort_unstable();
+    assert_eq!(rows, [Some(6_400), Some(10_800)]);
+    assert_eq!(numbers.health(), Some(17_200));
+    assert!(numbers.health_in_return, "с 2027 года взнос — в расчёте");
+    let december = Numbers::of(&staff[..1], &pay, 2026, 12).expect("форма есть");
+    assert_eq!(december.health(), Some(6_400));
+    assert!(!december.health_in_return, "взнос 2026 года — вне расчёта");
+
+    // Без ответа у третьего: 51 000 больше, а взносов в сумме нет.
+    let staff = [first, before, unknown];
+    let month = Month::of(&staff, &pay, 2027, 1);
+    assert!(month.complete_without_health() && !month.complete());
+    assert_eq!((month.health(), month.to_pay()), (None, None));
+    assert_eq!(
+        month.due(),
+        Due {
+            counted: Some(228_000),
+            with_health: false,
+            complete: true
+        }
+    );
+    let numbers = Numbers::of(&staff, &pay, 2027, 1).expect("форма есть");
+    assert_eq!(numbers.health(), None);
+    assert!(numbers.stamp().is_some(), "остальное посчитано");
+    // Месяц, в котором зарплаты нет ни у кого: взносов тоже нет — не ноль.
+    let empty = Month::of(&staff, &[], 2027, 1);
+    assert_eq!((empty.health(), empty.to_pay()), (None, None));
+    let empty = empty.due();
+    assert_eq!((empty.counted, empty.with_health), (None, false));
+}
+
+/// Ответ о соцплатеже переменился с мая 2027 года: апрель — со ступенью,
+/// май — без неё. 600 000: 10 % − 25 000 = 35 000 и 5 % — 30 000.
+#[test]
+fn a_changed_answer_keeps_the_earlier_months() {
+    let mut data = employee("Արամ", day(2026, 1, 1), Some(Social::Graded), 1)
+        .data()
+        .clone();
+    data.answer_social(Social::Flat, Some(day(2027, 5, 17)))
+        .expect("перемена");
+    let social = |month: u8| Withholding::of(600_000, &data, 2027, month).social;
+    assert_eq!((social(4), social(5)), (Some(35_000), Some(30_000)));
 }
 
 /// Месяц агента: директор с зарплатой 300 000 ֏ и работник без внесённой

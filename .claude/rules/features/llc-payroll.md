@@ -14,10 +14,10 @@ paths:
   - "crates/app/src/ui/tests/llc.rs"
   - "crates/app/tests/llc_hidden.rs"
 trigger: model_decision
-description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines, employees, the monthly return; hidden from people until stage 6 of KV-148. Read before changing tax/payroll, model/payroll, the legal form or ui/payroll.rs."
+description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines, employees, the monthly return; hidden from people until KV-192. Read before changing tax/payroll, model/payroll, the legal form or ui/payroll.rs."
 ---
 
-# ՍՊԸ (ООО) и зарплата — скрыты до этапа 6
+# ՍՊԸ (ООО) и зарплата — скрыты до KV-192
 
 > What is released and must keep working (rule 4). A new feature of this area gets a line here, in English;
 > its history goes to CHANGELOG.md. «Выше» and «ниже» mean the neighbouring entries of `features/`.
@@ -35,38 +35,19 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   ст. 11, ч. 1), соцплатёж и медстраховка — за человека: платежи — «правила
   нет», итога нет, карточки на главном и строки в сводке конторы нет,
   строка экрана налога — «у ООО их нет», экран годовых платежей говорит
-  почему (`Key::AnnualOrganization`) и что подаёт ли ՍՊԸ годовой расчёт
-  налога на прибыль (ст. 134, ч. 1), закон прямо не говорит
-  (`Key::AnnualProfitReturn`), а в год, за который срок стоит
-  (`annual::Annual::profit_return`), — «Срок на всякий случай — на экране
-  «Сроки».» (`AnnualProfitReturnDeadline`, без дня в словах; в годы общего
-  режима и микропредпринимательства этих слов нет — экран не обещает срока,
-  которого в списке нет, ревью этапа 3), — а сроков годовых платежей,
-  медстраховки и декларации нет,
-  и о проживании список сроков не спрашивает. Годовой расчёт налога на
-  прибыль (с 0.0.261, этап 3; решение человека 2026-12-08, вариант А) — срок
-  у каждого ՍՊԸ за год, в котором оно хоть день было на налоге с оборота
-  (`Annual::profit_return`; в год целиком на общем режиме — нет: налоги
-  такого года считает бухгалтер):
-  20 апреля следующего года с переносом, по записи правил `profit_return`
-  (НК, ст. 134, ч. 1; версия правил 2026.14), — `deadlines::Kind::ProfitReturn`
-  со словами «Годовой расчёт налога на прибыль за {год} год»
-  (`DeadlineProfitReturn`) и строкой под днём (`deadlines::notes`,
-  `DeadlineProfitReturnWhy`): «Срок — на всякий случай: закон прямо не
-  говорит, подаёт ли этот расчёт ООО на налоге с оборота (НК, ст. 134,
-  ч. 1). Сверьте с бухгалтером.» — на экране сроков, в напоминании
-  и в личном календаре; отметки «подано» у него нет. Год, в котором ՍՊԸ
-  ушло с налога с оборота посреди года (связь, порог, код; не уход
-  с микропредпринимательства), — под сроком вместо этой строки «С {день}
-  ООО — плательщик налога на прибыль: расчёт за этот год подают (НК,
-  ст. 103, ч. 1, п. 1; ст. 134, ч. 1). Сверьте с бухгалтером.»
-  (`DeadlineProfitReturnPayer`, `Kind::ProfitReturn { payer }`,
-  `Annual::profit_payer`; с 0.0.262, решение человека 2026-12-08 по ревью
-  этапа 3), и та же строка — на экране годовых платежей этого года вместо
-  «на всякий случай». У ԱՁ его нет (налог
-  на прибыль ԱՁ — твёрдой суммой, ст. 125, ч. 3), и в общем календаре всех
-  ИП и на сайте — тоже (`deadlines::general`). Письмо 4 ՊԵԿ об этом подаёт
-  человек; ответ — сверить перед этапом 6 (запись задачи 148).
+  почему (`Key::AnnualOrganization`) и что годового расчёта
+  налога на прибыль нет (`Key::AnnualProfitReturn`), — а сроков годовых
+  платежей, медстраховки и декларации нет, и о проживании список сроков не
+  спрашивает. **The yearly profit-tax return** (since 0.0.312, KV-148, the reply of ՊԵԿ
+  ԿՊ//3-3/17289-2026 of 2026-12-26, question 1): a company on turnover tax is not a payer of profit
+  tax (Tax Code, art. 253(2)) and files none, so there is no deadline for a year wholly on turnover tax
+  (`Annual::no_profit_return`; from 0.0.261 to 0.0.311 it stood «на всякий случай»). A year in which
+  the company left the regime (a link, the threshold, a code; not leaving micro) keeps the deadline of
+  20 April by the record `profit_return` (art. 134(1)): `deadlines::Kind::ProfitReturn { year, payer }`,
+  where `payer` is the day it became a payer of profit tax, with the line `DeadlineProfitReturnPayer` under
+  the day and on the yearly screen (`Annual::profit_payer`). A year wholly on the general regime has
+  neither: an accountant counts it. У ԱՁ его нет (налог на прибыль ԱՁ — твёрдой суммой, ст. 125, ч. 3),
+  и в общем календаре всех ИП и на сайте — тоже (`deadlines::general`).
   Взаимосвязанные лица (ст. 30, ч. 1): ответ профиля «есть с такого-то
   дня» (`Related::Since`) — налог с оборота и микропредпринимательство
   закрыты с этого дня до конца года (ст. 255, ч. 1, п. 3; ст. 268, ч. 1,
@@ -93,8 +74,13 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   год, на 1 января которого она есть, — целиком (ст. 254, ч. 3, п. 5);
   с года без неё на 1 января — снова налог с оборота, и в первый такой год
   экран налога говорит, что только при заявлении до 20 февраля (ст. 254, ч. 1,
-  п. 1; `Related::freed_in`, `Key::TaxAfterRelated`) — прочтение агента,
-  решает человек; файл ՊԵԿ — по тому же правилу на день услуги
+  п. 1; `Related::freed_in`, `Key::TaxAfterRelated`). **The day of that application** (since 0.0.312, format
+  36, `ProfileData::turnover_after_related`, by the year) is marked «Подано» on the deadlines screen, like the
+  applications of a micro year, and after the deadline too, until the deadline of quarter IV
+  (`deadlines::after_related_passed`); in time — the tax screen says so; later than the deadline — from
+  1 January the company is a VAT payer (art. 59(1)(1)): the year leaves the regime
+  (`turnover::Leaving::LateAfterRelated`), there is no tax, no deadlines and no file for ՊԵԿ
+  (`AccDocError::LateApplication`), and the words send to the accountant; файл ՊԵԿ — по тому же правилу на день услуги
   (`Related::closed_on`). Слова экранов, которые у ԱՁ говорят «ИП», у ՍՊԸ —
   свои (`…Llc`: квартал до госрегистрации, заявление новой организации,
   уход с режима, перечень сроков, правила годовых, файл ՊԵԿ). Держат это
@@ -106,13 +92,14 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   — решает он). Держат это тесты ядра
   `related_parties_close_turnover_tax_to_an_llc`,
   `an_llc_has_no_annual_payments_for_itself`,
-  `an_llc_has_quarters_the_application_and_the_profit_return`,
+  `an_llc_has_quarters_and_the_application_only`,
   `an_llc_stops_applies_and_closes_like_the_law_says`,
-  `an_llc_files_the_profit_return_just_in_case`,
+  `an_llc_files_the_profit_return_only_after_leaving`,
+  `the_first_year_without_the_link_has_its_application`,
   `an_llc_row_has_no_annual_payments` и браузерный
   `an_llc_has_no_annual_payments_and_is_asked_about_related_parties`
-  (с 0.0.261 — и срок расчёта со строкой «на всякий случай» на экране
-  сроков).
+    и `the_application_after_a_link_is_marked_filed`.
+
 - **Зарплата работника — ядро** (с 0.0.262, задача 131 — этап 4 задачи
   148; людям не видна: окно её не заводит — тест `llc_hidden.rs`,
   `the_window_and_the_site_keep_no_payroll`; показывать ли ԱՁ раньше
@@ -131,13 +118,9 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   (`payroll_social`, `minimum_wage` 75 000 ֏; ՀՕ-244-Ն, ст. 6, ч. 2, 3, 6,
   7), гербовый сбор 1 000 / 15 000 ֏ (`payroll_stamp`; ՀՕ-245-Ն, ст. 12,
   ч. 1, п. 1), каждая сумма — целыми драмами, лумы отброшены (НК, ст. 318,
-  ч. 1). Медстраховку работника программа не считает (`Withholding::health`
-  — «не посчитан»): в 2026 году она — с зарплаты от 200 001 ֏ и 12 месяцев,
-  а с 2027 года закон прямо не говорит, удерживается ли она из зарплаты;
-  решает человек. Поэтому «на руки» (`Withholding::net`) и полнота месяца
-  (`Month::complete`) — пока «не посчитано», а без медстраховки — отдельно
-  и так названо (`net_without_health`, `complete_without_health`; ревью
-  этапа 4). Отказ работника от предела базы соцплатежа (ՀՕ-244-Ն, ст. 6,
+  ч. 1). Медстраховка работника — ниже, «Health insurance of an employee»; без ответа о ней «на руки»
+  (`Withholding::net`) и полнота месяца (`Month::complete`) — «не посчитано», а без медстраховки —
+  отдельно и так названо (`net_without_health`, `complete_without_health`; ревью этапа 4).  Отказ работника от предела базы соцплатежа (ՀՕ-244-Ն, ст. 6,
   ч. 11) программа не спрашивает — предел у всех. Правка убранного
   работника — отказ (`EmployeeError::Removed`). Месяц агента (`tax::payroll::Month`) — суммы по
   работникам с зарплатой и кто работал без внесённой (такой неполон).
@@ -151,8 +134,7 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   `payroll_months_are_due_by_the_20th`, тесты `model::payroll`
   и `employees_and_salaries_are_kinds_of_a_base`.
 - **Зарплата в окне** (с 0.0.264, задача 148, этап 5б; формат тот же, 32;
-  **людям не видна** до ответа ՊԵԿ о медстраховке работника и новой редакции
-  политики — решение человека 2026-12-08, п. 5): экран `#/payroll` внутри
+  **людям не видна** до KV-192): экран `#/payroll` внутри
   раздела налога (`ui/payroll.rs`) открыт только браузерным тестам —
   `PAYROLL_OPEN` = `cfg!(test)`: в сборке для людей нет ни строки на экране
   налога, ни раздела, а адрес ведёт на главный (`Screen::from_hash`), и код
@@ -163,10 +145,8 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   с переносом (`deadlines::payroll_month`), работники месяца — работал хоть
   день или есть зарплата — с полем зарплаты («по отработанному времени, не
   ниже минимума (ТК, ст. 179, 187)», решение человека 2026-12-08; минимум не
-  проверяется) и удержаниями: подоходный налог, соцплатёж, гербовый сбор,
-  взнос медстраховки «не посчитан», на руки — без него и так названо; итог
-  месяца — начислено и удержать без медстраховки, и у кого зарплата не
-  внесена; «Убрать зарплату месяца» — меткой всех живых записей месяца.
+  проверяется) и удержаниями: подоходный налог, соцплатёж, гербовый сбор, взнос медстраховки и на руки (без ответа о ней — без неё, и так названо; ниже, «Health insurance of an
+  employee»); итог месяца — начислено, удержать и перечислить, и у кого зарплата не внесена, а без единой зарплаты итога нет; «Убрать зарплату месяца» — меткой всех живых записей месяца.
   Работники — форма (имя, дни приёма и увольнения, как платит соцплатёж —
   четыре варианта или без ответа; у дня приёма — заявка о регистрации
   работника до начала работы, НК, ст. 156, ч. 2, штраф — ст. 412, ч. 1),
@@ -183,11 +163,11 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   только у кончившегося месяца, как налог квартала: зарплату вносят после
   конца месяца. Нечитаемые записи работников и зарплат (`Books::payroll_unreadable`)
   делают месяц неполным, а экран сроков и описание календаря их называют
-  (`Gaps::payroll`). Ответ о соцплатеже — один на все месяцы, и подсказка
-  говорит, что его правка пересчитывает и прошлые. Выгрузка года — лист
+  (`Gaps::payroll`). Ответ о соцплатеже меняется с месяца (ниже)
+  — до 0.0.312 правка пересчитывала и прошлые. Выгрузка года — лист
   XLSX «Зарплата» (`format::export::payroll_sheet`): строка на работника
-  и месяц, неизвестное — пустая ячейка, взнос медстраховки — всегда пустой,
-  сверка — почему (нет ответа о соцплатеже или нет правил на месяц),
+  и месяц, неизвестное — пустая ячейка, взнос медстраховки — доля
+  работника и доля работодателя порознь, сверка — почему (нет ответа или нет правил на месяц),
   «не внесена» — только у месяцев, кончившихся до дня выгрузки. Числа месяца
   полями формы ՊԵԿ (с 0.0.265, этап 5в; `tax::payroll::Numbers`) — блоком
   «Числа для расчёта» под итогом месяца: месячный расчёт агента — приложение
@@ -221,3 +201,30 @@ description: "Limited liability companies (ՍՊԸ) and payroll: taxes, deadlines
   `the_personal_calendar_has_the_payroll_month`,
   `the_payroll_sheet_has_the_year_by_month`
   и браузерный `employees_and_salaries_through_the_payroll_screen`.
+- **Health insurance of an employee** (since 0.0.312, KV-148; hidden like all payroll; the law ՀՕ-459-Ն as amended by ՀՕ-500-Ն, arlis
+  235730, read on 2026-12-29, and the reply of ՊԵԿ ԿՊ//3-3/17289-2026, question 4). The premium of a month is a record
+  `payroll_health` of the rules file, by the month of the salary, and depends on when the employee was insured
+  (`model::payroll::Insured`): `Since(month)` — for the first time, from December 2026 or later (art. 45(1)(6) «ա»; 46(9.1), (9.3)):
+  2,000 ֏ from the salary and 4,400 from the employer up to 200,000 ֏, 4,800 up to 500,000, 10,800 above; `Before` — by a salary from
+  200,001 ֏ at one employer before December 2026 (45(1)(3), (4)): 4,800 / 10,800 for December 2026, 10,800 at any salary from January
+  2027 (46(9), (9.2)). No answer — «не посчитан», not zero; before December 2026 there is no record, and it is not counted either. A
+  citizen and resident of 65 and over is paid for by the state from the month after (`EmployeeData::state_pays_from`, a month of its own:
+  earlier months stay), a foreigner without residence status is not insured at all, and for a citizen under 18 the first month is the one
+  after the 18th birthday. No salary, or not enough — the employer pays (15(10)(1); 46(20), (20.3)): «not enough» is compared with what
+  is left after the other withholdings, and an unpaid month is not in the totals, the row says the sum (`payroll::unpaid_premium`). The
+  premium is in take-home pay, in the totals of the month (`Month::to_pay`), in the deadline and the calendar (`payroll::Due`; the calendar
+  says when a premium counts as paid), in the export and in the numbers of the return, 1.14.2 and 3.7 (withheld and the employer's own
+  together) — from January 2027: premiums for 2026 do not go into it (46(14)), so for December 2026 the screen has words instead of the two
+  numbers, though the order N 727-Ն has the columns.
+  **Readings of the program, for the owner to decide in KV-192:** «not enough»; that 4,800 ֏ of part 9 and the whole rate are withheld from
+  the salary; the first month for those hired after November 2026 (`payroll::first_premium`, only a suggestion in the form); that the
+  withheld premium does not reduce the base of income tax (Tax Code, art. 147(1)(29) is not plain; the screen says it).
+  Tests: `the_premium_follows_the_law_case_by_case`, `an_unpaid_month_and_the_first_premium_follow_the_law`,
+  `a_month_with_premiums_is_whole`, `the_employee_premium_is_checked`, `the_personal_calendar_has_the_payroll_month`,
+  `the_payroll_sheet_has_the_year_by_month` and the browser one `the_premium_and_a_changed_answer_through_the_form`.
+- **An answer about the social payment changes from a month** (since 0.0.312, format 36; `EmployeeData::answer_social`, `social_in`): another
+  answer asks from the salary of which month it holds, and earlier months stay as they were; left empty, the previous answer was a mistake and is
+  replaced. An application for the funded pension and the pension age change it from the salary of the next month (ՀՕ-244-Ն, art. 5(7), 6(4)): the
+  form says it, the program does not count it. The first answer and its changes merge as one field (`fields::JOINED`), the day of leaving and
+  the answers about the insurance each on its own. Tests: `the_social_answer_changes_from_its_month`,
+  `the_social_answer_merges_with_its_changes`, `leaving_and_the_answers_of_an_employee_merge_apart`.

@@ -3830,6 +3830,27 @@ li.payroll-row > p {
   margin-top: 0;
 }
 
+/* Отступы экрана зарплаты (KV-148, глазной прогон 2026-12-29): месяц — от
+   вступления, имя работника и слова — от карточек над ними, поле внутри
+   выбора — от вариантов и слов над ним. Сумма, перешедшая строкой ниже
+   длинной подписи, — по правому краю, как остальные. */
+#payroll .quarter-bar,
+#payroll .report-section .entry-title {
+  margin-top: var(--space-4);
+}
+
+#payroll .payroll-totals,
+#payroll .payroll-totals + p,
+#payroll .report-fields + .hint,
+#payroll .export + .hint,
+#payroll .group > label:not(.choice) {
+  margin-top: var(--space-3);
+}
+
+#payroll .pairs dd {
+  margin-left: auto;
+}
+
 /* Книга («Kvartik Night», задача 168, этап 3, стр. 15): над ней — что она
    берёт сама, «Новый доход», «Новый расход» и меню «Выгрузка»; итог
    квартала — двумя карточками чисел (`.stats`, как на главной); доходы
@@ -3857,7 +3878,9 @@ li.payroll-row > p {
 }
 
 .export .seg,
-.export .actions {
+.export .actions,
+.calendar .actions,
+.calendar .actions + .hint {
   margin-top: var(--space-3);
 }
 

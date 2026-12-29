@@ -357,5 +357,6 @@ description: "Data on the device: transactions, the backup under a password, aut
   `plain_sample_v32_is_pinned`, образец копии 0.0.263 и браузерные
   `an_llc_is_made_through_the_profile_form`,
   `a_form_chosen_while_another_tab_saved_says_so`.
+  Format 36 (0.0.312) — `features/llc-payroll.md`: the last two entries.
 - **Копия любой прошлой версии открывается новой.** Образец копии каждой
   выпущенной версии и тест на нём — ниже, в правилах совместимости.

@@ -567,6 +567,13 @@ pub struct ProfileData {
     /// правила года (`tax::turnover`). Не больше
     /// [`ProfileData::MAX_MICRO_YEARS`]. С версии формата 29.
     pub turnover_after_micro: BTreeMap<u16, Date>,
+    /// День подачи заявления о налоге с оборота на первый год без связи
+    /// у ՍՊԸ, чья связь кончилась ([`Related::freed_in`]; KV-148): налог
+    /// с оборота в таком году — только по заявлению до 20 февраля (НК,
+    /// ст. 254, ч. 1, п. 1). Ключ — этот год. Правит день экран сроков, как
+    /// дни года микропредпринимательства, а не форма профиля; у ԱՁ пусто.
+    /// Не больше [`ProfileData::MAX_MICRO_YEARS`]. С версии формата 36.
+    pub turnover_after_related: BTreeMap<u16, Date>,
     /// Директор ՍՊԸ — подписант; у ԱՁ пусто. Форма профиля ՍՊԸ его требует
     /// (решение человека 2026-12-08: имя на трёх языках, должность заранее).
     /// С версии формата 30.
@@ -610,6 +617,9 @@ struct ProfileDataFields {
     micro_applied: BTreeMap<u16, Date>,
     #[serde(default)]
     turnover_after_micro: BTreeMap<u16, Date>,
+    /// С версии формата 36 (KV-148): у профиля прежних версий дня нет.
+    #[serde(default)]
+    turnover_after_related: BTreeMap<u16, Date>,
     /// С версии формата 30 (задача 148): у профиля прежних версий директора
     /// нет — они все ԱՁ.
     #[serde(default)]
@@ -673,7 +683,8 @@ impl ProfileData {
             && self.person.stops.len() <= Self::MAX_STOPS
             && self.micro.len() <= Self::MAX_MICRO_YEARS
             && self.micro_applied.len() <= Self::MAX_MICRO_YEARS
-            && self.turnover_after_micro.len() <= Self::MAX_MICRO_YEARS;
+            && self.turnover_after_micro.len() <= Self::MAX_MICRO_YEARS
+            && self.turnover_after_related.len() <= Self::MAX_MICRO_YEARS;
         if !fits {
             return Err(ProfileError::TooMany);
         }
@@ -692,6 +703,7 @@ impl ProfileData {
         if !self.micro.iter().all(calendar)
             || !self.micro_applied.keys().all(calendar)
             || !self.turnover_after_micro.keys().all(calendar)
+            || !self.turnover_after_related.keys().all(calendar)
         {
             return Err(ProfileError::StrayYear);
         }
@@ -699,7 +711,11 @@ impl ProfileData {
         // заявлений года без отметки выше: форму не снимает ни одна правка
         // окна, и слиянию по полям смешать две формы не из чего.
         let foreign = match self.form {
-            LegalForm::Ie => !self.director.is_empty() || self.related.is_some(),
+            LegalForm::Ie => {
+                !self.director.is_empty()
+                    || self.related.is_some()
+                    || !self.turnover_after_related.is_empty()
+            }
             LegalForm::Llc => self.person.is_personal(),
         };
         if foreign {
@@ -751,8 +767,9 @@ impl ProfileData {
     }
 
     /// Перенести из прежнего профиля `existing` поля, которых форма профиля
-    /// в окне не правит: дни заявлений года микропредпринимательства — их
-    /// правит экран сроков (задача 139), — и правовую форму: её выбирают
+    /// в окне не правит: дни заявлений года микропредпринимательства и первого
+    /// года без связи — их правит экран сроков (задача 139, KV-148), —
+    /// и правовую форму: её выбирают
     /// только у нового профиля (задача 148, этап 5а: смена формы и слияние по
     /// полям смешали бы имя одной формы с данными другой — «Риски» записи
     /// задачи). Директора и ответ о взаимосвязанных лицах с этапа 5а правит
@@ -766,6 +783,7 @@ impl ProfileData {
     pub fn keep_unshown(&mut self, existing: &ProfileData) {
         self.micro_applied = existing.micro_applied.clone();
         self.turnover_after_micro = existing.turnover_after_micro.clone();
+        self.turnover_after_related = existing.turnover_after_related.clone();
         self.form = existing.form;
     }
 
@@ -812,6 +830,21 @@ impl ProfileData {
             .copied()
             .filter(|_| self.micro_in(year))
     }
+
+    /// Первый ли год `year` без связи у этого ՍՊԸ ([`Related::freed_in`]).
+    pub fn freed_in(&self, year: u16) -> bool {
+        self.form.is_company() && self.related.is_some_and(|related| related.freed_in(year))
+    }
+
+    /// День подачи заявления о налоге с оборота на первый год без связи
+    /// `year`; `None` — не отмечен или год — не такой: день, оставшийся от
+    /// прежнего ответа о связи, расчёт не читает.
+    pub fn turnover_after_related_in(&self, year: u16) -> Option<Date> {
+        self.turnover_after_related
+            .get(&year)
+            .copied()
+            .filter(|_| self.freed_in(year))
+    }
 }
 
 impl<'de> Deserialize<'de> for ProfileData {
@@ -831,6 +864,7 @@ impl<'de> Deserialize<'de> for ProfileData {
             micro,
             micro_applied,
             turnover_after_micro,
+            turnover_after_related,
             director,
             related,
             person,
@@ -850,6 +884,7 @@ impl<'de> Deserialize<'de> for ProfileData {
             micro,
             micro_applied,
             turnover_after_micro,
+            turnover_after_related,
             director,
             related,
             person,

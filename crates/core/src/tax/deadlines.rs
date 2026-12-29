@@ -57,16 +57,17 @@
 //! а остановка снимает расчёты полных кварталов внутри неё у любого
 //! плательщика (ст. 53, ч. 8: «հարկ վճարողը»). Годовых платежей,
 //! медстраховки и декларации у организации нет (`annual::Annual::own`).
-//! Годовой расчёт налога на прибыль (ст. 134, ч. 1) — срок у каждого ՍՊԸ
-//! за год на налоге с оборота, на всякий случай ([`profit_return`]): подаёт
-//! ли его такое ՍՊԸ — всегда, как «резидентный плательщик налога на
-//! прибыль» (ст. 103, ч. 1, п. 1), или только с доходом вне объекта ст. 256
-//! (ответ бухгалтера 2026-12-07), — закон прямо не говорит, и строка под
-//! сроком говорит это (решение человека 2026-12-08, вариант А; письмо ՊԵԿ —
-//! запись задачи 148). Взаимосвязанные лица (ст. 254,
-//! ч. 3, п. 5) — с дня, когда связь появилась (ст. 255, ч. 1, п. 3), сроков
-//! налога с оборота нет, а кварталы до него остаются
-//! (`turnover::Leaving::Related`).
+//! Годовой расчёт налога на прибыль (ст. 134, ч. 1) — срок только за год,
+//! в котором ՍՊԸ ушло с налога с оборота и стало плательщиком налога на
+//! прибыль ([`profit_return`]): за год целиком на налоге с оборота его нет
+//! (ст. 253, ч. 2; ответ ՊԵԿ ԿՊ//3-3/17289-2026 от 26.12.2026, вопрос 1;
+//! с 0.0.312, до неё срок стоял на всякий случай). Взаимосвязанные лица
+//! (ст. 254, ч. 3, п. 5) — с дня, когда связь появилась (ст. 255, ч. 1,
+//! п. 3), сроков налога с оборота нет, а кварталы до него остаются
+//! (`turnover::Leaving::Related`). Связь кончилась — на первый год без неё
+//! нужно заявление до 20 февраля (ст. 254, ч. 1, п. 1), и поданное человек
+//! отмечает днём, как заявления года микропредпринимательства
+//! (`ProfileData::turnover_after_related`, с 0.0.312).
 //!
 //! # Сроки этого ИП и сроки всех
 //!
@@ -83,7 +84,7 @@ use super::turnover::{self, AfterMicro, Books, Leaving};
 use crate::i18n::{self, Key, Lang, fill, t};
 use crate::model::date::{Date, Quarter};
 use crate::model::payroll::{Employee, Salary};
-use crate::model::profile::{Person, Residency};
+use crate::model::profile::{Person, ProfileData, Residency};
 
 /// За сколько дней до срока напоминать: модуль «Календарь» из описания
 /// продукта — напоминание за 7 дней и за день.
@@ -117,13 +118,11 @@ pub enum Kind {
     MicroApplication(u16),
     /// Подать отчёт микропредприятия об обороте за год (задача 100).
     MicroReport(u16),
-    /// Подать годовой расчёт налога на прибыль за год `year` — ՍՊԸ на налоге
-    /// с оборота, на всякий случай (задача 148; [`profit_return`]). `payer` —
-    /// день, с которого ՍՊԸ в этом году ушло с налога с оборота (связь,
-    /// порог, закрывающий код) и стало плательщиком налога на прибыль: у такого
-    /// года под сроком — не «на всякий случай», а что расчёт подают
-    /// (решение человека 2026-12-08 по ревью этапа 3).
-    ProfitReturn { year: u16, payer: Option<Date> },
+    /// Подать годовой расчёт налога на прибыль за год `year` — ՍՊԸ, которое
+    /// в этом году с дня `payer` ушло с налога с оборота (связь, порог,
+    /// закрывающий код) и стало плательщиком налога на прибыль (задача 148;
+    /// [`profit_return`]).
+    ProfitReturn { year: u16, payer: Date },
     /// Заплатить налог на прибыль, соцплатёж и гербовый сбор за год.
     Annual(u16),
     /// Заплатить гербовый сбор за год микропредпринимательства: налога на
@@ -361,6 +360,8 @@ pub fn sources(kind: Kind) -> Vec<&'static Source> {
                 rules::on(all.payroll_tax(), day).map(Rule::source),
                 rules::on(all.payroll_social(), day).map(Rule::source),
                 rules::on(all.payroll_stamp(), day).map(Rule::source),
+                // Взнос медстраховки — с декабря 2026 года (KV-148).
+                rules::on(all.payroll_health(), day).map(Rule::source),
             ],
             None => Vec::new(),
         },
@@ -461,19 +462,13 @@ pub fn moved(lang: Lang, kind: Kind, by_law: Date) -> Option<String> {
 pub fn notes(lang: Lang, kind: Kind, by_law: Date, today: Option<Date>) -> Vec<String> {
     let Some(safe) = safe(kind) else {
         let mut lines: Vec<String> = moved(lang, kind, by_law).into_iter().collect();
-        // Годовой расчёт ՍՊԸ — на всякий случай, и строка под ним говорит
-        // почему (решение человека 2026-12-08): иначе срок читался бы как
-        // обязанность, которой закон прямо не называет. Год, в котором ՍՊԸ
-        // ушло с налога с оборота, — с дня ухода оно плательщик налога на
-        // прибыль, и строка говорит, что расчёт подают (то же решение, п. 3).
+        // Годовой расчёт ՍՊԸ — с какого дня оно плательщик налога на прибыль
+        // (решение человека 2026-12-08, п. 3).
         if let Kind::ProfitReturn { payer, .. } = kind {
-            lines.push(match payer {
-                Some(day) => fill(
-                    t(lang, Key::DeadlineProfitReturnPayer),
-                    &[&i18n::date(lang, day)],
-                ),
-                None => t(lang, Key::DeadlineProfitReturnWhy).to_owned(),
-            });
+            lines.push(fill(
+                t(lang, Key::DeadlineProfitReturnPayer),
+                &[&i18n::date(lang, payer)],
+            ));
         }
         return lines;
     };
@@ -709,8 +704,14 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
             && !micro_year
             && let Some(deadline) = application(all, person, year)
         {
+            // Первый год без связи у ՍՊԸ: сделано, когда заявление подано
+            // в срок (KV-148); у остальных — по дню нового ИП.
+            let after_related = books
+                .profile
+                .and_then(|profile| after_related(profile, year));
             found.push(Deadline {
-                done: applied(person, year),
+                done: matches!(after_related, Some(AfterRelated::OnTime(_)))
+                    || applied(person, year),
                 ..deadline
             });
         }
@@ -768,10 +769,10 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
         if annual.joined.is_some() {
             found.extend(micro_report(all, year));
         }
-        // Годовой расчёт налога на прибыль ՍՊԸ за год на налоге с оборота
-        // (ст. 134, ч. 1) — тоже на всякий случай ([`profit_return`]).
-        if annual.profit_return() {
-            found.extend(profit_return(all, year, annual.profit_payer()));
+        // Годовой расчёт налога на прибыль ՍՊԸ за год, в котором оно ушло
+        // с налога с оборота (ст. 134, ч. 1; [`profit_return`]).
+        if let Some(payer) = annual.profit_payer() {
+            found.extend(profit_return(all, year, payer));
         }
         // За год до регистрации ИП взноса нет: `tax::annual` смотрит
         // регистрацию только в самом году.
@@ -891,6 +892,59 @@ fn application(all: &Rules, person: Option<&Person>, year: u16) -> Option<Deadli
     )
 }
 
+/// Что с заявлением о налоге с оборота на первый год без связи у ՍՊԸ
+/// (`ProfileData::freed_in`; НК, ст. 254, ч. 1, п. 1; KV-148).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum AfterRelated {
+    /// День подачи не отмечен: подано ли оно, программа не знает.
+    Unmarked,
+    /// Подано в этот день — в срок, с переносом.
+    OnTime(Date),
+    /// Подано позже срока `due`: с 1 января ՍՊԸ — плательщик НДС (ст. 59,
+    /// ч. 1, п. 1), и налоги года считает бухгалтер.
+    Late { filed: Date, due: Date },
+}
+
+/// Заявление на первый год без связи `year` по дню профиля
+/// (`ProfileData::turnover_after_related_in`); `None` — год не такой или
+/// правила нет.
+pub fn after_related(profile: &ProfileData, year: u16) -> Option<AfterRelated> {
+    if !profile.freed_in(year) {
+        return None;
+    }
+    let due = application(rules::armenia(), Some(&profile.person), year)?.day;
+    Some(match profile.turnover_after_related_in(year) {
+        None => AfterRelated::Unmarked,
+        Some(filed) if filed <= due => AfterRelated::OnTime(filed),
+        Some(filed) => AfterRelated::Late { filed, due },
+    })
+}
+
+/// Срок заявления на этот первый год без связи, когда он уже прошёл: в список
+/// сроков вперёд ([`between`]) он не входит, а отметить поданное или поправить
+/// день надо и после — экран сроков показывает его отдельной строкой до срока
+/// расчёта за IV квартал этого года: до него год ещё закрывают.
+pub fn after_related_passed(profile: &ProfileData, today: Date) -> Option<(u16, Deadline)> {
+    let open = |year: u16| {
+        year == today.year()
+            || Quarter::new(year, 4)
+                .and_then(turnover)
+                .is_some_and(|deadline| today <= deadline.day)
+    };
+    let year = [today.year(), today.year().saturating_sub(1)]
+        .into_iter()
+        .find(|year| profile.freed_in(*year) && open(*year))?;
+    let state = after_related(profile, year)?;
+    let deadline = application(rules::armenia(), Some(&profile.person), year)?;
+    (deadline.day < today).then_some((
+        year,
+        Deadline {
+            done: matches!(state, AfterRelated::OnTime(_)),
+            ..deadline
+        },
+    ))
+}
+
 /// Заявление о микропредпринимательстве на год `year` (задача 100): те же
 /// дни, что у [`application`], по своей статье — НК, ст. 267, ч. 1, п. 1–3
 /// (по закону, сверено по тексту arlis 230455 2026-11-14).
@@ -917,17 +971,14 @@ fn micro_report(all: &Rules, year: u16) -> Option<Deadline> {
 }
 
 /// Годовой расчёт налога на прибыль за год `year` — до дня следующего года
-/// по записи `profit_return` (НК, ст. 134, ч. 1). Зовёт его только ՍՊԸ,
-/// бывший в этом году на налоге с оборота (`annual::Annual::profit_return`): подаёт ли такой расчёт, закон
-/// прямо не говорит — «резидентный плательщик налога на прибыль» (ст. 103,
-/// ч. 1, п. 1) или налог с оборота вместо него (ст. 253, ч. 2), — и срок
-/// стоит на всякий случай, а строка под ним говорит это (`notes`; решение
-/// человека 2026-12-08, вариант А). Ушедшему с режима по связанности с 1
+/// по записи `profit_return` (НК, ст. 134, ч. 1) — ՍՊԸ, которое в этом году
+/// с дня `payer` ушло с налога с оборота (`annual::Annual::profit_payer`): с
+/// него оно плательщик налога на прибыль (ст. 103, ч. 1, п. 1), и слова под
+/// сроком это говорят (`notes`). За год целиком на налоге с оборота расчёта
+/// нет (ответ ՊԵԿ — шапка модуля). Ушедшему с режима по связанности с 1
 /// января налоги года считает бухгалтер (`turnover::Leaving::Related`), и
-/// у него срока здесь нет, как нет и кварталов. `payer` — день ухода
-/// с налога с оборота в этом году (`Annual::profit_payer`): с него расчёт
-/// подают, и слова под сроком это говорят.
-fn profit_return(all: &Rules, year: u16, payer: Option<Date>) -> Option<Deadline> {
+/// у него срока здесь нет, как нет и кварталов.
+fn profit_return(all: &Rules, year: u16, payer: Date) -> Option<Deadline> {
     let rule = rules::for_year(all.profit_return(), year)?;
     Some(Deadline::new(
         Kind::ProfitReturn { year, payer },
