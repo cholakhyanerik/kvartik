@@ -3,6 +3,67 @@
 > Notes of the card KV-185 ([TASKS.md](../../TASKS.md)): the law, its readings, the words «было → стало», the places and the tests.
 > New notes go on top, in English, with a date.
 
+**2026-12-29, KV-191: the working day and the other groups are in the branch `0.0.311`, not released.** The owner's decisions of the same day:
+
+- the advice to pay ahead goes into the reminder and the calendar too, but «за рабочий день», as with the taxes: 20.09.2027 and 20.12.2027 are Mondays,
+  and «за день» would be a Sunday;
+- the others for whom the state pays are named in words, in 0.0.311; no question in the profile, no sum changes;
+- the application to ՊԵԿ is sent (KV-189); the answer comes after 2027-01-20, the words do not wait for it, and the site and the app do not mention it.
+
+**What the law says about the other groups** (arlis 235730, read by the main agent and on its own by `law-researcher`; a tax review after that):
+
+| Point | Norm | Said directly or concluded |
+|---|---|---|
+| groups 11(2)(3)–(5), (8)–(10) — since 2026-01-01 | 45(1)(2) | directly |
+| groups 11(2)(6), (7) — from 2028-01-01 | 45(1)(7) «ա» | directly |
+| an ИП (item 12) who is also in items 1–10 gets the more favourable norms | 11(3): «11-15-րդ … 1-10-րդ» | directly; that this means «does not pay» is a conclusion |
+| the status of a payer ends on the last day of the month in which the new status is **recorded in the register** | 12(4) | directly |
+| the state pays for those who have the status of a non-payer in the register | 14(2), 12(2) | directly |
+| ՊԵԿ gets the data about non-payers of item 12 too | 15(14)(1) | directly: so an ИП can be a non-payer |
+| money paid comes back on one application to the Fund | 46(16), items 3–10 | the edition before 2027-01-03 plainly; in the new one the word «անձանց» is gone, and the reading that covers these ИП is the natural one, not the only one |
+| people of these groups who pay first and get it back | 46(9), 9.1–9.3 | about employees only |
+
+No norm says that an ИП of these groups pays. Two things the words do not say, for the owner to decide:
+
+- the state pays only after the entry in the register, and **a parent (items 7 and 8) is entered on their own application to the Fund** (12(1)(2)); a
+  disability (3) and a mother (6) — by the databases. Whoever stops paying before that gets a debt (15(11)). Now the paragraph ends with «записан ли ваш
+  статус, уточните в Фонде». The sentence offered to stand after it:
+  - ru: «Пока статус не записан, платите в срок; родителя записывают по его заявлению в Фонд (ст. 12, ч. 1, п. 2, и ч. 4).»
+  - hy: «Քանի դեռ կարգավիճակը գրանցված չէ, վճարեք ժամկետում. ծնողին գրանցում են Հիմնադրամին ներկայացրած նրա դիմումի հիման վրա (հոդված 12, մաս 1,
+    կետ 2, և մաս 4)։»
+  - en: “Until the status is on record, pay on time; a parent is registered on their own application to the Fund (Art. 12(1)(2); 12(4)).”
+- the yearly card of 2026 (129,600 ֏ in one sum) has no line about these groups: it stands under the monthly premium only, as decided.
+
+Also seen: by 46(5) the law covers people whose disability has not been assessed anew only until 2028-01-01 (KV-190).
+
+**The 12 months.** 46(12) names the first day, 46(20.2) has the words «ապահովագրված անձի կարգավիճակի 12-ամսյա ժամանակահատված» about an ИП (in the case of
+turning 65), and 12(6)(3) counts the end from the period paid for, not from the month after the payment. So the reference is now 46(12) and 46(20.2).
+
+**Words that differ from the owner's text.** The meaning is the same; the reasons are from the two reviews.
+
+| Key | in the text | in the code | why |
+|---|---|---|---|
+| `DeadlinesPayPremiumEarly`, ru, hy | «(ՀՕ-459-Ն, ст. 15, ч. 7)», «(ՀՕ-459-Ն, հոդված…)» | «(закон ՀՕ-459-Ն, …)», «(ՀՕ-459-Ն օրենք, …)» | every other reference is written so, and en had “Law” already |
+| the same, three languages | no full stop | a full stop | it stands under the list next to two lines that have one |
+| `GuideHealthStateOthers`, three languages | «из других групп ст. 11, ч. 2:»; «Кто сразу в двух группах» | «…ч. 2 (п. 3–10):»; «Кто и ИП, и в одной из этих групп» | part 2 also has items 11–15, employees and people who rent out a flat, and the state does not pay for them |
+| the same, ru | «например, с инвалидностью (п. 3) или за одного…» | «например, за человека с инвалидностью (п. 3) или за одного…» | the sentence did not agree |
+| the same, en | “citizen and resident in another group” | “citizen and resident and belongs to another group” | read as «resident in a group» |
+| the same, hy | «հոդված 11-ի 2-րդ մասի», «…փոխարեն. օրինակ՝» | «11-րդ հոդվածի 2-րդ մասի», «…փոխարեն, օրինակ՝» | the article is declined as in the law; the genitives after «օրինակ» depend on «փոխարեն» |
+| `GuideHealthAnswer`, `GuideWhoHealth`, ru, hy | «от 65 лет, с инвалидностью и ещё нескольких групп» | «от 65 лет, а также с инвалидностью…», «…, ինչպես նաև …» | read as «over 65 and with a disability» |
+| the same, en | “belong to several other groups” | “belong to one of several other groups” | read as «to several at once» |
+| `AnnualHealthOtherGroups`, ru, en | «резидент с инвалидностью или один из родителей», “a resident with a disability or one parent” | «резидент и у вас инвалидность или вы один из родителей», “a resident and have a disability or are one parent” | the parent has to be a resident too (11(2)(8)); hy had it already |
+
+`GuideWhoHealth`, the column «Кто» of `/deadlines/`: ru «…; за граждан-резидентов от 65 лет, а также с инвалидностью и ещё нескольких групп платит
+государство», hy «…, իսկ 65 և ավելի տարեկան, ինչպես նաև հաշմանդամություն ունեցող և մի քանի այլ խմբերի ՀՀ քաղաքացի ռեզիդենտների փոխարեն վճարում է պետությունը», en
+“…; for citizens who are residents and are 65 or over, have a disability or belong to one of several other groups, the state pays”.
+
+The reminder of the first premium has one more line, and in Armenian at a width of 360 it grew from 534 to 752 px of the 780 of a phone's screen. Its
+notes are now in the small type of the deadlines screen (`.reminder-note`): 578 px.
+
+New tests, each seen red on a broken copy: core `a_premium_says_when_it_counts_as_paid`, `only_a_premium_says_when_it_counts_as_paid`; site
+`the_health_guide_names_the_other_groups_the_state_pays_for`, `the_health_guide_names_the_working_day_and_the_twelve_months`; browser
+`only_a_citizen_is_told_of_the_other_groups`, `a_premium_says_in_the_window_when_it_counts_as_paid`.
+
 **2026-12-29: the words and the record are in the branch `0.0.311`, not released.** The owner's decisions of 2026-12-28:
 
 - the reading — «да»: two days are named, the advice is to pay by 2027-01-20; the words below — «да», with the two corrections under this list;
@@ -267,8 +328,8 @@ The days do not change in any test: 20.02.2027 as the deadline of the core, 20.0
 
 ## The question to ՊԵԿ
 
-The text of the application is [../letters/2026-12-28-pek-aroghj-vchar.hy.md](../letters/2026-12-28-pek-aroghj-vchar.hy.md): not sent, the owner
-signs and sends it (KV-189). The answer will not come before 20 January: about 30 days, so the words above do not wait for it.
+The text of the application is [../letters/2026-12-28-pek-aroghj-vchar.hy.md](../letters/2026-12-28-pek-aroghj-vchar.hy.md): signed and sent on
+2026-12-29 (KV-189). The answer will not come before 20 January: about 30 days, so the words above do not wait for it.
 
 ## After the trial of Gemini (KV-186): what changes in the skill `law-check` and in the routine
 
