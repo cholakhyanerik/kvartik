@@ -2447,3 +2447,11 @@ wasm — +0,06 с установки service worker. У 0.0.174 — 2,94 с и 2
   (0.0.311 first) — 0.0.311 2.72, 2.74, 2.73, 2.75, 2.71 (median 2.73), 0.0.310 2.75, 2.71, 2.77, 2.73, 2.74 (median 2.74); run 3 (0.0.310 first) —
   0.0.310 2.75, 2.70, 2.71, 2.70, 2.72 (median 2.71), 0.0.311 2.77, 2.73, 2.73, 2.74, 2.70 (median 2.73). The difference is within the spread, all medians
   are below 2.85.
+
+- **0.0.311, 2026-12-30 — KV-195, the words about the status, the refund and the last day (the branch, not released).** In the app two new strings, one
+  more line under the yearly rate of 2026 and the choice of the reminder's line by the day. The main wasm as a brotli 11 copy is 205,046 B (the branch before
+  it, 205,052; 0.0.310 on the site, 205,790), 34 wasm files (0.0.310 has 35). The working screen of the phone profile, scenario `measure`, Chrome 159.0.8154.113,
+  0.0.310 is the live `/app/` as in the entries above; the order of the builds alternates, 15:17–15:20, nothing of ours runs beside; all rounds, s: run 1
+  (0.0.310 first) — 0.0.310 2.84, 2.79, 2.77, 2.82, 2.77 (median 2.79), 0.0.311 2.84, 2.78, 2.76, 2.81, 2.77 (median 2.78); run 2 (0.0.311 first) — 0.0.311
+  2.78, 2.78, 2.82, 2.81, 2.77 (median 2.78), 0.0.310 2.81, 2.79, 2.80, 2.75, 2.75 (median 2.79); run 3 (0.0.310 first) — 0.0.310 2.77, 2.76, 2.80, 2.76, 2.80
+  (median 2.77), 0.0.311 2.83, 2.82, 2.78, 2.80, 2.77 (median 2.80). The difference is within the spread, all medians are below 2.85.
