@@ -31,16 +31,19 @@ trunk --version
 
 - Something is behind — skill `update-deps`: update, adapt the code, run the checks. An update of its own is a version
   of its own.
-- **During a freeze**, or when the task changes no code, the update is not done now: it becomes the first card of *To
-  do* after the freeze, with the versions seen today.
+- **During a freeze**, or when the task changes no code, the update is not done now: it is a line of the first epic after
+  the freeze, with the versions seen today.
 
-## 3. The card (rule 5)
+## 3. The epic (rule 5)
 
-- The owner named a task — that one. Otherwise the first card of *To do*; when it is empty, look through *Waiting*: a
-  date may have passed or an answer come (letters of ՊԵԿ — the owner's mail, `.claude/rules/common.md`).
-- Bigger than half a day — cut it into cards first, each with its own result that can be shipped.
+- The owner named one — that one. Otherwise look at *Calendar* and *Waiting* first: a date may have passed or an answer come
+  (letters of ՊԵԿ and the bank — the owner's mail, `.claude/rules/common.md`), and an epic whose *Needs first* is empty moves up. Then
+  the most important epic for `agent` that can be done whole now.
+- **One epic a session, from start to end.** Read all of it before the first edit: its *Done when* is what the session is measured
+  by. It cannot be finished whole — something it needs is missing, or it is two parts of the project — then first put that into
+  *Needs first* or cut it into two epics, each finished on its own, and take one that can be finished.
 - Move it to *In progress*, and correct what is out of date in it: moved lines, passed dates.
-- Read its notes in `docs/tasks/`, when the card links there: decisions of the owner are in them, and they are not made
+- Read its notes in `docs/tasks/`, when the epic links there: decisions of the owner are in them, and they are not made
   a second time.
 
 ## 4. The rules of what it touches (rule 17)

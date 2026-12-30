@@ -63,13 +63,16 @@ How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/proces
 - The project works the same way with Claude Code and with Gemini in Antigravity: one set of rules, skills, reviewers, hooks
   and one memory. `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` hold the same text, rewritten in English by the owner's common list
   of 19 rules.
-- The task registry became a board of small cards, [TASKS.md](TASKS.md); its long notes moved to `docs/tasks/`, the checked
-  facts about taxes and the market to `docs/research/`.
+- The task registry became a board of epics, [TASKS.md](TASKS.md): one epic is one large finished part of the project with its goal,
+  its work and its sign of done, and a session does one epic whole. Its long notes moved to `docs/tasks/`, the checked facts about
+  taxes and the market to `docs/research/`.
 - README.md is in English and in short lists; new entries of this file are in English too.
 - While the board has a freeze note, CI refuses to deploy the site to everyone: a release now needs the note taken off, not only
   a push. Previews and the daily rates of the Central Bank go on as before.
 - The weekly check of the laws is written down in the project, so Claude Code and Gemini can both make it, and a test finds an act
   of the tax rules that the check has forgotten.
+- The rules say that shots for the owner lie next to the repository and not in `target/`, which `cargo clean` wipes, and that
+  what lies outside this public repository has a private copy, brought up to date at the end of a session.
 
 ### Fixed
 - Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out

@@ -429,51 +429,168 @@ fn every_skill_is_read_by_both_agents() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Доска (rule 5): номер карточки — её имя, и он один; сделанное с доски
-/// удаляется, а не отмечается; новый номер берётся из шапки.
-#[test]
-fn the_board_is_in_order() {
-    let board = text("TASKS.md");
-    let next: u32 = board
+/// Эпик доски (rule 5): заголовок, столбец, под которым он стоит, и его
+/// строки до следующего заголовка.
+struct Epic<'a> {
+    id: &'a str,
+    column: &'a str,
+    lines: Vec<&'a str>,
+}
+
+/// Эпики доски по порядку.
+fn epics(board: &str) -> Vec<Epic<'_>> {
+    let mut column = "";
+    let mut open = false;
+    let mut all: Vec<Epic<'_>> = Vec::new();
+    for line in board.lines() {
+        if let Some(name) = line.strip_prefix("## ") {
+            (column, open) = (name, false);
+        } else if let Some(head) = line.strip_prefix("### ") {
+            open = true;
+            all.push(Epic {
+                id: head.split(" · ").next().unwrap_or_default(),
+                column,
+                lines: Vec::new(),
+            });
+        } else if let Some(epic) = all.last_mut().filter(|_| open) {
+            epic.lines.push(line);
+        }
+    }
+    all
+}
+
+/// Что на доске не так. Доска — из эпиков, а не из мелких карточек (решение
+/// человека 2026-12-29): у каждого цель, вся работа и признак готовности,
+/// номер — без буквы, и чего он ждёт, сказано у ждущих и только у них: эпик,
+/// взятый в работу, делается за сессию целиком.
+fn faults(board: &str) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let next = board
         .split_once("Next free number: KV-")
         .and_then(|(_, rest)| rest.split_once('.'))
-        .and_then(|(number, _)| number.parse().ok())
-        .expect("«Next free number: KV-<номер>.» в шапке доски");
-    let lines: Vec<&str> = board.lines().collect();
+        .and_then(|(number, _)| number.parse::<u32>().ok())
+        .unwrap_or_else(|| {
+            wrong.push("нет «Next free number: KV-<номер>.» в шапке".to_owned());
+            0
+        });
+    for line in board.lines().filter(|line| line.contains("- [x]")) {
+        wrong.push(format!("сделанное не удалено: {line}"));
+    }
+    let all = epics(board);
+    if all.is_empty() || all.len() > MAX_EPICS {
+        wrong.push(format!("эпиков {}, а не 1–{MAX_EPICS}", all.len()));
+    }
+    if all
+        .iter()
+        .filter(|epic| epic.column == "In progress")
+        .count()
+        > 1
+    {
+        wrong.push("в работе больше одного эпика".to_owned());
+    }
     let mut seen = BTreeSet::new();
-    let mut wrong = Vec::new();
-    for (at, line) in lines.iter().enumerate() {
-        if line.contains("- [x]") {
-            wrong.push(format!("сделанное не удалено: {line}"));
-        }
-        let Some(card) = line.strip_prefix("### KV-") else {
-            continue;
-        };
-        let id = card.split(' ').next().unwrap_or_default();
-        let number = id.trim_end_matches(|c: char| c.is_ascii_lowercase());
-        match number.parse::<u32>() {
-            Ok(number) if number < next => {}
-            _ => wrong.push(format!("KV-{id}: номер не меньше следующего, KV-{next}")),
+    for Epic { id, column, lines } in &all {
+        match id.strip_prefix("KV-").map(str::parse::<u32>) {
+            Some(Ok(number)) if number < next => {}
+            _ => wrong.push(format!(
+                "{id}: номер — KV-<число> меньше KV-{next}, без буквы"
+            )),
         }
         if !seen.insert(id) {
-            wrong.push(format!("KV-{id}: номер дважды"));
+            wrong.push(format!("{id}: номер дважды"));
         }
-        let about = lines.get(at + 1).copied().unwrap_or_default();
-        let kind = about.split(' ').next().unwrap_or_default();
+        let about = lines.first().copied().unwrap_or_default();
+        let words: Vec<&str> = about.trim_matches('`').split(" · ").collect();
         let known = [
             "feature", "ux", "chore", "test", "docs", "security", "ops", "bug",
         ];
-        if !known.contains(&kind.trim_start_matches('`'))
-            || !["P1", "P2", "P3"].iter().any(|p| about.contains(p))
-            || !["· XS ·", "· S ·"].iter().any(|size| about.contains(size))
-        {
+        let headed = matches!(
+            words[..],
+            [kind, "P1" | "P2" | "P3", "agent" | "owner", ..] if known.contains(&kind)
+        );
+        if !headed {
             wrong.push(format!(
-                "KV-{id}: под заголовком нет `тип · приоритет · размер (XS или S) · …`"
+                "{id}: под заголовком нет `тип · приоритет · agent или owner · …`"
+            ));
+        }
+        let has = |part: &str| lines.iter().any(|line| line.starts_with(part));
+        for part in ["**Goal.** ", "**To do**", "**Done when**"] {
+            if !has(part) {
+                wrong.push(format!("{id}: нет {part}"));
+            }
+        }
+        if !has("- [ ] ") {
+            wrong.push(format!("{id}: в To do нет ни одного дела"));
+        }
+        if has("**Needs first**") != column.starts_with("Waiting") {
+            wrong.push(format!(
+                "{id}: «Needs first» — у ждущих и только у них, а столбец — «{column}»"
             ));
         }
     }
-    assert!(!seen.is_empty(), "на доске нет ни одной карточки");
+    wrong
+}
+
+/// Больше — это уже снова мелкие карточки.
+const MAX_EPICS: usize = 30;
+
+/// Доска (rule 5): эпики, а не карточки; номер — имя эпика, и он один;
+/// сделанное с доски удаляется, а не отмечается; новый номер — из шапки.
+#[test]
+fn the_board_is_in_order() {
+    let wrong = faults(&text("TASKS.md"));
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Проверка доски — на образце: каждая его поломка названа, а сам он верен.
+#[test]
+fn a_board_of_small_cards_is_refused() {
+    let good = "**Next free number: KV-9.**\n\n## In progress\n\n### KV-1 · A\n`feature · P1 · agent · plan 1.0`\n\n\
+                **Goal.** Why.\n\n**To do**\n- [ ] work\n\n**Done when**\n- seen\n\n## Waiting for the bank\n\n### KV-2 · B\n\
+                `ops · P2 · owner`\n\n**Goal.** Why.\n\n**Needs first**\n- an answer\n\n**To do**\n- [ ] work\n\n\
+                **Done when**\n- seen\n\n## Ideas\n\n- **KV-3** · later\n";
+    assert_eq!(faults(good), Vec::<String>::new());
+    let broken = [
+        ("номер с буквой", good.replace("### KV-1 ·", "### KV-1a ·")),
+        (
+            "номер не из шапки",
+            good.replace("### KV-1 ·", "### KV-9 ·"),
+        ),
+        ("номер дважды", good.replace("### KV-2 ·", "### KV-1 ·")),
+        ("нет шапки", good.replace("Next free number", "Next")),
+        ("чужой тип", good.replace("`feature ·", "`epic ·")),
+        ("карточка с размером", good.replace("P1 · agent", "P1 · XS")),
+        ("нет цели", good.replacen("**Goal.** Why.", "Why.", 1)),
+        ("нет дел", good.replacen("- [ ] work", "- work", 1)),
+        ("нет готовности", good.replacen("**Done when**", "", 1)),
+        (
+            "сделанное",
+            good.replacen("- [ ] work", "- [ ] work\n- [x] done", 1),
+        ),
+        (
+            "ждёт в работе",
+            good.replace("## Waiting for the bank\n", ""),
+        ),
+        (
+            "чего ждёт, не сказано",
+            good.replace("**Needs first**\n", ""),
+        ),
+        ("мелкие карточки", {
+            let card = &good
+                [good.find("### KV-2").expect("второй эпик")..good.find("## Ideas").expect("идеи")];
+            let many: String = (10..45)
+                .map(|id| card.replace("KV-2", &format!("KV-{id}")))
+                .collect();
+            good.replace("KV-9.", "KV-99.")
+                .replace("## Ideas", &(many + "## Ideas"))
+        }),
+    ];
+    let missed: Vec<&str> = broken
+        .iter()
+        .filter(|(_, board)| faults(board).is_empty())
+        .map(|(why, _)| *why)
+        .collect();
+    assert!(missed.is_empty(), "доска не названа сломанной: {missed:?}");
 }
 
 /// README — короткими списками (rule 17): абзац длиннее четырёх строк — уже
