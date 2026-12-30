@@ -126,7 +126,7 @@ test address» on previews, health insurance (KV-185). It ships together with th
 [docs/tasks/090-card-payments.md](docs/tasks/090-card-payments.md), «День выпуска 0.0.311».
 
 **Needs first**
-- the bank's answer: all remarks as a list, or «no remarks» (nothing in the mail on 2026-12-29). No answer by 2027-01-11 — the owner decides
+- the bank's answer: all remarks as a list, or «no remarks» (nothing in the mail on 2026-12-30, 11:30). No answer by 2027-01-11 — the owner decides
   separately: health insurance must be on the site before 2027-01-20
 - the owner's «да» to release 0.0.311 with the policy
 
@@ -207,7 +207,7 @@ of 2026-12-21 there is no card payment without an account. All of it is built an
 - [ ] agent: `LIVE_GATEWAYS` and the production `EPG_URL` in one version, the same address in both `wrangler.toml`; the words approved on
       2026-12-25: `BuyCardSoon`, `BuyHow`, `LicenseMoveKey`, `BuyDescription`; no `BuyTransferWorks`; README.md, the plan row 1.0 and the
       comments that say «closed». The transfer stays as the second way
-- [ ] agent: the answer of VCR about the limits of the free plan is in the notes (asked 2026-12-27, none by 2026-12-29: a paid order would get its key but
+- [ ] agent: the answer of VCR about the limits of the free plan is in the notes (asked 2026-12-27, none by 2026-12-30: a paid order would get its key but
       no receipt; the questions — [docs/letters/README.md](docs/letters/README.md), «VCR»); an answer code the server does not know — a change
       of the server
 - [ ] owner: secret `ACCOUNTS` = `on` in Production, and right after it «Re-run all jobs» of the last CI run on `main`, not «Retry deployment»:
@@ -224,7 +224,7 @@ of 2026-12-21 there is no card payment without an account. All of it is built an
 **Only if it happens**
 - letters go to spam: the owner decides about mail routing for kvartik.com — an address there would be against the decision of 2026-11-09;
   Postmaster Tools may be added without it
-- the Ministry of Economy (№ 2460614, no answer by 2026-12-29) names another receipt code: `RECEIPT.code`, and `RECEIPT.version` + 1, after asking
+- the Ministry of Economy (№ 2460614, no answer by 2026-12-30) names another receipt code: `RECEIPT.code`, and `RECEIPT.version` + 1, after asking
   the owner
 - VCR asks to accept a new version of the offer at sign-in (2.2 is accepted, by 2026-12-26): its number and day are written here first, the agent
   reads what changed; not accepted in 60 days, it may end the agreement with 30 days' notice, and there would be no receipts

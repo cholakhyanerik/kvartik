@@ -33,6 +33,8 @@ Nothing changed in the app or on the site.
   a push. Previews and the daily rates of the Central Bank go on as before.
 - The weekly check of the laws is written down in the project, so Claude Code and Gemini can both make it, and a test finds an act
   of the tax rules that the check has forgotten.
+- The rules say that shots for the owner lie next to the repository and not in `target/`, which `cargo clean` wipes, and that
+  what lies outside this public repository has a private copy, brought up to date at the end of a session.
 
 ### Fixed
 - Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out
