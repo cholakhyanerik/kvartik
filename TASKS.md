@@ -30,6 +30,7 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 - **2027-01-26**, then every month: the owner signs in to the VCR cabinet and looks for a new version of the offer; the letters of VCR since the
   last time are read too: fees, limits, the API: KV-179
 - **2027-02-01** ՀՕ-385-Ն and **2027-06-01** ՀՕ-391-Ն change article 150 of the Tax Code: the part about 20 % is read again: KV-188
+- **2027-07-01** labour contracts are made, changed and ended only in the electronic system (Labour Code, 13(3)); running ones are entered by 2028-06-30: KV-192
 - **2027-11-01** the guides turn to 2028: KV-185 is done before that day
 
 ## In progress
@@ -247,6 +248,8 @@ is open. The first request from outside came on 2026-12-27. Notes: [docs/tasks/1
 
 **To do**
 - [ ] the five places by the answer of ՊԵԿ, when it differs from what the app has taken: `payroll_health` of `am.json` and `tax/payroll.rs`
+- [ ] `EmployeeHiredHint` («подайте в системе ՊԵԿ заявку о регистрации нового работника») fits an electronic labour contract too: there the system fills the
+      application in, and the employer adds what is missing and hands it in (N 410-Ն, 9 and 10; the notes of 2026-12-30)
 - [ ] «Профиль ИП», «ИП в программе», «Добавить ИП», `LlcAccounting`, `AnnualOrganization`, `CalendarSubscribeHint` («сроки всех ИП») fit a
       company; all words of companies and payroll go to the owner on shots, in three languages
 - [ ] after the owner's «да»: `PAYROLL_OPEN` and `LLC_OPEN`, the hiding test goes; the format is raised if the fields of an employee changed since the

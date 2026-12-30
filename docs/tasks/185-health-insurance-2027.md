@@ -3,6 +3,37 @@
 > Notes of the card KV-185 ([TASKS.md](../../TASKS.md)): the law, its readings, the words «было → стало», the places and the tests.
 > New notes go on top, in English, with a date.
 
+**2026-12-30, KV-195: four corrections of the words are in the branch `0.0.311` and carried into `0.0.312`, not released.** The owner's decisions of
+2026-12-29, evening:
+
+1. «Пока статус не записан, платите в срок…» is added to the guide (`GuideHealthStateOthers`, its end) and to the yearly screen under the monthly premium
+   (`AnnualHealthOtherGroups`, its end).
+2. The line about the groups stands under the yearly rate of 2026 too (129,600 ֏ in one sum), for a citizen, with the words about a refund:
+   `AnnualHealthYearOtherGroups`. A refund is not promised: a parent is registered on an application, and the law does not say in so many words whether
+   the money for the time before it comes back. No premium for 2026 — no line.
+3. On the last day the reminder does not advise «за рабочий день», it says «заплатите сегодня» (`DeadlinesPayPremiumToday`, `deadlines::premium_remind`): on the
+   day the reminder counts to and on the days off right before it. The calendars and the line under the list do not know the day and stay.
+4. Shots for the owner are kept outside `target/` (rule 10).
+
+**The edition of 2026 says the same** (arlis 230432, in force until 2027-01-01; read on 2026-12-30 in the downloaded text next to 235730):
+
+- 11(3) is word for word the same; in 11(2) only items 14 and 15 differ;
+- 45(1)(2): the groups of items 1–5 and 8–10 — since 2026-01-01;
+- 46(16) speaks of a refund directly: «…3-10-րդ կետերով սահմանված բնակչության խմբերում ընդգրկված անձանց համար վճարված ապահովագրավճարը ենթակա է վերադարձման՝
+  վճարման մասին հարկային մարմնի կողմից Հիմնադրամին տեղեկություն հայտնելուց հետո՝ հինգ աշխատանքային օրվա ընթացքում, այդ անձանց կողմից Հիմնադրամին մեկ անգամ
+  ներկայացված էլեկտրոնային դիմումի համաձայն». In the new edition the term is 30 days, and the word «անձանց համար» is gone;
+- 12(1)(2): a parent of item 8 is entered on their own application in this edition too; 12(4) is the same.
+
+Both records of `am.json` were compared again on 2026-12-30 and got the articles of the new words; no number changed, the version of the rules stays 2026.16.
+
+**One Armenian word order differs from the owner's text:** «Հիմնադրամին ներկայացրած նրա դիմումի հիման վրա» → «Հիմնադրամին նրա ներկայացրած դիմումի հիման վրա»: whoever
+does it stands before the participle, as in the law («Հիմնադրամ վերջիններիս ներկայացրած դիմումի հիման վրա»).
+
+**How a parent applies is not published** (looked for on 2026-12-30): the law says only «an application to the Fund»; the order of the register (N 25-Ն of
+2026-01-08, arlis 231551) has no clause about a person's application, and uhif.am has no form for it — only the one for a refund
+(<https://www.uhif.am/am/refund>). Whether «ԵսԵմ» is needed is not said anywhere. The words name the Fund and nothing more; its phone is 8866. The Fund also
+answers on its page that a disabled employee's premium is withheld in 2026 and returned once the data come.
+
 **2026-12-29, KV-191: the working day and the other groups are in the branch `0.0.311`, not released.** The owner's decisions of the same day:
 
 - the advice to pay ahead goes into the reminder and the calendar too, but «за рабочий день», as with the taxes: 20.09.2027 and 20.12.2027 are Mondays,

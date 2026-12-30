@@ -4,6 +4,31 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2026-12-30, the owner's decisions on the five places of the law (KV-192).** Places 1–4 stay as the app has taken them: «not enough» by what is left after
+the taxes; the premium of parts 9 and 9.2 is withheld from the salary; for those hired after November 2026 the first premium is not before
+February 2027; the premium does not reduce the base of income tax. Place 5 stays too: the app advises to ask an accountant. ՊԵԿ is asked about all five in one
+letter — [the draft](../letters/2026-12-30-pek-ashkhatoghi-vchar.hy.md), not sent. The words of the payroll screens the owner looks at apart, before KV-192.
+
+**2026-12-30, electronic labour contracts from 2027-07-01** (KV-195; nothing changes in the code while payroll is hidden). Read by `law-researcher`, the quotes
+compared with the downloaded texts the same day.
+
+- **From when.** Labour Code, 13(3), the same in the edition of today (arlis 227661) and in the one from 2027-01-01 (arlis 235976): «2027 թվականի հուլիսի 1-ից
+  աշխատանքային հարաբերությունների ծագումը, փոփոխումը և դադարումն իրականացվում են թվային համակարգի միջոցով»; before that day «կարող են իրականացվել նաև թվային
+  համակարգի միջոցով». A contract made in the system earlier is changed and ended only there: decision N 410-Ն, 2.1 (arlis 231106).
+- **Older dates in articles** (2026-01-01, twelve months) are those of ՀՕ-525-Ն of 2024-12-04 before ՀՕ-39-Ն and ՀՕ-40-Ն of 2026-02-13 (arlis 221431, 221440).
+- **Whom.** An employer is also «ֆիզիկական անձինք, այդ թվում՝ անհատ ձեռնարկատերերը» (18(2)), so an ИП with employees too — a conclusion: no text names an ИП and the
+  system together. Exceptions: secret posts (13(4)), work outside Armenia (13(5)), public posts (14(2)), foreigners (95.1). None for small employers.
+- **Running contracts** are entered by 2028-06-30 with the terms of the day of the entry: ՀՕ-525-Ն, 17(4) (arlis 221445); by the same day the employee signs
+  too: N 1954-Ն of 2025-12-25 (arlis 231118). It is not a new contract.
+- **How they sign.** The employer in the reporting system of ՊԵԿ, then the employee in the system for individuals; both with an electronic signature, of the ID card
+  or of the phone (N 410-Ն, 3–8). «ԵսԵմ» is the sign-in of the employee there (6), not the signature: hartak.am is not exact here.
+- **The application for a new employee** is not sent by itself: the system fills it in from the contract after the contract takes effect (9), the employer adds
+  what is missing and hands it in by the end of that working day (10). The duty itself stays in the Tax Code, 156(2): before the end of the day before the work
+  starts, or by 14:00 when it starts on the day of hiring. **The two terms differ**, and the one of the Code is the earlier: the safe way is a contract signed
+  before the first day of work.
+- **For the app:** `EmployeeHiredHint` («подайте в системе ՊԵԿ заявку о регистрации нового работника») has to fit an electronic contract too — KV-192. Not clear and
+  worth a question to ՊԵԿ: does an ИП make contracts in the reporting system or, as «ֆիզիկական անձ գործատու», in the one for individuals (3, 3.1).
+
 **2026-12-29, the answer is in the code: 0.0.312, branch `0.0.312` on top of `0.0.311`, not released.** What is done is in CHANGELOG.md and
 `.claude/rules/features/llc-payroll.md`; it ships by KV-182, and people see it only after KV-192. The law was read again before the code (arlis
 235730 for ՀՕ-459-Ն, 230455 for the Tax Code, 224823 for ՀՕ-244-Ն, 234662 for the order N 300-Ն) and the scan of the letter was read in full.
