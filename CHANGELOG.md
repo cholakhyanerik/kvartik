@@ -70,18 +70,23 @@ are 2026.17: new are the premium of an employee from 2026-12-01 and from 2027-01
   premium counts as paid, which debt is paid off first and how money paid by mistake comes back.
 - A premium counts as paid on the day the money reaches the budget (art. 15, part 7), so the advice is to pay at least one working
   day before the deadline. The reminder of a premium says it, and so do its events in both calendars, the guide and, once under
-  the list, the deadlines screen. Money sent on the last day could have been late, and only the guide said so. The notes of a
-  reminder are now in smaller type, as on the deadlines screen, so that it still fits a phone.
+  the list, the deadlines screen. Money sent on the last day could have been late, and only the guide said so. On the last day
+  itself, and on the days off right before it, the reminder says «pay today»: by then the advice to pay a working day earlier has
+  come too late. The notes of a reminder are now in smaller type, as on the deadlines screen, so that it still fits a phone.
 - The state pays the premium not only from the age of 65: the guide now names the other groups of the law too — a disability, one
   parent of a child with a disability, and from 2028 a mother of a child under two and one parent of three children or more — and
   its answer at the top and the table of deadlines say that there are such groups. The yearly screen tells a citizen about the
-  first two under the monthly premium; the sum there does not change, and the words say so.
+  first two; the sum there does not change, and the words say so. Until the new status is on record the premium is still due, and a
+  parent is registered only on their own application (art. 12, part 1, item 2, and part 4): the guide and the words under the monthly
+  premium say to pay on time. Under the yearly rate of 2026, whose day has passed, they say where to ask about a refund (art. 46,
+  part 16).
 - The 12 months of insurance of whoever paid the annual rate for 2026 now stand with the articles that name them: art. 46, parts 12
   and 20.2.
 - The section about the bill is gone from the guide: the bill is a law now.
-- Tax rules: the record of the monthly premium from 2027 names the new edition of the law ՀՕ-459-Ն (arlis 235730), compared on
-  2026-12-29; this is now the day «the rules were checked against the law» on the site, in the app and in the calendars. The sums, the
-  deadlines and the days of the reminders are the same.
+- Tax rules: the record of the monthly premium from 2027 names the new edition of the law ՀՕ-459-Ն (arlis 235730). It and the record of
+  2026 (arlis 230432) were compared with the text of the law on 2026-12-30 and name the articles the new words stand on; this is now
+  the day «the rules were checked against the law» on the site, in the app and in the calendars. The sums, the deadlines and the days
+  of the reminders are the same.
 - The home page of the site, «Where your data lives» and the answer on where it is kept: it is the app’s data that does not leave your
   device, not «your data» — the TIN of an order and the e-mail of an account you send to the site yourself.
   The line about ordering a key is shorter: what you send when you pay by card, what the buyer's account keeps, and that no
@@ -103,6 +108,8 @@ are 2026.17: new are the premium of an employee from 2026-12-01 and from 2027-01
   a push. Previews and the daily rates of the Central Bank go on as before.
 - The weekly check of the laws is written down in the project, so Claude Code and Gemini can both make it, and a test finds an act
   of the tax rules that the check has forgotten.
+- The rules say that shots for the owner lie next to the repository and not in `target/`, which `cargo clean` wipes, and that
+  what lies outside this public repository has a private copy, brought up to date at the end of a session.
 
 ### Fixed
 - Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out

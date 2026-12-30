@@ -126,7 +126,11 @@ your own (the owner's decision, 2026-10-14). They pile up otherwise: 1.4 GB afte
 - Copies for breaking things go right after each version, not at the end of a batch (2026-11-25): the own build folder
   of such a copy grew to 23 GB and filled the disk; now they share the build folder of the project
   (`process/checks.md`).
-- What stays is what the owner looks at: `target/look/`.
+- What stays is what the owner looks at, and it lies outside `target/` (the owner's decision, 2026-12-29): scenarios and
+  tests write into `target/look/` as before, and at the end of the session the shots are copied to
+  `C:\dev\kvartik-look\task-<id>` — next to the repository, not in it — and it is checked that they are there. `cargo clean`
+  removes the whole `target/`, and the shots of KV-185 went with it twenty seconds after the session. The folder goes into no
+  repository: shots are made anew when they are needed.
 - Leftovers of earlier tasks are not deleted silently: name them in the report, delete on the owner's word.
 - The report says what is removed and what remains.
 

@@ -95,7 +95,12 @@ description: "Annual payments (profit tax, social payment, stamp duty, health in
   A premium of health insurance has a rule and a line of its own (since 0.0.311, KV-191, the
   owner's decision of 2026-12-29; `deadlines::premium_early`): it counts as paid on the day the
   money reaches the budget (ՀՕ-459-Ն, art. 15(7)), so «платите хотя бы за рабочий день до
-  срока», without the hour of the cabinet. It stands in the reminder of the premium, in every
+  срока», without the hour of the cabinet. The reminder knows the day, and when no working day
+  is left before the deadline — on the day itself and on the days off right before it — it says
+  «заплатите сегодня» instead (KV-195, the owner's decision of 2026-12-29;
+  `deadlines::premium_remind`, working days by `previous_working`, the day is the one the
+  reminder counts to: 20.01.2027 for the first premium). The calendars and the line under the
+  list do not know the day and keep their words. The line stands in the reminder of the premium, in every
   event of a premium of both calendars, the one of 20.01.2027 too, and once under the list of
   the deadlines screen, right after the line about the tax and only when the list has a
   premium — never under each deadline, so it is not among `deadlines::notes`. The reminder of the
@@ -138,8 +143,12 @@ description: "Annual payments (profit tax, social payment, stamp duty, health in
   The same goes for a citizen with a disability and for one parent of a child with a disability,
   for whom the state pays by the law (11(2)(3) and (8), 11(3); KV-191, the owner's decision of
   2026-12-29): the sum stays, and a line under it says that it does not take this into account
-  (`AnnualHealthOtherGroups`) — only when the profile says «citizen»: a foreigner is not in these
-  groups. More about the groups: `site-guides.md`.
+  — only when the profile says «citizen»: a foreigner is not in these groups. Under the monthly
+  premium (`AnnualHealthOtherGroups`) it ends with «пока статус не записан, платите в срок»;
+  under the yearly rate of 2026 (`AnnualHealthYearOtherGroups`, KV-195), whose day has passed,
+  with where to ask about a refund (46(16)). A refund is not promised: the law does not say in so
+  many words whether the money for the time before a parent's application comes back. No premium
+  for 2026 — no line. More about the groups: `site-guides.md`.
 - **Сроки в календаре** (с 0.0.54, `tax::calendar`): на экране сроков —
   личный файл `.ics` с несделанными сроками на год вперёд и суммами на
   день выгрузки (налог кончившегося квартала, годовые платежи,

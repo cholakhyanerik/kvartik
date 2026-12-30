@@ -65,8 +65,11 @@ description: "Guides of the site: deadlines, health insurance, filing, paying, t
   (`GuideWhoHealth`) say it in words; nobody is asked and no sum changes. Not a plain
   «does not pay»: the status starts with the entry in the register of the Fund, for a
   parent — on their application (12(1)(2)), so the paragraph ends with «записан ли ваш
-  статус, уточните в Фонде». 46(9) and 9.1, where such people pay first, are about
-  employees. The paragraph names items 3–10: part 2 also has 11–15, employees and people who
+  статус, уточните в Фонде. Пока статус не записан, платите в срок; родителя записывают по
+  его заявлению в Фонд» (KV-195, the owner's decision of 2026-12-29): the status of a payer
+  lasts until the end of the month in which the new one is recorded (12(4)), and whoever
+  stops paying before that has a debt (15(11)). 46(9) and 9.1, where such people pay first,
+  are about employees. The paragraph names items 3–10: part 2 also has 11–15, employees and people who
   rent out a flat, and the state does not pay for those. Test `landing::the_health_guide_names_the_other_groups_the_state_pays_for`.
   Перенос уплаты ՊԵԿ не
   подтверждал, а ответ цитируют без слов под ним — перенесённый день

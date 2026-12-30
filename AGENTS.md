@@ -101,8 +101,9 @@ All ten checks in order: skill `finish-task`. Never edit sources with text comma
    - **An agent never reads, creates or uses the private licence key**; the hook refuses it.
    - Deploys only from CI, actions pinned by SHA, a dependency only with a reason.
    *Why:* one leak or one replaced file reaches every user at once. → `security.md`, `security-server.md`
-10. **Clean up after the push**: temporary files, `C:\tmp\k<id>`, worktrees, own servers and browsers. `target/look/` stays for
-    the owner; somebody else's leftovers are named in the report, not deleted. *Why:* they grow by gigabytes.
+10. **Clean up after the push**: temporary files, `C:\tmp\k<id>`, worktrees, own servers and browsers. Shots for the
+    owner are first copied from `target/look/` to `C:\dev\kvartik-look\task-<id>`, next to the repository, and stay there; somebody else's
+    leftovers are named in the report, not deleted. *Why:* they grow by gigabytes, and `cargo clean` wipes `target`.
 11. **Save GitHub Actions minutes**: the owner runs Actions in many repositories. Check on the machine first, one push per
     task, `[skip ci]` where nothing deploys, `timeout-minutes` on every job, one OS. This public repository has free runners;
     private ones share 2,000 minutes a month. *Why:* when they run out, deploys stop. → `process/release.md`
@@ -164,6 +165,9 @@ The owner switches between Claude Code and Gemini, and work must go on from the 
   project, reference), and a line in `MEMORY.md`. Update a note instead of adding a second one; never copy notes into the repository.
   Control codes of requests and contacts of people (names, phones, mail, Telegram) never go into a note: their place is the owner's
   folder `Kvartik-namakner`, and the note names the file there.
+- **What lies outside this repository** — the memory, `Kvartik-namakner`, `C:\dev\kvartik-legal-next` — is never copied into it: it is
+  public. Their copy is the private repository `kvartik-private` (`C:\dev\kvartik-private`). Something of them changed in the session —
+  at its end `node sync.mjs` there, commit and push. What is in it is written there and never here.
 
 ## Where the details are: `.claude/rules/`
 

@@ -267,3 +267,19 @@ e-invoicing.taxservice.am/api. Валюты в схеме нет, суммы —
   по-прежнему; она есть с 0.0.55.
 - **Импорт в систему ՊԵԿ из файла существует** (решение 1257-Ն, п. 31;
   формат — архивом на src.am, сверка 2026-10-16) — задача 44 стала реальной.
+
+## Sign-in through «ԵսԵմ» from 2027-01-01 (KV-195, checked 2026-12-30)
+
+- **The Ministry of Labour and Social Affairs: only through «ԵսԵմ» from 2027-01-01.** Its own pages say it, <https://welfare.gov.am/articles/news/news999>
+  (2026-11-17, the list of services) and <https://welfare.gov.am/articles/news/news6-4> (2026-12-25): «բոլոր էլեկտրոնային ծառայություններից հնարավոր կլինի օգտվել
+  ԲԱՑԱՌԱՊԵՍ «ԵսԵմ» համակարգի միջոցով». The systems are id.e-social.am, online.ssa.am and e-work.am: benefits, pensions, the assessment of disability, jobs. The
+  sign-in by ՀԾՀ and a password is switched off. One of three ways is enough: the ID card, Mobile ID or the app imID.
+- **Kvartik names none of these services**: a search through both branches, `0.0.311` and `0.0.312`, found nothing. The owner's decision of 2026-12-30: no new
+  words on the site and in the app; it is kept in mind for payroll — [KV-148](../tasks/148-legal-forms.md), «electronic labour contracts».
+- **ՊԵԿ: no change of the sign-in is announced.** The news of src.am from 2026-10-21 to 2026-12-30 were read through its JSON, and nothing there speaks of a new sign-in from
+  2027-01-01; no act was found on arlis. The page of file-online offers a name with a password, a mobile signature and «ԵսԵմ», without a notice. Not the
+  same as «nothing will change»: decision N 572-Ն of 2017-05-25, annex 2, item 4 (arlis 174074, edition since 2025-08-07), wants every public online service to be entered
+  only through «Ես եմ» since 2024-01-01, so ՊԵԿ may end the password without a new act.
+- **The Fund of health insurance:** how a parent of a child with a disability applies, and whether «ԵսԵմ» is needed, is not published —
+  [KV-185](../tasks/185-health-insurance-2027.md).
+- **Electronic labour contracts from 2027-07-01**, with the articles: [KV-148](../tasks/148-legal-forms.md).

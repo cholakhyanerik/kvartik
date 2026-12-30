@@ -174,9 +174,15 @@ After CI, without asking:
 - delete what the task left: `C:\tmp\k<id>…`, drafts of the session, copies of `dist/`, Chrome profiles, logs, worktrees
   of probes (`git worktree list`). Copies for breaking things go right after each version; their build folder is the
   project's, so after a run in a copy — `git ls-files -z | xargs -0 touch -c` in the project (`process/checks.md`);
-- leave `target/look/task-<id>/`: it is for the owner.
+- **before that**, copy what the owner is to look at from `target/look/task-<id>/` to `C:\dev\kvartik-look\task-<id>` and check
+  that the files are there: `cargo clean` wipes `target/`. That folder stays, and goes into no repository.
 
 Leftovers of earlier tasks are not deleted silently: name them in the report.
+
+**The files outside this repository** (`CLAUDE.md`, «Two agents, one setup»): the memory, `Kvartik-namakner` or
+`C:\dev\kvartik-legal-next` changed in the session — `node sync.mjs` in `C:\dev\kvartik-private`, read what it names as not copied,
+commit and push there: the project must come back whole on another computer. They never go into this repository, and what
+the private one holds is not described here: this repository is public.
 
 ## 9. The report
 
@@ -187,6 +193,6 @@ In the language the owner wrote in:
 - the new version; changes of README.md and of the rules, each on its own line;
 - the board: the deleted epic, what was added to the others, what became free; bugs found and fixed;
 - decisions you took yourself, with the reason (rule 12);
-- what to look at: shots in `target/look/task-<id>/`, a list for iPhone and Safari;
+- what to look at: shots in `C:\dev\kvartik-look\task-<id>`, a list for iPhone and Safari;
 - how CI ended;
 - what is cleaned up and what remains.

@@ -652,6 +652,9 @@ enum Note {
     /// Гражданину: за кого ещё из ИП платит государство, а сумма этого не
     /// учитывает (`Key::AnnualHealthOtherGroups`; KV-191).
     HealthOtherGroups,
+    /// То же под годовой ставкой одной суммой — и где спросить о возврате
+    /// (`Key::AnnualHealthYearOtherGroups`; KV-195).
+    HealthYearOtherGroups,
     /// Годовая ставка заплачена за `before`, а экран — о помесячном `year`.
     HealthAfterYear {
         before: u16,
@@ -772,6 +775,7 @@ impl Note {
                 &[&before.to_string(), &year.to_string()],
             ),
             Self::HealthOtherGroups => t(lang, Key::AnnualHealthOtherGroups).to_owned(),
+            Self::HealthYearOtherGroups => t(lang, Key::AnnualHealthYearOtherGroups).to_owned(),
             Self::HealthEmployed => t(lang, Key::AnnualHealthEmployed).to_owned(),
             Self::HealthStateless => t(lang, Key::AnnualHealthStateless).to_owned(),
             Self::HealthBelow { year, income, over } => fill(
@@ -1128,6 +1132,9 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
     // Лицо без гражданства закон о медстраховке не называет (ст. 11, ч. 1),
     // а профиль держит его вместе с иностранцем со статусом проживания.
     let stateless = residency == Some(Residency::ForeignWithStatus);
+    // Группы ст. 11, ч. 2, п. 3 и 8 — только граждане-резиденты: иностранцу
+    // со статусом слов о них нет ни у годовой ставки, ни у помесячной.
+    let citizen = residency == Some(Residency::Citizen);
     let (amount, due, notes) = match annual.health {
         Health::Year {
             amount,
@@ -1140,6 +1147,9 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
                 income,
                 over,
             }];
+            if citizen {
+                notes.push(Note::HealthYearOtherGroups);
+            }
             if stateless {
                 notes.push(Note::HealthStateless);
             }
@@ -1159,9 +1169,7 @@ fn health_card(annual: &Annual, residency: Option<Residency>) -> Card {
             let rule = rules::for_year(rules::armenia().health_insurance(), year);
             let income = rule.map_or(previous, |rule| rule.starts.year().saturating_sub(1));
             let mut notes = vec![Note::HealthMonthLaw(income)];
-            // Группы ст. 11, ч. 2, п. 3 и 8 — только граждане-резиденты:
-            // иностранцу со статусом этих слов нет.
-            if residency == Some(Residency::Citizen) {
+            if citizen {
                 notes.push(Note::HealthOtherGroups);
             }
             if let (Some(resumed), Some(rule)) = (after, rule) {

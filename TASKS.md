@@ -15,7 +15,7 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 - **Needs first** names what must happen before the session, so that the epic is not left half done. While it is not empty, the epic
   stands under *Waiting*.
 - «задача 90» in older texts is KV-90, and KV-90a a piece of it. Numbers that moved into another epic on 2026-12-29: 102, 166, 167 → 78 ·
-  145, 146 → 144 · 181 → 182 · 184 → 179 · 187 → 186 · 189, 190, 191 → 185. **Next free number: KV-195.**
+  145, 146 → 144 · 181 → 182 · 184 → 179 · 187 → 186 · 189, 190, 191 → 185. **Next free number: KV-196.**
 
 ## Calendar
 
@@ -27,35 +27,30 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 - **2027-01-12** the last day for the answer of ՊԵԿ to Կ/62300-2026: KV-160, KV-165
 - **2027-01-20** the return and the payment for Q4, the first premium of health insurance: KV-78, KV-90, KV-185 · the owner looks at the
   payroll form for December: KV-192
-- **2027-01-26**, then every month: the owner signs in to the VCR cabinet and looks for a new version of the offer: KV-179
+- **2027-01-26**, then every month: the owner signs in to the VCR cabinet and looks for a new version of the offer; the letters of VCR since the
+  last time are read too: fees, limits, the API: KV-179
 - **2027-02-01** ՀՕ-385-Ն and **2027-06-01** ՀՕ-391-Ն change article 150 of the Tax Code: the part about 20 % is read again: KV-188
+- **2027-07-01** labour contracts are made, changed and ended only in the electronic system (Labour Code, 13(3)); running ones are entered by 2028-06-30: KV-192
 - **2027-11-01** the guides turn to 2028: KV-185 is done before that day
 
 ## In progress
 
-### KV-148 · Companies and payroll: numbers and deadlines by the answer of ՊԵԿ
-`feature · P1 · agent · plan 1.2`
+### KV-195 · Health insurance: four corrections of the words, and the project outside this computer
+`feature · P1 · agent · plan 1.0`
 
-**Goal.** The app counts a company (ՍՊԸ) on turnover tax and the pay of an employee in full, by the answer of ՊԵԿ to letter 4
-(ԿՊ//3-3/17289-2026 of 2026-12-26) and the law ՀՕ-500-Ն: no «на всякий случай», no «не посчитано» where the law gives the number. People still
-see neither companies nor payroll: opening them is KV-192. Notes: [docs/tasks/148-legal-forms.md](docs/tasks/148-legal-forms.md), «2026-12-28».
+**Goal.** An entrepreneur for whom the state pays is not told to stop paying too early and hears about a refund, and on the last day the
+reminder says «pay today». The project can be brought back whole on another computer. Nothing is released. Notes:
+[docs/tasks/185-health-insurance-2027.md](docs/tasks/185-health-insurance-2027.md)
 
 **To do**
-- [ ] no yearly profit-tax return for a year wholly on turnover tax: the deadline and its words «на всякий случай» go; a year in which the
-      company left the regime keeps its deadline; the letter is a source of the record `profit_return`
-- [ ] health insurance of an employee: amounts as data with their source, by the month of the salary; a new answer about the employee
-      («insured before» or not) — without it «не посчитано»; no salary or not enough — the employer pays; take-home pay and a full month
-- [ ] a director who is a member: the salary stays by choice (variant Б); the application about a new employee before 14:00 when the work
-      starts that day
-- [ ] one raise of the data format for all of it: the day of the application after a link with a company has ended, with «Подано» on the
-      deadlines screen; the answer about the social payment from a day, earlier months do not change; the day of leaving and the answers merge
-      apart (`fields::APART`)
-- [ ] `DeadlinesMicroMonthly` and `LlcAccounting` say what the app counts now
+- [ ] `0.0.311`: «until the status is on record, pay on time» in the guide and on the yearly screen; the other groups under the yearly rate of
+      2026 with the refund; on the last day «pay today»; articles of the records, the rules, the changelog; carried into `0.0.312`
+- [ ] shots for the owner lie outside `target/` (rule 10); `after-yes.patch` is built again
+- [ ] a draft of the letter to ՊԵԿ with five questions on payroll; what is known of «ԵսԵմ» and of electronic labour contracts is written down
+- [ ] the files outside this repository have their private copy, and the rules say how it is kept up to date
 
 **Done when**
-- the numbers are compared by hand with the law and with line [15] of the employee's statement; every new test was seen red
-- a backup of 0.0.310 opens, a sample of it is in the repository; companies and payroll stay hidden: `crates/app/tests/llc_hidden.rs`
-- all ten checks are green in the branch `0.0.312`, on top of `0.0.311`: it ships by KV-182
+- all ten checks are green in both branches, both are on GitHub without a pull request, kvartik.com is byte for byte the same
 
 ## To do: can start now
 
@@ -132,7 +127,7 @@ test address» on previews, health insurance (KV-185). It ships together with th
 [docs/tasks/090-card-payments.md](docs/tasks/090-card-payments.md), «День выпуска 0.0.311».
 
 **Needs first**
-- the bank's answer: all remarks as a list, or «no remarks» (nothing in the mail on 2026-12-29). No answer by 2027-01-11 — the owner decides
+- the bank's answer: all remarks as a list, or «no remarks» (nothing in the mail on 2026-12-30, 11:30). No answer by 2027-01-11 — the owner decides
   separately: health insurance must be on the site before 2027-01-20
 - the owner's «да» to release 0.0.311 with the policy
 
@@ -151,12 +146,12 @@ test address» on previews, health insurance (KV-185). It ships together with th
 **Done when**
 - on the live site `/app/notes.json` is 0.0.311, `/api/order` answers `{"open":false}`, every page of the sitemap 200, links whole
 - the policy has the new day in three languages, the old one is at `/privacy/2026-12-24/`, terms are of 2026-12-24
-- `/health-insurance/` in three languages says «заплатите до 20.01.2027», names the other groups the state pays for and has no section about the
-  bill; `/calendar/ru.ics` says «заплатите до 20.01.2027» and «хотя бы за рабочий день до срока»
+- `/health-insurance/` in three languages says «заплатите до 20.01.2027», names the other groups the state pays for, says «пока статус не
+  записан, платите в срок» and has no section about the bill; `/calendar/ru.ics` says «заплатите до 20.01.2027» and «хотя бы за рабочий день до срока»
 - no «Войти» and no test-address line on kvartik.com (it is on a preview); the bank's nine points are in place; the next run of the rates is
   green and leaves one `site` artifact, also when the rates are the same
-- the policy folder is marked as applied; owner: the app on the phone updated and showed «What's new», the bank is told what was corrected;
-  the branch is deleted on the owner's word
+- the policy folder is marked as applied; owner: the app on the phone updated and showed «What's new», the new policy opens on the phone, the
+  bank is told what was corrected; the branch is deleted on the owner's word
 
 **Only if it happens**
 - the bank asks for a working button: the preview `/buy/`, by «Если банк попросит работающую кнопку» in the notes; the line about a test
@@ -165,14 +160,15 @@ test address» on previews, health insurance (KV-185). It ships together with th
 ### KV-182 · Release 0.0.312: companies' numbers, dependencies, new rule numbers
 `chore · P1 · agent · plan 1.0`
 
-**Goal.** What the freeze held back is out: the branch `0.0.312`, the dependencies of the last days and one numbering of the rules in the whole
-repository.
+**Goal.** What the freeze held back is out: the branch `0.0.312` (companies and payroll by the answer of ՊԵԿ, done and checked on 2026-12-29, hidden from
+people until KV-192), the dependencies of the last days and one numbering of the rules in the whole repository.
 
 **Needs first**
 - release 0.0.311 is on the site (KV-90)
 
 **To do**
-- [ ] `main` merged into `0.0.312`, the day in CHANGELOG.md and `notes.json`
+- [ ] `main` merged into `0.0.312`, the day in CHANGELOG.md and `notes.json`; the ten checks again on the merged code; the format goes from 35 to 36, and
+      the sample `v36` is in the branch
 - [ ] dependencies, skill `update-deps`. Seen on 2026-12-29: `wasm-bindgen` 0.2.131 with `js-sys` and `web-sys` 0.3.108,
       `wasm-bindgen-futures` 0.4.81, `wasm-bindgen-test` 0.3.81, `uuid` 1.30.0; Trunk 0.22.3 is installed, the project says 0.22.2. Versions and
       sums in `ci.yml`, `Trunk.toml`, README.md. An update is a version of its own: 0.0.313
@@ -197,7 +193,8 @@ of 2026-12-21 there is no card payment without an account. All of it is built an
 **Needs first** — the owner, in this order; the first three can be done now:
 - a department with the tax regime `turnover_tax` and at least one cashier in the VCR cabinet: without either there is no receipt. The till
   «Kvartik» is active since 2026-12-09, do not create it again
-- Cloudflare Workers Paid (5 $ a month, a daily mail quota of at least 400): without it the password hash does not fit into 10 ms. Then a new token
+- Cloudflare Workers Paid (5 $ a month, a daily mail quota of at least 400): without it the password hash does not fit into 10 ms, and letters
+  reach only the addresses of the Cloudflare account itself. Then a new token
   with one right, Account · Email Sending · Edit, for this account only; `EMAIL_ACCOUNT` and `EMAIL_TOKEN`, type Secret, in Pages `kvartik`
   (Production) and in the Worker `kvartik-orders`, none of them in Preview
 - Leaked credentials detection and the Managed Transform «Add Leaked Credentials Checks Header» are on; the one free rate-limiting rule covers
@@ -211,7 +208,7 @@ of 2026-12-21 there is no card payment without an account. All of it is built an
 - [ ] agent: `LIVE_GATEWAYS` and the production `EPG_URL` in one version, the same address in both `wrangler.toml`; the words approved on
       2026-12-25: `BuyCardSoon`, `BuyHow`, `LicenseMoveKey`, `BuyDescription`; no `BuyTransferWorks`; README.md, the plan row 1.0 and the
       comments that say «closed». The transfer stays as the second way
-- [ ] agent: the answer of VCR about the limits of the free plan is in the notes (asked 2026-12-27, none by 2026-12-29: a paid order would get its key but
+- [ ] agent: the answer of VCR about the limits of the free plan is in the notes (asked 2026-12-27, none by 2026-12-30: a paid order would get its key but
       no receipt; the questions — [docs/letters/README.md](docs/letters/README.md), «VCR»); an answer code the server does not know — a change
       of the server
 - [ ] owner: secret `ACCOUNTS` = `on` in Production, and right after it «Re-run all jobs» of the last CI run on `main`, not «Retry deployment»:
@@ -228,7 +225,7 @@ of 2026-12-21 there is no card payment without an account. All of it is built an
 **Only if it happens**
 - letters go to spam: the owner decides about mail routing for kvartik.com — an address there would be against the decision of 2026-11-09;
   Postmaster Tools may be added without it
-- the Ministry of Economy (№ 2460614, no answer by 2026-12-29) names another receipt code: `RECEIPT.code`, and `RECEIPT.version` + 1, after asking
+- the Ministry of Economy (№ 2460614, no answer by 2026-12-30) names another receipt code: `RECEIPT.code`, and `RECEIPT.version` + 1, after asking
   the owner
 - VCR asks to accept a new version of the offer at sign-in (2.2 is accepted, by 2026-12-26): its number and day are written here first, the agent
   reads what changed; not accepted in 60 days, it may end the agreement with 30 days' notice, and there would be no receipts
@@ -245,10 +242,16 @@ is open. The first request from outside came on 2026-12-27. Notes: [docs/tasks/1
 - owner: how many «Pro» seats a company takes, and at what price
 - owner: the payroll form in the cabinet once more, before 2027-01-20 — does the return for December have the columns [1.5.1], [1.14.2], [3.7]; in
   December it still had the old form 189
+- the answer of ՊԵԿ to the letter about five places of the law on health insurance ([the draft](docs/letters/2026-12-30-pek-ashkhatoghi-vchar.hy.md)): the
+  owner reads it, signs and sends it. The owner's decision of 2026-12-30: all five stay as the app has taken them until ՊԵԿ says otherwise
+- owner: the words of the payroll screens, looked at apart from the letter
 
 **To do**
-- [ ] «Профиль ИП», «ИП в программе», «Добавить ИП», `LlcAccounting`, `AnnualOrganization` fit a company; all words of companies and payroll go to the
-      owner on shots, in three languages
+- [ ] the five places by the answer of ՊԵԿ, when it differs from what the app has taken: `payroll_health` of `am.json` and `tax/payroll.rs`
+- [ ] `EmployeeHiredHint` («подайте в системе ՊԵԿ заявку о регистрации нового работника») fits an electronic labour contract too: there the system fills the
+      application in, and the employer adds what is missing and hands it in (N 410-Ն, 9 and 10; the notes of 2026-12-30)
+- [ ] «Профиль ИП», «ИП в программе», «Добавить ИП», `LlcAccounting`, `AnnualOrganization`, `CalendarSubscribeHint` («сроки всех ИП») fit a
+      company; all words of companies and payroll go to the owner on shots, in three languages
 - [ ] after the owner's «да»: `PAYROLL_OPEN` and `LLC_OPEN`, the hiding test goes; the format is raised if the fields of an employee changed since the
       last raise
 - [ ] landing, calculator and /accountants/ speak to entrepreneurs and companies and no longer say there is no payroll; README.md, the plan row 1.2
@@ -381,8 +384,6 @@ two ways; the words of 0.0.311 do not wait for the answer, and neither the site 
 - the answer to the application sent on 2026-12-29 at 17:07 Yerevan ([text, five questions](docs/letters/2026-12-28-pek-aroghj-vchar.hy.md)): about 30 days,
   so after 2027-01-20. Its number and term, when ՊԵԿ registers it, go into [docs/letters/README.md](docs/letters/README.md). No answer by 2027-10-01 — the
   epic is done without it
-- owner: one more sentence — «пока статус не записан, платите в срок; родителя записывают по его заявлению в Фонд» (12(1)(2), 12(4)); the words in three
-  languages are in the notes
 
 **To do**
 - [ ] by the answer: `GuideHealthAnswer`, `GuideHealthReading`, `DeadlineSafe*`, `CalendarSafeAbout`, and `deadlines::safe` when a day changes

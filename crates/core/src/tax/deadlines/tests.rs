@@ -1319,6 +1319,81 @@ fn only_a_premium_says_when_it_counts_as_paid() {
     assert!(wrong.is_empty(), "день уплаты взноса: {wrong:#?}");
 }
 
+/// Пока до срока взноса есть рабочий день, напоминание советует заплатить «за
+/// рабочий день до срока», а в сам день срока и в выходные прямо перед ним —
+/// «заплатите сегодня» (решение человека 2026-12-29, KV-195). День срока — тот,
+/// к которому считается напоминание: у первого взноса — 20.01.2027, среда, а
+/// потом 20.02.2027, суббота; у взноса за август — 20.09.2027, понедельник.
+/// Слова — рукой, на трёх языках.
+#[test]
+fn on_the_last_day_a_premium_is_to_be_paid_today() {
+    let profile = citizen();
+    let words = [
+        (
+            Lang::Ru,
+            "Взнос медстраховки считается уплаченным в день, когда деньги поступили в бюджет (закон ՀՕ-459-Ն, ст.\u{a0}15, \
+             ч.\u{a0}7): платите хотя бы за рабочий день до срока.",
+            "Взнос медстраховки считается уплаченным в день, когда деньги поступили в бюджет (закон ՀՕ-459-Ն, ст.\u{a0}15, \
+             ч.\u{a0}7): заплатите сегодня.",
+        ),
+        (
+            Lang::En,
+            "The health insurance premium counts as paid on the day the money reaches the budget (Law ՀՕ-459-Ն, \
+             Art.\u{a0}15(7)): pay at least one working day before the deadline.",
+            "The health insurance premium counts as paid on the day the money reaches the budget (Law ՀՕ-459-Ն, \
+             Art.\u{a0}15(7)): pay today.",
+        ),
+        (
+            Lang::Am,
+            "Առողջության ապահովագրավճարը վճարված է համարվում այն օրը, երբ գումարը մուտքագրվել է բյուջե (ՀՕ-459-Ն օրենք, \
+             հոդված\u{a0}15, մաս\u{a0}7). վճարեք ժամկետից առնվազն մեկ աշխատանքային օր առաջ։",
+            "Առողջության ապահովագրավճարը վճարված է համարվում այն օրը, երբ գումարը մուտքագրվել է բյուջե (ՀՕ-459-Ն օրենք, \
+             հոդված\u{a0}15, մաս\u{a0}7). վճարեք այսօր։",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (today, late) in [
+        (day(2027, 1, 13), false),
+        (day(2027, 1, 19), false),
+        (day(2027, 1, 20), true),
+        // Второй день первого взноса — суббота: пятница — ещё «за рабочий день».
+        (day(2027, 2, 19), false),
+        (day(2027, 2, 20), true),
+        (day(2027, 9, 17), false),
+        (day(2027, 9, 18), true),
+        (day(2027, 9, 19), true),
+        (day(2027, 9, 20), true),
+    ] {
+        let premiums: Vec<Reminder> = reminders(books(Some(&profile), &[]), today)
+            .into_iter()
+            .filter(|reminder| matches!(reminder.deadline.kind, Kind::HealthMonth { .. }))
+            .collect();
+        let [premium] = premiums[..] else {
+            wrong.push(format!("{today:?}: напоминаний о взносе {premiums:?}"));
+            continue;
+        };
+        for (lang, early, now) in words {
+            let want = if late { now } else { early };
+            let got = premium_remind(lang, premium.deadline.kind, premium.day, today);
+            if got != Some(want) {
+                wrong.push(format!("{lang:?} {today:?}: {got:?}"));
+            }
+        }
+    }
+    // У других сроков этих слов нет ни в какой день, в сам срок тоже.
+    for deadline in general(day(2026, 1, 1), day(2027, 12, 31)) {
+        let health = matches!(
+            deadline.kind,
+            Kind::HealthYear(_) | Kind::HealthMonth { .. }
+        );
+        let said = premium_remind(Lang::Ru, deadline.kind, deadline.day, deadline.day);
+        if said.is_some() != health {
+            wrong.push(format!("{:?}: {said:?}", deadline.kind));
+        }
+    }
+    assert!(wrong.is_empty(), "последний день взноса: {wrong:#?}");
+}
+
 /// Напоминание о взносе за январь 2027 года — к 20.01.2027, дню
 /// с безопасной стороны: с 13 января, «через 7 дней», — о 20 января; после
 /// него — к самому сроку, 20.02.2027, за неделю, как у всех; между ними —

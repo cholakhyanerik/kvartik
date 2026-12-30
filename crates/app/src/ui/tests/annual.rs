@@ -89,12 +89,21 @@ async fn seed_with(person: Person, micro: bool) -> u16 {
     let saved = Profile::save(None, data, now)
         .expect("годный профиль")
         .expect("новый");
-    let income = Operation::create(
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&earned(Date::new(year, 1, 15), 1_000_000));
+    commit(writes).await;
+    year
+}
+
+/// Доход `drams` в день `date`.
+fn earned(date: Option<Date>, drams: i64) -> Operation {
+    Operation::create(
         OperationData {
             flow: Flow::Income,
-            date: Date::new(year, 1, 15).expect("день есть"),
+            date: date.expect("день есть"),
             paid: None,
-            amount: Money::new(1_000_000, Currency::Amd),
+            amount: Money::new(drams, Currency::Amd),
             rate: None,
             text: Line::new("Разработка").expect("текст"),
             client: None,
@@ -106,14 +115,21 @@ async fn seed_with(person: Person, micro: bool) -> u16 {
             income_kind: None,
             attachments: Vec::new(),
         },
-        now,
+        clock::now(),
     )
-    .expect("годная запись");
-    let mut writes = Writes::default();
-    writes.insert(&saved);
-    writes.insert(&income);
-    commit(writes).await;
-    year
+    .expect("годная запись")
+}
+
+/// Тексты всех элементов `selector`.
+fn texts(host: &HtmlElement, selector: &str) -> Vec<String> {
+    host.query_selector_all(selector)
+        .map(|found| {
+            (0..found.length())
+                .filter_map(|at| found.item(at))
+                .filter_map(|node| node.text_content())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Открыть экран налога и дождаться строки к годовым платежам: «Сверьте
@@ -414,7 +430,8 @@ fn ie_of(residency: Residency) -> Person {
 /// человека 2026-12-29), — на экране годовых платежей у помесячного взноса и
 /// только у гражданина: группы ՀՕ-459-Ն, ст. 11, ч. 2, п. 3 и 8 — граждане-
 /// резиденты. У иностранца со статусом взнос тот же, а строки нет. Сумма у
-/// обоих прежняя — 10 800 ֏ в месяц. Слова — рукой, на трёх языках.
+/// обоих прежняя — 10 800 ֏ в месяц. Конец строки — «пока статус не записан,
+/// платите в срок» (KV-195). Слова — рукой, на трёх языках.
 #[wasm_bindgen_test]
 async fn only_a_citizen_is_told_of_the_other_groups() {
     let mut wrong = Vec::new();
@@ -426,20 +443,20 @@ async fn only_a_citizen_is_told_of_the_other_groups() {
                 Lang::Ru,
                 "Если вы резидент и у вас инвалидность или вы один из родителей ребёнка с инвалидностью, по закону взнос за вас платит \
                  государство (ст.\u{a0}11, ч.\u{a0}2, п.\u{a0}3 и\u{a0}8; ч.\u{a0}3), а сумма здесь этого не учитывает: \
-                 уточните в Фонде всеобщего медицинского страхования.",
+                 уточните в Фонде всеобщего медицинского страхования, а пока статус не записан, платите в срок.",
             ),
             (
                 Lang::En,
                 "If you are a resident and have a disability or are one parent of a child with a disability, by law the state pays the \
                  premium for you (Art.\u{a0}11(2)(3) and\u{a0}(8); 11(3)), and the amount here doesn't take that into \
-                 account: check with the Universal Health Insurance Fund.",
+                 account: check with the Universal Health Insurance Fund, and until the status is on record, pay on time.",
             ),
             (
                 Lang::Am,
                 "Եթե ռեզիդենտ եք և ունեք հաշմանդամություն կամ հաշմանդամություն ունեցող երեխայի ծնողներից մեկն եք, օրենքով ձեր \
                  փոխարեն ապահովագրավճարը վճարում է պետությունը (հոդված\u{a0}11, մաս\u{a0}2, կետեր\u{a0}3 և\u{a0}8, \
                  մաս\u{a0}3), իսկ այստեղ նշված գումարը դա հաշվի չի առնում. ճշտեք Առողջության համընդհանուր ապահովագրության \
-                 հիմնադրամում։",
+                 հիմնադրամում, իսկ քանի դեռ կարգավիճակը գրանցված չէ, վճարեք ժամկետում։",
             ),
         ] {
             Device::new().set_ui_lang(lang);
@@ -491,6 +508,182 @@ async fn only_a_citizen_is_told_of_the_other_groups() {
     assert!(wrong.is_empty(), "другие группы: {wrong:#?}");
 }
 
+/// Под годовой ставкой 2026 года, 129 600 ֏ одной суммой, гражданин видит, что за
+/// резидента с инвалидностью и за одного из родителей ребёнка с инвалидностью
+/// платит государство и где спросить о возврате (ՀՕ-459-Ն, ст. 46, ч. 16; решение
+/// человека 2026-12-29, KV-195). «Платите в срок» здесь нет: срок, 20.07.2026,
+/// прошёл. У иностранца со статусом сумма та же, а строки нет; нет её и у
+/// гражданина, который за 2026 год не платит: оборот за 2025 год не больше
+/// порога, учёт с 2026 года. Слова — рукой, на трёх языках.
+#[wasm_bindgen_test]
+async fn the_yearly_premium_tells_only_a_citizen_who_pays_of_the_refund() {
+    let mut wrong = Vec::new();
+    clock::pretend_today(Date::new(2026, 12, 30));
+    let words = [
+        (
+            Lang::Ru,
+            "Если вы резидент и у вас инвалидность или вы один из родителей ребёнка с инвалидностью, по закону взнос за вас платит \
+             государство (ст.\u{a0}11, ч.\u{a0}2, п.\u{a0}3 и\u{a0}8; ч.\u{a0}3), а сумма здесь этого не учитывает. Если вы уже заплатили, спросите о \
+             возврате в Фонде всеобщего медицинского страхования (ст.\u{a0}46, ч.\u{a0}16).",
+        ),
+        (
+            Lang::En,
+            "If you are a resident and have a disability or are one parent of a child with a disability, by law the state pays the \
+             premium for you (Art.\u{a0}11(2)(3) and\u{a0}(8); 11(3)), and the amount here doesn't take that into account. If you've \
+             already paid, ask the Universal Health Insurance Fund about a refund (Art.\u{a0}46(16)).",
+        ),
+        (
+            Lang::Am,
+            "Եթե ռեզիդենտ եք և ունեք հաշմանդամություն կամ հաշմանդամություն ունեցող երեխայի ծնողներից մեկն եք, օրենքով ձեր \
+             փոխարեն ապահովագրավճարը վճարում է պետությունը (հոդված\u{a0}11, մաս\u{a0}2, կետեր\u{a0}3 և\u{a0}8, մաս\u{a0}3), իսկ այստեղ նշված գումարը \
+             դա հաշվի չի առնում։ Եթե արդեն վճարել եք, վերադարձի մասին հարցրեք Առողջության համընդհանուր ապահովագրության \
+             հիմնադրամում (հոդված\u{a0}46, մաս\u{a0}16)։",
+        ),
+    ];
+    let new_ie = Person {
+        registered: Date::new(2026, 3, 2),
+        ..ie_of(Residency::Citizen)
+    };
+    // Кто, доход за 2025 год и что под взносом: годовая ставка — со строкой
+    // или без неё — или почему взноса нет.
+    let cases = [
+        (
+            "гражданин",
+            ie_of(Residency::Citizen),
+            3_000_000,
+            Key::AnnualHealthYearWhy,
+            true,
+        ),
+        (
+            "иностранец",
+            ie_of(Residency::ForeignWithStatus),
+            3_000_000,
+            Key::AnnualHealthYearWhy,
+            false,
+        ),
+        (
+            "ниже порога",
+            ie_of(Residency::Citizen),
+            1_000_000,
+            Key::AnnualHealthBelow,
+            false,
+        ),
+        ("новый ИП", new_ie, 0, Key::AnnualHealthNewIe, false),
+    ];
+    for (who, person, before, reason, told) in cases {
+        let year = seed(person).await;
+        if year != 2026 {
+            wrong.push(format!("{who}: год экрана — {year}"));
+        }
+        if before > 0 {
+            let mut writes = Writes::default();
+            writes.insert(&earned(Date::new(2025, 6, 10), before));
+            commit(writes).await;
+        }
+        for (lang, want) in words {
+            Device::new().set_ui_lang(lang);
+            let (host, mounted) = mount_at(ANNUAL);
+            // Слова причины — до первой подстановки или после неё: год у них
+            // первым словом.
+            let because = t(lang, reason)
+                .split("{}")
+                .max_by_key(|piece| piece.len())
+                .unwrap_or_default();
+            if !wait_for(&host, because).await {
+                wrong.push(format!("{who} {lang:?}: нет «{because}»"));
+            }
+            let all = text_of(&host, "#annual").unwrap_or_default();
+            if all.matches(want).count() != usize::from(told) {
+                wrong.push(format!("{who} {lang:?}: строки о возврате: {all}"));
+            }
+            // Слов помесячного взноса — «платите в срок» — у годовой ставки нет.
+            if all.contains(t(lang, Key::AnnualHealthOtherGroups)) {
+                wrong.push(format!("{who} {lang:?}: слова помесячного взноса"));
+            }
+            let sum = drams(lang, 129_600);
+            let paid = pairs(&host, t(lang, Key::AnnualHealth))
+                .is_some_and(|pairs| pairs.iter().any(|(_, value)| value.contains(&sum)));
+            if paid != (reason == Key::AnnualHealthYearWhy) {
+                wrong.push(format!("{who} {lang:?}: сумма {sum}: {paid}"));
+            }
+            drop(mounted);
+            host.remove();
+            set_hash("");
+        }
+    }
+    clock::pretend_today(None);
+    forget_device();
+    assert!(wrong.is_empty(), "годовая ставка и возврат: {wrong:#?}");
+}
+
+/// В сам день срока напоминание на главном говорит «заплатите сегодня», а не
+/// «за рабочий день до срока»: 20.01.2027 — у первого взноса, 19.09.2027,
+/// воскресенье, — у взноса со сроком 20.09.2027; накануне рабочим днём,
+/// 19.01.2027, — прежние слова (решение человека 2026-12-29, KV-195). Экран
+/// сроков в тот же день не меняется: под списком — прежняя строка.
+#[wasm_bindgen_test]
+async fn on_the_last_day_the_window_says_pay_today() {
+    let mut wrong = Vec::new();
+    for (today, late) in [
+        (Date::new(2027, 1, 19), false),
+        (Date::new(2027, 1, 20), true),
+        (Date::new(2027, 9, 19), true),
+    ] {
+        clock::pretend_today(today);
+        seed(ie_of(Residency::Citizen)).await;
+        for lang in Lang::ALL {
+            let early = t(lang, Key::DeadlinesPayPremiumEarly);
+            let now = t(lang, Key::DeadlinesPayPremiumToday);
+            let premium = t(lang, Key::DeadlineHealthMonth)
+                .split("{}")
+                .next()
+                .unwrap_or_default();
+            Device::new().set_ui_lang(lang);
+            let (host, mounted) = mount_at("#/");
+            let mut rows = Vec::new();
+            for _ in 0..100 {
+                rows = texts(&host, "#home .deadline-reminder li");
+                if rows.iter().any(|row| row.contains(premium)) {
+                    break;
+                }
+                sleep(50).await;
+            }
+            let (want, other) = if late { (now, early) } else { (early, now) };
+            let said = rows.iter().filter(|row| row.contains(want)).count();
+            if said != 1
+                || rows.iter().any(|row| row.contains(other))
+                || rows
+                    .iter()
+                    .any(|row| row.contains(want) && !row.contains(premium))
+            {
+                wrong.push(format!("{today:?} {lang:?}: напоминание: {rows:#?}"));
+            }
+            drop(mounted);
+            host.remove();
+
+            let (host, mounted) = mount_at("#/deadlines");
+            let mut hints = Vec::new();
+            for _ in 0..100 {
+                hints = texts(&host, "#deadlines p.hint");
+                if hints.iter().any(|hint| hint == early) {
+                    break;
+                }
+                sleep(50).await;
+            }
+            let all = text_of(&host, "#deadlines").unwrap_or_default();
+            if hints.iter().filter(|hint| *hint == early).count() != 1 || all.contains(now) {
+                wrong.push(format!("{today:?} {lang:?}: экран сроков: {hints:#?}"));
+            }
+            drop(mounted);
+            host.remove();
+            set_hash("");
+        }
+    }
+    clock::pretend_today(None);
+    forget_device();
+    assert!(wrong.is_empty(), "последний день взноса: {wrong:#?}");
+}
+
 /// Когда взнос медстраховки считается уплаченным (ՀՕ-459-Ն, ст. 15, ч. 7;
 /// решение человека 2026-12-29), окно говорит 15.01.2027, за пять дней до
 /// 20.01.2027: в напоминании на главном — в строке взноса, один раз и ни в
@@ -501,16 +694,6 @@ async fn only_a_citizen_is_told_of_the_other_groups() {
 async fn a_premium_says_in_the_window_when_it_counts_as_paid() {
     let mut wrong = Vec::new();
     clock::pretend_today(Date::new(2027, 1, 15));
-    let texts = |host: &HtmlElement, selector: &str| -> Vec<String> {
-        host.query_selector_all(selector)
-            .map(|found| {
-                (0..found.length())
-                    .filter_map(|at| found.item(at))
-                    .filter_map(|node| node.text_content())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
     for (residency, langs) in [
         (Residency::Citizen, &Lang::ALL[..]),
         (Residency::ForeignWithoutStatus, &[Lang::Ru][..]),
