@@ -167,8 +167,9 @@ fn filing(data: Option<&ProfileData>, kind: Kind) -> Option<Filing> {
 /// давно прошёл (`When::Unmarked`, решение человека 2026-12-04). Заявление
 /// года микропредпринимательства — со словами, что поданное отмечают на экране
 /// сроков ([`filing`], задача 139). У взноса медстраховки — ещё и что платить
-/// надо хотя бы за рабочий день до срока (`deadlines::premium_early`, решение
-/// человека 2026-12-29).
+/// надо хотя бы за рабочий день до срока, а когда его уже не осталось, —
+/// «заплатите сегодня» (`deadlines::premium_remind`, решения человека
+/// 2026-12-29).
 #[component]
 pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
     let lang = ctx.lang;
@@ -208,7 +209,8 @@ pub fn DeadlineReminder(ctx: tax::Ctx, home: tax::Home) -> impl IntoView {
                                     })
                                 }}
                                 {move || {
-                                    deadlines::premium_early(lang.get(), deadline.kind)
+                                    ctx.today
+                                        .and_then(|today| deadlines::premium_remind(lang.get(), deadline.kind, day, today))
                                         .map(|note| view! { <span class="reminder-note">{note}</span> })
                                 }}
                                 {todo.map(|key| view! { <span>{tr(lang, key)}</span> })}
