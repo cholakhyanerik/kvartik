@@ -35,22 +35,7 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 
 ## In progress
 
-### KV-195 · Health insurance: four corrections of the words, and the project outside this computer
-`feature · P1 · agent · plan 1.0`
-
-**Goal.** An entrepreneur for whom the state pays is not told to stop paying too early and hears about a refund, and on the last day the
-reminder says «pay today». The project can be brought back whole on another computer. Nothing is released. Notes:
-[docs/tasks/185-health-insurance-2027.md](docs/tasks/185-health-insurance-2027.md)
-
-**To do**
-- [ ] `0.0.311`: «until the status is on record, pay on time» in the guide and on the yearly screen; the other groups under the yearly rate of
-      2026 with the refund; on the last day «pay today»; articles of the records, the rules, the changelog; carried into `0.0.312`
-- [ ] shots for the owner lie outside `target/` (rule 10); `after-yes.patch` is built again
-- [ ] a draft of the letter to ՊԵԿ with five questions on payroll; what is known of «ԵսԵմ» and of electronic labour contracts is written down
-- [ ] the files outside this repository have their private copy, and the rules say how it is kept up to date
-
-**Done when**
-- all ten checks are green in both branches, both are on GitHub without a pull request, kvartik.com is byte for byte the same
+Nothing: the next session takes the first epic of *To do*.
 
 ## To do: can start now
 
@@ -160,7 +145,7 @@ test address» on previews, health insurance (KV-185). It ships together with th
 ### KV-182 · Release 0.0.312: companies' numbers, dependencies, new rule numbers
 `chore · P1 · agent · plan 1.0`
 
-**Goal.** What the freeze held back is out: the branch `0.0.312` (companies and payroll by the answer of ՊԵԿ, done and checked on 2026-12-29, hidden from
+**Goal.** What the freeze held back is out: the branch `0.0.312` (companies and payroll by the answer of ՊԵԿ, done on 2026-12-29, checked again on 2026-12-30 with the words of 0.0.311 in it, hidden from
 people until KV-192), the dependencies of the last days and one numbering of the rules in the whole repository.
 
 **Needs first**
@@ -440,8 +425,9 @@ for companies (the owner's decision, 2026-12-16). [Notes](docs/tasks/160-depreci
 - 2027-01-01, when arlis has the editions; what changes the site waits for KV-90
 
 **To do**
-- [ ] the Tax Code (ՀՕ-309-Ն and others of 2026-07-03): every article of `am.json`, the records of 2027 with a new `checked`
-- [ ] ՀՕ-244-Ն after ՀՕ-493-Ն (it repeals article 9, part 10 — articles 5–7 are not named), the Labour Code
+- [ ] the Tax Code (ՀՕ-309-Ն and others of 2026-07-03): every article of `am.json`, the records of 2027 with a new `checked`. By arlis on 2026-12-30 our
+      edition, 230455, is in force until that very day: the next one is there already
+- [ ] ՀՕ-244-Ն after ՀՕ-493-Ն (it repeals article 9, part 10 — articles 5–7 are not named), the Labour Code (its edition of 2027 is arlis 235976)
 - [ ] decision N 1976-Ն after N 1727-Ն and N 1900-Ն: the code of a service in the receipt from 2027-01-01 (ours is there, 58.29)
 - [ ] the guide on the settlement document against decision 1257-Ն after N 1560-Ն and N 1643-Ն (on 2026-12-11 there was nothing in them about services
       without VAT): steps 3–7, `landing::settling_sources` has the new day
