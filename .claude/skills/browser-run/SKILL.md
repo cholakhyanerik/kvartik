@@ -343,5 +343,7 @@ demo-данные кладёт прямо в базу, курсы ЦБ берё�
 ## После прогона
 
 Скрипты гасят свои серверы и Chrome сами. В конце задачи (skill
-`finish-task`) — удалить `C:/tmp/k<номер>/`; снимки
-в `target/look/task-<номер>/` остаются человеку.
+`finish-task`) — copy the shots the owner is to look at from
+`target/look/task-<номер>/` to `C:\dev\kvartik-look\task-<номер>`, check that
+they are there, and only then delete `C:/tmp/k<номер>/`: `cargo clean` wipes
+`target/`, and the shots with it.

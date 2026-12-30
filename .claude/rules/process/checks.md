@@ -162,7 +162,9 @@ Pages, — `wrangler pages dev` из `tools/deploy`. Новой версией �
 тестом, а не глазами. Образцы счёта и акта на трёх языках пишет
 `cargo test -p kvartik-core look_pdf -- --ignored` (в
 `target/look/task-12/`); страницу без читалки снимает сценарий `pdf`
-skill `browser-run`.
+skill `browser-run`. `target/look/` is only where scenarios and tests write: what the owner is to look at, PDF and shots, is
+copied at the end of the session to `C:\dev\kvartik-look\task-<id>`, because `cargo clean` wipes `target/`
+(`process/release.md`, «Rule 10»).
 
 **Поломки и проверки — в рабочей копии с общим `target/`** (решение
 человека 2026-11-25). Тест увидеть красным (rule 4) и проверить версию
