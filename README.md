@@ -51,7 +51,7 @@ A version number means that everything of its line works; until then builds carr
 |---|---|---|---|
 | 0.1 Core | profile, clients, invoices and acts in PDF, books, storage, backup, offline | the author sent a real invoice from the app | in work: all parts are ready |
 | 0.2 Taxes | rules, tax of a quarter, yearly payments, deadlines, the return, licence | two accountants checked five real books | closed 2026-12-01: ՊԵԿ's written answer instead of accountants, the owner's decision |
-| 0.3 Beta | first start, automatic copies, export, legal texts, first users | 10 people closed a quarter in the app | in work: people are being invited |
+| 0.3 Beta | first start, automatic copies, export, legal texts, first users | card payment opens: the beta ends with the launch (the owner's decision, 2027-01-01) | all parts are ready, waits for that day |
 | 1.0 Launch | landing, free calculator, payment, channels | 100 paying customers or 2.4 million ֏ of yearly income | in work, see below |
 | 1.1 Pro | several entrepreneurs, a summary | — | closed 2026-11-17 |
 | 1.2 New legal forms | legal forms of Armenia beyond the sole proprietor | — | ahead |

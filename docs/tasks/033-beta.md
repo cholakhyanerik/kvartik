@@ -4,6 +4,16 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, the owner's decision: the beta closes together with the launch.**
+
+- The order: the bank answers that all is well → what is ready is released (0.0.311 with the policy, 0.0.312, the rules of 2027) → card payment opens. On the day it
+  opens the beta is closed; after that the project is finished and sold. Sales are the owner's own work, apart from the board.
+- The sign «10 people closed a quarter» is dropped; line 0.3 of the plan closes on the day card payment opens (KV-179).
+- Nobody is invited any more: no letters to accountants, no watching of five people, no survey after 2027-01-20. The accountant of 2026-12-27 belongs to sales too.
+- Keys for a year given in the beta work to their last day. After the launch there are no new free keys for a year; the trial key for everyone stays.
+- What the board kept for «if it happens» stands elsewhere: a tab that closes during a large backup — `.claude/rules/features/storage.md`; an office of 100 — the
+  notes of KV-90 and `tools/browser/memory.mjs`.
+
 **2026-12-27, the first accountant from outside the circle of friends** (KV-33a): they answered in LinkedIn by themselves and offered
 their own clients. About 30 of them are on turnover tax or micro; there are companies (ՍՊԸ) too, how many was not said. They ask for a
 call and a trial, and ask about companies and about the protection of the clients' data. What we may promise today: companies are not

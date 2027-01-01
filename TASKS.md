@@ -15,11 +15,11 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 - **Needs first** names what must happen before the session, so that the epic is not left half done. While it is not empty, the epic
   stands under *Waiting*.
 - «задача 90» in older texts is KV-90, and KV-90a a piece of it. Numbers that moved into another epic on 2026-12-29: 102, 166, 167 → 78 ·
-  145, 146 → 144 · 181 → 182 · 184 → 179 · 187 → 186 · 189, 190, 191 → 185. **Next free number: KV-196.**
+  145, 146 → 144 · 181 → 182 · 184 → 179 · 187 → 186 · 189, 190, 191 → 185. 36 and 193 (texts, reels, publishing) left the board on 2027-01-01: the
+  owner does it apart ([docs/tasks/036-channels.md](docs/tasks/036-channels.md)). **Next free number: KV-196.**
 
 ## Calendar
 
-- **2027-01-01** the editions of the laws for 2027: KV-188 can start
 - **2027-01-02**, 21:52 Yerevan: the weekly limit of Gemini renews: KV-186 can start
 - **2027-01-04**, then every Monday: the report of the weekly check of the laws is read (skill `law-check`): KV-47, KV-151 · the search
   reports: KV-194
@@ -27,6 +27,7 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 - **2027-01-12** the last day for the answer of ՊԵԿ to Կ/62300-2026: KV-160, KV-165
 - **2027-01-20** the return and the payment for Q4, the first premium of health insurance: KV-78, KV-90, KV-185 · the owner looks at the
   payroll form for December: KV-192
+- **2027-01-25** the last day for the answer of ՊԵԿ to Կ/64904-2026: KV-185
 - **2027-01-26**, then every month: the owner signs in to the VCR cabinet and looks for a new version of the offer; the letters of VCR since the
   last time are read too: fees, limits, the API: KV-179
 - **2027-02-01** ՀՕ-385-Ն and **2027-06-01** ՀՕ-391-Ն change article 150 of the Tax Code: the part about 20 % is read again: KV-188
@@ -35,70 +36,26 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 
 ## In progress
 
-Nothing: the next session takes the first epic of *To do*.
+### KV-188 · The rules of 2027
+`docs · P1 · agent · plan 1.0`
+
+**Goal.** Every tax rule of the app stands on the edition in force in 2027. Seen on 2026-12-28: many acts of the rules file end on 2027-01-01.
+
+**To do**
+- [ ] the Tax Code (ՀՕ-309-Ն and others of 2026-07-03): every article of `am.json`, the records of 2027 with a new `checked`. By arlis on 2026-12-30 our
+      edition, 230455, is in force until that very day: the next one is there already
+- [ ] ՀՕ-244-Ն after ՀՕ-493-Ն (it repeals article 9, part 10 — articles 5–7 are not named), the Labour Code (its edition of 2027 is arlis 235976)
+- [ ] decision N 1976-Ն after N 1727-Ն and N 1900-Ն: the code of a service in the receipt from 2027-01-01 (ours is there, 58.29)
+- [ ] the guide on the settlement document against decision 1257-Ն after N 1560-Ն and N 1643-Ն (on 2026-12-11 there was nothing in them about services
+      without VAT): steps 3–7, `landing::settling_sources` has the new day
+- [ ] article 150, part 1, 20 %: against ՀՕ-385-Ն (2027-02-01) and ՀՕ-391-Ն (2027-06-01), as far as arlis has them; the days left stay in *Calendar*
+
+**Done when**
+- the comparison of the rules is green without «устарело», every difference is either in the code with a test or in the notes with a decision
 
 ## To do: can start now
 
-### KV-36 · Texts for the channels
-`docs · P2 · agent · plan 1.0`
-
-**Goal.** Everything the owner has to publish is written and checked, so that publishing (KV-193) takes minutes. AI answers take a brand
-from other people's pages more often than from the product's own site. Notes: [docs/tasks/036-channels.md](docs/tasks/036-channels.md).
-
-**To do**
-- [ ] an article «How a sole proprietor in Armenia counts turnover tax» for Habr or vc.ru in the order of rule K3, with a link to
-      kvartik.com/ru/tax/; every number has its source
-- [ ] the Telegram post, § 12 of [docs/channels/posts.md](docs/channels/posts.md): «first 10» instead of «first 20» (the owner's decision of
-      2026-12-11), as short as § 11, a hashtag line and the «Структура» note
-- [ ] the launch posts § 2 and § 3 get hashtags and the «Структура» note
-- [ ] additions to the guides ponaehali and haywiki are drafted, to be offered after the first reviews
-
-**Done when**
-- the test `posts.rs` is green; the owner has read the texts or has them in the report
-
-### KV-33 · Beta: ten people close a quarter
-`ops · P1 · owner · plan 0.3`
-
-**Goal.** The sign of line 0.3 of the plan: ten people closed a quarter in the app. On 2026-12-09: one answered, one key, no quarter
-closed. Notes: [docs/tasks/033-beta.md](docs/tasks/033-beta.md); the texts are in `docs/channels/posts.md`.
-
-**To do**
-- [ ] the accountant who came by themselves on 2026-12-27, with about 30 clients on turnover tax or micro: a call, a trial key, answers about
-      companies and about the protection of the clients' data
-- [ ] letters to 5–10 accountants (§ 5; the list — `plan.ru.md`, «Бухгалтеры»): nine out of ten relocated entrepreneurs file through one; the
-      numbers sent and answered are written down, without names
-- [ ] each participant gets the words of consent, then a key for a year, and a reminder of the backup
-- [ ] five people are watched with three tasks and no hints — an invoice, the tax of the quarter with its deadline, a backup: minutes and
-      where they stumbled; the agent turns the notes into an epic
-- [ ] after 2027-01-20 the survey (§ 10) to everyone, and what hindered the first participant; answers as numbers
-- [ ] only if it happens: an accountant passes about 30 entrepreneurs — the agent measures an office of 100 (screen, backup of all,
-      memory) · a tab closes during a large backup — the old task 122 comes back (its text is in the notes) · the free yearly «Pro» key of a
-      beta accountant ends — the owner decides what to offer (100 seats at the ordinary price are 1,200,000 ֏ a year)
-
-**Done when**
-- ten closed quarters and five watched people are in the notes as numbers
-
-### KV-193 · Publishing: reels, posts, catalogues
-`ops · P2 · owner · plan 1.0`
-
-**Goal.** What is ready reaches people: the reels speak about the return for Q4 and are of use before 2027-01-20. Notes:
-[docs/tasks/036-channels.md](docs/tasks/036-channels.md).
-
-**To do**
-- [ ] the Armenian reel for accountants, `kvartik-office-hy-hayk.mp4`, text § 14, on Instagram and TikTok (planned for about 2026-12-19, no
-      publication is recorded)
-- [ ] the voices of the two Russian reels are chosen, the reels are out; the voice and the day under § 13 and § 14
-- [ ] the first video on YouTube: the channel @Kvartik-App is ready and empty, eight reels are in `roliki\gotovo\`; whether its posts get
-      hashtags is written in `plan.ru.md`
-- [ ] the approved line of hashtags is added to the LinkedIn posts of 2026-11-29 and 2026-12-11 and copied into § 11
-- [ ] the article and the Telegram post of KV-36, once ready; the launch posts after card payment opens (KV-179)
-- [ ] cards in software catalogues, links written down; answers on forums of relocants only by the rules of each place; the places for short
-      posts in Telegram and X
-- [ ] decided, with the day: 20 % for accountants who bring clients («да» — the agent adds «who brought» to the journal of keys); paid places,
-      by the results of the beta
-
-**Done when**
-- each line has its day and link in `docs/channels/`, or the owner's «нет»
+Nothing: the next session looks at *Calendar* and *Waiting* first.
 
 ## Waiting for the bank
 
@@ -171,7 +128,8 @@ people until KV-192), the dependencies of the last days and one numbering of the
 `feature · P1 · agent · plan 1.0`
 
 **Goal.** A key is bought on kvartik.com by card, and the receipt reaches ՊԵԿ. One launch for the payment and the account: by the answer of ՊԵԿ
-of 2026-12-21 there is no card payment without an account. All of it is built and switched off. Steps in full:
+of 2026-12-21 there is no card payment without an account. All of it is built and switched off. It comes after the releases of KV-90 and KV-182 and the
+rules of 2027, and it is the day the beta ends (the owner's decision, 2027-01-01). Steps in full:
 [docs/tasks/179-buyer-account.md](docs/tasks/179-buyer-account.md), «Запуск — шаги человека»,
 [docs/tasks/090-card-payments.md](docs/tasks/090-card-payments.md); the site and the Worker must never go below 0.0.308.
 
@@ -200,6 +158,7 @@ of 2026-12-21 there is no card payment without an account. All of it is built an
       until then the rates do not deploy; the same payment secrets go to the Worker `kvartik-orders` only after it is deployed with the
       production address
 - [ ] owner: the ready section about buying (notes of KV-179) is in the PDF for customers
+- [ ] agent, on the day of the launch: KV-33 is deleted and line 0.3 of the plan is closed in README.md with that day
 
 **Done when**
 - «Войти» and `/account/` are there in three languages; with a real mailbox: register, letter, sign in, «Забыли пароль?», delete; SPF, DKIM and
@@ -216,6 +175,23 @@ of 2026-12-21 there is no card payment without an account. All of it is built an
   reads what changed; not accepted in 60 days, it may end the agreement with 30 days' notice, and there would be no receipts
 - a second secret over the password hash («перец»): the agent's proposal, the owner has not decided
 
+### KV-33 · The beta closes on the day card payment opens
+`ops · P1 · agent · plan 0.3`
+
+**Goal.** The owner's decision of 2027-01-01: the beta ends together with the launch. The order: the bank answers that all is well → what is ready is
+released (0.0.311 with the policy, 0.0.312, the rules of 2027) → card payment opens. On that day line 0.3 of the plan is closed, without the sign
+«10 people closed a quarter». Nobody is invited any more: no letters to accountants, no watching, no survey. Keys for a year given in the beta work to
+their last day; after the launch there are no new free keys for a year, and the trial key for everyone stays. Notes: [docs/tasks/033-beta.md](docs/tasks/033-beta.md).
+
+**Needs first**
+- the day card payment opens (KV-179)
+
+**To do**
+- [ ] nothing before that day; on it KV-179 deletes this epic and closes the line
+
+**Done when**
+- line 0.3 in README.md is closed with the day of the launch
+
 ### KV-192 · Open companies and payroll to people
 `feature · P1 · agent · plan 1.2`
 
@@ -227,8 +203,8 @@ is open. The first request from outside came on 2026-12-27. Notes: [docs/tasks/1
 - owner: how many «Pro» seats a company takes, and at what price
 - owner: the payroll form in the cabinet once more, before 2027-01-20 — does the return for December have the columns [1.5.1], [1.14.2], [3.7]; in
   December it still had the old form 189
-- the answer of ՊԵԿ to the letter about five places of the law on health insurance ([the draft](docs/letters/2026-12-30-pek-ashkhatoghi-vchar.hy.md)): the
-  owner reads it, signs and sends it. The owner's decision of 2026-12-30: all five stay as the app has taken them until ՊԵԿ says otherwise
+- the answer of ՊԵԿ to the application about five places of the law on health insurance ([the text](docs/letters/2026-12-30-pek-ashkhatoghi-vchar.hy.md)), sent
+  on 2026-12-30 at 17:04; no registration number yet. The owner's decision of 2026-12-30: all five stay as the app has taken them until ՊԵԿ says otherwise
 - owner: the words of the payroll screens, looked at apart from the letter
 
 **To do**
@@ -240,7 +216,7 @@ is open. The first request from outside came on 2026-12-27. Notes: [docs/tasks/1
 - [ ] after the owner's «да»: `PAYROLL_OPEN` and `LLC_OPEN`, the hiding test goes; the format is raised if the fields of an employee changed since the
       last raise
 - [ ] landing, calculator and /accountants/ speak to entrepreneurs and companies and no longer say there is no payroll; README.md, the plan row 1.2
-- [ ] letters for missing numbers (Ministry of Justice, ՊԵԿ, Armstat): not before line 0.3 of the plan (the owner's decision, 2026-12-04)
+- [ ] letters for missing numbers (Ministry of Justice, ՊԵԿ, Armstat): not before the launch, KV-179 (the owner's decision, 2027-01-01)
 
 **Done when**
 - a look at every screen that names the form, 360 and 1280 px, three languages, both themes; all ten checks; on the site, CI green
@@ -366,9 +342,8 @@ two ways; the words of 0.0.311 do not wait for the answer, and neither the site 
 [Notes](docs/tasks/185-health-insurance-2027.md)
 
 **Needs first**
-- the answer to the application sent on 2026-12-29 at 17:07 Yerevan ([text, five questions](docs/letters/2026-12-28-pek-aroghj-vchar.hy.md)): about 30 days,
-  so after 2027-01-20. Its number and term, when ՊԵԿ registers it, go into [docs/letters/README.md](docs/letters/README.md). No answer by 2027-10-01 — the
-  epic is done without it
+- the answer to the application Կ/64904-2026, sent on 2026-12-29 ([text, five questions](docs/letters/2026-12-28-pek-aroghj-vchar.hy.md)): by 2027-01-25, so
+  maybe after the day of the first premium, 2027-01-20. No answer by 2027-10-01 — the epic is done without it
 
 **To do**
 - [ ] by the answer: `GuideHealthAnswer`, `GuideHealthReading`, `DeadlineSafe*`, `CalendarSafeAbout`, and `deadlines::safe` when a day changes
@@ -416,26 +391,6 @@ for companies (the owner's decision, 2026-12-16). [Notes](docs/tasks/160-depreci
 
 ## Waiting for a day or an event
 
-### KV-188 · The rules of 2027
-`docs · P1 · agent · plan 1.0`
-
-**Goal.** Every tax rule of the app stands on the edition in force in 2027. Seen on 2026-12-28: many acts of the rules file end on 2027-01-01.
-
-**Needs first**
-- 2027-01-01, when arlis has the editions; what changes the site waits for KV-90
-
-**To do**
-- [ ] the Tax Code (ՀՕ-309-Ն and others of 2026-07-03): every article of `am.json`, the records of 2027 with a new `checked`. By arlis on 2026-12-30 our
-      edition, 230455, is in force until that very day: the next one is there already
-- [ ] ՀՕ-244-Ն after ՀՕ-493-Ն (it repeals article 9, part 10 — articles 5–7 are not named), the Labour Code (its edition of 2027 is arlis 235976)
-- [ ] decision N 1976-Ն after N 1727-Ն and N 1900-Ն: the code of a service in the receipt from 2027-01-01 (ours is there, 58.29)
-- [ ] the guide on the settlement document against decision 1257-Ն after N 1560-Ն and N 1643-Ն (on 2026-12-11 there was nothing in them about services
-      without VAT): steps 3–7, `landing::settling_sources` has the new day
-- [ ] article 150, part 1, 20 %: against ՀՕ-385-Ն (2027-02-01) and ՀՕ-391-Ն (2027-06-01), as far as arlis has them; the days left stay in *Calendar*
-
-**Done when**
-- the comparison of the rules is green without «устарело», every difference is either in the code with a test or in the notes with a decision
-
 ### KV-186 · Gemini can take over
 `test · P2 · agent`
 
@@ -481,7 +436,8 @@ the hooks work there.
 **Goal.** Words of real people convince more than shots; nothing is invented (the owner, 2026-11-23). [Notes](docs/tasks/120-reviews.md)
 
 **Needs first**
-- owner: real words with consent to publish, from the people of KV-33; initials by default, a name by separate consent
+- owner: real words with consent to publish, from people who use the app and buyers (the owner's decision, 2027-01-01); initials by default, a name by
+  separate consent
 
 **To do**
 - [ ] cards between «Где ваши данные» and the prices, texts as a file, no stars in JSON-LD

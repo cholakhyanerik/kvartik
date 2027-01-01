@@ -4,6 +4,15 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, the owner's decision: posts, reels, videos and publishing are the owner's own work, apart from the board.** KV-36 (texts) and KV-193
+(publishing) left TASKS.md. Reports, *Calendar* and the start of a session no longer speak of posts, reels, video, channels and inviting people to the beta.
+
+- The ready texts in `docs/channels/` stay, and so do rule K3 and the test `posts.rs`. The owner asks for a text — it is written by K3.
+- KV-194 (numbers of the market and the search) stays on the board.
+- What was still open on that day, for whoever picks it up: an article for Habr or vc.ru; § 12 of `posts.md` with «first 10» and hashtags — it invites to the beta and
+  is not published any more; § 2 and § 3 (the launch) without hashtags and the «Структура» note; additions to the guides ponaehali and haywiki; the choice of voices for two
+  reels; the first video on YouTube; 20 % for accountants who bring clients, not decided.
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт человека: публикация с его аккаунта; 20 % бухгалтерам (срок ключа решён 2026-11-28 — «Pro» на год, задача 33)
 
 - **Объём:** M

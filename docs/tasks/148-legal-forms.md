@@ -4,10 +4,13 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01.** The application about the five places is signed through ImID and sent on 2026-12-30 at 17:04; no number yet. Letters for missing numbers go
+not before the launch, KV-179 (the owner's decision of 2027-01-01; earlier: not before line 0.3 of the plan).
+
 **2026-12-30, the owner's decisions on the five places of the law (KV-192).** Places 1–4 stay as the app has taken them: «not enough» by what is left after
 the taxes; the premium of parts 9 and 9.2 is withheld from the salary; for those hired after November 2026 the first premium is not before
 February 2027; the premium does not reduce the base of income tax. Place 5 stays too: the app advises to ask an accountant. ՊԵԿ is asked about all five in one
-letter — [the draft](../letters/2026-12-30-pek-ashkhatoghi-vchar.hy.md), not sent. The words of the payroll screens the owner looks at apart, before KV-192.
+letter — [the text](../letters/2026-12-30-pek-ashkhatoghi-vchar.hy.md), sent the same day. The words of the payroll screens the owner looks at apart, before KV-192.
 
 **2026-12-30, electronic labour contracts from 2027-07-01** (KV-195; nothing changes in the code while payroll is hidden). Read by `law-researcher`, the quotes
 compared with the downloaded texts the same day.

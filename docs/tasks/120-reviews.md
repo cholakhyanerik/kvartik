@@ -4,6 +4,9 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, the owner's decision:** reviews are asked of people who use the app and of buyers, not of the people of the beta: it closes with the launch (KV-33).
+«Участники беты» below is read so; the consent, the initials and the ban on invented words stay.
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт задачи 33 (отзывов настоящих людей пока нет)
 
 - **Объём:** S

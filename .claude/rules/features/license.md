@@ -73,7 +73,8 @@ description: "Licence keys «Standard» and «Pro», the trial key, the first do
   Ключ бесплатно, на больший срок или с большим числом мест, чем на
   «Купить», продавец выдаёт по своему решению (условия, п. 4.5, редакция от
   28.11.2026; задача 33): бухгалтеру беты — «Pro» на 100 мест на год, на его
-  ՀՎՀՀ, и продлевает его `--renew`. У ключа «Pro» версии 1 числа мест нет,
+  ՀՎՀՀ, и продлевает его `--renew`. Since the launch (KV-179) no new free keys for a year
+  are given, those of the beta work to their last day, the trial key stays (the owner, 2027-01-01). У ключа «Pro» версии 1 числа мест нет,
   и мест у него 30, как и раньше (`license::V1_PRO_SEATS`). «Pro» можно
   выдать и без ИНН — подарком на пробу (с 0.0.151, решение человека
   2026-11-18): без `--tin` генератор ставит в ключ `license::NO_TIN`

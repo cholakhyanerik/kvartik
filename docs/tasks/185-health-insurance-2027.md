@@ -3,6 +3,8 @@
 > Notes of the card KV-185 ([TASKS.md](../../TASKS.md)): the law, its readings, the words «было → стало», the places and the tests.
 > New notes go on top, in English, with a date.
 
+**2027-01-01.** ՊԵԿ has registered the application of 2026-12-29: Կ/64904-2026, the answer by 2027-01-25.
+
 **2026-12-30, KV-195: four corrections of the words are in the branch `0.0.311` and carried into `0.0.312`, not released.** The owner's decisions of
 2026-12-29, evening:
 
