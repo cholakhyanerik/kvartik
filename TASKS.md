@@ -21,8 +21,8 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 ## Calendar
 
 - **2027-01-02**, 21:52 Yerevan: the weekly limit of Gemini renews: KV-186 can start
-- **2027-01-04**, then every Monday: the report of the weekly check of the laws is read (skill `law-check`): KV-47, KV-151 · the search
-  reports: KV-194
+- **2027-01-04**, then every Monday: the report of the weekly check of the laws is read (skill `law-check`): KV-47, the by-laws of ՀՕ-545-Ն (due by 2027-03-22,
+  [notes](docs/tasks/188-rules-2027.md)), moved working days of 2027 · the search reports: KV-194
 - **2027-01-11** no answer of the bank yet — the owner decides about 0.0.311 without it: KV-90
 - **2027-01-12** the last day for the answer of ՊԵԿ to Կ/62300-2026: KV-160, KV-165
 - **2027-01-20** the return and the payment for Q4, the first premium of health insurance: KV-78, KV-90, KV-185 · the owner looks at the
@@ -30,32 +30,21 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 - **2027-01-25** the last day for the answer of ՊԵԿ to Կ/64904-2026: KV-185
 - **2027-01-26**, then every month: the owner signs in to the VCR cabinet and looks for a new version of the offer; the letters of VCR since the
   last time are read too: fees, limits, the API: KV-179
-- **2027-02-01** ՀՕ-385-Ն and **2027-06-01** ՀՕ-391-Ն change article 150 of the Tax Code: the part about 20 % is read again: KV-188
+- **2027-02-01** the day ՀՕ-385-Ն was to change article 150 of the Tax Code: on 2026-12-22 it was moved to 2029-01-01; the edition of that day is looked at all the same
+- **2027-02-22** the last day of the application for micro-entrepreneurship in 2027, and until the release the site says 24 million ֏ instead of 50: KV-182
+- **2027-04-01** receipts for payments without cash carry the data of the card slip, six exemptions from ՀԴՄ end: KV-179
+- **2027-04-20** the return for Q1, the first by the rules of 2027: they are on the site before it: KV-182
+- **2027-06-01** ՀՕ-391-Ն changes articles 150 and 267 of the Tax Code (managers of property, realtors): the part about 20 % is read again
 - **2027-07-01** labour contracts are made, changed and ended only in the electronic system (Labour Code, 13(3)); running ones are entered by 2028-06-30: KV-192
 - **2027-11-01** the guides turn to 2028: KV-185 is done before that day
 
 ## In progress
 
-### KV-188 · The rules of 2027
-`docs · P1 · agent · plan 1.0`
-
-**Goal.** Every tax rule of the app stands on the edition in force in 2027. Seen on 2026-12-28: many acts of the rules file end on 2027-01-01.
-
-**To do**
-- [ ] the Tax Code (ՀՕ-309-Ն and others of 2026-07-03): every article of `am.json`, the records of 2027 with a new `checked`. By arlis on 2026-12-30 our
-      edition, 230455, is in force until that very day: the next one is there already
-- [ ] ՀՕ-244-Ն after ՀՕ-493-Ն (it repeals article 9, part 10 — articles 5–7 are not named), the Labour Code (its edition of 2027 is arlis 235976)
-- [ ] decision N 1976-Ն after N 1727-Ն and N 1900-Ն: the code of a service in the receipt from 2027-01-01 (ours is there, 58.29)
-- [ ] the guide on the settlement document against decision 1257-Ն after N 1560-Ն and N 1643-Ն (on 2026-12-11 there was nothing in them about services
-      without VAT): steps 3–7, `landing::settling_sources` has the new day
-- [ ] article 150, part 1, 20 %: against ՀՕ-385-Ն (2027-02-01) and ՀՕ-391-Ն (2027-06-01), as far as arlis has them; the days left stay in *Calendar*
-
-**Done when**
-- the comparison of the rules is green without «устарело», every difference is either in the code with a test or in the notes with a decision
+Nothing: the next session looks at *Calendar* and *Waiting* first.
 
 ## To do: can start now
 
-Nothing: the next session looks at *Calendar* and *Waiting* first.
+Nothing.
 
 ## Waiting for the bank
 
@@ -99,27 +88,34 @@ test address» on previews, health insurance (KV-185). It ships together with th
 - the bank asks for a working button: the preview `/buy/`, by «Если банк попросит работающую кнопку» in the notes; the line about a test
   address before the release — only on the owner's separate word
 
-### KV-182 · Release 0.0.312: companies' numbers, dependencies, new rule numbers
+### KV-182 · Release 0.0.312, the rules of 2027, dependencies, new rule numbers
 `chore · P1 · agent · plan 1.0`
 
 **Goal.** What the freeze held back is out: the branch `0.0.312` (companies and payroll by the answer of ՊԵԿ, done on 2026-12-29, checked again on 2026-12-30 with the words of 0.0.311 in it, hidden from
-people until KV-192), the dependencies of the last days and one numbering of the rules in the whole repository.
+people until KV-192), the rules of 2027 (the branch `kv-188` on top of it, [notes](docs/tasks/188-rules-2027.md)), the dependencies of the last days and one numbering of the
+rules in the whole repository. The rules go first after 0.0.312: until then the site counts 2027 by the rules of 2026 — the threshold of micro 24 million ֏ instead of 50,
+and services of micro-entrepreneurs deducted.
 
 **Needs first**
 - release 0.0.311 is on the site (KV-90)
+- the owner's «да» to the rules of 2027: the words, the shots and three readings of the law are in the notes of KV-188
 
 **To do**
 - [ ] `main` merged into `0.0.312`, the day in CHANGELOG.md and `notes.json`; the ten checks again on the merged code; the format goes from 35 to 36, and
       the sample `v36` is in the branch
+- [ ] the rules of 2027, a version of its own right after it, before 2027-02-22: `main` merged into `kv-188`, the number and the day, the lines of «Unreleased» in
+      CHANGELOG.md, the note for `notes.json` (ready in the notes of KV-188); the format goes from 36 to 37, the sample `v37` is in the branch; the ten checks; the branch is
+      deleted on the owner's word
 - [ ] dependencies, skill `update-deps`. Seen on 2026-12-29: `wasm-bindgen` 0.2.131 with `js-sys` and `web-sys` 0.3.108,
       `wasm-bindgen-futures` 0.4.81, `wasm-bindgen-test` 0.3.81, `uuid` 1.30.0; Trunk 0.22.3 is installed, the project says 0.22.2. Versions and
-      sums in `ci.yml`, `Trunk.toml`, README.md. An update is a version of its own: 0.0.313
+      sums in `ci.yml`, `Trunk.toml`, README.md. By 2027-01-01 — `wasm-bindgen` 0.2.132, `js-sys` and `web-sys` 0.3.109, `uuid` 1.30.1. An update is a version of
+      its own, after the rules of 2027
 - [ ] about 870 lines of `crates/`, `tools/`, `.github/` and `docs/` still say «Правило N» by the old numbering: `rule N` by a script (the map is in
       CLAUDE.md); the diff touches comments and messages only, line counts are the same
 - [ ] references to `features/deploy.md`, `site.md`, `storage.md`, `tax.md` name the file where the section lives now
 
 **Done when**
-- both versions are on the site, CI is green, a measurement stands next to 0.0.311
+- all versions are on the site, CI is green, a measurement stands next to 0.0.311; the profile on the live site says 50 million ֏ for 2027
 - a test keeps the old numbers out, and the map is gone from CLAUDE.md
 
 ## Waiting for the owner
@@ -151,6 +147,8 @@ rules of 2027, and it is the day the beta ends (the owner's decision, 2027-01-01
 - [ ] agent: `LIVE_GATEWAYS` and the production `EPG_URL` in one version, the same address in both `wrangler.toml`; the words approved on
       2026-12-25: `BuyCardSoon`, `BuyHow`, `LicenseMoveKey`, `BuyDescription`; no `BuyTransferWorks`; README.md, the plan row 1.0 and the
       comments that say «closed». The transfer stays as the second way
+- [ ] agent drafts, owner sends — to VCR, decision N 1976-Ն of 2027 (annex 11): the data of the card slip in the receipt from 2027-04-01, 16 digits instead of 8 in the
+      answer of the API, the conclusion of ՊԵԿ on their integration program
 - [ ] agent: the answer of VCR about the limits of the free plan is in the notes (asked 2026-12-27, none by 2026-12-30: a paid order would get its key but
       no receipt; the questions — [docs/letters/README.md](docs/letters/README.md), «VCR»); an answer code the server does not know — a change
       of the server
@@ -406,7 +404,7 @@ the hooks work there.
       missed against the report of the routine of 2026-12-28; sites that did not open. Nothing is added to the list and to check 4 before it: the
       question is whether Gemini finds by itself what changed
 - [ ] after it the list and check 4 of `law-check` are brought up to date by the notes of KV-185 (in the branch 0.0.311 the act 235730 is in the list
-      already: its test asks for it)
+      already: its test asks for it; in `kv-188` the editions of 2027, the draft 10825 as a law and check 6 are done)
 - [ ] owner: the task of the routine of Claude Code is replaced by one line — read the skill `law-check` from `main` and do what it says; until then it
       stays without the four edits by hand (the owner's decision, 2026-12-28)
 - [ ] only when Claude stops: the schedule of Gemini is made, tried with «Run Now» and switched on; when Claude is back — off again
@@ -461,22 +459,21 @@ the hooks work there.
 **Done when**
 - the record of the rule has its source, cases counted by hand are green; on the site, CI green
 
-### KV-151 · Micro-entrepreneurs: the threshold of 50 million and three questions
+### KV-151 · Micro-entrepreneurs: three questions to ՊԵԿ
 `feature · P2 · agent`
 
-**Goal.** Micro-entrepreneurs are counted by the law of 2027, without «сверьте» where ՊԵԿ can answer. [Notes](docs/tasks/151-micro-threshold.md)
+**Goal.** Micro-entrepreneurs and those who came back from it read no «сверьте» where ՊԵԿ can answer. The threshold of 50 million ֏ and the rest of the law of 2027 are
+done in the branch `kv-188` (KV-182). Notes: [questions 22–24](docs/tasks/151-micro-threshold.md), [the law of 2027](docs/tasks/188-rules-2027.md).
 
 **Needs first**
-- the law: 10825 is a draft, its own start date is 2027-01-01; on 2026-12-28 «not yet»
-- owner: «да» or «нет» to asking ՊԵԿ questions 22–24 — carrying a deduction through a micro year, the day of rent and interest, the base of stamp duty;
-  «да» — the agent drafts, the owner signs and sends
+- owner: «да» or «нет» to asking ՊԵԿ — the day of rent and interest (23), the base of stamp duty (24), and whether an old carry of someone who came back in 2026 ends
+  in 2027 (reading 1 of KV-188; it takes the place of question 22, which the law has answered); «да» — the agent drafts, the owner signs and sends
 
 **To do**
-- [ ] rules with their dates: `micro_threshold`, `turnover::deductible`, `foreign_supplier`; the words of the window
 - [ ] the answer takes the place of «сверьте» in `TaxCarryThroughMicro`, `TaxMicroRent` and the words on stamp duty
 
 **Done when**
-- cases counted by hand are green on both sides of the start date; on the site, CI green
+- cases counted by hand are green; on the site, CI green
 
 ## Ideas
 

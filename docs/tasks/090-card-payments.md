@@ -4,6 +4,12 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, decision N 1976-Ն of 2027** (arlis 235866; N 1727-Ն and N 1952-Ն), read in KV-188. The code of a service and its name are in every receipt since today: ours is
+58.29. Annex 7 is repealed; its rules are in annex 11: the buyer's ՀՎՀՀ — item 12(3), the address of the site — 12(4), the code — 12(8). Annex 8 (registration and sign-in, the
+seller's details) is the same. New, and the work of VCR — ask before the launch: from 2027-04-01 a receipt for a payment without cash carries the data of the card slip
+(12(22)); 16 digits in the receipt and fiscal numbers; the till works through an integration program with a conclusion of ՊԵԿ (4, 6). A refund receipt names the fiscal
+number and the time of the first one (14). «Приложение 7» in the notes below, in the code and in the drafts of the policy is annex 11 since today.
+
 **2026-12-29.** Health insurance by the law ՀՕ-500-Ն is in the branch `0.0.311`, and `after-yes.patch` is built again on top of it. The policy
 says one phrase more (the owner's words of 2026-12-28): after the servers in Germany — «Обе страны — в списке стран с достаточной защитой персональных
 данных (п. 3)»; compared with the scan of ԱՏՊԳ-001/26: Germany is line 9, the USA line 2, «կազմակերպություններ», and the servers are

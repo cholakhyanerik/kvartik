@@ -7,6 +7,10 @@
 **2027-01-01.** The application about the five places is signed through ImID and sent on 2026-12-30 at 17:04; no number yet. Letters for missing numbers go
 not before the launch, KV-179 (the owner's decision of 2027-01-01; earlier: not before line 0.3 of the plan).
 
+The news of ՊԵԿ of 2026-12-29 (<https://www.src.am/am/getNews/1939>) speaks of employees too and agrees with what the app has taken: who gets a salary in some month of
+2027 is a payer from the month after it (place 3: not before February); 2,000 + 4,400 up to 200,000 ֏, 4,800 up to 500,000 ֏, 10,800 above. It adds one thing we do
+not have: dismissed before 2026-12-25 — no premium from the December salary. The five places stay as they are until the written answer.
+
 **2026-12-30, the owner's decisions on the five places of the law (KV-192).** Places 1–4 stay as the app has taken them: «not enough» by what is left after
 the taxes; the premium of parts 9 and 9.2 is withheld from the salary; for those hired after November 2026 the first premium is not before
 February 2027; the premium does not reduce the base of income tax. Place 5 stays too: the app advises to ask an accountant. ՊԵԿ is asked about all five in one

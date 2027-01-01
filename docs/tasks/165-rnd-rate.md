@@ -4,6 +4,9 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, the edition of 2027** (arlis 236071): 150(1.1) has the same rate; the commission and its order are now in 123(2)(3), not in 121(2)(4), which is repealed
+(ՀՕ-545-Ն, 5–7).
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт ответа ՊԵԿ на письмо 2 от 16.12.2026 (Կ/62300-2026, до 12.01.2027; вопрос 3); делать — решение человека 2026-12-16
 
 - **Объём:** S–M

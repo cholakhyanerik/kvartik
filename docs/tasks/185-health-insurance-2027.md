@@ -5,6 +5,16 @@
 
 **2027-01-01.** ՊԵԿ has registered the application of 2026-12-29: Կ/64904-2026, the answer by 2027-01-25.
 
+**ՊԵԿ has written about the same thing in its news of 2026-12-29** (<https://www.src.am/am/getNews/1939>, read on 2027-01-01). About an ИП:
+- «2027 թվականի հունվարի 1-ից ապահովագրավճար վճարողներ են համարվում ՀՀ-ում հաշվառված անհատ ձեռնարկատերերը և նոտարները, ովքեր 2026 թվականին ունեցել են եկամուտ» —
+  question 2: without income in 2026 there is no premium;
+- «…վճարում են ինքնուրույն՝ մինչև ապահովագրավճար վճարողի կարգավիճակ ստանալու ամսվան հաջորդող յուրաքանչյուր ամսվա 20-ն» — question 1: the first premium of a payer since
+  January would be due on 2027-02-20;
+- stopped on 2027-01-01 — pays from the month after the one of the resumption: question 5 in part.
+
+It is news, not the text of the law and not the written answer, so nothing changes: «заплатите до 20.01.2027» of 0.0.311 is the safe day under both readings. When the
+answer says the same, the words and `deadlines::safe` change by the list of the epic.
+
 **2026-12-30, KV-195: four corrections of the words are in the branch `0.0.311` and carried into `0.0.312`, not released.** The owner's decisions of
 2026-12-29, evening:
 

@@ -4,6 +4,11 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01: it is a law.** The draft 10825 became ՀՕ-545-Ն of 2026-12-22 (<https://www.arlis.am/hy/acts/235961>), in force today. The threshold is 50 million ֏, a
+service of a micro-entrepreneur is not deducted from turnover tax, and a carry ends with a return to turnover tax: question 22 is answered by the Tax Code
+itself, 258(7). All three are in the branch `kv-188`; the text, the readings and the dates — [188-rules-2027.md](188-rules-2027.md). Article 3 of the draft passed
+in a softer form: a payer of profit tax deducts 50 % of what it pays to a turnover-tax payer (113(1)(12)). Questions 23 and 24 are left.
+
 **2026-12-28, the check of that Monday: not yet.** The draft 10825 is not a law: the last law that changed the Tax Code on arlis
 (230455) is ՀՕ-440-Ն of 2026-08-27, so by the published texts the threshold stays 24 million ֏ on 2027-01-01. The page of the draft
 on e-draft.am ends with proposals of 2026-11-23. The routine did not look for this draft by name; since that day the skill

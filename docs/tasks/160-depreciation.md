@@ -4,6 +4,10 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, the edition of 2027** (arlis 236071; ՀՕ-545-Ն, 5 and 19(5)–(6)): for assets bought or ready for use after 2027-01-01 the term of depreciation is what the
+owner chooses, not under one year (121(2)(1)); the rule «up to 50,000 ֏ at once» stood in that item and is gone; repairs are capital above 10 % of the first value within a
+tax year (121(3)(1)). Assets of earlier years keep the old terms. Article 264, part 2 is the same.
+
 **Состояние на 2026-12-26** (из прежней сводной таблицы): нет — ждёт ответа ՊԵԿ на письмо 2 от 16.12.2026 (Կ/62300-2026, до 12.01.2027; вопросы 1 и 2) и ответа бухгалтера (вопрос отправлен 16.12.2026); строка о ремонте и содержании в окне расходов сделана в 0.0.297; для ООО не делаем (решение человека 2026-12-16)
 
 - **Объём:** M
