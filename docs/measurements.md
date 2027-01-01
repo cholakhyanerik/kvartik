@@ -2463,3 +2463,10 @@ wasm — +0,06 с установки service worker. У 0.0.174 — 2,94 с и 2
   (0.0.310 first) — 0.0.310 2.84, 2.79, 2.77, 2.82, 2.77 (median 2.79), 0.0.311 2.84, 2.78, 2.76, 2.81, 2.77 (median 2.78); run 2 (0.0.311 first) — 0.0.311
   2.78, 2.78, 2.82, 2.81, 2.77 (median 2.78), 0.0.310 2.81, 2.79, 2.80, 2.75, 2.75 (median 2.79); run 3 (0.0.310 first) — 0.0.310 2.77, 2.76, 2.80, 2.76, 2.80
   (median 2.77), 0.0.311 2.83, 2.82, 2.78, 2.80, 2.77 (median 2.80). The difference is within the spread, all medians are below 2.85.
+- **KV-188, 2027-01-01 — the rules of 2027 (the branch `kv-188` on top of 0.0.312, no version number, not released).** In the app: ten strings in three languages, three
+  records of the rules, one kind of expense, two lines on the tax screen, one in the profile. The main wasm as a brotli 11 copy is 205,992 B (0.0.312 built the same day by
+  the same Rust 1.101.0, 206,084), 34 wasm files in both. The working screen of the phone profile, scenario `measure`, Chrome 159.0.8154.113, folders of one length, the
+  order of the builds alternates, 12:52–12:54, nothing of ours runs beside; all rounds, s: run 1 (0.0.312 first) — 0.0.312 2.69, 2.72, 2.70, 2.70, 2.70 (median
+  2.70), the branch 2.76, 2.68, 2.69, 2.68, 2.71 (median 2.69); run 2 (the branch first) — the branch 2.70, 2.72, 2.67, 2.71, 2.68 (median 2.70), 0.0.312 2.76, 2.69, 2.71,
+  2.70, 2.71 (median 2.71); run 3 (0.0.312 first) — 0.0.312 2.69, 2.67, 2.69, 2.71, 2.71 (median 2.69), the branch 2.76, 2.69, 2.71, 2.70, 2.69 (median 2.70). The
+  difference is within the spread, all medians are below 2.85.

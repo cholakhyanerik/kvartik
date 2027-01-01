@@ -934,7 +934,7 @@ fn version_parse_is_strict() {
 
 /// Отпечаток значений текущей версии правил: её запись и FNV-1a значений
 /// файла ([`values`]).
-const PINNED: (&str, u64) = ("2026.17", 0x9fc1_27fc_b994_3859);
+const PINNED: (&str, u64) = ("2027.1", 0x5971_c29b_2062_ad38);
 
 /// Значения файла правил одной строкой: всё, кроме версии и источников, —
 /// JSON с ключами по алфавиту. Источник — когда сверили и где лежит
@@ -2206,6 +2206,32 @@ fn the_carry_rule_is_checked() {
 }
 
 const PLACE: &str = "turnover_place";
+
+/// Перенос, который кончает возвращение на налог с оборота (KV-188): ключ
+/// необязателен и у записей до 2027 года его нет, а у записи о месте
+/// деятельности он — опечатка, и разбор её не примет (rule K1).
+#[test]
+fn only_a_carry_record_ends_on_return() {
+    let with_key = |value: Value| {
+        with(
+            carry(&["trade"], "2027-01-01", None),
+            "ends_on_return",
+            value,
+        )
+    };
+    let rules = Rules::parse(&file_of(CARRY, &[with_key(json!(true))])).expect("годная запись");
+    assert!(rules.turnover_carry()[0].ends_on_return);
+    let old = Rules::parse(&file_of(CARRY, &[carry(&["trade"], "2025-01-01", None)]))
+        .expect("годная запись без ключа");
+    assert!(!old.turnover_carry()[0].ends_on_return);
+    for (kind, value) in [(PLACE, json!(true)), (CARRY, json!("yes"))] {
+        let got = Rules::parse(&file_of(kind, &[with_key(value)]));
+        assert!(
+            matches!(got, Err(RulesError::Malformed(_))),
+            "{kind}: {got:?}"
+        );
+    }
+}
 
 /// Запись о месте деятельности (задача 71) проверяется, как запись о переносе:
 /// незнакомую правку разбор не примет. Общепит вне Еревана по прежней редакции

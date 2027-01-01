@@ -201,15 +201,23 @@ pub const NEAR_THRESHOLD_PERCENT: i64 = 80;
 
 /// День, когда слова о доле 20 % и больше в фирме (`Key::RelatedShare`,
 /// `MicroRelatedShare`, `TaxPageShare`) сверены с текстом НК: ст. 30, ч. 1;
-/// ст. 254, ч. 3, п. 5; ст. 267, ч. 5, п. 6 (ՀՕ-165-Ն, arlis 230455, редакция
-/// «Գործում է (01.09.2026-մինչ օրս)»). Доля — слова, а не запись файла
-/// правил: программа её не спрашивает (решение человека 2026-12-04), а файл
+/// ст. 254, ч. 3, п. 5; ст. 267, ч. 5, п. 6 (ՀՕ-165-Ն, arlis 236071, редакция
+/// «Գործում է (01.01.2027-մինչ օրս)»). С 2027 года эти пункты называют п. 1 и 2
+/// ст. 30, ч. 1 — те же доли 20 %, — а новый п. 3 (та же деятельность по тому же
+/// адресу после закрытия другого) живёт своими п. 5.1 и 6.1 и решением
+/// налогового органа (ՀՕ-545-Ն; разбор — docs/tasks/188-rules-2027.md). Доля —
+/// слова, а не запись файла правил: программа её не спрашивает (решение человека 2026-12-04), а файл
 /// правил ради неё не трогают (задача 154, решение человека 2026-12-05), —
 /// поэтому и день сверки у неё свой, а не `Rules::checked`, и еженедельная
 /// сверка законов его не видит. Называет его строка над разделами страницы
 /// о налоге (`Key::TaxPageLeadShare`); сверили статьи снова — сдвинуть день.
-pub const SHARE_CHECKED: Date =
-    Date::new(2026, 12, 8).expect("8 декабря 2026 года в календаре есть");
+pub const SHARE_CHECKED: Date = Date::new(2027, 1, 1).expect("1 января 2027 года в календаре есть");
+
+/// Порог микропредпринимательства года `year` (запись `micro_threshold`): у 2026
+/// года — 24 млн, с 2027-го — 50 (KV-188), и слова о годах называют каждый свой.
+pub fn micro_threshold(year: u16) -> Option<i64> {
+    rules::on(rules::armenia().micro_threshold(), Date::new(year, 1, 1)?).map(|rule| rule.amount)
+}
 
 /// Закрывает ли код налог с оборота в день `on`: правило, по которому
 /// закрывает, или `None`.
@@ -528,6 +536,11 @@ pub struct Refused {
     /// задача 94): их начальная стоимость в вычет не идёт (ст. 258, ч. 6, п. 2).
     /// Отдельно от [`Self::excluded`]: кафе узнаёт свой случай словами.
     pub non_culinary: usize,
+    /// Услуги и работы субъектов микропредпринимательства
+    /// (`Nature::MicroServices`, KV-188): с 2027-01-01 в вычет не идут (ст. 258,
+    /// ч. 6, п. 2; ՀՕ-545-Ն). Отдельно от [`Self::excluded`]: это новый закон, и
+    /// окно называет его словами.
+    pub micro_services: usize,
     /// Общие расходы квартала, где доход есть только у строк без вычета:
     /// вес строк с вычетом — ноль, их доля — ноль (ст. 260, ч. 3).
     pub no_base: usize,
@@ -732,6 +745,17 @@ pub struct QuarterTax {
     /// письма ՊԵԿ, `docs/letters/README.md`; задача 139), и окно у квартала со
     /// строкой с вычетом говорит «сверьте». `None` — не было.
     pub carry_dropped: Option<u16>,
+    /// Закон этот перенос прямо кончает, и с какого дня: ИП вернулся на налог
+    /// с оборота, когда запись `turnover_carry` уже говорила это (ст. 258,
+    /// ч. 7, с 2027-01-01; KV-188), — и «сверьте» ([`Self::carry_dropped`])
+    /// окну говорить не о чем. Вернулся раньше — `None`: закон того дня молчал.
+    pub carry_cut: Option<Date>,
+    /// Цепочка начинается I кварталом после года микропредпринимательства, и
+    /// перенос на него спрошен или указан: по закону (с этого дня) годится только
+    /// перенос из расчётов после возвращения на налог с оборота, а из расчётов до
+    /// того года — нет (ст. 258, ч. 7; KV-188). Подан ли расчёт в том году,
+    /// программа не знает, поэтому сумму не отбирает, а говорит. `None` — не о чем.
+    pub carry_after_micro: Option<(u16, Date)>,
 }
 
 /// Квартал до регистрации ИП — по образцу года до неё
@@ -818,6 +842,29 @@ impl QuarterTax {
             return BTreeMap::new();
         }
         carry_of(&self.lines)
+    }
+
+    /// С какого дня услуги и работы микропредпринимателей не вычитаются — у
+    /// квартала, где вычет есть, а такого расхода не отмечено ни одного
+    /// (`Nature::MicroServices`, KV-188). Режима поставщика программа не знает и
+    /// вычла бы лишнее молча, поэтому окно просит отметить. `None` — просить не о
+    /// чем: вычета нет, такой расход уже отмечен или правило до этого квартала
+    /// не дошло.
+    pub fn micro_services_unmarked(&self) -> Option<Date> {
+        let deducted = self
+            .lines
+            .iter()
+            .filter_map(|line| line.deduction)
+            .any(|deduction| deduction.expenses > 0);
+        if !deducted || self.refused.micro_services > 0 {
+            return None;
+        }
+        rules::on(
+            rules::armenia().turnover_expenses(),
+            self.quarter.first_day(),
+        )
+        .filter(|rule| rule.excluded.contains(&Nature::MicroServices))
+        .map(|rule| rule.from)
     }
 
     /// Можно ли закрыть: квартал кончился до дня `today`, весь он — на
@@ -1040,6 +1087,16 @@ pub fn non_culinary_offered(profile: Option<&ProfileData>, on: Date) -> bool {
     profile_kinds(profile, on).contains(&IncomeKind::Catering)
 }
 
+/// Предлагать ли у расхода дня `on` вид «услуга или работа субъекта
+/// микропредпринимательства» (`Nature::MicroServices`, KV-188) — и с какого дня
+/// она не вычитается: правило этого дня её исключает (ст. 258, ч. 6, п. 2, с
+/// 2027-01-01), и у кодов профиля есть строка с вычетом. Раньше этого дня
+/// и у кого вычета нет — вид ничего не решает и только мешал бы выбрать свой.
+pub fn micro_services_offered(profile: Option<&ProfileData>, on: Date) -> Option<Date> {
+    let rule = rules::on(rules::armenia().turnover_expenses(), on)?;
+    (rule.excluded.contains(&Nature::MicroServices) && deducting(profile, on)).then_some(rule.from)
+}
+
 /// Нужен ли прямому расходу дня `on` вид деятельности: коды профиля
 /// облагаются по разным строкам, и в какую строку прямой расход идёт целиком,
 /// без кода не узнать ([`Gaps::undirected`]).
@@ -1186,6 +1243,27 @@ fn unknown_kinds(books: Books<'_>, start: Quarter) -> &'static [IncomeKind] {
     opening::kinds(start)
 }
 
+/// I квартал `start` после года микропредпринимательства, о котором программа не
+/// знает, вернулся ли ИП на налог с оборота ещё в нём: день заявления
+/// (`ProfileData::turnover_after_micro`) не отмечен, а «не отмечен» — не «не
+/// возвращался» (rule K1). Год — тот, прошлый.
+fn after_micro_year(books: Books<'_>, start: Quarter) -> Option<u16> {
+    let year = start.year().checked_sub(1)?;
+    let profile = books.profile?;
+    (start.number() == 1
+        && profile.micro_in(year)
+        && profile.turnover_after_micro_in(year).is_none())
+    .then_some(year)
+}
+
+/// Кончается ли по закону квартала `quarter` перенос у того, кто в этом квартале
+/// вернулся на налог с оборота, — и с какого дня так (`rules::Carry`).
+fn ends_on_return(quarter: Quarter) -> Option<Date> {
+    rules::on(rules::armenia().turnover_carry(), quarter.first_day())
+        .filter(|rule| rule.ends_on_return)
+        .map(|rule| rule.from)
+}
+
 /// С какого дня цепочке от квартала `start` нужны строки книги: с прошлого
 /// года этого квартала — по нему порог (`year`).
 fn chain_from(start: Quarter) -> Date {
@@ -1199,11 +1277,28 @@ fn chain_from(start: Quarter) -> Date {
 /// Налог квартала `quarter` цепочкой от `start` по куску книги `span`.
 fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter) -> QuarterTax {
     let (start, mut carry, mut unknown) = start;
+    let stated = carry.values().any(|carry| *carry > 0)
+        && books
+            .openings
+            .iter()
+            .any(|opening| !opening.is_deleted() && opening.quarter() == start);
     let mut incomplete = None;
     let mut dropped = None;
+    // Первый квартал налога с оборота после потерянного переноса: вернулся ли
+    // ИП, когда закон это уже решил, — по нему ([`QuarterTax::carry_cut`]).
+    let mut back = None;
     let mut current = start;
     while current < quarter {
-        let tax = compute(books, span, current, &carry);
+        let was = dropped;
+        let tax = returned(books, span, current, &mut carry, &mut dropped, &mut unknown);
+        if dropped != was {
+            back = None;
+        }
+        // Ушёл с налога с оборота снова — вернётся уже по закону того дня.
+        back = match tax.regime {
+            Regime::Turnover if dropped.is_some() => back.or(Some(current)),
+            Regime::Turnover | Regime::Micro | Regime::Left { .. } => None,
+        };
         if incomplete.is_none() && !tax.complete() && tax.regime == Regime::Turnover {
             incomplete = Some(current);
         }
@@ -1212,6 +1307,7 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
         // (`QuarterTax::carry_dropped`, задача 139).
         if tax.micro() && carry.values().any(|carry| *carry > 0) {
             dropped = Some(current.year());
+            back = None;
         }
         carry = tax.carry_out();
         // С уходом с режима цепочка кончилась: спрашивать больше не о чем.
@@ -1223,7 +1319,11 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
             None => break,
         }
     }
-    let mut tax = compute(books, span, quarter, &carry);
+    let was = dropped;
+    let mut tax = returned(books, span, quarter, &mut carry, &mut dropped, &mut unknown);
+    if dropped != was {
+        back = None;
+    }
     // ՍՊԸ без ответа о взаимосвязанных лицах — неполон каждый его квартал,
     // в котором он уже был (`Gaps::related`). Здесь, а не в `compute`:
     // кварталы цепочки до этого неполны тем же ответом, и называть их ещё
@@ -1237,6 +1337,7 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
     if tax.lines.iter().any(|line| line.deduction.is_some()) {
         tax.gaps.previous = incomplete;
         tax.carry_dropped = dropped;
+        tax.carry_cut = dropped.and_then(|_| ends_on_return(back.unwrap_or(quarter)));
     }
     // Неизвестный перенос тянется по всей цепочке, а не только в её первом
     // квартале: важен он только строкам, у которых мог быть.
@@ -1247,7 +1348,41 @@ fn chain(books: Books<'_>, span: &Span<'_>, start: ChainStart, quarter: Quarter)
     {
         tax.carry_unknown = Some(start);
     }
+    // Слова — у спрошенного переноса на всей цепочке, а у указанного — там, где
+    // он вошёл в налог.
+    if tax.carry_unknown.is_some() || (stated && quarter == start) {
+        tax.carry_after_micro = after_micro_year(books, start).zip(ends_on_return(start));
+    }
     tax
+}
+
+/// Квартал цепочки; перенос, с которым ИП в нём вернулся из микропредпринимательства
+/// по заявлению ([`Joined`]), по закону 2027 года не действует ([`ends_on_return`]):
+/// он убирается до счёта, а год называется, как у потерянного через целый
+/// микропредпринимательский квартал (`dropped`). По правилам до 2027 года такой
+/// перенос остаётся, как и был (0.0.243).
+fn returned(
+    books: Books<'_>,
+    span: &Span<'_>,
+    quarter: Quarter,
+    carry: &mut BTreeMap<IncomeKind, i64>,
+    dropped: &mut Option<u16>,
+    unknown: &mut &'static [IncomeKind],
+) -> QuarterTax {
+    let tax = compute(books, span, quarter, carry);
+    let here = tax
+        .joined
+        .is_some_and(|joined| joined.from >= quarter.first_day());
+    if !here || ends_on_return(quarter).is_none() {
+        return tax;
+    }
+    *unknown = &[];
+    if carry.values().all(|carry| *carry == 0) {
+        return tax;
+    }
+    *dropped = Some(quarter.year());
+    carry.clear();
+    compute(books, span, quarter, carry)
 }
 
 /// Режим года `year` к его концу — для годовых платежей (`tax::annual`):
@@ -1722,6 +1857,8 @@ fn compute(
                 joined: None,
                 applied_outside: None,
                 carry_dropped: None,
+                carry_cut: None,
+                carry_after_micro: None,
             };
         }
     };
@@ -1892,6 +2029,11 @@ fn compute(
                     // пункта закона, но своими словами окна (задача 94).
                     Err(Refusal::Excluded) if nature == Nature::NonCulinary => {
                         refused.non_culinary += 1;
+                        continue;
+                    }
+                    // Услуга микропредпринимателя — тоже, с 2027 года (KV-188).
+                    Err(Refusal::Excluded) if nature == Nature::MicroServices => {
+                        refused.micro_services += 1;
                         continue;
                     }
                     Err(Refusal::Excluded) => {
@@ -2102,6 +2244,8 @@ fn compute(
         joined: year.joined,
         applied_outside: None,
         carry_dropped: None,
+        carry_cut: None,
+        carry_after_micro: None,
     }
 }
 
@@ -2192,6 +2336,8 @@ fn micro_quarter(
         joined: None,
         applied_outside: year.applied_outside,
         carry_dropped: None,
+        carry_cut: None,
+        carry_after_micro: None,
     }
 }
 

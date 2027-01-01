@@ -1388,7 +1388,8 @@ async fn an_uncounted_quarter_is_no_alarm_and_no_zero() {
 /// Год микропредпринимательства (задача 100) — отметкой в форме профиля:
 /// отмеченные годы ложатся в профиль, карточка главного экрана — оборот года
 /// и «налогов нет» вместо налога квартала, экран налога — без строк налога,
-/// с порогом своего режима (24 млн ֏), а у кончившегося квартала — без
+/// с порогом своего режима (24 млн ֏ до 2027 года, с него — 50: НК, ст. 267,
+/// ч. 3 в редакции ՀՕ-545-Ն, KV-188), а у кончившегося квартала — без
 /// «Закрыть квартал». Год, отмеченный раньше и вне окна формы (прошлый, этот
 /// и следующий), снятый ошибкой, остаётся в списке, и отметку можно вернуть
 /// (ревью задачи 100). Прошлый год отмечен тоже: прошлый квартал в январе —
@@ -1400,6 +1401,9 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     let today = clock::today().expect("часы с датой");
     let year = today.year();
     let old = year - 3;
+    let limit = |year: u16| {
+        if year < 2027 { 24_000_000 } else { 50_000_000 }
+    };
     let mut data = profile();
     data.activities = vec![ActivityCode::parse("90.01.0").expect("код")];
     data.micro.insert(old);
@@ -1439,6 +1443,19 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     // задача 153): у годов микропредпринимательства — своими словами.
     if !text(&host, "#profile .micro-years").contains(t(lang, Key::MicroRelatedShare)) {
         wrong.push("годы микропредпринимательства молчат о доле в фирме".to_owned());
+    }
+    // Порог показанного года, если он не тот, что у этого, назван (KV-188): в
+    // 2027-м у 2026 года — прежние 24 млн. Правила есть с 2025 года.
+    let years = text(&host, "#profile .micro-years");
+    for shown in [old, year - 1, year, year + 1] {
+        let words = fill(
+            t(lang, Key::ProfileMicroOtherThreshold),
+            &[&shown.to_string(), &drams(lang, limit(shown))],
+        );
+        let wanted = shown >= 2025 && limit(shown) != limit(year);
+        if years.contains(&words) != wanted {
+            wrong.push(format!("порог {shown} года: «{years}»"));
+        }
     }
     // Снять отметку года вне окна и вернуть её: строка года не пропадает.
     for (step, wanted) in [("снять", false), ("вернуть", true)] {
@@ -1506,7 +1523,7 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     if screen.contains(t(lang, Key::TaxTurnover))
         || screen.contains(t(lang, Key::RelatedShare))
         || !screen.contains(t(lang, Key::MicroRelatedShare))
-        || !screen.contains(&drams(lang, 24_000_000))
+        || !screen.contains(&drams(lang, limit(year)))
     {
         wrong.push(format!("экран налога — как у налога с оборота: «{screen}»"));
     }

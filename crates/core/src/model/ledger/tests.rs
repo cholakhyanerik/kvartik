@@ -179,6 +179,21 @@ fn a_catering_expense_names_goods_sold_uncooked() {
     );
 }
 
+/// С версии формата 37 у расхода — вид «услуга или работа субъекта
+/// микропредпринимательства» (KV-188): в данных — `micro_services`, записывается
+/// и читается.
+#[test]
+fn an_expense_names_a_micro_service() {
+    let sample = EXPENSE.replacen(r#""nature":"ordinary""#, r#""nature":"micro_services""#, 1);
+    assert_ne!(sample, EXPENSE, "подмена не сработала");
+    let read: Operation = serde_json::from_str(&sample).expect("расход micro_services читается");
+    assert_eq!(read.data().nature, Some(Nature::MicroServices));
+    assert_eq!(
+        serde_json::to_string(&read).ok().as_deref(),
+        Some(sample.as_str())
+    );
+}
+
 /// С версии формата 24 у расхода — документ иностранного поставщика со всеми
 /// данными ст. 55, ч. 13 (задача 72): в данных — `foreign_document`,
 /// записывается и читается.

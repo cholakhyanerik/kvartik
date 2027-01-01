@@ -138,7 +138,7 @@ impl Proof {
 ///
 /// Расширяется, а смысл существующих вариантов не меняется (Правило 2);
 /// `match` — без `_`. В данных — `"ordinary"`, `"levy"`, `"asset"`,
-/// `"travel"`, `"hospitality"`, `"non_culinary"`.
+/// `"travel"`, `"hospitality"`, `"non_culinary"`, `"micro_services"`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Nature {
@@ -169,17 +169,29 @@ pub enum Nature {
     /// предлагает его, только когда у кода профиля строка общепита
     /// (`tax::turnover::non_culinary_offered`).
     NonCulinary,
+    /// Услуга или работа субъекта микропредпринимательства: «միկրոձեռնարկատիրության
+    /// սուբյեկտ համարվող հարկ վճարողներից ստացված ծառայությունների և ընդունված
+    /// աշխատանքների գծով կատարվող ծախսերը». С 2027-01-01 в вычет не идёт (НК,
+    /// ст. 258, ч. 6, п. 2 в редакции ՀՕ-545-Ն от 22.12.2026, ст. 12, п. 1, и
+    /// ст. 19, ч. 10: полученные после этого дня; по закону, сверено по тексту
+    /// arlis 236071 и 235961 2027-01-01), а полученная раньше вычитается, как
+    /// прежде, — решает запись `turnover_expenses` на день расхода. Товар того
+    /// же поставщика закон не называет: он — обычный расход. С версии формата
+    /// 37 (KV-188). Окно предлагает этот вид со дня правила и только тому, у
+    /// кого есть строка с вычетом (`tax::turnover::micro_services_offered`).
+    MicroServices,
 }
 
 impl Nature {
     /// Все виды — в порядке списка выбора.
-    pub const ALL: [Nature; 6] = [
+    pub const ALL: [Nature; 7] = [
         Nature::Ordinary,
         Nature::Levy,
         Nature::Asset,
         Nature::Travel,
         Nature::Hospitality,
         Nature::NonCulinary,
+        Nature::MicroServices,
     ];
 }
 

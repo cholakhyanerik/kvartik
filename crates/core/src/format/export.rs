@@ -260,6 +260,7 @@ const fn nature_key(nature: Nature) -> Key {
         Nature::Travel => Key::NatureTravel,
         Nature::Hospitality => Key::NatureHospitality,
         Nature::NonCulinary => Key::NatureNonCulinary,
+        Nature::MicroServices => Key::NatureMicroServices,
     }
 }
 

@@ -966,6 +966,7 @@ fn only_documented_expenses_are_deducted() {
             payment_only: 1,
             excluded: 1,
             non_culinary: 0,
+            micro_services: 0,
             no_base: 0,
             split: 0,
             income_row: 0,
@@ -2851,6 +2852,138 @@ fn only_catering_is_offered_goods_sold_uncooked() {
     assert!(wrong.is_empty(), "вид предложен не там: {wrong:?}");
 }
 
+/// Услуги и работы субъектов микропредпринимательства (KV-188): полученные с
+/// 2027-01-01 в вычет не идут, полученные раньше — идут, как прежде (НК,
+/// ст. 258, ч. 6, п. 2 в редакции ՀՕ-545-Ն; ՀՕ-545-Ն, ст. 19, ч. 10). Прочая
+/// деятельность 5 000 000 ֏ × 10 % = 500 000; обычный расход 1 000 000 и услуга
+/// микропредпринимателя 2 000 000. IV квартал 2026: вычет 6 % × 3 000 000 =
+/// 180 000, налог 320 000. I квартал 2027: 6 % × 1 000 000 = 60 000, налог
+/// 440 000 (предел 4,5 % = 225 000), и окно называет такой расход. Товар того же
+/// поставщика — обычный расход, и он вычитается.
+#[test]
+fn micro_services_are_not_deducted_from_2027() {
+    let design = profile(&["74.10.0"]);
+    let mut wrong = Vec::new();
+    for (q, month, tax_due, refused) in [
+        (quarter(2026, 4), day(2026, 12, 31), 320_000, 0),
+        (quarter(2027, 1), day(2027, 1, 1), 440_000, 1),
+    ] {
+        let books = [
+            income(month, 5_000_000, None),
+            ordinary(month, 1_000_000),
+            expense(
+                month,
+                2_000_000,
+                Proof::SettlementInvoice,
+                Nature::MicroServices,
+                None,
+            ),
+        ];
+        let got = tax(Some(&design), &books, &[], q);
+        let expected = Refused {
+            micro_services: refused,
+            ..Refused::default()
+        };
+        if (got.tax, got.refused, got.complete()) != (tax_due, expected, true) {
+            wrong.push(format!("{q:?}: налог {}, {:?}", got.tax, got.refused));
+        }
+    }
+    assert!(wrong.is_empty(), "услуги микропредпринимателей: {wrong:#?}");
+}
+
+/// Правило вычета 2027 года — по каждому документу и виду: от прежнего оно
+/// отличается только услугами микропредпринимателей, и ровно с 1 января.
+#[test]
+fn the_expense_rule_of_2027_differs_only_in_micro_services() {
+    let (last, first) = (day(2026, 12, 31), day(2027, 1, 1));
+    let mut wrong = Vec::new();
+    for proof in Proof::ALL {
+        for nature in Nature::ALL {
+            let before = deductible(proof, nature, last);
+            let after = deductible(proof, nature, first);
+            let expected = if nature == Nature::MicroServices {
+                Err(Refusal::Excluded)
+            } else {
+                before
+            };
+            if after != expected {
+                wrong.push(format!("{proof:?} {nature:?}: {before:?} → {after:?}"));
+            }
+        }
+    }
+    assert_eq!(
+        deductible(Proof::SettlementInvoice, Nature::MicroServices, last),
+        Ok(())
+    );
+    assert!(wrong.is_empty(), "вычет 2027 года: {wrong:#?}");
+}
+
+/// Вид «услуга микропредпринимателя» форма предлагает со дня правила и только
+/// там, где вычет есть: дизайнеру — с 1 января 2027 года, программисту
+/// (1 % без вычета) и без профиля — нет. А просьба отметить такие расходы — у
+/// квартала с вычетом, где не отмечен ни один.
+#[test]
+fn micro_services_are_offered_from_the_day_of_the_rule() {
+    let (design, it) = (profile(&["74.10.0"]), profile(&["62.01.0"]));
+    let (last, first) = (day(2026, 12, 31), day(2027, 1, 1));
+    let mut wrong = Vec::new();
+    for (name, books, on, expected) in [
+        ("дизайн, 2026", Some(&design), last, None),
+        ("дизайн, 2027", Some(&design), first, Some(first)),
+        ("дизайн, позже", Some(&design), day(2027, 9, 9), Some(first)),
+        ("IT, 2027", Some(&it), first, None),
+        ("профиля нет", None, first, None),
+    ] {
+        let got = micro_services_offered(books, on);
+        if got != expected {
+            wrong.push(format!("{name}: {got:?}"));
+        }
+    }
+    let marked = expense(
+        first,
+        100_000,
+        Proof::SettlementInvoice,
+        Nature::MicroServices,
+        None,
+    );
+    for (name, books, q, expected) in [
+        (
+            "расход 2027",
+            vec![income(first, 1_000_000, None), ordinary(first, 200_000)],
+            quarter(2027, 1),
+            Some(first),
+        ),
+        (
+            "отмечен",
+            vec![
+                income(first, 1_000_000, None),
+                ordinary(first, 200_000),
+                marked,
+            ],
+            quarter(2027, 1),
+            None,
+        ),
+        (
+            "без расходов",
+            vec![income(first, 1_000_000, None)],
+            quarter(2027, 1),
+            None,
+        ),
+        (
+            "расход 2026",
+            vec![income(last, 1_000_000, None), ordinary(last, 200_000)],
+            quarter(2026, 4),
+            None,
+        ),
+    ] {
+        let got = tax(Some(&design), &books, &[], q).micro_services_unmarked();
+        if got != expected {
+            wrong.push(format!("{name}: просьба {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "вид и просьба не там: {wrong:#?}");
+}
+
 /// Без кодов в профиле доход со своей строкой посчитан, а общему расходу
 /// некуда идти: какая строка с вычетом у ИП, неизвестно. Окно называет это,
 /// и квартал не закрывается (Правило 2), а не проглатывает расход молча.
@@ -3317,14 +3450,74 @@ fn the_micro_regime_ends_over_its_threshold() {
         (third.year_turnover, third.threshold),
         (26_000_000, Some(24_000_000))
     );
-    let next = tax(Some(&profile), &books, &[], quarter(2027, 1));
+    // Оборот 2025 года больше 24 млн — 2026-й микропредприятием быть не может.
+    // Порог 2027 года — другой (KV-188): его держит
+    // `the_micro_threshold_is_fifty_million_from_2027`.
+    let before = [income(day(2025, 8, 10), 24_000_001, None)];
+    let next = tax(Some(&profile), &before, &[], quarter(2026, 1));
     assert_eq!(
         next.regime,
         Regime::Left {
-            from: day(2027, 1, 1),
+            from: day(2026, 1, 1),
             why: Leaving::MicroPreviousYear
         }
     );
+}
+
+/// Порог микропредпринимательства с 2027 года — 50 млн (НК, ст. 267, ч. 3;
+/// ст. 268, ч. 1, п. 2 в редакции ՀՕ-545-Ն, ст. 13 и 14; KV-188), а 2026 год
+/// остаётся при своих 24 млн. Оборот прошлого года сравнивают с порогом того
+/// года, в котором режим идёт: «նախորդ հարկային տարվա ընթացքում … չի գերազանցել
+/// 50 միլիոն դրամը» — заявление на 2027 год с оборотом 2026-го в 30 млн годится.
+/// Ровно 50 млн — ещё не превышение, драм сверху — превышение.
+#[test]
+fn the_micro_threshold_is_fifty_million_from_2027() {
+    let profile = micro(&["90.01.0"], &[2026, 2027]);
+    let mut wrong = Vec::new();
+    let mut books = vec![
+        income(day(2026, 2, 10), 20_000_000, None),
+        income(day(2026, 8, 10), 10_000_000, None),
+        income(day(2027, 2, 1), 30_000_000, None),
+        income(day(2027, 3, 1), 20_000_000, None),
+    ];
+    let third = tax(Some(&profile), &books, &[], quarter(2026, 3));
+    let left = Regime::Left {
+        from: day(2026, 8, 10),
+        why: Leaving::MicroThreshold,
+    };
+    if (third.regime, third.threshold) != (left, Some(24_000_000)) {
+        wrong.push(format!("2026: {:?}, {:?}", third.regime, third.threshold));
+    }
+    let first = tax(Some(&profile), &books, &[], quarter(2027, 1));
+    if (first.regime, first.threshold) != (Regime::Micro, Some(50_000_000)) {
+        wrong.push(format!("2027: {:?}, {:?}", first.regime, first.threshold));
+    }
+    books.push(income(day(2027, 4, 2), 1, None));
+    let second = tax(Some(&profile), &books, &[], quarter(2027, 2));
+    let over = Regime::Left {
+        from: day(2027, 4, 2),
+        why: Leaving::MicroThreshold,
+    };
+    if second.regime != over {
+        wrong.push(format!("50 000 001 в 2027: {:?}", second.regime));
+    }
+    for (last_year, expected) in [
+        (50_000_000, Regime::Micro),
+        (
+            50_000_001,
+            Regime::Left {
+                from: day(2027, 1, 1),
+                why: Leaving::MicroPreviousYear,
+            },
+        ),
+    ] {
+        let books = [income(day(2026, 5, 5), last_year, None)];
+        let got = tax(Some(&profile), &books, &[], quarter(2027, 1)).regime;
+        if got != expected {
+            wrong.push(format!("прошлый год {last_year}: {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "порог 2027 года: {wrong:#?}");
 }
 
 /// Оборот года у порога (задача 141): с 80 % порога — у налога с оборота
@@ -3835,6 +4028,138 @@ fn a_carry_through_a_micro_year_is_named() {
         wrong.is_empty(),
         "перенос через год микропредпринимательства: {wrong:#?}"
     );
+}
+
+/// Вернулся на налог с оборота с 2027 года — прежний перенос кончает сам закон
+/// (НК, ст. 258, ч. 7, последнее предложение; ՀՕ-545-Ն, ст. 12, п. 2; KV-188), и
+/// «сверьте» говорить не о чем: `carry_cut` — день правила, у этого квартала и у
+/// следующих. Вернулся в 2026-м — закон того дня молчал, и слова прежние и в
+/// кварталах 2027 года. Числа в обоих случаях одни: цепочка такой перенос
+/// не несла и раньше.
+#[test]
+fn a_return_from_2027_ends_the_carry_by_law() {
+    let sales = [
+        income(day(2025, 10, 1), 100_000, None),
+        ordinary(day(2025, 10, 2), 950_000),
+        income(day(2026, 2, 10), 20_000_000, None),
+        income(day(2026, 8, 10), 5_000_000, None),
+        income(day(2027, 1, 15), 1_000_000, None),
+        income(day(2027, 4, 15), 1_000_000, None),
+    ];
+    let quiet: Vec<Operation> = sales
+        .iter()
+        .filter(|row| row.data().date.year() != 2026)
+        .cloned()
+        .collect();
+    let whole = micro(&["90.01.0"], &[2026]);
+    let joined = joined_profile(&["90.01.0"], Some(day(2026, 8, 20)));
+    let law = Some(day(2027, 1, 1));
+    let mut wrong = Vec::new();
+    for (name, profile, books, q, expected) in [
+        ("2026 микро, I 2027", &whole, &quiet[..], (2027, 1), law),
+        ("2026 микро, II 2027", &whole, &quiet[..], (2027, 2), law),
+        ("вернулся в III 2026", &joined, &sales[..], (2026, 3), None),
+        ("он же, I 2027", &joined, &sales[..], (2027, 1), None),
+    ] {
+        let got = tax(Some(profile), books, &[], quarter(q.0, q.1));
+        let carry_in: i64 = got
+            .lines
+            .iter()
+            .filter_map(|line| line.deduction)
+            .map(|deduction| deduction.carry_in)
+            .sum();
+        if (got.carry_dropped, got.carry_cut, carry_in) != (Some(2026), expected, 0) {
+            wrong.push(format!(
+                "{name}: {:?}, {:?}, перенос {carry_in}",
+                got.carry_dropped, got.carry_cut
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "возвращение и перенос: {wrong:#?}");
+}
+
+/// Ушёл из микропредпринимательства в первом же его квартале: перенос IV
+/// квартала приходит прямо к кварталу перехода. По закону 2027 года он не
+/// действует (НК, ст. 258, ч. 7; KV-188), а квартал 2026 года считается, как
+/// считался. IV квартал: 100 000 ֏ × 10 % = 10 000, расход 950 000 × 6 % =
+/// 57 000, предел 4 500 — перенос 51 500. Переход: 60 000 000 ֏ 10 февраля —
+/// больше порога и 2026-го, и 2027 года; заявление — 20 февраля, в 20 дней.
+/// Налог с оборота — со всей сделки: 6 000 000, в 2026 году — минус 51 500.
+#[test]
+fn a_carry_into_the_quarter_of_leaving_micro_ends_from_2027() {
+    let mut wrong = Vec::new();
+    for (year, carry_in, dropped, cut, tax_due) in [
+        (2026, 51_500, None, None, 5_948_500),
+        (2027, 0, Some(2027), Some(day(2027, 1, 1)), 6_000_000),
+    ] {
+        let mut profile = micro(&["90.01.0"], &[year]);
+        profile.turnover_after_micro.insert(year, day(year, 2, 20));
+        let books = [
+            income(day(year - 1, 10, 1), 100_000, None),
+            ordinary(day(year - 1, 10, 2), 950_000),
+            income(day(year, 2, 10), 60_000_000, None),
+        ];
+        let got = tax(Some(&profile), &books, &[], quarter(year, 1));
+        let carried = got
+            .lines
+            .first()
+            .and_then(|line| line.deduction)
+            .map(|deduction| deduction.carry_in);
+        if (carried, got.carry_dropped, got.carry_cut, got.tax)
+            != (Some(carry_in), dropped, cut, tax_due)
+        {
+            wrong.push(format!(
+                "{year}: перенос {carried:?}, {:?}, {:?}, налог {}",
+                got.carry_dropped, got.carry_cut, got.tax
+            ));
+        }
+        if got.carry_unknown.is_some() && year == 2027 {
+            wrong.push("2027: окно спрашивает о переносе".to_owned());
+        }
+    }
+    assert!(wrong.is_empty(), "перенос в квартал перехода: {wrong:#?}");
+}
+
+/// Первый квартал книги — I квартал после года микропредпринимательства (KV-188).
+/// С 2027 года перенос из расчётов до того года не действует (НК, ст. 258, ч. 7),
+/// а из расчёта того же года, поданного после возвращения, — действует; был ли
+/// такой, программа не знает, пока не отмечен день заявления. Поэтому о
+/// переносе она спрашивает, как прежде, указанный считает — и говорит, какой
+/// годится: `carry_after_micro`. 1 000 000 ֏ × 10 % = 100 000, с указанными
+/// 12 000 — 88 000. День отмечен, год был обычный или квартал — 2026 года:
+/// слов нет.
+#[test]
+fn the_carry_after_a_micro_year_is_asked_with_the_law() {
+    let law = Some((2026, day(2027, 1, 1)));
+    let mut moved = micro(&["90.01.0"], &[2026]);
+    moved.turnover_after_micro.insert(2026, day(2026, 8, 20));
+    let mut wrong = Vec::new();
+    for (name, profile, year, words) in [
+        ("после микро 2026", micro(&["90.01.0"], &[2026]), 2027, law),
+        ("перешёл в 2026", moved, 2027, None),
+        ("без микро", profile(&["90.01.0"]), 2027, None),
+        ("после микро 2025", micro(&["90.01.0"], &[2025]), 2026, None),
+    ] {
+        let sale = [income(day(year, 1, 15), 1_000_000, None)];
+        let first = quarter(year, 1);
+        let asked = tax(Some(&profile), &sale, &[], first);
+        if (asked.tax, asked.carry_unknown, asked.carry_after_micro)
+            != (100_000, Some(first), words)
+        {
+            wrong.push(format!(
+                "{name}: {:?}, {:?}",
+                asked.carry_unknown, asked.carry_after_micro
+            ));
+        }
+        let stated = tax_from(&profile, &sale, &[], &carried(first, 12_000), first);
+        if (stated.tax, stated.carry_unknown, stated.carry_after_micro) != (88_000, None, words) {
+            wrong.push(format!(
+                "{name}, указан: налог {}, {:?}",
+                stated.tax, stated.carry_after_micro
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "перенос после микро: {wrong:#?}");
 }
 
 /// Квартал перехода на налог с оборота несёт пропуски периода

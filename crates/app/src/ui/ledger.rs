@@ -984,6 +984,7 @@ const fn nature_key(nature: Nature) -> Key {
         Nature::Travel => Key::NatureTravel,
         Nature::Hospitality => Key::NatureHospitality,
         Nature::NonCulinary => Key::NatureNonCulinary,
+        Nature::MicroServices => Key::NatureMicroServices,
     }
 }
 
@@ -1598,6 +1599,15 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
                 .with(|profile| turnover::non_culinary_offered(profile, day))
         })
     });
+    // И вид «услуга или работа микропредпринимателя» — со дня, когда она
+    // перестала вычитаться, у кого вычет есть (KV-188); день — для подсказки.
+    let micro_services = Memo::new(move |_| {
+        let day = form.date.with(|text| Date::from_iso(text)).or(ctx.today);
+        day.and_then(|day| {
+            ctx.profiles
+                .with(|profile| turnover::micro_services_offered(profile, day))
+        })
+    });
     let cost_shown = Memo::new(move |_| {
         form.income_kind.with(Option::is_none)
             && (cost_asked.get() || form.cost.with(Option::is_some))
@@ -1941,14 +1951,22 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
                         }
                     }>
                         // Товар общепита без приготовления — только у кода со
-                        // строкой общепита или у записи, где он уже выбран
-                        // (задача 94).
+                        // строкой общепита, услуга микропредпринимателя — со дня
+                        // своего правила, или у записи, где вид уже выбран
+                        // (задача 94; KV-188).
                         {move || Nature::ALL
                             .into_iter()
                             .filter(|nature| {
-                                *nature != Nature::NonCulinary
-                                    || non_culinary.get()
-                                    || form.nature.get_untracked() == Nature::NonCulinary
+                                let offered = match nature {
+                                    Nature::NonCulinary => non_culinary.get(),
+                                    Nature::MicroServices => micro_services.get().is_some(),
+                                    Nature::Ordinary
+                                    | Nature::Levy
+                                    | Nature::Asset
+                                    | Nature::Travel
+                                    | Nature::Hospitality => true,
+                                };
+                                offered || form.nature.get_untracked() == *nature
                             })
                             .map(|nature| view! {
                                 <option value=nature_code(nature) prop:selected=move || form.nature.get() == nature>
@@ -1962,6 +1980,17 @@ fn OpForm(ledger: Ledger, existing: Option<Operation>, flow: Flow) -> impl IntoV
                 <p class="hint">{tr(lang, Key::NatureUpkeepHint)}</p>
                 {move || non_culinary.get().then(|| view! {
                     <p class="hint">{tr(lang, Key::NatureNonCulinaryHint)}</p>
+                })}
+                {move || micro_services.get().map(|from| view! {
+                    <p class="hint">
+                        {move || {
+                            let lang = lang.get();
+                            fill(
+                                t(lang, Key::NatureMicroServicesHint),
+                                &[&i18n::date(lang, from), t(lang, Key::NatureMicroServices)],
+                            )
+                        }}
+                    </p>
                 })}
                 // Прямой ли расход — поля x.4.1 и x.4.2 расчёта (задача 79):
                 // когда расход идёт в вычет, а у строк кодов вычет есть или
@@ -2354,6 +2383,7 @@ const fn nature_code(nature: Nature) -> &'static str {
         Nature::Travel => "travel",
         Nature::Hospitality => "hospitality",
         Nature::NonCulinary => "non_culinary",
+        Nature::MicroServices => "micro_services",
     }
 }
 

@@ -96,6 +96,7 @@ use kvartik_core::i18n::{self, Key, Lang, fill, plural, t};
 use kvartik_core::license::{FREE_DOCUMENTS, MAX_SEATS, TRIAL_KEY_DAYS};
 use kvartik_core::model::activity::IncomeKind;
 use kvartik_core::model::date::{Date, Quarter};
+use kvartik_core::model::ledger::Nature;
 use kvartik_core::model::money::{Currency, Money};
 use kvartik_core::model::profile::Residency;
 use kvartik_core::release::{
@@ -3449,6 +3450,21 @@ fn tax_source(lang: Lang, source: &rules::Source) -> String {
 /// ячейки — из `data-label`. Под таблицей — порог оборота за год. Ставок
 /// дня нет — нет и раздела.
 fn tax_rates(lang: Lang, all: &rules::Rules, day: Date) -> String {
+    // Что с 2027 года не вычитается у микропредпринимателей (KV-188) — под
+    // таблицей: слова над ней и в столбце вычета говорят о документе продавца.
+    let micro_services = rules::on(all.turnover_expenses(), day)
+        .filter(|rule| rule.excluded.contains(&Nature::MicroServices))
+        .map(|rule| {
+            format!(
+                "        <p>{}<br />\n{}        </p>\n",
+                escape(&fill(
+                    t(lang, Key::TaxPageMicroServices),
+                    &[&i18n::date(lang, rule.from)]
+                )),
+                tax_source(lang, &rule.source)
+            )
+        })
+        .unwrap_or_default();
     if rates_on(all, day).next().is_none() {
         return String::new();
     }
@@ -3490,6 +3506,7 @@ fn tax_rates(lang: Lang, all: &rules::Rules, day: Date) -> String {
         ));
     }
     out.push_str("          </tbody>\n        </table>\n");
+    out.push_str(&micro_services);
     if let Some(threshold) = rules::on(all.turnover_threshold(), day) {
         let amount = i18n::money(lang, Money::new(threshold.amount, Currency::Amd));
         out.push_str(&format!(
@@ -4383,9 +4400,9 @@ fn filing(all: &rules::Rules, day: Date) -> Option<Filing<'_>> {
 /// уплаченное учитывается днём зачисления, а в день срока гасится само
 /// (ст. 325, ч. 1 и 4.2). Записью файла правил они не стали (как условие
 /// о доле, `turnover::SHARE_CHECKED`, задача 154): версия правил от слов
-/// страницы не растёт. Тексты сверены дословно по arlis.am, редакция
-/// «Գործում է (01.09.2026-մինչ օրս)» (разведка задачи 156 и сверка
-/// скачанного `/print/act`); сверили снова — сдвинуть `FILING_CHECKED`.
+/// страницы не растёт. Тексты сверены дословно по arlis.am (разведка задачи
+/// 156) и 2027-01-01 с редакцией «Գործում է (01.01.2027-մինչ օրս)»: в ней они те
+/// же (KV-188); сверили снова — сдвинуть `FILING_CHECKED`.
 /// Носителей подписи — ID-карты и Mobile ID — закон не называет: их
 /// предлагает страница входа file-online (снимок 01), а Mobile ID
 /// подписывал в file-online сам автор (заявление 101, 2026-12-06).
@@ -4398,7 +4415,7 @@ struct FilingSources {
 
 fn filing_sources() -> FilingSources {
     let code = "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք";
-    let url = "https://www.arlis.am/hy/acts/230455";
+    let url = "https://www.arlis.am/hy/acts/236071";
     let source = |article: &str| rules::Source {
         law: code.to_owned(),
         article: article.to_owned(),
@@ -4416,7 +4433,7 @@ fn filing_sources() -> FilingSources {
 /// Статьи НК для [`filing_sources`]: подача расчёта электронно
 /// с электронной подписью и единый счёт с днём уплаты — и день, когда их
 /// текст сверен по arlis.am (редакция на этот день).
-const FILING_CHECKED: Date = Date::new(2026, 12, 7).expect("7 декабря 2026 года в календаре есть");
+const FILING_CHECKED: Date = Date::new(2027, 1, 1).expect("1 января 2027 года в календаре есть");
 const FILING_EFILING: &str = "հոդված 53, մասեր 5, 7; հոդված 4, մաս 1, կետ 59; հոդված 261, մաս 1";
 const FILING_ACCOUNT: &str = "հոդված 325, մասեր 1, 4.2";
 
@@ -4797,8 +4814,9 @@ fn paying(all: &rules::Rules, day: Date) -> Option<&rules::Source> {
 /// Источники слов руководства уплаты (задача 163), которых нет в файле
 /// правил: программа по ним ничего не считает, а страница их говорит, —
 /// как у руководства подачи (`filing_sources`). Сверены по тексту НК на
-/// arlis.am, редакция «Գործում է (01.09.2026-մինչ օրս)», скачанного
-/// `/print/act` 2026-12-11 (`PAY_CHECKED`); сверили снова — сдвинуть день.
+/// arlis.am, скачанному `/print/act` 2026-12-11, и 2027-01-01 — с редакцией
+/// «Գործում է (01.01.2027-մինչ օրս)» (`PAY_CHECKED`; KV-188): ст. 18 и 325 в ней
+/// те же; сверили снова — сдвинуть день.
 struct PayingSources {
     /// Уплата налога — день зачисления на единый счёт (НК, ст. 18, ч. 4):
     /// главная статья страницы (решение человека 2026-12-11).
@@ -4818,7 +4836,7 @@ struct PayingSources {
 
 fn paying_sources() -> PayingSources {
     let code = "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք";
-    let url = "https://www.arlis.am/hy/acts/230455";
+    let url = "https://www.arlis.am/hy/acts/236071";
     let source = |article: &str, also: Vec<rules::Also>| rules::Source {
         law: code.to_owned(),
         article: article.to_owned(),
@@ -4843,7 +4861,7 @@ fn paying_sources() -> PayingSources {
 
 /// Статьи НК для [`paying_sources`] и день, когда их текст и новость ՊԵԿ
 /// сверены.
-const PAY_CHECKED: Date = Date::new(2026, 12, 11).expect("11 декабря 2026 года в календаре есть");
+const PAY_CHECKED: Date = Date::new(2027, 1, 1).expect("1 января 2027 года в календаре есть");
 const PAY_DAY: &str = "հոդված 18, մաս 4";
 const PAY_PAYER: &str = "հոդված 18, մաս 5, կետեր 1, 2; մաս 6";
 const PAY_DEBTS: &str = "հոդված 325, մասեր 5, 6";
@@ -5012,11 +5030,12 @@ fn settling(all: &rules::Rules, day: Date) -> Option<&rules::Source> {
 /// Источники слов руководства расчётного документа (задача 162), которых
 /// нет в файле правил: программа по ним ничего не считает, а страница их
 /// говорит, — как у руководства уплаты (`paying_sources`). Сверены дословно
-/// по тексту arlis.am, скачанному `/print/act` 2026-12-11 (`SETTLE_CHECKED`;
-/// разведка law-researcher и сверка в главной сессии): НК — редакция
-/// «Գործում է (01.09.2026-մինչ օրս)», постановление 1257-Ն — «Գործում է
-/// (05.05.2024-մինչ օրս)» (его поправки N 1560-Ն и N 1643-Ն — с 2027-01-01,
-/// об услугах ИП без НДС в них нет). Сверили снова — сдвинуть день.
+/// по тексту arlis.am, скачанному `/print/act` 2026-12-11, и 2027-01-01
+/// (`SETTLE_CHECKED`; KV-188) — с редакциями НК и постановления 1257-Ն
+/// «Գործում է (01.01.2027-մինչ օրս)»: названные пункты в них те же. N 1643-Ն
+/// добавил в прил. 1, п. 1, 10 и 73 электронный чек рядом с чеком ККМ, N 1560-Ն
+/// — п. 6 прил. 2 о новом налоговом счёте (НДС) вместо отменённого; об услугах
+/// ИП без НДС в них нет. Сверили снова — сдвинуть день.
 struct SettlingSources {
     /// ИП выписывает расчётные документы (НК, ст. 56, ч. 1) электронно
     /// (ч. 3); не плательщик НДС налоговых счетов не выписывает, а вместо
@@ -5073,12 +5092,11 @@ fn settling_sources() -> SettlingSources {
 }
 
 /// Акты и статьи для [`settling_sources`] и день, когда их текст сверен.
-const SETTLE_CHECKED: Date =
-    Date::new(2026, 12, 11).expect("11 декабря 2026 года в календаре есть");
+const SETTLE_CHECKED: Date = Date::new(2027, 1, 1).expect("1 января 2027 года в календаре есть");
 const SETTLE_CODE: &str = "ՀՕ-165-Ն ՀՀ հարկային օրենսգիրք";
-const SETTLE_CODE_URL: &str = "https://www.arlis.am/hy/acts/230455";
+const SETTLE_CODE_URL: &str = "https://www.arlis.am/hy/acts/236071";
 const SETTLE_DECISION: &str = "ՀՀ կառավարության 05.10.2017 N 1257-Ն որոշում";
-const SETTLE_DECISION_URL: &str = "https://www.arlis.am/hy/acts/192241";
+const SETTLE_DECISION_URL: &str = "https://www.arlis.am/hy/acts/235389";
 const SETTLE_WHO: &str = "հոդված 56, մասեր 1, 3; հոդված 67, մաս 1, կետ 1; մաս 2";
 const SETTLE_RECEIPT: &str = "հոդված 56, մաս 2";
 const SETTLE_LOGIN: &str = "հավելված 1, կետեր 6, 24";
@@ -7398,6 +7416,39 @@ mod tests {
                 &escape(&letter.questions),
             ],
         )
+    }
+
+    /// Страница о налоге говорит, что услуги микропредпринимателей с 2027 года не
+    /// вычитаются (KV-188): под таблицей ставок, с днём и законом ՀՕ-545-Ն, а
+    /// страница дня до него — нет.
+    #[test]
+    fn the_tax_page_says_what_micro_entrepreneurs_change() {
+        let all = rules::armenia();
+        let (last, first) = (
+            Date::new(2026, 12, 31).expect("день"),
+            Date::new(2027, 1, 1).expect("день"),
+        );
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let words = escape(&fill(
+                t(lang, Key::TaxPageMicroServices),
+                &[&i18n::date(lang, first)],
+            ));
+            let now = tax_rates(lang, all, first);
+            if !now.contains(&format!("</table>\n        <p>{words}<br />"))
+                || !now.contains("https://www.arlis.am/hy/acts/235961")
+            {
+                wrong.push(format!("{lang:?}: нет слов или закона ՀՕ-545-Ն"));
+            }
+            let before = tax_rates(lang, all, last);
+            if before.is_empty() || before.contains(&words) {
+                wrong.push(format!("{lang:?}: слова раньше своего дня"));
+            }
+            if !tax_sample(lang).contains(&words) {
+                wrong.push(format!("{lang:?}: на странице слов нет"));
+            }
+        }
+        assert!(wrong.is_empty(), "услуги микропредпринимателей: {wrong:#?}");
     }
 
     /// Страница о налоге (задачи 118 и 126) — на своём языке, по адресу
@@ -12816,15 +12867,15 @@ mod tests {
     /// «Так выглядит квартал» (задача 173, стр. 6): числа — пример ядра, тот
     /// же, что у страницы о налоге (`TAX_EXAMPLE` в день сверки правил): IT
     /// 3 000 000 ֏ в квартал — налог 30 000 ֏ по 1 % (НК, ст. 258, ч. 1,
-    /// строка 8), IV квартал 2026 года и срок его расчёта 20 января —
+    /// строка 8), I квартал 2027 года и срок его расчёта 20 апреля (вторник) —
     /// числами, выписанными здесь рукой, а не взятыми из кода. Метка
     /// «пример», ссылка на снимки, а дней до срока, роста и просроченных нет.
     #[test]
     fn the_quarter_block_shows_the_core_example() {
         assert_eq!(
             rules::armenia().checked().map(|day| day.quarter()),
-            Quarter::new(2026, 4),
-            "день сверки ушёл из IV квартала 2026 года: выпишите числа заново"
+            Quarter::new(2027, 1),
+            "день сверки ушёл из I квартала 2027 года: выпишите числа заново"
         );
         let mut wrong = Vec::new();
         for (lang, tax, rate, income, quarter, due) in [
@@ -12833,24 +12884,24 @@ mod tests {
                 "30\u{a0}000\u{a0}֏",
                 "1%",
                 "3\u{a0}000\u{a0}000\u{a0}֏",
-                "IV եռամսյակի հարկ",
-                "հունվարի 20\u{2011}ը",
+                "I եռամսյակի հարկ",
+                "ապրիլի 20\u{2011}ը",
             ),
             (
                 Lang::Ru,
                 "30\u{a0}000\u{a0}֏",
                 "1\u{a0}%",
                 "3\u{a0}000\u{a0}000\u{a0}֏",
-                "Налог IV квартала",
-                "20 января",
+                "Налог I квартала",
+                "20 апреля",
             ),
             (
                 Lang::En,
                 "AMD\u{a0}30,000",
                 "1%",
                 "AMD\u{a0}3,000,000",
-                "Q4 tax",
-                "January 20",
+                "Q1 tax",
+                "April 20",
             ),
         ] {
             let html = sample(lang);

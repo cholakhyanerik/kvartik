@@ -2174,6 +2174,7 @@ fn MicroYears(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl I
         .and_then(|today| Date::new(today.year(), 1, 1))
         .and_then(|start| rules::on(rules::armenia().micro_threshold(), start))
         .map(|rule| rule.amount);
+    let all_years = years.clone();
     view! {
         <fieldset class="group micro-years">
             <legend>{tr(lang, Key::ProfileMicroYears)}</legend>
@@ -2203,6 +2204,24 @@ fn MicroYears(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl I
                     fill(t(lang, Key::ProfileMicroHint), &[&i18n::money(lang, Money::new(amount, Currency::Amd))])
                 }}</p>
             })}
+            // У показанного года порог другой — он и назван (KV-188): у 2026
+            // года 24 млн, и слова о 50 обещали бы режим, который кончился.
+            {move || {
+                let lang = lang.get();
+                all_years()
+                    .into_iter()
+                    .filter_map(|year| {
+                        let other = turnover::micro_threshold(year)
+                            .filter(|other| Some(*other) != threshold)?;
+                        let sum = i18n::money(lang, Money::new(other, Currency::Amd));
+                        let words = fill(
+                            t(lang, Key::ProfileMicroOtherThreshold),
+                            &[&year.to_string(), &sum],
+                        );
+                        Some(view! { <p class="hint">{words}</p> })
+                    })
+                    .collect_view()
+            }}
             // Доля 20 % и больше в фирме закрывает и микропредпринимательство
             // (НК, ст. 267, ч. 5, п. 6; задача 153): слова о налоге с оборота
             // стоят над годами, в группе режима, и человек с долей прочёл бы

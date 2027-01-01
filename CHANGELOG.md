@@ -17,6 +17,27 @@ How the file is kept: rule 7 in [CLAUDE.md](CLAUDE.md) and `.claude/rules/proces
 
 ---
 
+## Unreleased
+
+KV-188, the rules of 2027, in the branch `kv-188` on top of 0.0.312; the number comes with the release (KV-182).
+
+### Added
+- An expense has a new kind, «From a micro-entrepreneurship entity: service or work»: from 1 January 2027 such services are not deducted from
+  turnover tax, goods bought from the same supplier still are. The form offers it from that day to those who have a deduction; while a quarter has
+  expenses and none of this kind, the tax screen and the numbers for the return ask to mark them. The tax page of the site and its calculator
+  say it too.
+
+### Changed
+- Micro-entrepreneurship from 2027 has the threshold of 50 million ֏ instead of 24: in the profile, on the tax screen, in the deadlines and in the
+  calculator. The year 2026 keeps 24 million.
+- A deduction carried forward before a year on micro-entrepreneurship ends by law for those who return to turnover tax from 2027: the tax screen
+  names the article instead of «check with your accountant», and where a carry is asked for after such a year it says which one fits.
+- The guides on filing, paying and the settlement document, the tax page and every rule in force stand on the editions of the laws of 2027.
+
+The data format is 37: an expense may have the kind `micro_services`. Earlier versions will not open a backup of this one and will say why;
+earlier backups open as before. The rules are 2027.1: the micro threshold, the expenses without a deduction and the end of a carry change from
+2027-01-01 (Tax Code, art. 258, 267 and 268; law ՀՕ-545-Ն of 2026-12-22); no rule of a day before it changed.
+
 ## 0.0.312 — 2026-12-29
 
 For an ИП almost nothing changed: companies (ՍՊԸ) and payroll stay hidden. They are now counted by the reply of ՊԵԿ

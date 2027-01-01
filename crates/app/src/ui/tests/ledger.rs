@@ -1417,6 +1417,132 @@ async fn an_expense_of_an_income_row_goes_to_its_row() {
     assert!(wrong.is_empty(), "расход строки дохода: {wrong:#?}");
 }
 
+/// Дизайнер платит микропредпринимателю (KV-188): с 2027 года у расхода есть вид
+/// «услуга или работа субъекта микропредпринимательства» и подсказка с днём
+/// закона, а у расхода последнего дня 2026 года их нет; расход ложится этим
+/// видом, и экран налога говорит, что он не вычтен. Часы теста — настоящие, с
+/// 2027-01-01.
+#[wasm_bindgen_test]
+async fn a_designer_marks_a_micro_service() {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let now = clock::now();
+    let today = clock::today().expect("часы с датой");
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("74.10.0").expect("код")];
+    let saved = Profile::save(None, data, now)
+        .expect("годный профиль")
+        .expect("новый");
+    let sales = Operation::create(
+        OperationData {
+            flow: Flow::Income,
+            date: today,
+            paid: None,
+            amount: amd(1_000_000),
+            rate: None,
+            text: Line::new("Дизайн сайта").expect("текст"),
+            client: None,
+            supplier: Line::default(),
+            proof: None,
+            nature: None,
+            cost: None,
+            activity: None,
+            income_kind: None,
+            attachments: Vec::new(),
+        },
+        now,
+    )
+    .expect("годна");
+    let mut writes = Writes::default();
+    writes.insert(&saved);
+    writes.insert(&sales);
+    commit(writes).await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    let (host, mounted) = mount_at("#/ledger");
+    let mut wrong = Vec::new();
+    if !wait_for(&host, "Дизайн сайта").await {
+        wrong.push("доход не виден".to_owned());
+    }
+    press(&host, t(lang, Key::LedgerAddExpense), &mut wrong);
+    sleep(100).await;
+    let law = Date::new(2027, 1, 1).expect("день в календаре");
+    let hint = fill(
+        t(lang, Key::NatureMicroServicesHint),
+        &[&i18n::date(lang, law), t(lang, Key::NatureMicroServices)],
+    );
+    let offered = || {
+        let option = select(&host, t(lang, Key::OpNature), 0).and_then(|list| {
+            list.query_selector("option[value='micro_services']")
+                .ok()
+                .flatten()
+        });
+        let words = host.text_content().unwrap_or_default().contains(&hint);
+        (option.is_some(), words)
+    };
+    if offered() != (true, true) {
+        wrong.push(format!("сегодня вид и подсказка: {:?}", offered()));
+    }
+    fill_field(&host, t(lang, Key::OpReceived), "2026-12-31", &mut wrong);
+    sleep(100).await;
+    if offered() != (false, false) {
+        wrong.push(format!("31 декабря 2026 вид и подсказка: {:?}", offered()));
+    }
+    fill_field(&host, t(lang, Key::OpReceived), &today.iso(), &mut wrong);
+    sleep(100).await;
+    fill_field(&host, t(lang, Key::OpText), "Вёрстка", &mut wrong);
+    fill_field(
+        &host,
+        t(lang, Key::OpAmount),
+        &i18n::amount(lang, amd(200_000)),
+        &mut wrong,
+    );
+    choose(
+        &host,
+        t(lang, Key::OpProof),
+        "settlement_invoice",
+        &mut wrong,
+    );
+    choose(&host, t(lang, Key::OpNature), "micro_services", &mut wrong);
+    sleep(100).await;
+    // В вычет такой расход не идёт: прямой ли он, форма не спрашивает.
+    if select(&host, t(lang, Key::OpCost), 0).is_some() {
+        wrong.push("у услуги микропредпринимателя форма спрашивает, прямая ли она".to_owned());
+    }
+    press(&host, t(lang, Key::ProfileSave), &mut wrong);
+    if !wait_for(&host, t(lang, Key::LedgerSaved)).await {
+        wrong.push("расход не сохранился".to_owned());
+    }
+    let (operations, _) = stored().await;
+    let got: Vec<_> = operations
+        .iter()
+        .filter(|operation| operation.data().flow == Flow::Expense)
+        .map(|operation| operation.data().nature)
+        .collect();
+    if got != [Some(Nature::MicroServices)] {
+        wrong.push(format!("записано {got:?}"));
+    }
+    // Готовая запись, перенесённая на 2026 год, где вид не предлагается, вида
+    // не теряет.
+    open_entry(&host, "Вёрстка", &mut wrong);
+    sleep(100).await;
+    fill_field(&host, t(lang, Key::OpReceived), "2026-12-31", &mut wrong);
+    sleep(100).await;
+    match select(&host, t(lang, Key::OpNature), 0).map(|list| list.value()) {
+        Some(value) if value == "micro_services" => {}
+        other => wrong.push(format!("в правке с датой 2026 года выбрано {other:?}")),
+    }
+    press(&host, t(lang, Key::Cancel), &mut wrong);
+    set_hash("#/tax");
+    if !wait_for(&host, &fill(t(lang, Key::TaxRefusedMicroServices), &["1"])).await {
+        wrong.push("экран налога не сказал об услуге микропредпринимателя".to_owned());
+    }
+    drop(mounted);
+    host.remove();
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "услуга микропредпринимателя: {wrong:#?}");
+}
+
 /// Кафе перепродаёт напитки в бутылках (задача 94): у кода со строкой общепита
 /// в виде расхода есть «товар, не являющийся кулинарной продукцией» и подсказка
 /// о нём; расход ложится этим видом, а экран налога говорит, что он не вычтен.

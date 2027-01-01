@@ -1,0 +1,28 @@
+{
+  "about": "Магазин и услуги микропредпринимателя: с 2027 года ремонт и доставка от него не вычитаются, а купленный у него товар — вычитается",
+  "checked": {
+    "by": "агент вручную по НК 258(1) (строка 1: 10 %, вычет 9,5 %, предел 1 %), 258(2), 258(6)(2) в редакции ՀՕ-545-Ն (arlis 236071) и ՀՕ-545-Ն, ст. 19, ч. 10. IV квартал 2026: 6 000 000 × 10 % = 600 000; расходы 3 000 000 + 400 000 = 3 400 000 × 9,5 % = 323 000; налог 277 000. I квартал 2027, те же числа: услуга 400 000 не вычитается, 3 000 000 × 9,5 % = 285 000; налог 315 000",
+    "on": "2027-01-01",
+    "accountant": null
+  },
+  "profile": {
+    "activities": ["47.91.0"],
+    "kinds": {"47.91.0": "trade"}
+  },
+  "entries": [
+    {"flow": "income", "date": "2026-11-15", "minor": 6000000, "currency": "AMD", "rate_e4": null, "activity": null, "proof": null, "nature": null},
+    {"flow": "expense", "date": "2026-11-16", "minor": 3000000, "currency": "AMD", "rate_e4": null, "activity": null, "proof": "settlement_invoice", "nature": "ordinary", "cost": "direct"},
+    {"flow": "expense", "date": "2026-12-31", "minor": 400000, "currency": "AMD", "rate_e4": null, "activity": null, "proof": "settlement_invoice", "nature": "micro_services", "cost": "overhead"},
+    {"flow": "income", "date": "2027-02-15", "minor": 6000000, "currency": "AMD", "rate_e4": null, "activity": null, "proof": null, "nature": null},
+    {"flow": "expense", "date": "2027-02-16", "minor": 3000000, "currency": "AMD", "rate_e4": null, "activity": null, "proof": "settlement_invoice", "nature": "ordinary", "cost": "direct"},
+    {"flow": "expense", "date": "2027-02-17", "minor": 400000, "currency": "AMD", "rate_e4": null, "activity": null, "proof": "settlement_invoice", "nature": "micro_services", "cost": "overhead"}
+  ],
+  "expected": [
+    {"quarter": "2026-4", "tax": 277000, "lines": [
+      {"kind": "trade", "income": 6000000, "tax": 277000, "split": [3000000, 400000]}
+    ]},
+    {"quarter": "2027-1", "tax": 315000, "lines": [
+      {"kind": "trade", "income": 6000000, "tax": 315000, "split": [3000000, 0]}
+    ]}
+  ]
+}

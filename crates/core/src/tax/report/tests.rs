@@ -243,6 +243,37 @@ fn a_line_with_deduction_fills_its_section() {
     assert_eq!(got.rules, rules::armenia().version());
 }
 
+/// Числа с вычетом с 2027 года просят отметить услуги микропредпринимателей (НК,
+/// ст. 258, ч. 6, п. 2; KV-188): к ним ведёт главный экран, мимо экрана налога.
+/// За 2026 год и без расходов просить не о чем.
+#[test]
+fn numbers_of_2027_ask_to_mark_micro_services() {
+    let data = profile(&["74.10.0"]);
+    let today = Some(day(2027, 7, 1));
+    let mut wrong = Vec::new();
+    for (name, date, q, spent, expected) in [
+        ("2026", day(2026, 11, 1), quarter(2026, 4), 100_000, false),
+        ("2027", day(2027, 2, 1), quarter(2027, 1), 100_000, true),
+        (
+            "2027 без расходов",
+            day(2027, 2, 1),
+            quarter(2027, 1),
+            0,
+            false,
+        ),
+    ] {
+        let mut rows = vec![income(date, 1_000_000, None)];
+        if spent > 0 {
+            rows.push(expense(date, spent, None));
+        }
+        let notes = ready(&tax(&data, &rows, &[], q), None).notes(today);
+        if notes.contains(&Key::ReportMicroServices) != expected {
+            wrong.push(format!("{name}: {} заметок", notes.len()));
+        }
+    }
+    assert!(wrong.is_empty(), "просьба у чисел: {wrong:#?}");
+}
+
 /// Числа общепита за 2025 год говорят, что посчитаны без места деятельности:
 /// раздел 7 формы, а вне Еревана был бы раздел 8. За 2026 год раздел один.
 #[test]

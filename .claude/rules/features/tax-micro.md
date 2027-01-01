@@ -15,6 +15,28 @@ description: "Micro-entrepreneurship: years, applications, leaving for turnover 
 > What is released and must keep working (rule 4). A new feature of this area gets a line here, in English;
 > its history goes to CHANGELOG.md. «Выше» and «ниже» mean the neighbouring entries of `features/`.
 
+- **The rules of 2027** (KV-188, rules 2027.1; the law ՀՕ-545-Ն of 2026-12-22, arlis 235961 and 236071). Records of 2026 end on 2026-12-31, the
+  new ones start on 2027-01-01, and a sum takes the record of its own day:
+  - the threshold is 50 million ֏ (`micro_threshold`; Tax Code, 267(3), 268(1)(2)). Last year's turnover is compared with the threshold of
+    the year of the regime: 30 million in 2026 end the regime of 2026 and do not close 2027;
+  - a service or work received from a micro-entrepreneur is not deducted from turnover tax (`turnover_expenses`, 258(6)(2)); goods are. The app
+    does not know the supplier's regime: the kind of expense `Nature::MicroServices` is offered from the day of the rule to those who have a
+    deduction (`turnover::micro_services_offered`), and while a quarter has none marked the tax screen asks
+    (`QuarterTax::micro_services_unmarked`), and so do the numbers for the return (`ReportMicroServices`): the main screen leads there past the tax
+    screen. Silence would deduct too much (rule K1);
+  - a carry does not survive a year on micro or on the general regime (`turnover_carry`, `ends_on_return`; 258(7)). The app dropped it at a whole
+    micro quarter before, too; new: it is dropped also when the person leaves micro in the first quarter of 2027 or later, and the words name the
+    law (`QuarterTax::carry_cut`). Q1 after a micro year: the carry is still asked and a stated one still counts — whether the person went back
+    within that year the app does not know until the day of the application is marked, and «not marked» is not «did not» (rule K1); the words say
+    which carry fits (`QuarterTax::carry_after_micro`). Who returned in 2026 keeps the numbers and the words of before: whether the new
+    sentence reaches them is the owner's question (`docs/tasks/188-rules-2027.md`, reading 1);
+  - the years in the profile name their own threshold when it differs from this year's (`turnover::micro_threshold`).
+  Tests: `the_micro_threshold_is_fifty_million_from_2027`, `micro_services_are_not_deducted_from_2027`,
+  `the_expense_rule_of_2027_differs_only_in_micro_services`, `micro_services_are_offered_from_the_day_of_the_rule`,
+  `a_return_from_2027_ends_the_carry_by_law`, `a_carry_into_the_quarter_of_leaving_micro_ends_from_2027`,
+  `the_carry_after_a_micro_year_is_asked_with_the_law`, `numbers_of_2027_ask_to_mark_micro_services`, the case `trade-micro-services.json`, in the browser
+  `a_designer_marks_a_micro_service`.
+
 - **Микропредпринимательство** (с 0.0.126, задача 100): год, на который
   подано заявление о нём, — отметкой в профиле (`ProfileData::micro`,
   годы, а не даты: заявление подают на год, НК 267(1)). В таком году

@@ -758,13 +758,65 @@ impl Rule for Expenses {
     }
 }
 
-/// Строки налога на целые кварталы — запись двух списков файла: её ищут по
+/// Перенос вычета на целые кварталы — запись `turnover_carry`: её ищут по
 /// первому дню квартала.
-///
-/// `turnover_carry` — у каких строк мог быть перенос вычета на начало квартала
-/// (`tax::opening`): его человек берёт из расчётов до программы. С кварталов
-/// 2025 года — у всех строк с вычетом (НК, ст. 258, ч. 7), а из расчётов до
-/// 2025 года — только у торговли (ՀՕ-285-Ն, ст. 16, ч. 3).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Carry {
+    /// У каких строк мог быть перенос на начало квартала (`tax::opening`): его
+    /// человек берёт из расчётов до программы. С кварталов 2025 года — у всех
+    /// строк с вычетом (НК, ст. 258, ч. 7), а из расчётов до 2025 года —
+    /// только у торговли (ՀՕ-285-Ն, ст. 16, ч. 3).
+    pub kinds: Vec<IncomeKind>,
+    /// Кончается ли перенос, когда ИП уходит с налога с оборота на общий
+    /// режим или в микропредпринимательство и потом возвращается: «Սույն մասով
+    /// սահմանված դրույթը չի կիրառվում…» (ст. 258, ч. 7, последнее предложение,
+    /// с 2027-01-01: ՀՕ-545-Ն, ст. 12, п. 2). Ключа нет — закон этих лет о
+    /// возвращении молчит.
+    #[serde(default)]
+    pub ends_on_return: bool,
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl Rule for Carry {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Правило одно на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    fn usable(&self) -> bool {
+        whole_quarters(&self.kinds, self.from, self.until)
+    }
+}
+
+/// Строки есть и не повторяются, дни — целые кварталы.
+fn whole_quarters(kinds: &[IncomeKind], from: Date, until: Option<Date>) -> bool {
+    let unique = kinds
+        .iter()
+        .enumerate()
+        .all(|(i, a)| !kinds[..i].contains(a));
+    let quarters = from.quarter().first_day() == from
+        && until.is_none_or(|until| until.quarter().last_day() == until);
+    !kinds.is_empty() && unique && quarters
+}
+
+/// Строки налога на целые кварталы — запись `turnover_place`: её ищут по
+/// первому дню квартала.
 ///
 /// `turnover_place` — у каких строк правило квартала зависело от места
 /// деятельности, а места программа не спрашивает (`tax::turnover`, шапка):
@@ -799,18 +851,8 @@ impl Rule for QuarterKinds {
         true
     }
 
-    /// Строки есть и не повторяются, дни — целые кварталы.
     fn usable(&self) -> bool {
-        let unique = self
-            .kinds
-            .iter()
-            .enumerate()
-            .all(|(i, a)| !self.kinds[..i].contains(a));
-        let quarters = self.from.quarter().first_day() == self.from
-            && self
-                .until
-                .is_none_or(|until| until.quarter().last_day() == until);
-        !self.kinds.is_empty() && unique && quarters
+        whole_quarters(&self.kinds, self.from, self.until)
     }
 }
 
@@ -2168,7 +2210,7 @@ pub struct Rules {
     /// Номера граф месячного расчёта агента (задача 148, этап 5в).
     payroll_form: Vec<PayrollForm>,
     turnover_expenses: Vec<Expenses>,
-    turnover_carry: Vec<QuarterKinds>,
+    turnover_carry: Vec<Carry>,
     turnover_place: Vec<QuarterKinds>,
     turnover_form: Vec<TurnoverForm>,
     profit_tax: Vec<Monthly>,
@@ -2506,7 +2548,7 @@ impl Rules {
     }
 
     /// У каких строк мог быть перенос с кварталов до программы.
-    pub fn turnover_carry(&self) -> &[QuarterKinds] {
+    pub fn turnover_carry(&self) -> &[Carry] {
         &self.turnover_carry
     }
 

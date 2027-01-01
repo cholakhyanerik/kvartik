@@ -396,10 +396,14 @@ pub enum Origin {
     /// Расчёт по данным сейчас; `carry_unknown` — квартал, с начала которого
     /// перенос из расчётов до программы ей неизвестен
     /// (`QuarterTax::carry_unknown`), и x.7 может быть больше; `place_unknown`
-    /// — строка посчитана без места деятельности (`QuarterTax::place_unknown`).
+    /// — строка посчитана без места деятельности (`QuarterTax::place_unknown`);
+    /// `micro_services_unmarked` — среди расходов могут быть неотмеченные услуги
+    /// микропредпринимателей (`QuarterTax::micro_services_unmarked`), и налог
+    /// тогда занижен.
     Calculated {
         carry_unknown: Option<Quarter>,
         place_unknown: bool,
+        micro_services_unmarked: bool,
     },
 }
 
@@ -460,6 +464,7 @@ impl Ready {
             Origin::Calculated {
                 carry_unknown,
                 place_unknown,
+                micro_services_unmarked,
             } => {
                 let mut notes = Vec::new();
                 if today.is_some_and(|today| self.quarter.last_day() >= today) {
@@ -470,6 +475,9 @@ impl Ready {
                 }
                 if place_unknown {
                     notes.push(Key::TaxCateringPlace);
+                }
+                if micro_services_unmarked {
+                    notes.push(Key::ReportMicroServices);
                 }
                 notes
             }
@@ -520,6 +528,7 @@ pub fn report(tax: &QuarterTax, closing: Option<&Closing>) -> Result<Ready, Miss
                 numbers,
                 origin: Origin::Calculated {
                     carry_unknown: tax.carry_unknown,
+                    micro_services_unmarked: tax.micro_services_unmarked().is_some(),
                     place_unknown: tax.place_unknown(),
                 },
             })

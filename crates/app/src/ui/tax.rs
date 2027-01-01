@@ -2732,6 +2732,12 @@ enum Hint {
     /// Перенос вычета через год микропредпринимательства цепочка не несёт
     /// (`QuarterTax::carry_dropped`, задача 139).
     CarryThroughMicro(u16),
+    /// То же, когда перенос кончает сам закон (`QuarterTax::carry_cut`): год и
+    /// день правила.
+    CarryCutByMicro(u16, Date),
+    /// Какой перенос годится после года микропредпринимательства
+    /// (`QuarterTax::carry_after_micro`): год и день правила.
+    CarryOnlyAfterMicro(u16, Date),
     /// Налог с оборота после ухода с микропредпринимательства по заявлению
     /// (`QuarterTax::joined`, задача 139): с какого дня и по какому прочтению.
     Joined {
@@ -2742,6 +2748,9 @@ enum Hint {
     PaymentOnly(usize),
     Excluded(usize),
     NonCulinary(usize),
+    MicroServices(usize),
+    /// Вычет есть, а услуг микропредпринимателей не отмечено: день правила.
+    MicroServicesAsk(Date),
     NoBase(usize),
     Split(usize),
     IncomeRow(usize),
@@ -2761,6 +2770,14 @@ impl Hint {
             Self::CarryThroughMicro(year) => {
                 fill(t(lang, Key::TaxCarryThroughMicro), &[&year.to_string()])
             }
+            Self::CarryOnlyAfterMicro(year, from) => fill(
+                t(lang, Key::TaxCarryOnlyAfterMicro),
+                &[&year.to_string(), &i18n::date(lang, *from)],
+            ),
+            Self::CarryCutByMicro(year, from) => fill(
+                t(lang, Key::TaxCarryCutByMicro),
+                &[&year.to_string(), &i18n::date(lang, *from)],
+            ),
             Self::Joined { from, applied } => fill(
                 t(lang, Key::TaxJoined),
                 &[&i18n::date(lang, *from), &i18n::date(lang, *applied)],
@@ -2769,6 +2786,17 @@ impl Hint {
             Self::PaymentOnly(rows) => fill(t(lang, Key::TaxRefusedPayment), &[&count(*rows)]),
             Self::Excluded(rows) => fill(t(lang, Key::TaxRefusedExcluded), &[&count(*rows)]),
             Self::NonCulinary(rows) => fill(t(lang, Key::TaxRefusedNonCulinary), &[&count(*rows)]),
+            Self::MicroServices(rows) => {
+                fill(t(lang, Key::TaxRefusedMicroServices), &[&count(*rows)])
+            }
+            Self::MicroServicesAsk(from) => fill(
+                t(lang, Key::TaxMicroServicesAsk),
+                &[
+                    &i18n::date(lang, *from),
+                    t(lang, Key::OpNature),
+                    t(lang, Key::NatureMicroServices),
+                ],
+            ),
             Self::NoBase(rows) => fill(t(lang, Key::TaxRefusedNoBase), &[&count(*rows)]),
             Self::Split(rows) => fill(t(lang, Key::TaxRefusedSplit), &[&count(*rows)]),
             Self::IncomeRow(rows) => fill(t(lang, Key::TaxRefusedIncomeRow), &[&count(*rows)]),
@@ -2840,8 +2868,14 @@ fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
     if let Some(start) = tax.carry_unknown {
         hints.push(Hint::CarryUnknown(start));
     }
+    if let Some((year, from)) = tax.carry_after_micro {
+        hints.push(Hint::CarryOnlyAfterMicro(year, from));
+    }
     if let Some(year) = tax.carry_dropped {
-        hints.push(Hint::CarryThroughMicro(year));
+        hints.push(match tax.carry_cut {
+            Some(from) => Hint::CarryCutByMicro(year, from),
+            None => Hint::CarryThroughMicro(year),
+        });
     }
     let refused = tax.refused;
     if refused.no_document > 0 {
@@ -2855,6 +2889,11 @@ fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
     }
     if refused.non_culinary > 0 {
         hints.push(Hint::NonCulinary(refused.non_culinary));
+    }
+    if refused.micro_services > 0 {
+        hints.push(Hint::MicroServices(refused.micro_services));
+    } else if let Some(from) = tax.micro_services_unmarked() {
+        hints.push(Hint::MicroServicesAsk(from));
     }
     if refused.no_base > 0 {
         hints.push(Hint::NoBase(refused.no_base));
@@ -2954,6 +2993,51 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "оборот у порога: {wrong:#?}");
+    }
+
+    /// Перенос после микропредпринимательства и услуги микропредпринимателей
+    /// (KV-188): слова о законе — с днём правила, когда вернулся по нему, и
+    /// прежнее «сверьте», когда закон молчал; просьба отметить расходы — только
+    /// пока не отмечен ни один.
+    #[test]
+    fn the_rules_of_2027_are_said_with_their_day() {
+        let law = Date::new(2027, 1, 1).expect("день в календаре");
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let day = i18n::date(lang, law);
+            let kind = t(lang, Key::NatureMicroServices);
+            for (hint, expected) in [
+                (
+                    Hint::CarryCutByMicro(2026, law),
+                    fill(t(lang, Key::TaxCarryCutByMicro), &["2026", &day]),
+                ),
+                (
+                    Hint::CarryOnlyAfterMicro(2026, law),
+                    fill(t(lang, Key::TaxCarryOnlyAfterMicro), &["2026", &day]),
+                ),
+                (
+                    Hint::CarryThroughMicro(2026),
+                    fill(t(lang, Key::TaxCarryThroughMicro), &["2026"]),
+                ),
+                (
+                    Hint::MicroServices(3),
+                    fill(t(lang, Key::TaxRefusedMicroServices), &["3"]),
+                ),
+                (
+                    Hint::MicroServicesAsk(law),
+                    fill(
+                        t(lang, Key::TaxMicroServicesAsk),
+                        &[&day, t(lang, Key::OpNature), kind],
+                    ),
+                ),
+            ] {
+                let got = hint.text(lang);
+                if got != expected || got.contains("{}") {
+                    wrong.push(format!("{lang:?}: «{got}», а не «{expected}»"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "слова правил 2027 года: {wrong:#?}");
     }
 
     /// Доля порога (полный прогон 2026-11-10, п. 20): у оборота меньше процента

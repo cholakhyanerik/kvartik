@@ -387,7 +387,8 @@ fn an_unknown_carry_is_the_screen_s_number() {
         ready.origin,
         report::Origin::Calculated {
             carry_unknown: Some(q),
-            place_unknown: false
+            place_unknown: false,
+            micro_services_unmarked: false,
         }
     );
     let carry_in = ready.numbers.sections[0]
@@ -1070,7 +1071,8 @@ fn a_later_quarter_names_the_return_before_the_chain() {
         ready.origin,
         report::Origin::Calculated {
             carry_unknown: Some(quarter(2026, 3)),
-            place_unknown: false
+            place_unknown: false,
+            micro_services_unmarked: false,
         }
     );
     let got = form286(&ready, Some(&shares)).expect("файл есть");

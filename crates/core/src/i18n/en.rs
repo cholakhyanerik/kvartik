@@ -355,6 +355,7 @@ macro_rules! en {
     (RegimeMicro) => { "Micro-entrepreneurship" };
     (ProfileMicroYears) => { "Micro-entrepreneurship years" };
     (ProfileMicroHint) => { "Tick a year you filed or will file the micro-entrepreneurship application for: that year there are no taxes on your activity while last year's and this year's turnover stays within {} (Tax Code, Art.\u{A0}267–269). The regime is closed to trade, software development, consulting, legal, accounting and some other services (Art.\u{A0}267(5))\u{A0}— check your activity with an accountant." };
+    (ProfileMicroOtherThreshold) => { "The limit for {} is different: {}." };
 
     (ProfilePerson) => { "About you\u{A0}— for annual payments" };
     (ProfilePersonAbout) => { "Your annual payments depend on these details: profit tax, the social payment, stamp duty and the health insurance premium." };
@@ -812,9 +813,11 @@ macro_rules! en {
     (NatureTravel) => { "Secondment expenses" };
     (NatureHospitality) => { "Representation expenses" };
     (NatureNonCulinary) => { "Catering: goods that aren't culinary products" };
+    (NatureMicroServices) => { "From a micro-entrepreneurship entity: service or work" };
     (NatureHint) => { "Not deductible: fixed and intangible assets, secondment and representation expenses, interest on loans (Tax Code, Art.\u{A0}258, part\u{A0}6; Art.\u{A0}121, part\u{A0}7). As the law reads, neither are fines, taxes and duties unless they're part of the price of goods (Art.\u{A0}121, part\u{A0}8)\u{A0}— check with your accountant." };
     (NatureUpkeepHint) => { "Repairs and upkeep of fixed assets don't reduce turnover tax either (Tax Code, Art.\u{A0}258, part\u{A0}6, point\u{A0}2)." };
     (NatureNonCulinaryHint) => { "Mark goods you sell in your catering business without cooking them\u{A0}— bottled drinks, cigarettes, packaged sweets\u{A0}— as “Catering: goods that aren't culinary products”: their cost isn't deductible (Tax Code, Art.\u{A0}258(6)(2)). Food for your dishes is an ordinary expense. Goods for a separate trade business, if you also have one, are a disputed case: the law speaks of a taxpayer engaged in catering\u{A0}— check with your accountant." };
+    (NatureMicroServicesHint) => { "From {}, services and work received from a micro-entrepreneurship entity aren't deductible (Tax Code, Art.\u{A0}258(6)(2)): mark such an expense as “{}”. This doesn't apply to goods bought from them. Ask the seller whether they're a micro-entrepreneurship entity." };
     (OpCost) => { "Direct, or selling and administrative" };
     (CostDirect) => { "Direct" };
     (CostOverhead) => { "Selling and administrative" };
@@ -939,6 +942,8 @@ macro_rules! en {
     (TaxJoined) => { "From {}, you're a turnover tax payer: the year's turnover went over the micro-entrepreneurship threshold, and the turnover tax application was filed on {}, within 20 days (Tax Code, Art.\u{A0}254(1)(3)). All income from that day goes into the calculation, including the deal that crossed the threshold; expenses before it aren't deducted; from then on the turnover tax threshold applies\u{A0}— on the whole year's turnover, including the micro-entrepreneurship period. This is how the app reads it\u{A0}— check with your accountant." };
     (TaxJoinedCode) => { "From {}, the year's turnover is over the micro-entrepreneurship threshold and the turnover tax application has been filed, but you don't become a turnover tax payer from that day: this year there was income under code {}, and anyone who carries out this activity cannot be a turnover tax payer (Tax Code, Art.\u{A0}254(3)(3.1)). Calculate taxes from that day with your accountant." };
     (TaxCarryThroughMicro) => { "The app doesn't bring into this quarter a deduction carried forward from returns before {}, a micro-entrepreneurship year: the law doesn't say outright whether a micro-entrepreneurship year breaks the carry-forward (Tax Code, Art.\u{A0}258(7)). Check with your accountant." };
+    (TaxCarryCutByMicro) => { "A deduction carried forward from returns before {}, a micro-entrepreneurship year, isn't carried into this quarter: from {}, an earlier carry-forward no longer applies once you return to turnover tax (Tax Code, Art.\u{A0}258(7)). The tax is counted without it." };
+    (TaxCarryOnlyAfterMicro) => { "Your profile marks {} as a micro-entrepreneurship year. From {}, only a deduction from returns filed after you went back to turnover tax is carried forward; one from returns before that year no longer applies (Tax Code, Art.\u{A0}258(7))." };
     (TaxLeftMicroPrevious) => { "Last year's turnover is over {}: this year you can't be a micro-entrepreneurship entity (Tax Code, Art.\u{A0}267(3)). Check the year's mark in your profile and calculate taxes with your accountant." };
     (TaxLeftMicroCode) => { "From {}, income under code {}: micro-entrepreneurship is closed to this activity (Tax Code, Art.\u{A0}267(5)(2.1)), and from that day until the end of the year you're not a micro-entrepreneurship entity (Art.\u{A0}268(1)(3)). Calculate taxes with your accountant." };
     (TaxLeftMicroShort) => { "From {}, you're not a micro-entrepreneurship entity: calculate taxes with your accountant." };
@@ -962,6 +967,8 @@ macro_rules! en {
     (TaxRefusedPayment) => { "Expenses with a bank payment only: {}\u{A0}— not deducted: a payment is enough only for salaries and bank services (Tax Code, Art.\u{A0}55(12))." };
     (TaxRefusedExcluded) => { "Fixed assets, secondment and representation expenses: {}\u{A0}— not deductible (Tax Code, Art.\u{A0}258(6))." };
     (TaxRefusedNonCulinary) => { "Catering goods that aren't culinary products: {}\u{A0}— their cost isn't deductible (Tax Code, Art.\u{A0}258(6)(2))." };
+    (TaxRefusedMicroServices) => { "Services and work from micro-entrepreneurship entities: {}\u{A0}— not deductible (Tax Code, Art.\u{A0}258(6)(2))." };
+    (TaxMicroServicesAsk) => { "From {}, services and work from micro-entrepreneurship entities aren't deductible (Tax Code, Art.\u{A0}258(6)(2)). If this quarter's expenses include any, open their entries in the ledger and under “{}” choose “{}”: unmarked, the app deducts them, and the tax may come out lower than you owe. If there are none, there's nothing to do." };
     (TaxRefusedNoBase) => { "Shared expenses in a quarter where all income falls under rows without a deduction: {}\u{A0}— not deducted (Tax Code, Art.\u{A0}260(3)). If an expense belongs to one activity, choose it: the deduction carries over to later quarters (Art.\u{A0}258(7)). And an expense of that income itself\u{A0}— say, an agent's fee for renting out a flat\u{A0}— goes to that income's row in the entry: it is neither deducted nor carried over." };
     (TaxRefusedSplit) => { "Expenses without an activity: {}. This quarter has income under a row without a deduction, and a share of these expenses went to it (Tax Code, Art.\u{A0}260(3))\u{A0}— that's how selling and administrative expenses are split. For an expense of your own activity\u{A0}— a direct one, or a selling one you account for separately\u{A0}— choose the code in the entry: it goes to its row in full. And for an expense of that income itself, choose its row in the entry: it isn't deducted (Art.\u{A0}260(1))." };
     (TaxRefusedIncomeRow) => { "Expenses assigned to rent, interest, royalty or asset-sale income: {}\u{A0}— these rows have no deduction, so they weren't deducted (Tax Code, Art.\u{A0}260(1) and (3))." };
@@ -1026,6 +1033,7 @@ macro_rules! en {
     (ReportClosedChanged) => { "The quarter's calculation changed after it was closed\u{A0}— through its data or the rules. If the quarter's data changed, a corrected return is needed." };
     (ReportReopenHint) => { "The corrected return's numbers will be here once you reopen the quarter on the Tax screen." };
     (ReportOngoing) => { "The quarter isn't over yet: these are today's numbers, and they'll change with new income and expenses." };
+    (ReportMicroServices) => { "Services and work from micro-entrepreneurship entities aren't deductible (Tax Code, Art.\u{A0}258(6)(2)). If this quarter's expenses include any, mark them in the ledger: unmarked, the app deducts them, and the tax may come out lower than you owe." };
     (ReportIncomplete) => { "The numbers and the file for the form will appear once the quarter is fully counted\u{A0}— see what's missing below." };
     (ReportLeft) => { "You left turnover tax in this quarter: the app doesn't prepare its return\u{A0}— that's for your accountant." };
     (ReportLeftMicro) => { "In this quarter you're not a micro-entrepreneurship entity: the app doesn't prepare its return\u{A0}— turnover tax or VAT\u{A0}— that's for your accountant." };
@@ -1525,6 +1533,7 @@ macro_rules! en {
     (TaxPageLeadShare) => { "The condition about a share of 20% or more in a company isn't from the rules file: it comes from the text of the Tax Code (Art.\u{A0}30(1), Art.\u{A0}254(3)(5) and Art.\u{A0}267(5)(6)) and was checked against it on {}." };
     (TaxPageRates) => { "Rates" };
     (TaxPageRatesAbout) => { "The quarterly tax is a percentage of the quarter's income at the row of the table in Art.\u{A0}258 of the Tax Code that the activity falls under. For rows with a deduction, the quarter's expenses with a seller's document reduce the tax, but not below the floor." };
+    (TaxPageMicroServices) => { "Services and work received from micro-entrepreneurship entities since {} aren't deductible (Tax Code, Art.\u{A0}258(6)(2)). This doesn't apply to goods bought from them." };
     (TaxPageRateDeduction) => { "Deduction and floor" };
     (TaxPageSourceColumn) => { "Source" };
     (TaxRateFlat) => { "{} of income" };
@@ -1971,7 +1980,7 @@ macro_rules! en {
     (CalcAskPension) => { "Say whether you joined the funded pension yourself: the social payment depends on it." };
     (CalcAskResident) => { "Say whether you're an Armenian resident: the health insurance premium depends on it." };
     (CalcHealthUnclear) => { "Here the health insurance premium depends on details the example doesn't have: the app works it out from your profile." };
-    (CalcAssume) => { "Example assumptions: this year and last year entirely on turnover tax, the same turnover and expenses every quarter, and no deduction carried over from earlier returns. The app works out your own numbers from your ledger." };
+    (CalcAssume) => { "Example assumptions: this year and last year entirely on turnover tax, the same turnover and expenses every quarter, and no deduction carried over from earlier returns. Leave services from micro-entrepreneurship entities out of the expenses: from 2027 they aren't deductible. The app works out your own numbers from your ledger." };
     (CalcMicroHead) => { "Micro-entrepreneurship for {}: an example" };
     (CalcMicroNone) => { "No turnover tax and no profit tax (Tax Code, Art.\u{A0}269(1)); the social payment isn't mandatory." };
     (CalcMicroAbout) => { "This is a comparison, not advice. The regime is open while last year's and this year's turnover isn't over {} (Tax Code, Art.\u{A0}267(3), 268(1)(2)), and it's closed to trade and many services: consulting, legal, accounting, engineering, advertising, design, translation, software development, catering in Yerevan and similar ones (Art.\u{A0}267(5)). The application for a year is filed by {} (Art.\u{A0}267(1)). Check with your accountant whether it's open to you." };

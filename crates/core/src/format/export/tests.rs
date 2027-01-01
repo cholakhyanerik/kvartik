@@ -563,6 +563,29 @@ fn an_expense_of_an_income_row_shows_its_row() {
     );
 }
 
+/// Вид расхода «услуга или работа микропредпринимателя» (KV-188) — в столбце
+/// вида расхода словами окна.
+#[test]
+fn a_micro_service_shows_its_nature() {
+    let text_of = EXPENSE.replacen(r#""nature":"ordinary""#, r#""nature":"micro_services""#, 1);
+    assert_ne!(text_of, EXPENSE, "подмена не сработала");
+    let expense: Operation =
+        serde_json::from_str(&text_of).expect("расход micro_services читается");
+    let sheet = ledger_sheet(
+        Lang::Ru,
+        &[],
+        &[expense],
+        &[],
+        day(2026, 10, 1),
+        day(2026, 12, 31),
+    );
+    assert_eq!(sheet.rows.len(), 1);
+    assert_eq!(
+        sheet.rows[0][6],
+        text("От субъекта микропредпринимательства: услуга или работа")
+    );
+}
+
 /// Вид расхода «товар, не являющийся кулинарной продукцией» (задача 94) —
 /// в столбце вида расхода словами окна.
 #[test]
