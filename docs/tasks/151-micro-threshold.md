@@ -4,6 +4,14 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, later: the letter is written, not sent.** Four questions: micro in 2027 after a turnover of 24–50 million ֏ in 2026 (urgent: the application is
+due on 2027-02-22, an answer is asked for by 2027-02-10); the carry of those who came back to turnover tax in 2026; the day when rent or interest ends the regime
+(question 23) and the interest of a deposit; the base of the stamp duty under annex 3 only (question 24). Text:
+[2027-01-01-pek-mikro-2027.hy.md](../letters/2027-01-01-pek-mikro-2027.hy.md), the translation beside it says what the app counts now, the PDF is in the owner's
+folder of letters. The owner signs and sends it. The answer of 2026-12-01 on the two old questions, read again in the scan: for rent and interest it only points to
+267(5)(11) and 268(1)(3); for the stamp duty — «no base, no duty», the base is the turnover of the report, and «micro-entrepreneurs must file that report», with
+no word about annex 3, whose ԱՁ do not file it (270(1)).
+
 **2027-01-01: it is a law.** The draft 10825 became ՀՕ-545-Ն of 2026-12-22 (<https://www.arlis.am/hy/acts/235961>), in force today. The threshold is 50 million ֏, a
 service of a micro-entrepreneur is not deducted from turnover tax, and a carry ends with a return to turnover tax: question 22 is answered by the Tax Code
 itself, 258(7). All three are in the branch `kv-188`; the text, the readings and the dates — [188-rules-2027.md](188-rules-2027.md). Article 3 of the draft passed
