@@ -756,6 +756,14 @@ pub struct QuarterTax {
     /// того года — нет (ст. 258, ч. 7; KV-188). Подан ли расчёт в том году,
     /// программа не знает, поэтому сумму не отбирает, а говорит. `None` — не о чем.
     pub carry_after_micro: Option<(u16, Date)>,
+    /// В переносе квартала может быть остаток вычета из расчётов до года
+    /// микропредпринимательства, из которого ИП вернулся на налог с оборота ещё
+    /// до правила `ends_on_return` ([`carry_kept`]). Кончает ли закон 2027 года и
+    /// такой перенос, он прямо не говорит (ст. 258, ч. 7; вопрос ՊԵԿ,
+    /// `docs/letters/README.md`): программа вычитает его, как прежде, а окно
+    /// советует сверить (`Key::TaxCarryKept`; решение человека 2027-01-01,
+    /// KV-188).
+    pub carry_kept: bool,
 }
 
 /// Квартал до регистрации ИП — по образцу года до неё
@@ -1109,7 +1117,9 @@ pub fn direct_activity_needed(profile: Option<&ProfileData>, on: Date) -> bool {
 pub fn quarter(books: Books<'_>, quarter: Quarter) -> QuarterTax {
     let start = chain_start(books, earliest(books), quarter);
     let span = Span::new(books, chain_from(start.0), quarter.last_day());
-    chain(books, &span, start, quarter)
+    let mut tax = chain(books, &span, start, quarter);
+    tax.carry_kept = carry_kept(books, &tax);
+    tax
 }
 
 /// Первый по календарю закрытый квартал, чей расчёт разошёлся со снимком
@@ -1170,10 +1180,9 @@ pub fn closed_in<'a>(
         .into_iter()
         .filter_map(|quarter| {
             let closing = Closing::current(books.closings, quarter)?;
-            Some((
-                chain(books, &span, chain_start(books, earliest, quarter), quarter),
-                closing,
-            ))
+            let mut tax = chain(books, &span, chain_start(books, earliest, quarter), quarter);
+            tax.carry_kept = carry_kept(books, &tax);
+            Some((tax, closing))
         })
         .collect()
 }
@@ -1383,6 +1392,91 @@ fn returned(
     *dropped = Some(quarter.year());
     carry.clear();
     compute(books, span, quarter, carry)
+}
+
+/// I квартал последнего года микропредпринимательства, из которого ИП вернулся
+/// на налог с оборота раньше, чем закон квартала `quarter` стал кончать таким
+/// перенос ([`ends_on_return`]). Отметки о заявлении почти ни у кого нет.
+fn returned_before(books: Books<'_>, quarter: Quarter) -> Option<Quarter> {
+    let profile = books.profile?;
+    let law = ends_on_return(quarter)?;
+    (first_quarter()?.year()..law.year())
+        .rev()
+        .find(|year| profile.turnover_after_micro_in(*year).is_some())
+        .and_then(|year| Quarter::new(year, 1))
+}
+
+/// Может ли в переносе квартала быть остаток вычета из расчётов до года
+/// микропредпринимательства ([`QuarterTax::carry_kept`]). Суммы не меняет —
+/// только называет.
+///
+/// Прежний остаток приходит в квартал возвращения двумя путями: цепочкой — у
+/// ушедшего с микропредпринимательства в первом же квартале года, целый квартал
+/// её обрывает ([`chain`]), — или переносом, который указал человек: расчётов о
+/// налоге с оборота в микропредпринимательстве нет, и взять его неоткуда, кроме
+/// расчёта до того года. Дальше кварталы идут подряд,
+/// каждый — от снимка или указанного переноса, как на своём экране. Какую часть
+/// вычитают первой, закон не говорит, поэтому прежнего остатка — не больше, чем
+/// приходило к каждому кварталу с тех пор: пришёл ноль — его больше нет. Из чего
+/// складывается указанный позже, программа не знает, и прежний остаток может
+/// быть в нём весь (rule K1). Ушёл с налога с оборота снова — вернётся уже по
+/// закону 2027 года, и прежнего нет.
+///
+/// Закрытый квартал, разошедшийся со снимком, считается заново, и слова о нём
+/// могут ошибиться, пока его не закроют снова: о расхождении экран говорит тут
+/// же.
+fn carry_kept(books: Books<'_>, tax: &QuarterTax) -> bool {
+    let came = |tax: &QuarterTax| -> BTreeMap<IncomeKind, i64> {
+        tax.lines
+            .iter()
+            .filter_map(|line| Some((line.kind, line.deduction?.carry_in)))
+            .filter(|(_, carry)| *carry > 0)
+            .collect()
+    };
+    let Some(first) = returned_before(books, tax.quarter).filter(|_| !came(tax).is_empty()) else {
+        return false;
+    };
+    let earliest = earliest(books);
+    let mut start = chain_start(books, earliest, first);
+    let span = Span::new(books, chain_from(start.0), tax.quarter.last_day());
+    let mut quarter = first;
+    // `None` — ИП ещё не вернулся; вернуться он мог только в отмеченном году.
+    let mut old = None::<BTreeMap<IncomeKind, i64>>;
+    loop {
+        let passed = chain(books, &span, start, quarter);
+        let now = came(&passed);
+        let back = passed
+            .joined
+            .is_some_and(|joined| joined.from >= quarter.first_day());
+        old = match old {
+            None if quarter.year() > first.year() => return false,
+            None => back.then_some(now),
+            Some(_) if back || passed.regime != Regime::Turnover => return false,
+            Some(_)
+                if books
+                    .openings
+                    .iter()
+                    .any(|opening| !opening.is_deleted() && opening.quarter() == quarter) =>
+            {
+                Some(now)
+            }
+            Some(mut old) => {
+                old.retain(|kind, left| {
+                    *left = now.get(kind).map_or(0, |carry| *carry.min(left));
+                    *left > 0
+                });
+                Some(old)
+            }
+        };
+        let Some(next) = quarter.next().filter(|next| *next <= tax.quarter) else {
+            return old.is_some_and(|old| !old.is_empty());
+        };
+        start = match chain_start(books, earliest, next) {
+            start if start.0 == next => start,
+            _ => (next, passed.carry_out(), &[]),
+        };
+        quarter = next;
+    }
 }
 
 /// Режим года `year` к его концу — для годовых платежей (`tax::annual`):
@@ -1859,6 +1953,7 @@ fn compute(
                 carry_dropped: None,
                 carry_cut: None,
                 carry_after_micro: None,
+                carry_kept: false,
             };
         }
     };
@@ -2246,6 +2341,7 @@ fn compute(
         carry_dropped: None,
         carry_cut: None,
         carry_after_micro: None,
+        carry_kept: false,
     }
 }
 
@@ -2338,6 +2434,7 @@ fn micro_quarter(
         carry_dropped: None,
         carry_cut: None,
         carry_after_micro: None,
+        carry_kept: false,
     }
 }
 

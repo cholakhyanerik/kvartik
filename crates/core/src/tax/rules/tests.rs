@@ -62,6 +62,7 @@ fn file(exclusions: &[Value], pensions: &[Value]) -> String {
         "micro_threshold": [],
         "micro_exclusions": [],
         "micro_doubts": [],
+        "regime_bans": [],
         "micro_application": [],
         "micro_report": [],
         "profit_return": [],
@@ -934,7 +935,7 @@ fn version_parse_is_strict() {
 
 /// Отпечаток значений текущей версии правил: её запись и FNV-1a значений
 /// файла ([`values`]).
-const PINNED: (&str, u64) = ("2027.1", 0x5971_c29b_2062_ad38);
+const PINNED: (&str, u64) = ("2027.2", 0x3b37_ed0e_9e9a_ca28);
 
 /// Значения файла правил одной строкой: всё, кроме версии и источников, —
 /// JSON с ключами по алфавиту. Источник — когда сверили и где лежит
@@ -1049,7 +1050,7 @@ fn values_see_rules_not_sources() {
     assert_eq!(print(&base), print(&spaced), "пробелы — не новое правило");
     let reordered = format!(
         r#"{{"days_off": [], "deadline_shift": [], "funded_pension": [{}], "health_insurance": [], "high_tech": [],
-            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "payroll_tax": [], "payroll_social": [], "minimum_wage": [], "payroll_stamp": [], "payroll_health": [], "payroll_form": [], "profit_tax": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
+            "holidays": [], "income_declaration": [], "micro_application": [], "micro_doubts": [], "micro_exclusions": [], "micro_report": [], "micro_threshold": [], "profit_return": [], "payroll_tax": [], "payroll_social": [], "minimum_wage": [], "payroll_stamp": [], "payroll_health": [], "payroll_form": [], "profit_tax": [], "regime_bans": [], "settlement_due": [], "social_payment": [], "stamp_duty": [], "turnover_application": [],
             "turnover_carry": [], "turnover_due": [], "turnover_exclusions": [{}], "turnover_expenses": [], "turnover_form": [], "turnover_place": [], "turnover_rates": [],
             "turnover_threshold": [], "rate_day": [], "version": "2026.1"}}"#,
         pension("2014-01-01", None),

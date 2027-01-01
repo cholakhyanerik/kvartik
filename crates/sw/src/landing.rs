@@ -3515,6 +3515,17 @@ fn tax_rates(lang: Lang, all: &rules::Rules, day: Date) -> String {
             tax_source(lang, &threshold.source)
         ));
     }
+    // Чем ещё кончается режим: актом ՊԵԿ (KV-188) — словами окна и с источником.
+    if let Some(ban) = rules::on(all.regime_bans(), day) {
+        out.push_str(&format!(
+            "        <p>{}<br />\n{}        </p>\n",
+            escape(&fill(
+                t(lang, Key::RegimeBans),
+                &[&i18n::date(lang, ban.from)]
+            )),
+            tax_source(lang, &ban.source)
+        ));
+    }
     out
 }
 
@@ -7449,6 +7460,67 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "услуги микропредпринимателей: {wrong:#?}");
+    }
+
+    /// Страница о налоге говорит, что с 2027 года акт ՊԵԿ о некоторых
+    /// нарушениях закрывает оба режима (KV-188; решение человека 2027-01-01 —
+    /// одной фразой): сразу под порогом, который тоже кончает режим, со ссылками
+    /// на четыре статьи НК и на ՀՕ-545-Ն, ст. 19, ч. 9; страница дня до
+    /// правила — молчит.
+    #[test]
+    fn the_tax_page_says_what_acts_close_both_regimes() {
+        let all = rules::armenia();
+        let (last, first) = (
+            Date::new(2026, 12, 31).expect("день"),
+            Date::new(2027, 1, 1).expect("день"),
+        );
+        let threshold = rules::on(all.turnover_threshold(), first).expect("порог есть");
+        let limit = Money::new(threshold.amount, Currency::Amd);
+        let mut wrong = Vec::new();
+        for lang in Lang::ALL {
+            let words = escape(&fill(t(lang, Key::RegimeBans), &[&i18n::date(lang, first)]));
+            let above = escape(&fill(
+                t(lang, Key::TaxPageThreshold),
+                &[&i18n::money(lang, limit)],
+            ));
+            let now = tax_rates(lang, all, first);
+            let Some(said) = piece(&now, &format!("<p>{words}<br />"), "</p>") else {
+                wrong.push(format!("{lang:?}: слов о запрете нет"));
+                continue;
+            };
+            for law in [
+                "https://www.arlis.am/hy/acts/236071",
+                "հոդված 254, մաս 3, կետեր 9–12; հոդված 255, մաս 1, կետ 6; հոդված 267, մաս 5, կետեր 13–16; հոդված 268, մաս 1, կետ 6",
+                "https://www.arlis.am/hy/acts/235961",
+                "հոդված 19, մաս 9",
+            ] {
+                if !said.contains(law) {
+                    wrong.push(format!("{lang:?}: нет источника «{law}»"));
+                }
+            }
+            let next = now
+                .split_once(&format!("<p>{above}<br />"))
+                .and_then(|(_, rest)| rest.split_once("</p>"))
+                .map(|(_, rest)| rest.trim_start());
+            if !next.is_some_and(|next| next.starts_with(said)) {
+                wrong.push(format!("{lang:?}: слова не под порогом"));
+            }
+            // Начало слов — до дня правила: днём они и отличались бы.
+            let (start, _) = t(lang, Key::RegimeBans)
+                .split_once("{}")
+                .expect("день в словах есть");
+            let before = tax_rates(lang, all, last);
+            if before.is_empty() || before.contains(&escape(start)) {
+                wrong.push(format!("{lang:?}: слова раньше своего дня"));
+            }
+            if !now.contains(&escape(start)) {
+                wrong.push(format!("{lang:?}: начала слов на странице нет"));
+            }
+            if tax_sample(lang).matches(said).count() != 1 {
+                wrong.push(format!("{lang:?}: на странице слова не один раз"));
+            }
+        }
+        assert!(wrong.is_empty(), "запреты обоих режимов: {wrong:#?}");
     }
 
     /// Страница о налоге (задачи 118 и 126) — на своём языке, по адресу

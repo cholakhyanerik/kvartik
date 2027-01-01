@@ -1285,6 +1285,45 @@ impl Rule for TurnoverDue {
     }
 }
 
+/// Запрет на оба режима — налог с оборота и микропредпринимательство — по акту
+/// ՊԵԿ о некоторых нарушениях (НК, ст. 254, ч. 3, п. 9–12 и ст. 267, ч. 5,
+/// п. 13–16: нарушения ст. 408, 410, 412, 415 и 416, у трёх из них —
+/// повторные). Актов программа не знает и по записи ничего не считает: окно и
+/// страница о налоге берут из неё день и источник своих слов
+/// (`Key::RegimeBans`; решение человека 2027-01-01, KV-188).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegimeBan {
+    pub from: Date,
+    /// Ключ обязателен, как у [`Exclusion::until`].
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<Date>,
+    pub source: Source,
+}
+
+impl Rule for RegimeBan {
+    fn period(&self) -> Period {
+        Period {
+            from: self.from,
+            until: self.until,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// Запрет один на всех: две записи — всегда об одном.
+    fn same_subject(&self, _: &Self) -> bool {
+        true
+    }
+
+    /// Значения у записи нет — применять нечего.
+    fn usable(&self) -> bool {
+        true
+    }
+}
+
 /// Срок заявления о налоге с оборота на год (`tax::deadlines`): день `due`
 /// того же года, а у нового ИП и у того, кто остановил деятельность до
 /// этого дня, — через `after_days` дней после дня учёта или возобновления.
@@ -2196,6 +2235,8 @@ pub struct Rules {
     /// микропредпринимательство: закон называет их словами, а не кодами
     /// (задача 101). Режим они не кончают — окно предупреждает.
     micro_doubts: Vec<Exclusion>,
+    /// Акты ՊԵԿ, закрывающие оба режима (KV-188): только для слов.
+    regime_bans: Vec<RegimeBan>,
     micro_application: Vec<TurnoverApplication>,
     micro_report: Vec<MicroReport>,
     /// Годовой расчёт налога на прибыль — срок ՍՊԸ (задача 148).
@@ -2269,6 +2310,7 @@ impl Rules {
         check("micro_threshold", &rules.micro_threshold)?;
         check("micro_exclusions", &rules.micro_exclusions)?;
         check("micro_doubts", &rules.micro_doubts)?;
+        check("regime_bans", &rules.regime_bans)?;
         check("micro_application", &rules.micro_application)?;
         check("micro_report", &rules.micro_report)?;
         check("profit_return", &rules.profit_return)?;
@@ -2379,6 +2421,7 @@ impl Rules {
             micro_threshold,
             micro_exclusions,
             micro_doubts,
+            regime_bans,
             micro_application,
             micro_report,
             profit_return,
@@ -2414,6 +2457,7 @@ impl Rules {
         all.extend(of(micro_threshold));
         all.extend(of(micro_exclusions));
         all.extend(of(micro_doubts));
+        all.extend(of(regime_bans));
         all.extend(of(micro_application));
         all.extend(of(micro_report));
         all.extend(of(profit_return));
@@ -2494,6 +2538,12 @@ impl Rules {
     /// 2026-12-01), а прежние редакции п. 2 не сверялись.
     pub fn micro_doubts(&self) -> &[Exclusion] {
         &self.micro_doubts
+    }
+
+    /// Акт ՊԵԿ о некоторых нарушениях закрывает оба режима (с 2027-01-01,
+    /// KV-188): день и источник слов `Key::RegimeBans`.
+    pub fn regime_bans(&self) -> &[RegimeBan] {
+        &self.regime_bans
     }
 
     /// Срок заявления о микропредпринимательстве (задача 100): те же дни, что

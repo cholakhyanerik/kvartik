@@ -15,7 +15,7 @@ description: "Micro-entrepreneurship: years, applications, leaving for turnover 
 > What is released and must keep working (rule 4). A new feature of this area gets a line here, in English;
 > its history goes to CHANGELOG.md. «Выше» and «ниже» mean the neighbouring entries of `features/`.
 
-- **The rules of 2027** (KV-188, rules 2027.1; the law ՀՕ-545-Ն of 2026-12-22, arlis 235961 and 236071). Records of 2026 end on 2026-12-31, the
+- **The rules of 2027** (KV-188, rules 2027.2; the law ՀՕ-545-Ն of 2026-12-22, arlis 235961 and 236071). Records of 2026 end on 2026-12-31, the
   new ones start on 2027-01-01, and a sum takes the record of its own day:
   - the threshold is 50 million ֏ (`micro_threshold`; Tax Code, 267(3), 268(1)(2)). Last year's turnover is compared with the threshold of
     the year of the regime: 30 million in 2026 end the regime of 2026 and do not close 2027;
@@ -28,14 +28,27 @@ description: "Micro-entrepreneurship: years, applications, leaving for turnover 
     micro quarter before, too; new: it is dropped also when the person leaves micro in the first quarter of 2027 or later, and the words name the
     law (`QuarterTax::carry_cut`). Q1 after a micro year: the carry is still asked and a stated one still counts — whether the person went back
     within that year the app does not know until the day of the application is marked, and «not marked» is not «did not» (rule K1); the words say
-    which carry fits (`QuarterTax::carry_after_micro`). Who returned in 2026 keeps the numbers and the words of before: whether the new
-    sentence reaches them is the owner's question (`docs/tasks/188-rules-2027.md`, reading 1);
-  - the years in the profile name their own threshold when it differs from this year's (`turnover::micro_threshold`).
+    which carry fits (`QuarterTax::carry_after_micro`). Who returned in 2026 keeps the numbers of before: whether the new sentence reaches
+    them is a question to ՊԵԿ (`docs/letters/`, 2027-01-01; the owner's decision of that day: the sum stays, the app says so). A remainder of
+    before gets to the quarter of the return in two ways: with the chain, when micro is left in its first quarter, or stated by the person, who
+    has no other return to take it from. While it may be in the carry of a quarter from 2027, the tax screen and the numbers for the return say
+    `TaxCarryKept` (`QuarterTax::carry_kept`, counted after the sum and never changing it; on the tax screen the words stand as paragraphs of their own,
+    `.tax-main > p + p`); what a later stated carry consists of the app does
+    not know, so it may hold the remainder, and leaving turnover tax again ends it. The words need the day of the application, and it can be
+    marked only until its deadline (KV-182, a bug for the owner's decision);
+  - the years in the profile name their own threshold when it differs from this year's (`turnover::micro_threshold`);
+  - an act of ՊԵԿ on certain violations closes both regimes until the end of the fourth year after the year of the act (254(3)(9)–(12), 255(1)(6),
+    267(5)(13)–(16), 268(1)(6); only acts drawn up from 2027-01-01: ՀՕ-545-Ն, 19(9)). The app knows no acts and counts nothing by the record
+    `regime_bans`: it gives the day and the source of one sentence, `RegimeBans`, last under the years in the profile and under the threshold on
+    `/tax/` (the owner's decision 2027-01-01).
   Tests: `the_micro_threshold_is_fifty_million_from_2027`, `micro_services_are_not_deducted_from_2027`,
   `the_expense_rule_of_2027_differs_only_in_micro_services`, `micro_services_are_offered_from_the_day_of_the_rule`,
   `a_return_from_2027_ends_the_carry_by_law`, `a_carry_into_the_quarter_of_leaving_micro_ends_from_2027`,
-  `the_carry_after_a_micro_year_is_asked_with_the_law`, `numbers_of_2027_ask_to_mark_micro_services`, the case `trade-micro-services.json`, in the browser
-  `a_designer_marks_a_micro_service`.
+  `the_carry_after_a_micro_year_is_asked_with_the_law`, `numbers_of_2027_ask_to_mark_micro_services`,
+  `an_old_carry_kept_by_a_return_in_2026_is_named_from_2027`, `an_old_carry_stated_after_the_return_is_named_from_2027`,
+  `numbers_of_2027_speak_of_an_old_carry`,
+  `landing::the_tax_page_says_what_acts_close_both_regimes`, the case `trade-micro-services.json`, in the browser
+  `a_designer_marks_a_micro_service` and the hint of the years in the test of the profile form (`ui/tests/tax.rs`).
 
 - **Микропредпринимательство** (с 0.0.126, задача 100): год, на который
   подано заявление о нём, — отметкой в профиле (`ProfileData::micro`,

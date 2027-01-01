@@ -274,6 +274,40 @@ fn numbers_of_2027_ask_to_mark_micro_services() {
     assert!(wrong.is_empty(), "просьба у чисел: {wrong:#?}");
 }
 
+/// Числа 2027 года, в которых может быть вычет из расчётов до года
+/// микропредпринимательства (НК, ст. 258, ч. 7; KV-188), говорят о нём теми же
+/// словами, что экран налога: сумму переноса человек переписывает отсюда, а с
+/// главного экрана приходит мимо него. За 2026 год — нет, и у того, кто
+/// микропредпринимателем не был, — тоже. Суммы — в тесте
+/// `an_old_carry_kept_by_a_return_in_2026_is_named_from_2027`.
+#[test]
+fn numbers_of_2027_speak_of_an_old_carry() {
+    let plain = profile(&["90.01.0"]);
+    let mut back = plain.clone();
+    back.micro.insert(2026);
+    back.turnover_after_micro.insert(2026, day(2026, 3, 20));
+    let rows = [
+        income(day(2025, 10, 1), 1_200_000, None),
+        expense(day(2025, 10, 2), 34_750_000, None),
+        income(day(2026, 3, 10), 30_000_000, None),
+        income(day(2027, 1, 15), 5_000_000, None),
+    ];
+    let today = Some(day(2027, 4, 5));
+    let mut wrong = Vec::new();
+    for (name, data, q, expected) in [
+        ("вернулся, 2026", &back, quarter(2026, 1), false),
+        ("вернулся, 2027", &back, quarter(2027, 1), true),
+        ("не уходил, 2027", &plain, quarter(2027, 1), false),
+    ] {
+        let ready = ready(&tax(data, &rows, &[], q), None);
+        let said = ready.notes(today).contains(&Key::TaxCarryKept);
+        if said != expected || ready.numbers.total.tax == 0 {
+            wrong.push(format!("{name}: {said}, налог {}", ready.numbers.total.tax));
+        }
+    }
+    assert!(wrong.is_empty(), "прежний перенос в числах: {wrong:#?}");
+}
+
 /// Числа общепита за 2025 год говорят, что посчитаны без места деятельности:
 /// раздел 7 формы, а вне Еревана был бы раздел 8. За 2026 год раздел один.
 #[test]

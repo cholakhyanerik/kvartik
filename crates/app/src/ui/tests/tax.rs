@@ -1444,6 +1444,18 @@ async fn a_micro_year_is_marked_in_the_profile_and_shows_no_tax() {
     if !text(&host, "#profile .micro-years").contains(t(lang, Key::MicroRelatedShare)) {
         wrong.push("годы микропредпринимательства молчат о доле в фирме".to_owned());
     }
+    // Акт ՊԵԿ о некоторых нарушениях закрывает оба режима (запись
+    // `regime_bans`, KV-188): слова — последними, с днём записи, пока она
+    // действует; раньше неё годы молчат.
+    let bans = rules::on(rules::armenia().regime_bans(), today);
+    let last = text(&host, "#profile .micro-years > .hint:last-child");
+    let said = bans.map(|rule| fill(t(lang, Key::RegimeBans), &[&i18n::date(lang, rule.from)]));
+    if said.as_ref().is_some_and(|said| *said != last) {
+        wrong.push(format!("об актах ՊԵԿ: «{last}», а не {said:?}"));
+    }
+    if bans.is_none() != (year < 2027) {
+        wrong.push(format!("запись об актах ՊԵԿ в {year} году: {bans:?}"));
+    }
     // Порог показанного года, если он не тот, что у этого, назван (KV-188): в
     // 2027-м у 2026 года — прежние 24 млн. Правила есть с 2025 года.
     let years = text(&host, "#profile .micro-years");

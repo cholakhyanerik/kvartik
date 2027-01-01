@@ -88,7 +88,9 @@ description: "Search engines and AI answers: robots, sitemap, JSON-LD, IndexNow,
   еженедельной сверки законов. Под ним — оглавление по якорям разделов, которые есть
   (`#rates`, `#deadlines`, `#example`, `#currency` — навсегда). Ставки —
   таблицей `<table>`: строка налога, ставка, вычет с нижним пределом
-  и источник; на телефоне строки — карточками, разметка та же. У каждого
+  и источник; на телефоне строки — карточками, разметка та же. Under the threshold stands one sentence
+  on the acts of ՊԵԿ that close both regimes, with its sources (KV-188: `RegimeBans`, the record `regime_bans`; the test
+  `landing::the_tax_page_says_what_acts_close_both_regimes`). У каждого
   срока — источники его записей правил (`deadlines::sources`: у годовых
   платежей их три — налог на прибыль, соцплатёж и гербовый сбор), у
   переноса — строка под списком с источниками каждого переноса

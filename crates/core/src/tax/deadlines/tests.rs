@@ -49,6 +49,7 @@ fn shift_rules() -> Rules {
         "micro_threshold": [],
         "micro_exclusions": [],
         "micro_doubts": [],
+        "regime_bans": [],
         "micro_application": [],
         "micro_report": [],
         "profit_return": [],

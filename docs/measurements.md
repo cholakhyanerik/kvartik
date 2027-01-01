@@ -2470,3 +2470,14 @@ wasm — +0,06 с установки service worker. У 0.0.174 — 2,94 с и 2
   2.70), the branch 2.76, 2.68, 2.69, 2.68, 2.71 (median 2.69); run 2 (the branch first) — the branch 2.70, 2.72, 2.67, 2.71, 2.68 (median 2.70), 0.0.312 2.76, 2.69, 2.71,
   2.70, 2.71 (median 2.71); run 3 (0.0.312 first) — 0.0.312 2.69, 2.67, 2.69, 2.71, 2.71 (median 2.69), the branch 2.76, 2.69, 2.71, 2.70, 2.69 (median 2.70). The
   difference is within the spread, all medians are below 2.85.
+- **KV-188, 2027-01-01, later — the computer was formatted that day, and the two sentences of the owner's decisions (the branch `kv-188`, not released).** The same Chrome
+  159.0.8154.113, Rust 1.101.0 and programs, installed again. First the baseline, before any edit, 18:07–18:09; the main wasm as a brotli 11 copy is 206,286 B for 0.0.312 and
+  205,727 B for the branch; all rounds of the working screen on the phone profile, scenario `measure`, s: run 1 (0.0.312 first) — 0.0.312 2.76, 2.73, 2.70, 2.71, 2.78 (median
+  2.73), the branch 2.85, 2.75, 2.73, 2.71, 2.72 (median 2.73); run 2 (the branch first) — the branch 2.75, 2.72, 2.74, 2.71, 2.72 (median 2.72), 0.0.312 2.79, 2.74, 2.71,
+  2.73, 2.73 (median 2.73); run 3 (0.0.312 first) — 0.0.312 2.70, 2.70, 2.73, 2.72, 2.73 (median 2.72), the branch 2.77, 2.72, 2.83, 2.75, 2.72 (median 2.75). Before the
+  formatting both were 2.69–2.71; the numbers below are compared with these. With the two sentences, one record of the rules and the gap between the words of the tax screen the
+  main wasm is 205,858 B, 34 wasm files, the styles of the first paint are the same 28,875 B; 19:41–19:43, nothing of ours runs beside: run 1 (0.0.312 first) — 0.0.312 2.72,
+  2.69, 2.72, 2.69, 2.68 (median 2.69), the branch 2.76, 2.70, 2.68, 2.68, 2.69 (median 2.69); run 2 (the branch first) — the branch 2.69, 2.68, 2.70, 2.72, 2.69 (median 2.69),
+  0.0.312 2.77, 2.71, 2.70, 2.72, 2.70 (median 2.71); run 3 (0.0.312 first) — 0.0.312 2.69, 2.69, 2.72, 2.71, 2.69 (median 2.69), the branch 2.77, 2.70, 2.69, 2.68, 2.70
+  (median 2.70). The same files of 0.0.312 are back at 2.69–2.71, so the formatting has added nothing that lasts. The difference between the two builds is within the spread,
+  all medians are below 2.85.

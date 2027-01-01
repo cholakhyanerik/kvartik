@@ -5,6 +5,7 @@
 //! и бухгалтеров — в `crates/core/tests/cases/`.
 
 use super::*;
+use crate::i18n::{Lang, t};
 use crate::model::ledger::OperationData;
 use crate::model::money::{Currency, ExchangeRate, Money, RateSource};
 use crate::model::profile::Related;
@@ -4160,6 +4161,288 @@ fn the_carry_after_a_micro_year_is_asked_with_the_law() {
         }
     }
     assert!(wrong.is_empty(), "перенос после микро: {wrong:#?}");
+}
+
+/// Вернулся на налог с оборота ещё в 2026 году, в первом же квартале: целого
+/// квартала микропредпринимательства не было, и остаток вычета из расчётов до
+/// того года идёт дальше, в 2027-й. Кончает ли его закон 2027 года, он прямо не
+/// говорит (НК, ст. 258, ч. 7; ՀՕ-545-Ն, ст. 12, п. 2, — без переходного
+/// правила; вопрос ՊԵԿ — `docs/letters/`): суммы прежние, а кварталы 2027 года
+/// говорят о нём (`carry_kept`), пока остаток мог до них дойти, — и без снимков,
+/// и от снимков закрытых кварталов, и от указанного переноса (решение человека
+/// 2027-01-01, KV-188).
+///
+/// IV квартал 2025: 1 200 000 ֏ × 10 % = 120 000, расход 34 750 000 × 6 % =
+/// 2 085 000, предел 4,5 % = 54 000 — перенос 2 085 000 − 66 000 = 2 019 000.
+/// I квартал 2026: 30 000 000 ֏ 10 марта — больше 24 млн, заявление 20 марта:
+/// 3 000 000, предел 1 350 000, перенос 2 019 000 − 1 650 000 = 369 000, и до
+/// конца года он тот же. 2027 год: I — 5 000 000 ֏: предел 225 000, перенос
+/// 369 000 − 275 000 = 94 000; II — 1 000 000: предел 45 000, перенос 39 000;
+/// III — 1 000 000: 100 000 − 39 000 = 61 000, переноса нет; IV — 100 000.
+///
+/// Остаток кончился ещё в 2026-м — слов нет, хотя новый перенос есть: II квартал
+/// 10 000 000 ֏ — 1 000 000 − 369 000 = 631 000, больше предела 450 000; расход
+/// 1 000 000 в IV — перенос 60 000, и I квартал 2027 — 500 000 − 60 000.
+///
+/// Перенос на I квартал 2026 года программе неизвестен, а человек указал его
+/// позже, с IV квартала, — 369 000 из поданного расчёта: неизвестный — не ноль
+/// (rule K1), и прежний остаток в указанном может быть. Не указал — в переносе
+/// 2027 года только то, что посчитала программа, а о неизвестном говорят свои
+/// слова (`carry_unknown`): расход 1 000 000 в декабре — 60 000, I квартал 2027 —
+/// 500 000 − 60 000.
+#[test]
+fn an_old_carry_kept_by_a_return_in_2026_is_named_from_2027() {
+    let profile = joined_profile(&["90.01.0"], Some(day(2026, 3, 20)));
+    let before = [
+        income(day(2025, 10, 1), 1_200_000, None),
+        ordinary(day(2025, 10, 2), 34_750_000),
+    ];
+    let after = [
+        income(day(2026, 3, 10), 30_000_000, None),
+        income(day(2027, 1, 15), 5_000_000, None),
+        income(day(2027, 4, 15), 1_000_000, None),
+        income(day(2027, 7, 15), 1_000_000, None),
+        income(day(2027, 10, 15), 1_000_000, None),
+    ];
+    let whole: Vec<Operation> = before.iter().chain(&after).cloned().collect();
+    let expected = [
+        ((2026, 1), 1_350_000, false),
+        ((2026, 4), 0, false),
+        ((2027, 1), 225_000, true),
+        ((2027, 2), 45_000, true),
+        ((2027, 3), 61_000, true),
+        ((2027, 4), 100_000, false),
+    ];
+    let mut closings = Vec::new();
+    for (index, q) in [(2026, 1), (2026, 2), (2026, 3), (2026, 4), (2027, 1)]
+        .into_iter()
+        .enumerate()
+    {
+        let closing = closed(
+            &profile,
+            &whole,
+            &closings,
+            quarter(q.0, q.1),
+            1_770_000_000_000 + index as i64,
+        );
+        closings.push(closing);
+    }
+    let stated = carried(quarter(2026, 1), 2_019_000);
+    let mut wrong = Vec::new();
+    for (q, tax_due, kept) in expected {
+        let q = quarter(q.0, q.1);
+        for (name, got) in [
+            ("без снимков", tax(Some(&profile), &whole, &[], q)),
+            ("со снимками", tax(Some(&profile), &whole, &closings, q)),
+            ("указан", tax_from(&profile, &after, &[], &stated, q)),
+        ] {
+            if (got.tax, got.carry_kept) != (tax_due, kept) {
+                wrong.push(format!("{name}, {q:?}: {}, {}", got.tax, got.carry_kept));
+            }
+        }
+    }
+    let later = carried(quarter(2026, 4), 369_000);
+    for (q, tax_due, kept) in &expected[1..] {
+        let got = tax_from(&profile, &after, &[], &later, quarter(q.0, q.1));
+        if (got.tax, got.carry_kept) != (*tax_due, *kept) {
+            wrong.push(format!("позже, {q:?}: {}, {}", got.tax, got.carry_kept));
+        }
+    }
+    let books = drift_books(&profile, &whole, &closings);
+    for (now, _) in closed_in(books, day(2030, 1, 2), ..) {
+        if now != super::quarter(books, now.quarter) {
+            wrong.push(format!("closed_in, {:?}: {}", now.quarter, now.carry_kept));
+        }
+    }
+    let mut used_up = whole.clone();
+    used_up.push(income(day(2026, 5, 15), 10_000_000, None));
+    used_up.push(ordinary(day(2026, 11, 2), 1_000_000));
+    let autumn = joined_profile(&["90.01.0"], Some(day(2026, 8, 20)));
+    let late: Vec<Operation> = before
+        .iter()
+        .cloned()
+        .chain([
+            income(day(2026, 8, 10), 30_000_000, None),
+            income(day(2027, 1, 15), 5_000_000, None),
+        ])
+        .collect();
+    let mut unknown = after.to_vec();
+    unknown.push(ordinary(day(2026, 12, 1), 1_000_000));
+    for (name, profile, books, tax_due) in [
+        ("остаток кончился в 2026-м", &profile, &used_up, 440_000),
+        ("вернулся после целых кварталов", &autumn, &late, 500_000),
+        ("неизвестен и не указан", &profile, &unknown, 440_000),
+    ] {
+        let got = tax(Some(profile), books, &[], quarter(2027, 1));
+        if (got.tax, got.carry_kept) != (tax_due, false) {
+            wrong.push(format!("{name}: {}, {}", got.tax, got.carry_kept));
+        }
+    }
+    assert!(wrong.is_empty(), "прежний перенос в 2027 году: {wrong:#?}");
+}
+
+/// Прежний остаток доходит до 2027 года и через целые кварталы
+/// микропредпринимательства — переносом, который человек указал сам: перенос на
+/// квартал возвращения программа спрашивает, а взять его человеку неоткуда, кроме
+/// расчёта, поданного до того года (ревью KV-188). Что внутри указанного,
+/// программа не знает, поэтому о нём говорит (`carry_kept`), — где бы между
+/// возвращением и этим кварталом он ни стоял.
+///
+/// Вернулся 20 ноября 2026 года: 25 000 000 ֏ × 10 % = 2 500 000, предел 4,5 % =
+/// 1 125 000, указано 2 019 000 — дальше 2 019 000 − 1 375 000 = 644 000.
+/// I квартал 2027: 5 000 000 — предел 225 000, дальше 644 000 − 275 000 =
+/// 369 000; II: 1 000 000 — 45 000. Вернулся в I квартале с одним доходом IT, у
+/// которого вычета нет, а квартал закрыт: о переносе программа спросила во II —
+/// 1 000 000 × 10 %, предел 45 000, дальше 2 019 000 − 55 000 = 1 964 000.
+///
+/// Указано, что переноса не было, — говорить не о чем. И не о чем, если после
+/// возвращения ИП снова был микропредпринимателем: вернулся он тогда уже по
+/// закону 2027 года, и прежний перенос кончился, а указанный позже — из
+/// расчётов после возвращения, 12 000 — 500 000 − 12 000 и 100 000 − 12 000.
+#[test]
+fn an_old_carry_stated_after_the_return_is_named_from_2027() {
+    let autumn = joined_profile(&["90.01.0"], Some(day(2026, 12, 7)));
+    let autumn_books = [
+        income(day(2026, 11, 20), 25_000_000, None),
+        income(day(2027, 1, 15), 5_000_000, None),
+        income(day(2027, 4, 15), 1_000_000, None),
+    ];
+    let it = joined_profile(&["62.01.0", "90.01.0"], Some(day(2026, 3, 20)));
+    let it_books = [
+        income(day(2026, 3, 10), 30_000_000, Some("62.01.0")),
+        income(day(2026, 5, 15), 1_000_000, Some("90.01.0")),
+        income(day(2027, 1, 15), 5_000_000, Some("90.01.0")),
+    ];
+    let it_closed = [closed(
+        &it,
+        &it_books,
+        &[],
+        quarter(2026, 1),
+        1_770_000_000_000,
+    )];
+    let mut twice = micro(&["90.01.0"], &[2026, 2027]);
+    twice.turnover_after_micro.insert(2026, day(2026, 3, 20));
+    let whole_year = twice.clone();
+    let whole_books = [
+        income(day(2026, 3, 10), 30_000_000, None),
+        income(day(2027, 5, 1), 1_000_000, None),
+        income(day(2028, 1, 15), 1_000_000, None),
+    ];
+    twice.turnover_after_micro.insert(2027, day(2027, 2, 20));
+    let twice_books = [
+        income(day(2026, 3, 10), 30_000_000, None),
+        income(day(2027, 2, 10), 60_000_000, None),
+        income(day(2027, 4, 15), 5_000_000, None),
+    ];
+    let fourth = carried(quarter(2026, 4), 2_019_000);
+    let second = carried(quarter(2026, 2), 2_019_000);
+    let mut wrong = Vec::new();
+    for (name, profile, books, closings, opening, q, tax_due, kept) in [
+        (
+            "осень, IV",
+            &autumn,
+            &autumn_books,
+            &[][..],
+            &fourth,
+            (2026, 4),
+            1_125_000,
+            false,
+        ),
+        (
+            "осень, I",
+            &autumn,
+            &autumn_books,
+            &[],
+            &fourth,
+            (2027, 1),
+            225_000,
+            true,
+        ),
+        (
+            "осень, II",
+            &autumn,
+            &autumn_books,
+            &[],
+            &fourth,
+            (2027, 2),
+            45_000,
+            true,
+        ),
+        (
+            "осень, не было",
+            &autumn,
+            &autumn_books,
+            &[],
+            &carried(quarter(2026, 4), 0),
+            (2027, 1),
+            500_000,
+            false,
+        ),
+        (
+            "после IT, II",
+            &it,
+            &it_books,
+            &it_closed,
+            &second,
+            (2026, 2),
+            45_000,
+            false,
+        ),
+        (
+            "после IT, I",
+            &it,
+            &it_books,
+            &it_closed,
+            &second,
+            (2027, 1),
+            225_000,
+            true,
+        ),
+        (
+            "вернулся и в 2027-м",
+            &twice,
+            &twice_books,
+            &[],
+            &carried(quarter(2027, 2), 12_000),
+            (2027, 2),
+            488_000,
+            false,
+        ),
+        (
+            "микро весь 2027-й",
+            &whole_year,
+            &whole_books,
+            &[],
+            &carried(quarter(2028, 1), 12_000),
+            (2028, 1),
+            88_000,
+            false,
+        ),
+    ] {
+        let got = tax_from(profile, books, closings, opening, quarter(q.0, q.1));
+        if (got.tax, got.carry_kept) != (tax_due, kept) {
+            wrong.push(format!("{name}: {}, {}", got.tax, got.carry_kept));
+        }
+    }
+    assert!(wrong.is_empty(), "указанный прежний перенос: {wrong:#?}");
+}
+
+/// Слова о прежнем переносе называют год правила сами, без подстановки
+/// (`Key::TaxCarryKept`: они одни на экран налога и на числа для расчёта), — тот
+/// же, что у записи `turnover_carry`, с которой перенос кончается с возвращением.
+#[test]
+fn the_old_carry_words_name_the_year_of_the_rule() {
+    let years: Vec<String> = rules::armenia()
+        .turnover_carry()
+        .iter()
+        .filter(|rule| rule.ends_on_return)
+        .map(|rule| rule.from.year().to_string())
+        .collect();
+    assert_eq!(years.len(), 1, "записей о конце переноса: {years:?}");
+    for lang in Lang::ALL {
+        let words = t(lang, Key::TaxCarryKept);
+        assert!(words.contains(&years[0]), "{lang:?}: «{words}»");
+    }
 }
 
 /// Квартал перехода на налог с оборота несёт пропуски периода

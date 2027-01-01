@@ -32,11 +32,17 @@ KV-188, the rules of 2027, in the branch `kv-188` on top of 0.0.312; the number 
   calculator. The year 2026 keeps 24 million.
 - A deduction carried forward before a year on micro-entrepreneurship ends by law for those who return to turnover tax from 2027: the tax screen
   names the article instead of «check with your accountant», and where a carry is asked for after such a year it says which one fits.
+- Who returned to turnover tax in 2026 may still have such a carry in the quarters of 2027, and the law does not say outright whether it ends:
+  the tax screen and the numbers for the return now say so and advise to check with an accountant. The sum is counted as before.
+- The tax page of the site and the years of micro-entrepreneurship in the profile say in one sentence that an act of ՊԵԿ on certain violations
+  closes both regimes until the end of the fourth year after the year of the act; only acts drawn up from 1 January 2027 count.
+- The words under the cards of the tax screen stand as separate paragraphs: they ran on as one wall of text.
 - The guides on filing, paying and the settlement document, the tax page and every rule in force stand on the editions of the laws of 2027.
 
 The data format is 37: an expense may have the kind `micro_services`. Earlier versions will not open a backup of this one and will say why;
-earlier backups open as before. The rules are 2027.1: the micro threshold, the expenses without a deduction and the end of a carry change from
-2027-01-01 (Tax Code, art. 258, 267 and 268; law ՀՕ-545-Ն of 2026-12-22); no rule of a day before it changed.
+earlier backups open as before. The rules are 2027.2: the micro threshold, the expenses without a deduction and the end of a carry change from
+2027-01-01 (Tax Code, art. 258, 267 and 268; law ՀՕ-545-Ն of 2026-12-22), the acts that close both regimes are a record with no value, only for the
+words (art. 254, 255, 267 and 268); no rule of a day before it changed. Rules 2027.1 lived only in the branch and were never released.
 
 ## 0.0.312 — 2026-12-29
 

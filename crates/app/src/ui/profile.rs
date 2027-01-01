@@ -2174,6 +2174,9 @@ fn MicroYears(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl I
         .and_then(|today| Date::new(today.year(), 1, 1))
         .and_then(|start| rules::on(rules::armenia().micro_threshold(), start))
         .map(|rule| rule.amount);
+    let bans = today
+        .and_then(|today| rules::on(rules::armenia().regime_bans(), today))
+        .map(|rule| rule.from);
     let all_years = years.clone();
     view! {
         <fieldset class="group micro-years">
@@ -2229,6 +2232,14 @@ fn MicroYears(lang: ReadSignal<Lang>, form: Form, today: Option<Date>) -> impl I
             // спрашивает, решение человека 2026-12-05.
             {move || (!form.is_company()).then(|| view! {
                 <p class="hint">{tr(lang, Key::MicroRelatedShare)}</p>
+            })}
+            // Акт ՊԵԿ о некоторых нарушениях закрывает оба режима (KV-188):
+            // актов программа не знает и говорит только словами, с днём записи.
+            {bans.map(|from| view! {
+                <p class="hint">{move || {
+                    let lang = lang.get();
+                    fill(t(lang, Key::RegimeBans), &[&i18n::date(lang, from)])
+                }}</p>
             })}
         </fieldset>
     }

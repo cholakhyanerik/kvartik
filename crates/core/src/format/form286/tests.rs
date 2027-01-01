@@ -387,6 +387,7 @@ fn an_unknown_carry_is_the_screen_s_number() {
         ready.origin,
         report::Origin::Calculated {
             carry_unknown: Some(q),
+            carry_kept: false,
             place_unknown: false,
             micro_services_unmarked: false,
         }
@@ -1071,6 +1072,7 @@ fn a_later_quarter_names_the_return_before_the_chain() {
         ready.origin,
         report::Origin::Calculated {
             carry_unknown: Some(quarter(2026, 3)),
+            carry_kept: false,
             place_unknown: false,
             micro_services_unmarked: false,
         }

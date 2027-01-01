@@ -397,11 +397,15 @@ pub enum Origin {
     /// перенос из расчётов до программы ей неизвестен
     /// (`QuarterTax::carry_unknown`), и x.7 может быть больше; `place_unknown`
     /// — строка посчитана без места деятельности (`QuarterTax::place_unknown`);
+    /// `carry_kept` — в x.7 может быть остаток вычета из расчётов до года
+    /// микропредпринимательства, о котором закон 2027 года прямо не говорит
+    /// (`QuarterTax::carry_kept`);
     /// `micro_services_unmarked` — среди расходов могут быть неотмеченные услуги
     /// микропредпринимателей (`QuarterTax::micro_services_unmarked`), и налог
     /// тогда занижен.
     Calculated {
         carry_unknown: Option<Quarter>,
+        carry_kept: bool,
         place_unknown: bool,
         micro_services_unmarked: bool,
     },
@@ -451,7 +455,8 @@ impl Ready {
 
     /// Что сказать о числах словами — на экране и в тексте: квартал закрыт,
     /// его данные изменились после закрытия, квартал ещё идёт на день
-    /// `today`, перенос до программы неизвестен, места деятельности нет.
+    /// `today`, перенос до программы неизвестен, в переносе может быть остаток
+    /// из расчётов до года микропредпринимательства, места деятельности нет.
     pub fn notes(&self, today: Option<Date>) -> Vec<Key> {
         match self.origin {
             Origin::Closed { changed } => {
@@ -463,6 +468,7 @@ impl Ready {
             }
             Origin::Calculated {
                 carry_unknown,
+                carry_kept,
                 place_unknown,
                 micro_services_unmarked,
             } => {
@@ -472,6 +478,9 @@ impl Ready {
                 }
                 if let Some(start) = carry_unknown {
                     notes.push(carry_unknown_words(start));
+                }
+                if carry_kept {
+                    notes.push(Key::TaxCarryKept);
                 }
                 if place_unknown {
                     notes.push(Key::TaxCateringPlace);
@@ -528,6 +537,7 @@ pub fn report(tax: &QuarterTax, closing: Option<&Closing>) -> Result<Ready, Miss
                 numbers,
                 origin: Origin::Calculated {
                     carry_unknown: tax.carry_unknown,
+                    carry_kept: tax.carry_kept,
                     micro_services_unmarked: tax.micro_services_unmarked().is_some(),
                     place_unknown: tax.place_unknown(),
                 },

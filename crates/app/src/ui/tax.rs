@@ -2738,6 +2738,9 @@ enum Hint {
     /// Какой перенос годится после года микропредпринимательства
     /// (`QuarterTax::carry_after_micro`): год и день правила.
     CarryOnlyAfterMicro(u16, Date),
+    /// В переносе может быть остаток из расчётов до года
+    /// микропредпринимательства (`QuarterTax::carry_kept`).
+    CarryKept,
     /// Налог с оборота после ухода с микропредпринимательства по заявлению
     /// (`QuarterTax::joined`, задача 139): с какого дня и по какому прочтению.
     Joined {
@@ -2778,6 +2781,7 @@ impl Hint {
                 t(lang, Key::TaxCarryCutByMicro),
                 &[&year.to_string(), &i18n::date(lang, *from)],
             ),
+            Self::CarryKept => t(lang, Key::TaxCarryKept).to_owned(),
             Self::Joined { from, applied } => fill(
                 t(lang, Key::TaxJoined),
                 &[&i18n::date(lang, *from), &i18n::date(lang, *applied)],
@@ -2877,6 +2881,9 @@ fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
             None => Hint::CarryThroughMicro(year),
         });
     }
+    if tax.carry_kept {
+        hints.push(Hint::CarryKept);
+    }
     let refused = tax.refused;
     if refused.no_document > 0 {
         hints.push(Hint::NoDocument(refused.no_document));
@@ -2923,6 +2930,10 @@ fn hints(tax: &QuarterTax, near: bool) -> Vec<Hint> {
 
 #[cfg(test)]
 mod tests {
+    use kvartik_core::model::activity::ActivityCode;
+    use kvartik_core::model::ledger::{Flow, Nature, Operation, OperationData, Proof};
+    use kvartik_core::model::text::Line;
+
     use super::*;
 
     /// Срок квартала на карточке главного (задача 141): день уже в подписи
@@ -3019,6 +3030,7 @@ mod tests {
                     Hint::CarryThroughMicro(2026),
                     fill(t(lang, Key::TaxCarryThroughMicro), &["2026"]),
                 ),
+                (Hint::CarryKept, t(lang, Key::TaxCarryKept).to_owned()),
                 (
                     Hint::MicroServices(3),
                     fill(t(lang, Key::TaxRefusedMicroServices), &["3"]),
@@ -3038,6 +3050,75 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "слова правил 2027 года: {wrong:#?}");
+    }
+
+    /// Вычет из расчётов до 2026 года — года микропредпринимательства, с которого
+    /// ИП ушёл в I квартале, — дошёл до I квартала 2027-го: сумма прежняя, а
+    /// подсказка о нём говорит (`QuarterTax::carry_kept`, KV-188; решение человека
+    /// 2027-01-01). Кварталу 2026 года, где правила ещё нет, — не говорит. Числа — в тесте ядра
+    /// `an_old_carry_kept_by_a_return_in_2026_is_named_from_2027`: I квартал
+    /// 2027-го — 225 000 ֏.
+    #[test]
+    fn an_old_carry_that_reached_2027_is_said() {
+        let day = |year, month, day| Date::new(year, month, day).expect("день в календаре");
+        let record = |flow, date, drams| {
+            let expense = flow == Flow::Expense;
+            Operation::create(
+                OperationData {
+                    flow,
+                    date,
+                    paid: None,
+                    amount: Money::new(drams, Currency::Amd),
+                    rate: None,
+                    text: Line::new("Дизайн сайта").expect("текст"),
+                    client: None,
+                    supplier: Line::default(),
+                    proof: expense.then_some(Proof::SettlementInvoice),
+                    nature: expense.then_some(Nature::Ordinary),
+                    cost: None,
+                    activity: None,
+                    income_kind: None,
+                    attachments: Vec::new(),
+                },
+                Timestamp::from_unix_millis(1_798_761_600_000),
+            )
+            .expect("годная запись")
+        };
+        let operations = [
+            record(Flow::Income, day(2025, 10, 1), 1_200_000),
+            record(Flow::Expense, day(2025, 10, 2), 34_750_000),
+            record(Flow::Income, day(2026, 3, 10), 30_000_000),
+            record(Flow::Income, day(2027, 1, 15), 5_000_000),
+        ];
+        let mut profile = ProfileData {
+            activities: vec![ActivityCode::parse("90.01.0").expect("код")],
+            ..ProfileData::default()
+        };
+        profile.micro.insert(2026);
+        profile.turnover_after_micro.insert(2026, day(2026, 3, 20));
+        let books = Books {
+            documents: &[],
+            operations: &operations,
+            profile: Some(&profile),
+            closings: &[],
+            openings: &[],
+            paid: &[],
+            employees: &[],
+            salaries: &[],
+            payroll_unreadable: 0,
+            unreadable: 0,
+        };
+        let mut wrong = Vec::new();
+        for (year, number, tax_due, said) in [(2026, 1, 1_350_000, false), (2027, 1, 225_000, true)]
+        {
+            let quarter = Quarter::new(year, number).expect("квартал есть");
+            let tax = turnover::quarter(books, quarter);
+            let hints = hints(&tax, false);
+            if tax.tax != tax_due || hints.contains(&Hint::CarryKept) != said {
+                wrong.push(format!("{quarter:?}: {}, {hints:?}", tax.tax));
+            }
+        }
+        assert!(wrong.is_empty(), "прежний перенос на экране: {wrong:#?}");
     }
 
     /// Доля порога (полный прогон 2026-11-10, п. 20): у оборота меньше процента
