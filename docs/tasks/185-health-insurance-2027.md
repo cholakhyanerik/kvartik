@@ -3,6 +3,32 @@
 > Notes of the card KV-185 ([TASKS.md](../../TASKS.md)): the law, its readings, the words «было → стало», the places and the tests.
 > New notes go on top, in English, with a date.
 
+**2027-01-01, later: the words about the news of ՊԵԿ, for the release day of 0.0.311** (the owner's decision of the same day; KV-90 puts them in, the branch `0.0.311` is not
+touched before). A new key, `GuideHealthSrcNews`: a paragraph of its own right under `GuideHealthReading`, so on `/health-insurance/` and under the table of `/deadlines/`.
+
+- ru: «ՊԵԿ в новости от 29.12.2026 (src.am/am/getNews/1939) пишет: с 01.01.2027 взнос платят ИП, у которых был доход в 2026 году, — до 20-го числа каждого месяца после того, в
+  котором они стали плательщиками. По этому правилу первый раз — до 20.02.2027. Но это новость, а письменного ответа на свой запрос автор программы ещё ждёт. Пока ответа нет, безопаснее
+  заплатить до 20.01.2027.»
+- hy: «ՊԵԿ-ը 29.12.2026-ի նորության մեջ (src.am/am/getNews/1939) գրում է. 01.01.2027-ից ապահովագրավճար վճարում են 2026 թվականին եկամուտ ունեցած ԱՁ-ները՝ մինչև վճարողի կարգավիճակ
+  ստանալու ամսվան հաջորդող յուրաքանչյուր ամսվա 20-ը։ Այս կանոնով առաջին անգամ՝ մինչև 20.02.2027։ Բայց սա ՊԵԿ-ի կայքի նորություն է, իսկ իր հարցման գրավոր պատասխանին ծրագրի հեղինակը
+  դեռ սպասում է։ Քանի դեռ պատասխանը չկա, ավելի ապահով է վճարել մինչև 20.01.2027։»
+- en: “In a news item of Dec 29, 2026 (src.am/am/getNews/1939), the SRC writes that from Jan 1, 2027, the premium is paid by IEs who had income in 2026, by the 20th of each month after the
+  month in which they became payers. By that rule, the first time is by Feb 20, 2027. But this is only a news item, and the program's author is still waiting for a written reply to their
+  request. Until the reply comes, it is safer to pay by Jan 20, 2027.”
+
+| What | How |
+|---|---|
+| parameters, in this order | the start of the record (`rule.starts`), the year of the income (`health_income_year`), the day of the month (`i18n::month_day`), the first day by 14(4) and the safe day (`deadlines::first_days`, as `GuideHealthReading` takes them) |
+| the code | `landing::health_reading` gives the second paragraph too; `src.am/am/getNews/1939` is a link to <https://www.src.am/am/getNews/1939> |
+| the tests | the two places that hold `GuideHealthReading` in `landing.rs` (the health guide and the table of deadlines) get the paragraph after it; a new one: the news is named with its day and both days of payment, in three languages |
+| what does not change | the app, the reminders and the calendar: they already name both days and advise the earlier one; `GuideHealthNoIncome` stands on the same page and says what the law says |
+
+- The news does **not** write «20.02.2027» itself: it gives the rule («…վճարողի կարգավիճակ ստանալու ամսվան հաջորդող յուրաքանչյուր ամսվա 20-ն»), and for a payer since 1 January that is 20 February.
+  So that day stands in a sentence of its own, «по этому правилу», and not among the words of ՊԵԿ.
+- «ԱՁ who had income in 2026» are the words of the news; the law speaks of those who **declared** it (45(1)(6) «բ»), and the news adds that the declared turnover is what counts.
+- The written answer comes first (Կ/64904-2026, by 2027-01-25) — these words are not put in: the answer takes their place (KV-185). It comes after the release — the paragraph goes away with it.
+- The release is after 2027-01-20 — the last sentence goes away, together with the first-premium advice of `GuideHealthAnswer`.
+
 **2027-01-01.** ՊԵԿ has registered the application of 2026-12-29: Կ/64904-2026, the answer by 2027-01-25.
 
 **ՊԵԿ has written about the same thing in its news of 2026-12-29** (<https://www.src.am/am/getNews/1939>, read on 2027-01-01). About an ИП:

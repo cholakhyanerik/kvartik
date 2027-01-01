@@ -4,6 +4,18 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-01, later: the letter to VCR is drafted** ([text](../letters/2027-01-01-vcr-chek-2027.ru.md)), the owner sends it. What was read for it:
+- **The data of the card slip** (annex 11, item 12(22), from 2027-04-01) are the minimal requisites of «Վճարային քարտի և էլեկտրոնային փողի անդորրագիր»: decision of the
+  Central Bank N 168-Ն of 2016-10-14, item 36(1), the column «Վճարում», in the edition in force since 2026-10-02 (<https://www.arlis.am/hy/acts/231569>). Mandatory for a
+  payment: number and date of the slip; the card, as far as the security rules allow; sum; currency; kind of operation; who served it (the bank and (or) the seller: name, address,
+  contacts); the device (its identifier and (or) address); the fee of the serving bank, if there is one; the customer's signature, with exceptions (14(5)). The code of the
+  authorisation is not mandatory. For a refund — also the number of the first slip;
+- **what we have of it:** `getOrderStatusExtended.do` gives the sum, the currency, the masked card and `terminalId` (the test of 2026-11-30, below); the number of the slip has not been
+  looked for in the answer. The server keeps none of it, and the API of VCR has no field for it (OpenAPI 1.0.0, 2027-01-01);
+- **a receipt without any of the data of item 12 is a violation of the one who applies the till** (annex 11, 15(3)), so it is ours, not of VCR;
+- **36 hours:** an electronic ՀԴՄ that has sent nothing to ՊԵԿ for 36 hours must stop working (annex 5, 5(12)). Our sales will be rare: asked in the letter;
+- 16 digits do not break our server: it keeps `saleId` and `receiptUrl`, not the number of the receipt and not the fiscal number.
+
 **2027-01-01, decision N 1976-Ն of 2027** (arlis 235866; N 1727-Ն and N 1952-Ն), read in KV-188. The code of a service and its name are in every receipt since today: ours is
 58.29. Annex 7 is repealed; its rules are in annex 11: the buyer's ՀՎՀՀ — item 12(3), the address of the site — 12(4), the code — 12(8). Annex 8 (registration and sign-in, the
 seller's details) is the same. New, and the work of VCR — ask before the launch: from 2027-04-01 a receipt for a payment without cash carries the data of the card slip
