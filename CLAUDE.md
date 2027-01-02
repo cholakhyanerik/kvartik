@@ -168,6 +168,10 @@ The owner switches between Claude Code and Gemini, and work must go on from the 
 - **What lies outside this repository** — the memory, `Kvartik-namakner`, `C:\dev\kvartik-legal-next` — is never copied into it: it is
   public. Their copy is the private repository `kvartik-private` (`C:\dev\kvartik-private`). Something of them changed in the session —
   at its end `node sync.mjs` there, commit and push. What is in it is written there and never here.
+- **A clean computer** (a rule of all the owner's projects): the project comes up by its instructions alone, with nothing to guess — README.md,
+  «Clean computer», and the README of `kvartik-private`. A new program, version or step: both are corrected in the same session, and when
+  commands change, the owner's list `POSLE-FORMATIROVANIYA.txt` too. The copy of Kvartik is GitHub only, `kvartik` and `kvartik-private`;
+  OneDrive is not a copy. Data of other people (names, phones) are never kept in the project folder.
 
 ## Where the details are: `.claude/rules/`
 

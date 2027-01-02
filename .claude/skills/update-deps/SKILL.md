@@ -21,6 +21,8 @@ check` здесь обязателен: новые лицензии, дубли 
 wasm-bindgen и программы разреза — и `tools/browser/check.mjs`), потом —
 открыть приложение и пройти сценарии rule 4 (skill `browser-run`),
 выпустить PDF образца. В отчёт — что обновилось и что пришлось адаптировать.
+Сменилась версия программы или появилась новая — в той же сессии поправить README.md («Clean computer») и README
+`kvartik-private` (CLAUDE.md, «A clean computer»).
 
 **Новый Rust.** `rust-version` в корневом `Cargo.toml` — major.minor
 установленного `rustc`; патч числа не меняет. Разошлись — поднять
@@ -123,7 +125,8 @@ AND (Apache-2.0 OR MIT)», и её разобрали по `REUSE.toml` тега
   бэкенд не включает: на wasm32 его нет, а на машине нужны флаги
   `curve25519_dalek_backend` или `target_feature=+avx512ifma,+avx512vl`
   (шапка зависимости в `crates/core/Cargo.toml`).
-- **Trunk — 0.22.2** (в CI с 0.0.218, на машине — с 2026-11-19), а не 0.21.14 (2025-05-08); выбор 0.22
+- **Trunk — 0.22.2 в CI** (с 0.0.218) **и 0.22.3 на машине** (с 2026-12-29; сайт ею собран и проверен целиком 2027-01-01; CI догоняет в KV-182),
+  а не 0.21.14 (2025-05-08); выбор 0.22
   по исходникам 0.21 и rc.2, 2026-10-10. В `src/` rc.3 от rc.2 отличается
   только флагом `-C` и подпротоколами WebSocket у прокси `trunk serve`
   (2026-10-16), 0.22.0 от rc.3 — только ключами TLS у `trunk serve`
@@ -150,8 +153,8 @@ AND (Apache-2.0 OR MIT)», и её разобрали по `REUSE.toml` тега
   0.22.0-rc.2, `src/pipelines/html.rs`). Версия записана в трёх местах:
   `trunk-version` в `crates/app/Trunk.toml`, `TRUNK_VERSION` и сумма архива
   в `.github/workflows/ci.yml`. Ставится
-  `cargo install trunk --locked --version 0.22.2`: без `--version` cargo
-  взял бы последнюю, и машина разошлась бы с CI.
+  `cargo install trunk --locked --version 0.22.3` (README.md): без `--version` cargo
+  взял бы последнюю, какой здесь ещё не собирали.
 - **Раскладку сайта, wasm окна и `sw.js` делает хук Trunk `post_build`**
   (`cargo run -p kvartik-sw -- --root public/root --wasm kvartik-app
   public/sw.js`): он идёт из папки `Trunk.toml`, когда `index.html` уже
@@ -187,29 +190,29 @@ AND (Apache-2.0 OR MIT)», и её разобрали по `REUSE.toml` тега
 ## Программы на машине
 
 Инструменты: `cargo-outdated`, `cargo-edit` (даёт `cargo upgrade`), цель
-`wasm32-unknown-unknown`, Trunk 0.22.2 (с 2026-11-19) и cargo-deny
-0.20.2 (тот же выпуск, что в `ci.yml`) на машине есть (на 2026-10-10).
+`wasm32-unknown-unknown`, Trunk 0.22.3 и cargo-deny
+0.20.2 (тот же выпуск, что в `ci.yml`) на машине есть: cargo-outdated 0.20.0, cargo-edit 0.13.14 (поставлено заново 2027-01-01, сверено
+2027-01-02; весь список программ с версиями — README.md, «Clean computer»).
 Версия и сумма архива cargo-deny записаны в двух заданиях CI — `ci.yml`
 и `advisories.yml` (проверка по расписанию, с 0.0.79): меняются вместе. Базу RustSec
 cargo-deny с этой машины скачивает: беды Trunk с DNS у него нет (проверено
 2026-10-10, 0.20.2).
 
 Для сборки сайта в `~/.cargo/bin` (он в PATH) лежат `wasm-bindgen` 0.2.130
-(2026-11-01) — из того же архива, что раннер ниже, — и `wasm-opt` binaryen
-version_133 (с 2026-10-23; сборка берёт его с 0.0.81). Суммы sha256 архивов
+(с 2026-11-01) — из того же архива, что раннер ниже, — и `wasm-opt` binaryen
+version_133 (с 2026-10-23; сборка берёт его с 0.0.81); оба — те же и 2027-01-02. Суммы sha256 архивов
 сверены с файлами выпуска и с полем `digest` в API GitHub. У `wasm-opt.exe`
 сумма `4217d75f…a8f4ba` совпадает с файлом из
 `binaryen-version_133-x86_64-windows.tar.gz` (сверено 2026-11-05). Без них
 `trunk build` останавливается и говорит, какой программы не хватает.
-Прежняя version_131 лежит в кэше Trunk
-(`%LOCALAPPDATA%\trunkrs\trunk\cache\wasm-opt-version_131`): ею собирают
-сравнительную сборку для замера.
+Прежней version_131 на машине с 2027-01-01 нет (лежала в кэше Trunk, ею собирали
+сравнительную сборку для замера): понадобится — взять из её выпуска.
 
 Для браузерных тестов в `~/.cargo/bin` лежат (2026-11-01):
 `wasm-bindgen-test-runner` 0.2.130 — из архива выпуска wasm-bindgen
 `wasm-bindgen-0.2.130-x86_64-pc-windows-msvc.tar.gz` (github.com/
 wasm-bindgen/wasm-bindgen), сумма sha256 сверена с файлом выпуска;
-и chromedriver 157.0.8103.39 (с 2026-11-04; до того — 155.0.8059.40) — из
+и chromedriver 159.0.8154.113 (2027-01-02, та же сборка, что у Chrome; до того — 157.0.8103.39 и 155.0.8059.40) — из
 Chrome for Testing (`storage.googleapis.com/chrome-for-testing-public/
 <версия>/win64/chromedriver-win64.zip`; сумм CfT не публикует, md5 сверен по
 заголовку `x-goog-hash`). Драйвер годится только к Chrome той же сборки
@@ -226,7 +229,7 @@ Chrome for Testing (`storage.googleapis.com/chrome-for-testing-public/
 первым, и обычный прогон ушёл бы в Firefox; выбирает его переменная
 `GECKODRIVER`. Архив `geckodriver-v0.37.1-win64.zip` (github.com/mozilla/
 geckodriver), сумма sha256 сверена с полем `digest` в API GitHub;
-`geckodriver.exe` — `e95b4eac…020d`. Firefox — 158.0 на машине (версия —
+`geckodriver.exe` — `e95b4eac…020d`. Firefox — 162.0.2 на машине (2027-01-02; версия —
 `Version` в `application.ini` рядом с `firefox.exe`), 157.0 в образах CI
 24.04 и 26.04 (`$GECKOWEBDRIVER`, runner-images, 2026-10-16). Драйвер
 к сборке Firefox не привязан, как chromedriver к Chrome: geckodriver
@@ -240,8 +243,8 @@ rule 4).
 (`crates/core/src/model/country/names.rs`) пишет `tools/countries.py` из
 CLDR — ему хватает стандартной библиотеки Python.
 
-Hooks и скрипты skills — Node 24 без зависимостей (на машине 24.21.0,
-2026-10-16).
+Hooks и скрипты skills — Node без зависимостей (на машине 26.15.1, 2027-01-02; CI берёт
+Node из образа раннера).
 
 ## Trunk не может скачать программу
 

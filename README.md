@@ -73,7 +73,7 @@ What of 1.0 is ready:
 
 ```
 rustup target add wasm32-unknown-unknown
-cargo install trunk --locked --version 0.22.2
+cargo install trunk --locked --version 0.22.3
 git clone https://github.com/cholakhyanerik/kvartik
 cd kvartik/crates/app
 trunk serve                   # then open http://127.0.0.1:8080/app/
@@ -83,6 +83,56 @@ trunk serve                   # then open http://127.0.0.1:8080/app/
 - Offline work, installation and new versions are seen only in a release build, better on another port:
   `trunk serve --release --port 8081`.
 - The site is deployed to Cloudflare Pages by CI only, after green checks.
+
+## Clean computer
+
+How to bring up the whole project on an empty computer: the build above, then every test and check. The steps are for Windows, where the author works;
+on Linux the same is done by [CI](.github/workflows/ci.yml).
+
+**Programs.** Those of «Build from source» and the ones below. The versions are what the author's computer had on 2027-01-02; newer ones are fine, except
+where a pair has to match.
+
+| Program | Version | What for |
+|---|---|---|
+| Git | 2.56.1 | |
+| Visual Studio Build Tools, or Visual Studio, with «Desktop development with C++» | 2026 | their linker: Rust on Windows does not build without it |
+| Rust, Trunk | 1.101.0, 0.22.3 | the build; CI takes Trunk 0.22.2 |
+| [Node.js](https://nodejs.org) | 26.15.1 | hooks, scripts, browser checks |
+| `wasm-bindgen-test-runner` in `PATH` | 0.2.130, from the same archive as `wasm-bindgen` | tests of the window |
+| Chrome, and `chromedriver` in `PATH` | 159.0.8154.113, both of one build | tests of the window, checks of the site |
+| Firefox, and `geckodriver` **outside** `PATH` | 162.0.2 and 0.37.1 | the same tests in Firefox |
+| `cargo-deny` | 0.20.2, as in CI | licences and known vulnerabilities |
+| `cargo-outdated`, `cargo-edit` | 0.20.0, 0.13.14 | updates of dependencies |
+
+Where the drivers come from and how their sums are compared: [the skill about updates](.claude/skills/update-deps/SKILL.md). Python and FFmpeg are needed
+only to make fonts, icons and the reel of the landing anew.
+
+**Steps.**
+
+1. «Build from source», to the end: the app opens in the browser. Stop `trunk serve`.
+2. The rest of the programs and packages, in the folder `kvartik`:
+
+   ```
+   cargo install cargo-deny --locked --version 0.20.2
+   cargo install cargo-outdated cargo-edit --locked
+   npm ci --ignore-scripts --prefix tools/deploy
+   ```
+3. The check that everything works, in the same folder:
+
+   ```
+   cargo test --workspace
+   node .claude/hooks/test.mjs
+   cargo test -p kvartik-app -p kvartik-ai --target wasm32-unknown-unknown --bins
+   cd crates/app
+   trunk build --release
+   cd ../..
+   node tools/browser/check.mjs
+   ```
+
+   Every line ends without a failure: the project is in place. The third one needs Chrome, the last one checks the built site.
+4. Before a change goes out there are ten checks: [the skill about finishing a task](.claude/skills/finish-task/SKILL.md).
+
+Files that cannot be public are not needed for any of this; the author brings them back from a private copy.
 
 ## Code
 

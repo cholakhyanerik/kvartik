@@ -35,6 +35,8 @@ Nothing changed in the app or on the site.
   of the tax rules that the check has forgotten.
 - The rules say that shots for the owner lie next to the repository and not in `target/`, which `cargo clean` wipes, and that
   what lies outside this public repository has a private copy, brought up to date at the end of a session.
+- README.md has a section «Clean computer»: programs with their versions, the commands in order and what shows that everything works. The rules ask to
+  keep it true: a new program, version or step is written there in the same session.
 
 ### Fixed
 - Four files of rules were longer than Claude Code loads in a session with a 200K context, so their ends were left out
