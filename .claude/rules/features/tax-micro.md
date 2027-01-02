@@ -34,8 +34,8 @@ description: "Micro-entrepreneurship: years, applications, leaving for turnover 
     has no other return to take it from. While it may be in the carry of a quarter from 2027, the tax screen and the numbers for the return say
     `TaxCarryKept` (`QuarterTax::carry_kept`, counted after the sum and never changing it; on the tax screen the words stand as paragraphs of their own,
     `.tax-main > p + p`); what a later stated carry consists of the app does
-    not know, so it may hold the remainder, and leaving turnover tax again ends it. The words need the day of the application, and it can be
-    marked only until its deadline (KV-182, a bug for the owner's decision);
+    not know, so it may hold the remainder, and leaving turnover tax again ends it. The words need the day of the application: it is marked in 2027
+    too (the next entry);
   - the years in the profile name their own threshold when it differs from this year's (`turnover::micro_threshold`);
   - an act of ՊԵԿ on certain violations closes both regimes until the end of the fourth year after the year of the act (254(3)(9)–(12), 255(1)(6),
     267(5)(13)–(16), 268(1)(6); only acts drawn up from 2027-01-01: ՀՕ-545-Ն, 19(9)). The app knows no acts and counts nothing by the record
@@ -49,6 +49,19 @@ description: "Micro-entrepreneurship: years, applications, leaving for turnover 
   `numbers_of_2027_speak_of_an_old_carry`,
   `landing::the_tax_page_says_what_acts_close_both_regimes`, the case `trade-micro-services.json`, in the browser
   `a_designer_marks_a_micro_service` and the hint of the years in the test of the profile form (`ui/tests/tax.rs`).
+- **The application for turnover tax after leaving micro is marked after its deadline too** (KV-182, the owner's decision of 2027-01-02; until then only within the
+  20 days, and who applied in time but opened the app later had no numbers for the rest of the year). When the deadline is over, the row stays on the deadlines
+  screen until 31 December of the year after the one of leaving, marked or not (`deadlines::after_micro_passed`; two rows when micro was left in both years): a day is
+  marked, taken back and corrected, and the quarters count as with a mark made in time. The app does not know whether the person applied, so an unmarked row has calm
+  words (`ApplyPassed`), not «Срок прошёл …», and an empty day: today's would make a timely application late.
+  A day out of time stays «with the accountant», and the row says so, before the deadline too: later than it (`DeadlineAppliedLate`) or before the leaving itself, which
+  does not count (`DeadlineAppliedEarly`; 254(1)(4)); the words lead to the tax screen on the last quarter of that year that has begun — by spring it opens on another. Such a
+  day is no return to turnover tax, so the words about a carry stated for Q1 of the next year stay as without a day (`turnover::after_micro_year`).
+  The row is on that screen only: reminders, the main screen, the office summary and the calendar take deadlines from `between`. Closed quarters keep their snapshots,
+  and a difference is named as after any other change. Tests: `an_application_after_micro_is_marked_until_the_end_of_the_next_year`,
+  `a_passed_application_after_micro_is_only_on_the_deadlines_screen`, `a_mark_after_the_deadline_leaves_closed_quarters_alone`,
+  `an_application_not_in_time_keeps_the_words_about_the_carry`, in the browser `an_application_after_micro_is_marked_after_its_deadline`,
+  `an_old_carry_is_named_once_the_application_is_marked_in_2027`.
 
 - **Микропредпринимательство** (с 0.0.126, задача 100): год, на который
   подано заявление о нём, — отметкой в профиле (`ProfileData::micro`,

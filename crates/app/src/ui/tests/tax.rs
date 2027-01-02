@@ -9,7 +9,7 @@ use kvartik_core::model::date::{Date, Quarter};
 use kvartik_core::model::document::{DocKind, Document, DocumentData, Item};
 use kvartik_core::model::ledger::{Flow, Nature, Operation, OperationData, Proof};
 use kvartik_core::model::money::{Currency, Money};
-use kvartik_core::model::profile::{Profile, ProfileData, Stop};
+use kvartik_core::model::profile::{Profile, ProfileData, Residency, Stop};
 use kvartik_core::model::record::Timestamp;
 use kvartik_core::model::text::Line;
 use kvartik_core::tax::closing::Closing;
@@ -23,7 +23,7 @@ use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::{HtmlElement, HtmlInputElement};
 
 use super::documents::{acme, commit, forget_device, profile, wait_until};
-use super::{button, mount_at, sleep, type_into, wait_for};
+use super::{button, field, mount_at, sleep, stored_profile, type_into, wait_for};
 use crate::platform::{clock, set_hash};
 use crate::store::device::Device;
 use crate::store::{Store, Writes};
@@ -2502,4 +2502,364 @@ fn a_closing_code_before_joining_is_named() {
         wrong.push(format!("код после ухода: {fourth:#?}"));
     }
     assert!(wrong.is_empty(), "код и переход: {wrong:#?}");
+}
+
+/// День заявления после ухода с микропредпринимательства в базе.
+async fn applied_after_micro(year: u16) -> Option<Date> {
+    stored_profile()
+        .await
+        .ok()
+        .flatten()
+        .and_then(|profile| profile.data().turnover_after_micro_in(year))
+}
+
+/// ИП с 2022 года, чей 2026 год — микропредпринимательства, а код облагается по
+/// 10 %; `registered` — его день регистрации. И его записи книги.
+async fn micro_ie(registered: Date, operations: &[Operation], closings: &[Closing]) {
+    crate::store::delete_database(crate::store::DB_NAME).await;
+    let mut writes = Writes::default();
+    writes.insert(
+        &Profile::save(None, micro_profile(registered), clock::now())
+            .expect("годный профиль")
+            .expect("новый"),
+    );
+    for operation in operations {
+        writes.insert(operation);
+    }
+    for closing in closings {
+        writes.insert(closing);
+    }
+    commit(writes).await;
+}
+
+fn micro_profile(registered: Date) -> ProfileData {
+    let mut data = profile();
+    data.activities = vec![ActivityCode::parse("90.01.0").expect("код")];
+    data.micro.insert(2026);
+    data.person.registered = Some(registered);
+    data.person.residency = Some(Residency::Citizen);
+    data.person.birth_year = Some(1990);
+    data
+}
+
+/// Поле дня, «Подано» — и слова `said` после них.
+async fn mark_applied(host: &HtmlElement, lang: Lang, day: &str, said: &str) -> bool {
+    let Some(input) = field(host, t(lang, Key::ApplyDay), 0) else {
+        return false;
+    };
+    type_into(&input, day);
+    let Some(mark) = button(host, &[t(lang, Key::ApplyMark)]) else {
+        return false;
+    };
+    mark.click();
+    wait_until(|| text(host, "#deadlines").contains(said)).await
+}
+
+/// Заявление о налоге с оборота, поданное в срок, а отмеченное уже после него
+/// (KV-182): ИП ушёл с микропредпринимательства 10 августа 2026 года (20 и 5 млн,
+/// больше 24 млн), подал заявление 20 августа, а программу открыл 5 января 2027-го.
+///
+/// На главном о прошедшем сроке ничего. На экране сроков — строка со спокойными
+/// словами, без «Срок прошёл 31 августа», и пустым полем дня: сегодняшний день
+/// отметил бы заявление опоздавшим. Без дня «Подано» просит его, а с 20 августа —
+/// кварталы те же, что при отметке в срок: IV — 2 000 000 × 10 % = 200 000, III —
+/// 5 000 000 × 10 % = 500 000, и срок расчёта за IV квартал — в списке. «Вернуть» и
+/// 5 сентября: день записан, строка говорит, что он позже срока, и ведёт на экран
+/// налога — на IV квартал 2026 года, хоть он и стоял на III, — а тот говорит, что с
+/// 10 августа — к бухгалтеру, как и раньше. 5 августа — до ухода: такое заявление не
+/// учитывается, и строка это называет, а не «подано», — и до срока тоже, 12 августа,
+/// когда новое ещё можно подать: оттуда она ведёт на идущий III квартал.
+#[wasm_bindgen_test]
+async fn an_application_after_micro_is_marked_after_its_deadline() {
+    let day = |year, month, day| Date::new(year, month, day).expect("день есть");
+    let (left, filed, late) = (day(2026, 8, 10), day(2026, 8, 20), day(2026, 9, 5));
+    micro_ie(
+        day(2022, 5, 12),
+        &[
+            operation(Flow::Income, day(2026, 3, 1), 20_000_000),
+            operation(Flow::Income, left, 5_000_000),
+            operation(Flow::Income, day(2026, 11, 1), 2_000_000),
+        ],
+        &[],
+    )
+    .await;
+    let lang = Lang::Ru;
+    Device::new().set_ui_lang(lang);
+    clock::pretend_today(Some(day(2027, 1, 5)));
+    let mut wrong = Vec::new();
+    let what = deadlines::what(lang, deadlines::Kind::Application(2026));
+    let passed = t(lang, Key::ApplyPassed);
+    let (host, mounted) = mount_at("#/");
+    if !wait_until(|| card(&host).is_some()).await {
+        wrong.push("на главном нет карточки налога".to_owned());
+    }
+    let home = text(&host, "#home");
+    if home.contains(&what) || home.contains(passed) {
+        wrong.push(format!("прошедший срок на главном: «{home}»"));
+    }
+
+    set_hash("#/deadlines");
+    let list = || text(&host, "#deadlines ul.deadlines");
+    if !wait_until(|| list().contains(passed) && list().contains(&what)).await {
+        wrong.push(format!("нет строки заявления после срока: «{}»", list()));
+    }
+    let scary = fill(
+        t(lang, Key::RemindOverdue),
+        &[&i18n::date(lang, day(2026, 8, 31))],
+    );
+    let fourth = deadlines::what(
+        lang,
+        deadlines::Kind::Turnover(Quarter::new(2026, 4).expect("квартал есть")),
+    );
+    if list().contains(&scary) || list().contains(&fourth) {
+        wrong.push(format!("до отметки: «{}»", list()));
+    }
+    match field(&host, t(lang, Key::ApplyDay), 0) {
+        Some(input) if input.value().is_empty() => {}
+        Some(input) => wrong.push(format!("поле дня не пустое: «{}»", input.value())),
+        None => wrong.push("нет поля дня".to_owned()),
+    }
+    if let Some(mark) = button(&host, &[t(lang, Key::ApplyMark)]) {
+        mark.click();
+    }
+    if !wait_until(|| list().contains(t(lang, Key::DocDateMissing))).await
+        || applied_after_micro(2026).await.is_some()
+    {
+        wrong.push("без дня «Подано» не просит его".to_owned());
+    }
+    let on_time = fill(t(lang, Key::DeadlineAppliedOn), &[&i18n::date(lang, filed)]);
+    if !mark_applied(&host, lang, &filed.iso(), &on_time).await
+        || applied_after_micro(2026).await != Some(filed)
+    {
+        wrong.push(format!(
+            "день в срок не отмечен: {:?}",
+            applied_after_micro(2026).await
+        ));
+    }
+    if !wait_until(|| list().contains(&fourth)).await || list().contains(passed) {
+        wrong.push(format!("после отметки: «{}»", list()));
+    }
+
+    set_hash("#/tax");
+    let joined = fill(
+        t(lang, Key::TaxJoined),
+        &[&i18n::date(lang, left), &i18n::date(lang, filed)],
+    );
+    let hero = || text(&host, "#tax .hero-card");
+    if !wait_for(&host, &joined).await || !hero().contains(&drams(lang, 200_000)) {
+        wrong.push(format!("IV квартал не посчитан: «{}»", hero()));
+    }
+    let previous = format!(
+        "#tax button[aria-label=\"{}\"]",
+        t(lang, Key::LedgerPrevQuarter)
+    );
+    match host.query_selector(&previous).ok().flatten() {
+        Some(back) => back.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("нет «Прошлый квартал»".to_owned()),
+    }
+    if !wait_until(|| hero().contains(&drams(lang, 500_000))).await {
+        wrong.push(format!("III квартал не посчитан: «{}»", hero()));
+    }
+
+    set_hash("#/deadlines");
+    match button(&host, &[t(lang, Key::DocUnannul)]) {
+        Some(undo) => undo.click(),
+        None => wrong.push("нет «Вернуть» у отметки".to_owned()),
+    }
+    if !wait_until(|| list().contains(passed)).await || applied_after_micro(2026).await.is_some() {
+        wrong.push("«Вернуть» не сняло отметку".to_owned());
+    }
+    let too_late = fill(
+        t(lang, Key::DeadlineAppliedLate),
+        &[&i18n::date(lang, late)],
+    );
+    if !mark_applied(&host, lang, &late.iso(), &too_late).await
+        || applied_after_micro(2026).await != Some(late)
+    {
+        wrong.push(format!("поздний день: «{}»", list()));
+    }
+    if list().contains(&fourth) {
+        wrong.push("с поздним днём — сроки налога с оборота".to_owned());
+    }
+    match host
+        .query_selector("#deadlines .filed-mark a")
+        .ok()
+        .flatten()
+    {
+        Some(why) => why.unchecked_into::<HtmlElement>().click(),
+        None => wrong.push("поздний день не ведёт на экран налога".to_owned()),
+    }
+    let last = Quarter::new(2026, 4).expect("квартал есть");
+    if !wait_until(|| text(&host, "#tax .quarter-name") == i18n::quarter(lang, last)).await {
+        wrong.push(format!(
+            "экран налога на квартале «{}»",
+            text(&host, "#tax .quarter-name")
+        ));
+    }
+    let outside = fill(
+        t(lang, Key::TaxLeftMicroOutside),
+        &[
+            &i18n::date(lang, left),
+            &drams(lang, 24_000_000),
+            &i18n::date(lang, late),
+        ],
+    );
+    if !wait_for(&host, &outside).await {
+        wrong.push(format!(
+            "экран налога о позднем дне: «{}»",
+            text(&host, "#tax")
+        ));
+    }
+
+    set_hash("#/deadlines");
+    if let Some(undo) = button(&host, &[t(lang, Key::DocUnannul)]) {
+        undo.click();
+    }
+    let early = day(2026, 8, 5);
+    let too_early = fill(
+        t(lang, Key::DeadlineAppliedEarly),
+        &[&i18n::date(lang, early)],
+    );
+    if !wait_until(|| list().contains(passed)).await
+        || !mark_applied(&host, lang, &early.iso(), &too_early).await
+        || applied_after_micro(2026).await != Some(early)
+    {
+        wrong.push(format!("день до ухода: «{}»", list()));
+    }
+    drop(mounted);
+    host.remove();
+
+    clock::pretend_today(Some(day(2026, 8, 12)));
+    let (host, mounted) = mount_at("#/deadlines");
+    let why = || {
+        host.query_selector("#deadlines .filed-mark a")
+            .ok()
+            .flatten()
+            .map(|link| link.unchecked_into::<HtmlElement>())
+    };
+    if !wait_until(|| why().is_some_and(|link| link.inner_text() == too_early)).await {
+        wrong.push(format!(
+            "день до ухода, пока срок идёт: «{}»",
+            text(&host, "#deadlines ul.deadlines")
+        ));
+    }
+    if let Some(link) = why() {
+        link.click();
+    }
+    let third = i18n::quarter(lang, Quarter::new(2026, 3).expect("квартал есть"));
+    if !wait_until(|| text(&host, "#tax .quarter-name") == third).await {
+        wrong.push(format!(
+            "в августе экран налога на квартале «{}»",
+            text(&host, "#tax .quarter-name")
+        ));
+    }
+
+    drop(mounted);
+    host.remove();
+    clock::pretend_today(None);
+    set_hash("");
+    forget_device();
+    assert!(wrong.is_empty(), "заявление после срока: {wrong:#?}");
+}
+
+/// Вернувшийся на налог с оборота ещё в I квартале 2026 года отмечает день
+/// заявления в апреле 2027-го (KV-182): числа — из теста ядра
+/// `a_mark_after_the_deadline_leaves_closed_quarters_alone`. I квартал 2027 открыт —
+/// налог 500 000 становится 225 000, и экран, открытый заново, говорит о прежнем
+/// переносе (`TaxCarryKept`). Закрыт до отметки — снимок с 500 000 остаётся, а о новом
+/// числе экран говорит, как о любой правке после закрытия.
+#[wasm_bindgen_test]
+async fn an_old_carry_is_named_once_the_application_is_marked_in_2027() {
+    let day = |year, month, day| Date::new(year, month, day).expect("день есть");
+    let today = day(2027, 4, 10);
+    let registered = day(2025, 10, 1);
+    let first = Quarter::new(2027, 1).expect("квартал есть");
+    let operations = [
+        operation(Flow::Income, day(2025, 10, 1), 1_200_000),
+        operation(Flow::Expense, day(2025, 10, 2), 34_750_000),
+        operation(Flow::Income, day(2026, 3, 10), 30_000_000),
+        operation(Flow::Income, day(2027, 1, 15), 5_000_000),
+    ];
+    let unmarked = micro_profile(registered);
+    let books = Books {
+        documents: &[],
+        operations: &operations,
+        profile: Some(&unmarked),
+        closings: &[],
+        openings: &[],
+        paid: &[],
+        employees: &[],
+        salaries: &[],
+        payroll_unreadable: 0,
+        unreadable: 0,
+    };
+    let closing = Closing::close(&turnover::quarter(books, first), today, clock::now())
+        .expect("I квартал кончился");
+    let lang = Lang::Ru;
+    let kept = t(lang, Key::TaxCarryKept);
+    let (before, after) = (drams(lang, 500_000), drams(lang, 225_000));
+    let on_time = fill(
+        t(lang, Key::DeadlineAppliedOn),
+        &[&i18n::date(lang, day(2026, 3, 20))],
+    );
+    let mut wrong = Vec::new();
+    for (name, snapshots) in [
+        ("открыт", &[][..]),
+        ("закрыт", std::slice::from_ref(&closing)),
+    ] {
+        micro_ie(registered, &operations, snapshots).await;
+        Device::new().set_ui_lang(lang);
+        clock::pretend_today(Some(today));
+        let (host, mounted) = mount_at("#/tax");
+        // Закрытый I квартал экран не открывает: первым стоит идущий, II-й.
+        let (quarter, due) = if snapshots.is_empty() {
+            (first, 500_000)
+        } else {
+            (today.quarter(), 0)
+        };
+        let shown = || {
+            text(&host, "#tax .quarter-name") == i18n::quarter(lang, quarter)
+                && text(&host, "#tax .hero-card").contains(&drams(lang, due))
+        };
+        if !wait_until(shown).await || text(&host, "#tax").contains(kept) {
+            wrong.push(format!("{name}, до отметки: «{}»", text(&host, "#tax")));
+        }
+        set_hash("#/deadlines");
+        if !wait_until(|| text(&host, "#deadlines").contains(t(lang, Key::ApplyPassed))).await
+            || !mark_applied(&host, lang, "2026-03-20", &on_time).await
+        {
+            wrong.push(format!("{name}: день не отмечен"));
+        }
+        drop(mounted);
+        host.remove();
+
+        let (host, mounted) = mount_at("#/tax");
+        let hero = || text(&host, "#tax .hero-card");
+        if !wait_for(&host, kept).await {
+            wrong.push(format!("{name}: о прежнем переносе не сказано"));
+        }
+        let changed = fill(t(lang, Key::TaxChangedAfterClose), &[&after, &before]);
+        let (sum, drift) = if snapshots.is_empty() {
+            (&after, false)
+        } else {
+            (&before, true)
+        };
+        if !hero().contains(sum) || text(&host, "#tax").contains(&changed) != drift {
+            wrong.push(format!("{name}, после отметки: «{}»", text(&host, "#tax")));
+        }
+        let stored: Vec<(bool, i64)> = closings()
+            .await
+            .iter()
+            .map(|closing| (closing.is_deleted(), closing.data().tax))
+            .collect();
+        if stored != vec![(false, 500_000); snapshots.len()] {
+            wrong.push(format!("{name}, снимки: {stored:?}"));
+        }
+        drop(mounted);
+        host.remove();
+        set_hash("");
+    }
+    clock::pretend_today(None);
+    forget_device();
+    assert!(wrong.is_empty(), "отметка в 2027 году: {wrong:#?}");
 }

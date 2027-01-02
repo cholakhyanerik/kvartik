@@ -456,6 +456,14 @@ fn Row(
 /// Отмеченное — днём и «Вернуть». День — по умолчанию сегодня и не позже него,
 /// как у заявления нового ИП. Форма профиля, открытая раньше, отметку не
 /// сотрёт: дни она берёт из профиля транзакции записи.
+///
+/// Срок заявления после ухода с микропредпринимательства прошёл
+/// (`deadlines::after_micro_passed`, KV-182), а день не отмечен: подал ли человек
+/// вовремя, программа не знает, и над полем — спокойные слова вместо «Срок
+/// прошёл …», а поле пустое — сегодняшний день отметил бы поданное в срок
+/// опоздавшим. Отмеченный день не в срок — позже него или до самого ухода — строка
+/// так и называет и ведёт на экран налога, на последний начавшийся квартал того
+/// года: сам экран к весне открывается уже на другом, где о заявлении ни слова.
 #[component]
 fn FiledRow(
     ctx: tax::Ctx,
@@ -476,7 +484,9 @@ fn FiledRow(
             })
         })
     });
-    let filled = today.map(Date::iso).unwrap_or_default();
+    let passed =
+        matches!(filing, Filing::AfterMicro(_)) && today.is_some_and(|today| deadline.day < today);
+    let filled = today.filter(|_| !passed).map(Date::iso).unwrap_or_default();
     let day = RwSignal::new(filled.clone());
     ctx.forms
         .hold_while(move || day.with(|text| *text != filled));
@@ -542,23 +552,50 @@ fn FiledRow(
                     </span>
                 </span>
             </div>
-            <div class="filed-mark">
+            <div class="filed-mark" role="group" aria-label=move || what(lang.get(), deadline.kind)>
                 {move || match marked.get() {
-                    Some(filed) => view! {
-                        <div class="notice-row">
-                            <p class="deadline-done">{move || {
-                                let lang = lang.get();
-                                let late = matches!(filing, Filing::AfterRelated(_)) && filed > deadline.day;
-                                let key = if late { Key::DeadlineAppliedLate } else { Key::DeadlineAppliedOn };
-                                fill(t(lang, key), &[&i18n::date(lang, filed)])
-                            }}</p>
-                            <button type="button" class="secondary" disabled=move || busy.get() on:click=move |_| set(None)>
-                                <span class="label">{tr(lang, Key::DocUnannul)}</span>
-                            </button>
-                        </div>
+                    Some(filed) => {
+                        let last = |year| {
+                            let fourth = Quarter::new(year, 4)?;
+                            Some(today.map_or(fourth, |today| fourth.min(today.quarter())))
+                        };
+                        let (key, outside) = match filing {
+                            Filing::AfterRelated(_) if filed > deadline.day => (Key::DeadlineAppliedLate, None),
+                            Filing::AfterMicro(year) if filed > deadline.day => {
+                                (Key::DeadlineAppliedLate, last(year))
+                            }
+                            // Не позже срока, а не сделано — подано до ухода.
+                            Filing::AfterMicro(year) if !deadline.done => {
+                                (Key::DeadlineAppliedEarly, last(year))
+                            }
+                            Filing::AfterRelated(_)
+                            | Filing::AfterMicro(_)
+                            | Filing::Micro(_)
+                            | Filing::NewIe => (Key::DeadlineAppliedOn, None),
+                        };
+                        let words = move || {
+                            let lang = lang.get();
+                            fill(t(lang, key), &[&i18n::date(lang, filed)])
+                        };
+                        let words = match outside {
+                            Some(quarter) => view! {
+                                <a href=Screen::Tax.href() on:click=move |_| ctx.quarter.set(Some(quarter))>{words}</a>
+                            }
+                            .into_any(),
+                            None => words.into_any(),
+                        };
+                        view! {
+                            <div class="notice-row">
+                                <p class="deadline-done">{words}</p>
+                                <button type="button" class="secondary" disabled=move || busy.get() on:click=move |_| set(None)>
+                                    <span class="label">{tr(lang, Key::DocUnannul)}</span>
+                                </button>
+                            </div>
+                        }
+                        .into_any()
                     }
-                    .into_any(),
                     None => view! {
+                        {passed.then(|| view! { <p>{tr(lang, Key::ApplyPassed)}</p> })}
                         <label>
                             {tr(lang, Key::ApplyDay)}
                             <input type="date" max=today.map(Date::iso) bind:value=day />
@@ -617,6 +654,9 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
         let until = today.add_days(AHEAD_DAYS)?;
         ctx.sources.with_books(|books| {
             let gaps = deadlines::gaps(books, today, until);
+            // Заявления после ухода с микропредпринимательства, чей срок прошёл:
+            // день отмечают и поправляют и потом (KV-182).
+            let passed = deadlines::after_micro_passed(books, today);
             let overdue = deadlines::overdue(books, today);
             // Близость — к тому дню, к которому напоминает и главный экран
             // (`deadlines::remind_day`): у первого взноса медстраховки — до
@@ -664,14 +704,14 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                     )
                 })
                 .collect();
-            (gaps, overdue, ahead, shorts)
+            (gaps, passed, overdue, ahead, shorts)
         })
     });
     // Есть ли в списке взнос медстраховки — его срок: слова о дне его уплаты
     // стоят под списком один раз (`deadlines::premium_early`).
     let premium = Memo::new(move |_| {
         list.with(|list| {
-            let (_, _, ahead, _) = list.as_ref()?;
+            let (_, _, _, ahead, _) = list.as_ref()?;
             ahead
                 .iter()
                 .map(|(deadline, _, _)| deadline.kind)
@@ -689,14 +729,14 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
             };
             view! { <p>{tr(lang, key)}</p> }
         }}
-        {move || list.get().map(|(gaps, overdue, ahead, shorts)| {
+        {move || list.get().map(|(gaps, passed, overdue, ahead, shorts)| {
             let short = |deadline: &Deadline| {
                 matches!(deadline.kind, Kind::Turnover(quarter) if shorts.contains(&quarter))
             };
-            let empty = overdue.is_none() && ahead.is_empty();
+            let empty = passed.is_empty() && overdue.is_none() && ahead.is_empty();
             // Заявление первого года без связи, чей срок прошёл: отметить
             // поданное или поправить день можно и после (KV-148).
-            let passed = ctx.today.and_then(|today| {
+            let related = ctx.today.and_then(|today| {
                 ctx.sources.profiles.with(|data| {
                     data.and_then(|data| deadlines::after_related_passed(data, today))
                 })
@@ -720,10 +760,17 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
                 .find(|kind| deadlines::safe(*kind).is_some());
             view! {
                 <ul class="list deadlines">
-                    {passed.map(|(year, deadline)| {
+                    {related.map(|(year, deadline)| {
                         let soon = Some((When::Overdue, deadline.day));
                         view! { <FiledRow ctx deadline soon filing=Filing::AfterRelated(year) /> }
                     })}
+                    {passed
+                        .into_iter()
+                        .filter_map(|deadline| {
+                            let filing = ctx.sources.profiles.with(|data| filing(data, deadline.kind))?;
+                            Some(view! { <FiledRow ctx deadline soon=None filing /> })
+                        })
+                        .collect_view()}
                     {overdue.map(|Reminder { deadline, when: soon, day }| view! { <Row lang deadline soon=Some((soon, day)) today=ctx.today short=short(&deadline) /> })}
                     {ahead
                         .into_iter()
@@ -757,7 +804,7 @@ pub fn DeadlinesPage(ctx: tax::Ctx) -> impl IntoView {
         <Calendar ctx mine=Signal::derive(move || {
             list.with(|list| {
                 list.as_ref()
-                    .is_some_and(|(_, _, ahead, _)| ahead.iter().any(|(deadline, _, _)| !deadline.finished()))
+                    .is_some_and(|(_, _, _, ahead, _)| ahead.iter().any(|(deadline, _, _)| !deadline.finished()))
             })
         }) />
         <p class="tax-check">{tr(lang, Key::TaxCheck)}</p>

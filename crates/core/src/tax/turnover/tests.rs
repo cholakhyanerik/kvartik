@@ -4427,6 +4427,84 @@ fn an_old_carry_stated_after_the_return_is_named_from_2027() {
     assert!(wrong.is_empty(), "указанный прежний перенос: {wrong:#?}");
 }
 
+/// День заявления, отмеченный уже в 2027 году (KV-182), закрытых кварталов не
+/// меняет: снимок остаётся, а о расхождении с ним говорит пересчёт — как о любой
+/// правке после закрытия (`drifted`).
+///
+/// IV квартал 2025 и возвращение 10 марта 2026 года — как в
+/// `an_old_carry_kept_by_a_return_in_2026_is_named_from_2027`: перенос на 2027 год
+/// — 369 000. Пока дня нет, 2026 год с марта — к бухгалтеру, переноса из него нет,
+/// и I квартал 2027 закрыт с налогом 5 000 000 × 10 % = 500 000. Отмечено 20 марта —
+/// в срок: пересчёт — 225 000, предел, и слова о прежнем переносе. Отмечено 1 апреля,
+/// после 30 марта, — поздно: всё, как без дня.
+#[test]
+fn a_mark_after_the_deadline_leaves_closed_quarters_alone() {
+    let books = [
+        income(day(2025, 10, 1), 1_200_000, None),
+        ordinary(day(2025, 10, 2), 34_750_000),
+        income(day(2026, 3, 10), 30_000_000, None),
+        income(day(2027, 1, 15), 5_000_000, None),
+    ];
+    let first = quarter(2027, 1);
+    let today = day(2027, 4, 10);
+    let unmarked = joined_profile(&["90.01.0"], None);
+    let closings = [closed(&unmarked, &books, &[], first, 1_770_000_000_000)];
+    assert_eq!(closings[0].data().tax, 500_000);
+    let mut wrong = Vec::new();
+    for (name, applied, want) in [
+        ("без дня", None, None),
+        ("в срок", Some(day(2026, 3, 20)), Some((225_000, true))),
+        ("поздно", Some(day(2026, 4, 1)), None),
+    ] {
+        let profile = joined_profile(&["90.01.0"], applied);
+        let all = drift_books(&profile, &books, &closings);
+        let got = drifted(all, today).map(|(now, _)| (now.tax, now.carry_kept));
+        if got != want {
+            wrong.push(format!("{name}: {got:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "закрытый квартал и поздняя отметка: {wrong:#?}"
+    );
+}
+
+/// Заявление, отмеченное поданным не в срок, — не возвращение на налог с оборота
+/// (KV-182; НК, ст. 254, ч. 1, п. 3 и 4): о переносе, указанном на I квартал 2027 года,
+/// окно говорит то же, что без дня, — годится только перенос из расчётов после
+/// возвращения (`carry_after_micro`; ст. 258, ч. 7). Суммы у всех одни: 5 000 000 × 10 % =
+/// 500 000, указано 300 000, предел 4,5 % — 225 000. Ушёл 10 августа 2026 года, срок —
+/// 31-е: 20 августа — вернулся, и слова о прежнем остатке (`carry_kept`); 5 сентября —
+/// поздно, 5 августа — до ухода.
+#[test]
+fn an_application_not_in_time_keeps_the_words_about_the_carry() {
+    let books = [
+        income(day(2026, 3, 1), 20_000_000, None),
+        income(day(2026, 8, 10), 5_000_000, None),
+        income(day(2027, 1, 15), 5_000_000, None),
+    ];
+    let first = quarter(2027, 1);
+    let stated = carried(first, 300_000);
+    let asked = Some((2026, day(2027, 1, 1)));
+    let mut wrong = Vec::new();
+    for (name, applied, words, kept) in [
+        ("без дня", None, asked, false),
+        ("в срок", Some(day(2026, 8, 20)), None, true),
+        ("поздно", Some(day(2026, 9, 5)), asked, false),
+        ("до ухода", Some(day(2026, 8, 5)), asked, false),
+    ] {
+        let profile = joined_profile(&["90.01.0"], applied);
+        let got = tax_from(&profile, &books, &[], &stated, first);
+        if (got.tax, got.carry_after_micro, got.carry_kept) != (225_000, words, kept) {
+            wrong.push(format!(
+                "{name}: {}, {:?}, {}",
+                got.tax, got.carry_after_micro, got.carry_kept
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "слова о переносе: {wrong:#?}");
+}
+
 /// Слова о прежнем переносе называют год правила сами, без подстановки
 /// (`Key::TaxCarryKept`: они одни на экран налога и на числа для расчёта), — тот
 /// же, что у записи `turnover_carry`, с которой перенос кончается с возвращением.

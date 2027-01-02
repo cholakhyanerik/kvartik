@@ -1255,14 +1255,25 @@ fn unknown_kinds(books: Books<'_>, start: Quarter) -> &'static [IncomeKind] {
 /// I квартал `start` после года микропредпринимательства, о котором программа не
 /// знает, вернулся ли ИП на налог с оборота ещё в нём: день заявления
 /// (`ProfileData::turnover_after_micro`) не отмечен, а «не отмечен» — не «не
-/// возвращался» (rule K1). Год — тот, прошлый.
+/// возвращался» (rule K1). И после года, в котором он отмечен не в срок: тогда
+/// возвращения не было ([`AfterMicro::Outside`]; отметить такой день можно с KV-182).
+/// Год — тот, прошлый.
 fn after_micro_year(books: Books<'_>, start: Quarter) -> Option<u16> {
     let year = start.year().checked_sub(1)?;
     let profile = books.profile?;
     (start.number() == 1
         && profile.micro_in(year)
-        && profile.turnover_after_micro_in(year).is_none())
+        && (profile.turnover_after_micro_in(year).is_none() || applied_outside_in(books, year)))
     .then_some(year)
+}
+
+/// Отмечено ли заявление после ухода с микропредпринимательства в году `year`
+/// поданным не в срок — по книге того года ([`QuarterTax::applied_outside`]).
+fn applied_outside_in(books: Books<'_>, year: u16) -> bool {
+    Quarter::new(year, 4).is_some_and(|last| {
+        let span = Span::new(books, chain_from(last), last.last_day());
+        self::year(&span, books.profile, last).is_ok_and(|year| year.applied_outside.is_some())
+    })
 }
 
 /// Кончается ли по закону квартала `quarter` перенос у того, кто в этом квартале

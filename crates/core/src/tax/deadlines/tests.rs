@@ -2001,6 +2001,196 @@ fn a_closing_code_before_leaving_micro_has_no_turnover_deadlines() {
     assert_eq!(got, expected);
 }
 
+/// Заявление о налоге с оборота после ухода с микропредпринимательства, чей срок
+/// прошёл (KV-182): строка остаётся на экране сроков до конца года после года
+/// ухода — поданное отмечают и поправляют и тогда.
+///
+/// Ушёл 10 августа 2026 года: 20 и 5 млн, больше 24 млн. 20-й день после — 30
+/// августа, воскресенье, срок — понедельник 31-го: в сам этот день заявление — в
+/// списке сроков, с 1 сентября — здесь, по 31 декабря 2027 года, а с 1 января
+/// 2028-го его нет. Отмеченное 20 и 31 августа сделано; 1 сентября — поздно, 5
+/// августа — до ухода, и такое не учитывается (НК, ст. 254, ч. 1, п. 4): не
+/// сделано, но строка есть — день можно поправить.
+///
+/// Ушёл 21 декабря: 10 января 2027 года — воскресенье, срок — 11-е, а год строки —
+/// год ухода. Ушёл и в 2026-м, и в 2027-м (46 и 5 млн, больше 50 млн) — строк две,
+/// по годам. Не ушёл, ушёл по закрывающему коду (заявления у такого нет) или
+/// снял отметку года — ни одной. Дни недели — по календарю Python.
+#[test]
+fn an_application_after_micro_is_marked_until_the_end_of_the_next_year() {
+    let rows = |profile: &ProfileData, operations: &[Operation], today: Date| {
+        let books = Books {
+            operations,
+            ..books(Some(profile), &[])
+        };
+        after_micro_passed(books, today)
+            .iter()
+            .map(|deadline| (deadline.kind, deadline.by_law, deadline.day, deadline.done))
+            .collect::<Vec<_>>()
+    };
+    let row = |done| {
+        vec![(
+            Kind::Application(2026),
+            day(2026, 8, 30),
+            day(2026, 8, 31),
+            done,
+        )]
+    };
+    let over = [
+        income(day(2026, 3, 1), 20_000_000),
+        income(day(2026, 8, 10), 5_000_000),
+    ];
+    let mut wrong = Vec::new();
+    let mut profile = citizen();
+    profile.micro.insert(2026);
+    for (filed, done) in [
+        (None, false),
+        (Some(day(2026, 8, 20)), true),
+        (Some(day(2026, 8, 31)), true),
+        (Some(day(2026, 9, 1)), false),
+        (Some(day(2026, 8, 5)), false),
+    ] {
+        profile.turnover_after_micro = filed.map(|day| (2026, day)).into_iter().collect();
+        for (today, want) in [
+            (day(2026, 8, 31), Vec::new()),
+            (day(2026, 9, 1), row(done)),
+            (day(2026, 12, 31), row(done)),
+            (day(2027, 1, 5), row(done)),
+            (day(2027, 12, 31), row(done)),
+            (day(2028, 1, 1), Vec::new()),
+        ] {
+            let got = rows(&profile, &over, today);
+            if got != want {
+                wrong.push(format!("подано {filed:?}, сегодня {today:?}: {got:?}"));
+            }
+        }
+    }
+    profile.turnover_after_micro.clear();
+    let december = [
+        income(day(2026, 3, 1), 20_000_000),
+        income(day(2026, 12, 21), 5_000_000),
+    ];
+    let late = vec![(
+        Kind::Application(2026),
+        day(2027, 1, 10),
+        day(2027, 1, 11),
+        false,
+    )];
+    for (today, want) in [
+        (day(2027, 1, 11), Vec::new()),
+        (day(2027, 1, 12), late.clone()),
+        (day(2027, 12, 31), late),
+        (day(2028, 1, 1), Vec::new()),
+    ] {
+        let got = rows(&profile, &december, today);
+        if got != want {
+            wrong.push(format!("ушёл в декабре, сегодня {today:?}: {got:?}"));
+        }
+    }
+    let mut twice = profile.clone();
+    twice.micro.insert(2027);
+    let both: Vec<Operation> = over
+        .iter()
+        .cloned()
+        .chain([
+            income(day(2027, 3, 1), 46_000_000),
+            income(day(2027, 8, 10), 5_000_000),
+        ])
+        .collect();
+    let got: Vec<(Kind, Date)> = after_micro_passed(
+        Books {
+            operations: &both,
+            ..books(Some(&twice), &[])
+        },
+        day(2027, 9, 1),
+    )
+    .iter()
+    .map(|deadline| (deadline.kind, deadline.day))
+    .collect();
+    if got
+        != [
+            (Kind::Application(2026), day(2026, 8, 31)),
+            (Kind::Application(2027), day(2027, 8, 30)),
+        ]
+    {
+        wrong.push(format!("ушёл в двух годах: {got:?}"));
+    }
+    let coded = ProfileData {
+        activities: vec![crate::model::activity::ActivityCode::parse("70.22.0").expect("код")],
+        ..profile.clone()
+    };
+    let unmarked = citizen();
+    for (name, profile, operations) in [
+        ("не ушёл", &profile, &over[..1]),
+        ("ушёл по коду", &coded, &over[..1]),
+        ("год не отмечен", &unmarked, &over[..]),
+    ] {
+        let got = rows(profile, operations, day(2027, 1, 5));
+        if !got.is_empty() {
+            wrong.push(format!("{name}: {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "заявление после срока: {wrong:#?}");
+}
+
+/// Прошедший срок этого заявления — только на экране сроков (KV-182): ни в
+/// списке сроков вперёд, ни в напоминаниях главного экрана, ни в сводке конторы,
+/// ни в файле календаря его нет — с отметкой, без неё и с поздним днём. А до
+/// срока, 28 августа 2026 года, неотмеченное — везде, как и было.
+#[test]
+fn a_passed_application_after_micro_is_only_on_the_deadlines_screen() {
+    use crate::tax::{calendar, summary};
+    let over = [
+        income(day(2026, 3, 1), 20_000_000),
+        income(day(2026, 8, 10), 5_000_000),
+    ];
+    let application = Kind::Application(2026);
+    let lang = Lang::Ru;
+    let seen = |profile: &ProfileData, today: Date| {
+        let books = Books {
+            operations: &over,
+            ..books(Some(profile), &[])
+        };
+        let until = today.add_days(AHEAD_DAYS).expect("день есть");
+        // Длинные строки файла сложены (RFC 5545, 3.1).
+        let file = calendar::personal(books, today, lang, calendar::APP_URL)
+            .expect("сроки впереди есть")
+            .replace("\r\n ", "");
+        [
+            between(books, today, until)
+                .iter()
+                .any(|deadline| deadline.kind == application),
+            reminders(books, today)
+                .iter()
+                .any(|reminder| reminder.deadline.kind == application),
+            summary::row(books, today)
+                .next
+                .is_some_and(|next| next.deadline.kind == application),
+            file.contains(&what(lang, application)),
+        ]
+    };
+    let mut wrong = Vec::new();
+    let mut profile = citizen();
+    profile.micro.insert(2026);
+    let before = seen(&profile, day(2026, 8, 28));
+    if before != [true; 4] {
+        wrong.push(format!("до срока: {before:?}"));
+    }
+    for filed in [None, Some(day(2026, 8, 20)), Some(day(2026, 9, 1))] {
+        profile.turnover_after_micro = filed.map(|day| (2026, day)).into_iter().collect();
+        for today in [day(2026, 9, 1), day(2027, 1, 5), day(2027, 12, 31)] {
+            let after = seen(&profile, today);
+            if after != [false; 4] {
+                wrong.push(format!("подано {filed:?}, сегодня {today:?}: {after:?}"));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "список, напоминание, сводка, календарь: {wrong:#?}"
+    );
+}
+
 /// ՍՊԸ с давней регистрацией и ответом «взаимосвязанных лиц нет» (задача
 /// 148, этап 2): о человеке в профиле ничего.
 fn llc() -> ProfileData {

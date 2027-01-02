@@ -1384,9 +1384,11 @@ macro_rules! en {
     (DeadlineApplied) => { "Application filed" };
     (DeadlineAppliedOn) => { "Application filed on {}" };
     (DeadlineAppliedLate) => { "Application filed on {}, after the deadline: the tax screen says what that means" };
+    (DeadlineAppliedEarly) => { "Application filed on {}, before you left micro-entrepreneurship: the tax screen says what that means" };
     (DeadlineMarkFiled) => { "Filed? Mark the day on the Deadlines screen." };
     (ApplyDue) => { "File the turnover tax application by {}: form 201 in the SRC system. Without it, you're a VAT payer from your registration day." };
     (ApplyMissed) => { "The turnover tax application deadline was {}. Without it, a new IE is a VAT payer from the registration day (Tax Code, Art.\u{A0}254 and\u{A0}59). Check with an accountant as soon as possible." };
+    (ApplyPassed) => { "The deadline has passed. If you filed this application, mark the day you filed it." };
     (ApplyDay) => { "Day filed" };
     (ApplyMark) => { "Filed" };
     (ApplyMarked) => { "Marked: application filed on {}. You can change the day in your profile." };

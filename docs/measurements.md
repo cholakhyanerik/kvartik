@@ -2481,3 +2481,15 @@ wasm — +0,06 с установки service worker. У 0.0.174 — 2,94 с и 2
   0.0.312 2.77, 2.71, 2.70, 2.72, 2.70 (median 2.71); run 3 (0.0.312 first) — 0.0.312 2.69, 2.69, 2.72, 2.71, 2.69 (median 2.69), the branch 2.77, 2.70, 2.69, 2.68, 2.70
   (median 2.70). The same files of 0.0.312 are back at 2.69–2.71, so the formatting has added nothing that lasts. The difference between the two builds is within the spread,
   all medians are below 2.85.
+- **KV-182, 2027-01-02 — the application after leaving micro is marked after its deadline (the branch `kv-188`, not released).** In the app: two strings in three languages,
+  a row of the deadlines screen with its words, one function of the core. The main wasm as a brotli 11 copy is 206,001 B (the branch before it, 67cd097, built the same day,
+  205,858), 34 wasm files and the styles of the first paint, 28,875 B, in both. The part with the ledger, tax and deadlines, which comes after the working screen, is
+  513,534 B instead of 508,775: the row and its words. The working screen of the phone profile, scenario `measure`, Chrome 159.0.8154.113, the order of the builds
+  alternates, nothing of ours runs beside; all rounds, s. Right after the ten checks, 19:55–19:57: run 1 (the branch before first) — the branch before 2.82, 2.82, 2.83,
+  2.80, 2.79 (median 2.82), now 2.83, 2.81, 2.81, 2.79, 2.83 (median 2.81); run 2 (now first) — now 2.80, 2.82, 2.80, 2.79, 2.84 (median 2.80), the branch before 2.87,
+  2.79, 2.79, 2.80, 2.80 (median 2.80); run 3 (the branch before first) — the branch before 2.75, 2.79, 2.75, 2.78, 2.76 (median 2.76), now 2.81, 2.77, 2.76, 2.79, 2.77
+  (median 2.77). Both builds were slower than the evening before, the old one too, so the same pair was measured once more, 19:58–20:01: run 1 (the branch before first) —
+  the branch before 2.80, 2.77, 2.76, 2.75, 2.79 (median 2.77), now 2.83, 2.78, 2.77, 2.77, 2.79 (median 2.78); run 2 (now first) — now 2.77, 2.69, 2.68, 2.67, 2.68 (median
+  2.68), the branch before 2.72, 2.65, 2.68, 2.68, 2.69 (median 2.68); run 3 (the branch before first) — the branch before 2.67, 2.68, 2.69, 2.67, 2.68 (median 2.68), now
+  2.75, 2.69, 2.68, 2.67, 2.66 (median 2.68). The last two runs are back at the numbers of 2027-01-01 (2.69–2.70): the computer was slow, not the code. The means of all 30
+  rounds are 2.75 and 2.76: the difference is within the spread, all medians are below 2.85.

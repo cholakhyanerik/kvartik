@@ -44,7 +44,9 @@
 //! о микропредпринимательстве на год и заявление о налоге с оборота после
 //! ухода с него по порогу человек отмечает «Подано» с днём на экране сроков
 //! (`ProfileData::micro_applied`, `turnover_after_micro`; задача 139): без
-//! отметки напоминание о них получал бы и тот, кто уже подал. О заявлениях
+//! отметки напоминание о них получал бы и тот, кто уже подал. Второе отмечают
+//! и после срока, до конца следующего года ([`after_micro_passed`], KV-182).
+//! О заявлениях
 //! о налоге с оборота следующих лет и годовых платежах программе никто не
 //! сообщает: у них напоминание до дня срока, а после — следующий срок.
 //!
@@ -754,34 +756,10 @@ pub fn between(books: Books<'_>, from: Date, until: Date) -> Vec<Deadline> {
                 found.push(Deadline::new(Kind::MicroAnnual(year), due));
             }
         }
-        // Перешедший порог микропредпринимательства — плательщик налога
-        // с оборота со дня превышения, если в 20 дней подаст о нём заявление,
-        // иначе НДС (НК, ст. 254, ч. 1, п. 3; ст. 59, ч. 1, п. 3). Срок — по
-        // записи `turnover_application`; налоги после ухода считает бухгалтер.
-        // Ушедшему по коду (ст. 267, ч. 5, п. 2.1) налог с оборота закрыт тем
-        // же кодом (ст. 254, ч. 3, п. 3.1), и заявления нет.
-        // Подавший отмечает его «Подано» с днём (задача 139), и подавший в срок
-        // дальше на налоге с оборота (`annual.joined`): кварталы и годовые
-        // платежи — выше.
-        let left_micro = match (annual.joined, annual.months.left) {
-            (Some(joined), _) => Some(joined.from),
-            (None, Some((left, Leaving::MicroThreshold))) => Some(left),
-            (None, _) => None,
-        };
-        // Сделан — поданным в срок: заявление до ухода не учитывается, и о
-        // новом напомнить надо (НК, ст. 254, ч. 1, п. 4; ревью задачи 139).
-        if let Some(left) = left_micro
-            && let Some(rule) = rules::on(all.turnover_application(), left)
-            && let Some(day) = left.add_days(i32::from(rule.after_days))
-        {
-            found.push(Deadline {
-                done: matches!(
-                    turnover::after_micro(books.profile, left),
-                    Some(AfterMicro::OnTime(_))
-                ),
-                ..Deadline::new(Kind::Application(year), day)
-            });
-        }
+        // Перешедший порог микропредпринимательства подаёт заявление о налоге
+        // с оборота ([`application_after_micro`]); кварталы и годовые платежи
+        // подавшего в срок — выше.
+        found.extend(application_after_micro(books.profile, &annual));
         // Отчёт об обороте за год ухода (ст. 270, ч. 1) — подаёт ли его
         // ушедший посреди года, закон прямо не говорит: срок показывается —
         // лишний срок безопаснее пропущенного (ревью задачи 139).
@@ -962,6 +940,56 @@ pub fn after_related_passed(profile: &ProfileData, today: Date) -> Option<(u16, 
             ..deadline
         },
     ))
+}
+
+/// Заявление о налоге с оборота у ушедшего с микропредпринимательства по порогу
+/// в году `annual.year`: он — плательщик налога с оборота со дня превышения,
+/// если в 20 дней подаст о нём заявление, иначе НДС (НК, ст. 254, ч. 1, п. 3;
+/// ст. 59, ч. 1, п. 3). Срок — по записи `turnover_application`; налоги после
+/// ухода без заявления считает бухгалтер. Ушедшему по коду (ст. 267, ч. 5,
+/// п. 2.1) налог с оборота закрыт тем же кодом (ст. 254, ч. 3, п. 3.1),
+/// и заявления нет. Подавший отмечает его «Подано» с днём (задача 139),
+/// и подавший в срок дальше на налоге с оборота (`annual.joined`). Сделано —
+/// поданным в срок: заявление до ухода не учитывается, и о новом напомнить надо
+/// (ст. 254, ч. 1, п. 4; ревью задачи 139).
+fn application_after_micro(
+    profile: Option<&ProfileData>,
+    annual: &annual::Annual,
+) -> Option<Deadline> {
+    let left = match (annual.joined, annual.months.left) {
+        (Some(joined), _) => joined.from,
+        (None, Some((left, Leaving::MicroThreshold))) => left,
+        (None, _) => return None,
+    };
+    let rule = rules::on(rules::armenia().turnover_application(), left)?;
+    let day = left.add_days(i32::from(rule.after_days))?;
+    Some(Deadline {
+        done: matches!(
+            turnover::after_micro(profile, left),
+            Some(AfterMicro::OnTime(_))
+        ),
+        ..Deadline::new(Kind::Application(annual.year), day)
+    })
+}
+
+/// Сроки этих заявлений, которые к дню `today` прошли, — до конца года после
+/// года ухода, по годам: ушёл и в прошлом году, и в этом — их два (KV-182).
+/// В список сроков вперёд ([`between`]) прошедший не входит, а день подачи решает
+/// весь остаток года ухода: до 0.0.313 подавший в срок, но открывший программу
+/// после него, отметить его не мог и оставался без расчёта. До конца следующего
+/// года, а не до срока IV квартала, как у ՍՊԸ ([`after_related_passed`]): перенос
+/// вычета из года ухода идёт в кварталы следующего (решение человека
+/// 2027-01-02). Строки — только экрану сроков: напоминания, сводка конторы
+/// и календарь берут сроки у [`between`].
+pub fn after_micro_passed(books: Books<'_>, today: Date) -> Vec<Deadline> {
+    let Some(profile) = books.profile else {
+        return Vec::new();
+    };
+    (today.year().saturating_sub(1)..=today.year())
+        .filter(|year| profile.micro_in(*year))
+        .filter_map(|year| application_after_micro(Some(profile), &annual::year(books, year)))
+        .filter(|deadline| deadline.day < today)
+        .collect()
 }
 
 /// Заявление о микропредпринимательстве на год `year` (задача 100): те же

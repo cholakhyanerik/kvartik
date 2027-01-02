@@ -39,6 +39,13 @@ KV-188, the rules of 2027, in the branch `kv-188` on top of 0.0.312; the number 
 - The words under the cards of the tax screen stand as separate paragraphs: they ran on as one wall of text.
 - The guides on filing, paying and the settlement document, the tax page and every rule in force stand on the editions of the laws of 2027.
 
+### Fixed
+- The day of the application for turnover tax after leaving micro-entrepreneurship could be marked only until its deadline, 20 days. Who applied in
+  time but opened the app later had no tax of the quarters until the end of the year. Now the row stays on the deadlines screen until the end of
+  the next year, and the day can be marked and corrected. A day after the deadline still sends to the accountant.
+- A day before leaving micro-entrepreneurship, marked as the day of that application, looked like a filed one, though it does not count: now the
+  row says so and leads to the tax screen.
+
 The data format is 37: an expense may have the kind `micro_services`. Earlier versions will not open a backup of this one and will say why;
 earlier backups open as before. The rules are 2027.2: the micro threshold, the expenses without a deduction and the end of a carry change from
 2027-01-01 (Tax Code, art. 258, 267 and 268; law ՀՕ-545-Ն of 2026-12-22), the acts that close both regimes are a record with no value, only for the
