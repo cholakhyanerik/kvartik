@@ -4,7 +4,30 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
-**2027-01-01, later: the letter to VCR is drafted** ([text](../letters/2027-01-01-vcr-chek-2027.ru.md)), the owner sends it. What was read for it:
+**2027-01-02, the answer of VCR** to the letter of 2027-01-01 (the owner sent it at 21:50, the answer came the next day at 16:49). In full, with the quotes:
+[docs/letters/README.md](../letters/README.md), «VCR».
+
+| Question | VCR says | What follows for us |
+|---|---|---|
+| the data of the card slip, annex 11, 12(22), from 2027-04-01 | the API has no fields for them, neither for a sale nor for a refund, and no date; the web service of ՊԵԿ takes only the sum. Not clear whether the item is about a payment on a site at all: by item 35 of the decision N 168-Ն a slip may not be made there. VCR is preparing a request to ՊԵԿ | nothing to send until ՊԵԿ explains and the API has fields. The 30 days' notice of the offer (3.4) does not hold for a change the law or ՊԵԿ asks for, and this one is such |
+| 16 digits | the numbers are as before: `fiscal` 8 digits, `srcReceiptId` the number of the receipt in the till. `fiscal` stays a string; when `srcReceiptId` stops fitting into a number, a string field comes next to it, and they write beforehand | nothing: the server keeps neither |
+| does the till work | yes, as before, though it had no receipt before 1 January; whether the new web service will need a new certificate, ՊԵԿ decides, VCR writes | the first real receipt checks the till: KV-179, step 12 of the launch |
+| 36 hours without a receipt | the till does not stop: VCR has no timer and reads annex 5, 5(12), as a rule for the offline mode. ՊԵԿ has not written so, and the item has no such words. Three receipts went through on 1 January after a pause of up to three days | goes into our own application, when one is needed |
+| the free plan | no limits now and no check of a limit in the API, so there is no answer «the limit is used up»; if limits come, 30 days' notice (3.2.3) | no change of the server |
+
+The offer is still 2.2 of 2026-12-12 (looked at on 2027-01-02). 3.2.3 says what the letter says. 3.4 has the same term and exception, but speaks of a removed function and of a change that breaks
+integrations, not of new fields; for a change the law or ՊԵԿ asks for it has no term at all.
+
+**The owner's decisions of 2027-01-02:**
+- the server, the database of orders and the policy are not changed now: the sale is closed, and the bank is reading the policy. The number of the order at the bank
+  (`bank_id`) is kept already;
+- before the first real sale the agent looks on the test gateway at what `getOrderStatusExtended.do` returns of what VCR advises to keep — number and date of the operation,
+  the masked card, the terminal, the code of the authorisation — and whether it can be asked for later by `bank_id`, and then proposes what to keep, for how long and in
+  which words of the policy (KV-179). Known from the test of 2026-11-30: the sum, the currency, the masked card and `terminalId`;
+- no explanation of ՊԵԿ by **2027-02-15** — our own application is prepared: item 12(22) for a payment on a site, and the 36 hours;
+- the words about the news of ՊԵԿ on health insurance go into 0.0.311 as they are ready; if the written answer comes before the release, the answer stands instead of them (KV-185).
+
+**2027-01-01, later: the letter to VCR is written** ([text](../letters/2027-01-01-vcr-chek-2027.ru.md)) and sent the same day. What was read for it:
 - **The data of the card slip** (annex 11, item 12(22), from 2027-04-01) are the minimal requisites of «Վճարային քարտի և էլեկտրոնային փողի անդորրագիր»: decision of the
   Central Bank N 168-Ն of 2016-10-14, item 36(1), the column «Վճարում», in the edition in force since 2026-10-02 (<https://www.arlis.am/hy/acts/231569>). Mandatory for a
   payment: number and date of the slip; the card, as far as the security rules allow; sum; currency; kind of operation; who served it (the bank and (or) the seller: name, address,

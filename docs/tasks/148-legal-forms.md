@@ -4,6 +4,13 @@
 > FEATURE_TASKS.md on 2026-12-26; «Правило N» here is the earlier numbering (the map is at the end of the rules in
 > [CLAUDE.md](../../CLAUDE.md)), «задача N» is the card KV-N. New notes go on top, in English, with a date.
 
+**2027-01-02, the leaflet of ՊԵԿ about the same news** (the link is in the [notes of KV-185](185-health-insurance-2027.md)) has four examples about employees, and they agree with what the app has
+taken in two of the five places; it is not the written answer, so nothing changes:
+- **place 2:** in examples 1–3 the employer counts and «պահելու է» — withholds — 4,800 ֏ and, for an employee insured since March 2026, 10,800 ֏ from the salary;
+- **place 3:** who gets the first salary in January 2027 is a payer from February, and that premium is due by 2027-03-20; example 3, a salary again since December 2026 — no premium for December and
+  January, the first for February;
+- places 1, 4 and 5 — not a word. In the table of the leaflet «500 001 դրամ և ավելի» has «800 դրամ»: the «10» is lost, the news says 10,800.
+
 **2027-01-01.** The application about the five places is signed through ImID and sent on 2026-12-30 at 17:04; no number yet. Letters for missing numbers go
 not before the launch, KV-179 (the owner's decision of 2027-01-01; earlier: not before line 0.3 of the plan).
 

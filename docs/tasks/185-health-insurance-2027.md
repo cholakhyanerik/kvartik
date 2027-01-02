@@ -3,6 +3,24 @@
 > Notes of the card KV-185 ([TASKS.md](../../TASKS.md)): the law, its readings, the words «было → стало», the places and the tests.
 > New notes go on top, in English, with a date.
 
+**2027-01-02.** The owner's decision: the words about the news (below, 2027-01-01) go into 0.0.311; the written answer of ՊԵԿ comes before the release — it stands instead of them.
+
+**The leaflet of ՊԵԿ, «Իրազեկման թերթիկ»** — the link «այստեղ» at the end of the news 1939
+([docx](https://www.src.am/storage/File_Link_Uploade/%D4%BB%D6%80%D5%A1%D5%A6%D5%A5%D5%AF%D5%B4%D5%A1%D5%B6%20%D5%A9%D5%A5%D6%80%D5%A9%D5%AB%D5%AF_6b339e563408e.docx), 25,035 bytes, sha256
+`8e7109c4…6a0c`, saved by ՊԵԿ on 2026-12-29; read in full on 2027-01-02). It explains the law and is neither the law nor the written answer: a source next to the news, not above it.
+Section III is about ԱՁ and notaries:
+- **who:** «2027 թվականի հունվարի 1-ից ապահովագրավճար վճարողներ են համարվում … ովքեր 2026 թվականին ունեցել են համախառն եկամուտ (իրացման շրջանառություն)» — the declared turnover
+  counts, as in the news;
+- **stopped on 2027-01-01** (an application about it was handed in): pays «գործունեությունը վերսկսելու (… հայտարարության մեջ նշված) օրվան հաջորդող ամսվանից սկսած» — and the day is the one
+  named in the application about the resumption;
+- **when:** the same words as in the news, «մինչև ապահովագրավճար վճարողի կարգավիճակ ստանալու ամսվան հաջորդող յուրաքանչյուր ամսվա 20-ը». **The first day of payment of an ԱՁ is not named.**
+- **example 5:** 1,000,000 ֏ in 2025, not a payer in 2026; 1,500,000 ֏ in 2026 — a payer in 2027, 10,800 ֏ a month «մինչև յուրաքանչյուր ամսվա 20-ը». No threshold, and again no first day;
+- **example 6:** not a payer in 2026, 4,000,000 ֏ in 2026, stopped on 2026-10-01, resumes on 2027-05-05: premiums «հաշվարկվելու են և վճարվելու գործունեությունը վերսկսելու ամսվան հաջորդող
+  ամսվանից՝ հունիսից» — counted and paid from June. This is the line of KV-185 about those who stopped before 2027: the first month is June, and the app counts it so. Whether the money for
+  June is due by 20 June or, as the app names it, by 20 July, the leaflet does not say: for them too there are two days until the answer.
+
+Nothing changes in the words of 0.0.311: «заплатите до 20.01.2027» is the safe day under every reading.
+
 **2027-01-01, later: the words about the news of ՊԵԿ, for the release day of 0.0.311** (the owner's decision of the same day; KV-90 puts them in, the branch `0.0.311` is not
 touched before). A new key, `GuideHealthSrcNews`: a paragraph of its own right under `GuideHealthReading`, so on `/health-insurance/` and under the table of `/deadlines/`.
 

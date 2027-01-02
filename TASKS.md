@@ -16,7 +16,7 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
   stands under *Waiting*.
 - «задача 90» in older texts is KV-90, and KV-90a a piece of it. Numbers that moved into another epic on 2026-12-29: 102, 166, 167 → 78 ·
   145, 146 → 144 · 181 → 182 · 184 → 179 · 187 → 186 · 189, 190, 191 → 185. 36 and 193 (texts, reels, publishing) left the board on 2027-01-01: the
-  owner does it apart ([docs/tasks/036-channels.md](docs/tasks/036-channels.md)). **Next free number: KV-197.**
+  owner does it apart ([docs/tasks/036-channels.md](docs/tasks/036-channels.md)). **Next free number: KV-198.**
 
 ## Calendar
 
@@ -33,6 +33,8 @@ All open work as epics, most important first. How the board is kept: `.claude/ru
 - **2027-02-01** the last day for the rules of 2027 on the site (0.0.313), also when the bank is silent (the owner's decision, 2027-01-01); 0.0.311 and 0.0.312 go before them: KV-90, KV-182
 - **2027-02-01** the day ՀՕ-385-Ն was to change article 150 of the Tax Code: on 2026-12-22 it was moved to 2029-01-01; the edition of that day is looked at all the same
 - **2027-02-10** the application to ՊԵԿ about 2027 asks for the answer to its first question by this day, micro in 2027 after 24–50 million ֏ in 2026: KV-151
+- **2027-02-15** no explanation of ՊԵԿ about the data of a card in a receipt — our own application is prepared: annex 11, 12(22), for a payment on a site, and a till that is
+  silent for 36 hours: KV-179
 - **2027-02-22** the last day of the application for micro-entrepreneurship in 2027, and until the release the site says 24 million ֏ instead of 50: KV-182
 - **2027-04-01** receipts for payments without cash carry the data of the card slip, six exemptions from ՀԴՄ end: KV-179
 - **2027-04-20** the return for Q1, the first by the rules of 2027: they are on the site before it: KV-182
@@ -69,9 +71,10 @@ test address» on previews, health insurance (KV-185). It ships together with th
       are shown to the owner before the release
 - [ ] `main` merged into the branch once more, no rewriting of history; `after-yes.patch` applied, `vstavit-den.mjs` run: the day of the
       edition is the day of the push, Yerevan
-- [ ] the words on health insurance name the news of ՊԵԿ of 2026-12-29 (<https://www.src.am/am/getNews/1939>): first day 2027-02-20, payers are ԱՁ with income in 2026; its
-      written answer is awaited, and paying by 2027-01-20 is safer (the owner's decision, 2027-01-01). The words in three languages, the place and the tests are ready in the
-      [notes of KV-185](docs/tasks/185-health-insurance-2027.md), on top
+- [ ] the words on health insurance name the news of ՊԵԿ of 2026-12-29 (<https://www.src.am/am/getNews/1939>): payers are ԱՁ with income in 2026, and the premium is due by the 20th of
+      each month after the one in which they became payers. That gives 2027-02-20 as the first day; the news itself does not name it. The written answer is awaited, and paying by
+      2027-01-20 is safer. The owner's decision of 2027-01-02: these words go into 0.0.311; the written answer comes before the release — it stands instead of them. The words in
+      three languages, the place and the tests are ready in the [notes of KV-185](docs/tasks/185-health-insurance-2027.md), on top
 - [ ] the note «Для проверки» still names the current VCR offer and DPA (2.2 and 1.1 of 2026-12-12, checked 2026-12-27); the servers of VCR in
       Germany are on the page already (the owner's «да», 2026-12-27; the Agency's list ԱՏՊԳ-001/26, item 9)
 - [ ] the day and a line about the policy in CHANGELOG.md and `notes.json`; `security-server.md` and `features/site-buy.md`
@@ -104,19 +107,17 @@ and services of micro-entrepreneurs deducted.
 
 **Needs first**
 - release 0.0.311 is on the site (KV-90)
-- the owner's «да» to each release of its own: 0.0.312, 0.0.313, 0.0.314. The words of the rules of 2027, their «What's new» and the three readings of the law are accepted
-  (2027-01-01); of the two texts written that day, `RegimeBans` and `TaxCarryKept`, and of one sentence of «What's new» made exact the owner has the report
+- the owner's «да» to each release of its own: 0.0.312, 0.0.313, 0.0.314. The words of the rules of 2027 and the three readings of the law are accepted (2027-01-01), and so
+  are `RegimeBans` and `TaxCarryKept`, each in both its places, and the corrected third sentence of «What's new» (2027-01-02). Waits for the owner's «да»: the words of the
+  application marked after its deadline and the fourth point of «What's new», in the [notes](docs/tasks/188-rules-2027.md), on top
 
 **To do**
 - [ ] `main` merged into `0.0.312`, the day in CHANGELOG.md and `notes.json`; the ten checks again on the merged code; the format goes from 35 to 36, and
       the sample `v36` is in the branch
 - [ ] the rules of 2027, version 0.0.313, right after it, on the site by 2027-02-01: `main` merged into `kv-188`, the number and the day, the lines of «Unreleased» in
-      CHANGELOG.md, the note for `notes.json` (accepted, in the notes of KV-188); the format goes from 36 to 37, the sample `v37` is in the branch; the ten checks; the branch is
-      deleted on the owner's word
-- [ ] `bug`, waits for the owner's word, since it turns quarters «with the accountant» into counted ones: the application for turnover tax after leaving micro can be
-      marked «Подано» only until its deadline, 20 days (`deadlines::between`, since 0.0.243), and the tax screen sends there later too. Who applied in time and opens the app after it
-      has no numbers for the rest of the year. The cure is the one companies have (`after_related_passed`), but the row stays through the next year, not until the return for Q4:
-      for those who left in 2026 that day, 2027-01-20, is before the release, and their carry goes on into 2027. A red test first. Advice: in 0.0.313
+      CHANGELOG.md, the note for `notes.json` in four points (in the notes of KV-188); the format goes from 36 to 37, the sample `v37` is in the branch; the ten checks; the
+      branch is deleted on the owner's word. Since 2027-01-02 the branch has the cure of the bug with «Подано» too: the application for turnover tax after leaving micro is
+      marked and corrected after its deadline, until the end of the next year (`deadlines::after_micro_passed`)
 - [ ] dependencies, version 0.0.314, skill `update-deps`. Seen on 2026-12-29: `wasm-bindgen` 0.2.131 with `js-sys` and `web-sys` 0.3.108,
       `wasm-bindgen-futures` 0.4.81, `wasm-bindgen-test` 0.3.81, `uuid` 1.30.0; Trunk 0.22.3 is installed, the project says 0.22.2. Versions and
       sums in `ci.yml`, `Trunk.toml`, README.md. By 2027-01-01 — `wasm-bindgen` 0.2.132, `js-sys` and `web-sys` 0.3.109, `uuid` 1.30.1. An update is a version of
@@ -127,7 +128,8 @@ and services of micro-entrepreneurs deducted.
 - [ ] references to `features/deploy.md`, `site.md`, `storage.md`, `tax.md` name the file where the section lives now
 
 **Done when**
-- all versions are on the site, CI is green, a measurement stands next to 0.0.311; the profile on the live site says 50 million ֏ for 2027
+- all versions are on the site, CI is green, a measurement stands next to 0.0.311; the profile on the live site says 50 million ֏ for 2027, and who left micro in 2026 and applied in
+  time can mark the day on the deadlines screen
 - a test keeps the old numbers out, and the map is gone from CLAUDE.md
 
 ## Waiting for the owner
@@ -159,12 +161,14 @@ rules of 2027, and it is the day the beta ends (the owner's decision, 2027-01-01
 - [ ] agent: `LIVE_GATEWAYS` and the production `EPG_URL` in one version, the same address in both `wrangler.toml`; the words approved on
       2026-12-25: `BuyCardSoon`, `BuyHow`, `LicenseMoveKey`, `BuyDescription`; no `BuyTransferWorks`; README.md, the plan row 1.0 and the
       comments that say «closed». The transfer stays as the second way
-- [ ] owner sends the letter to VCR, the [draft](docs/letters/2027-01-01-vcr-chek-2027.ru.md) is ready: decision N 1976-Ն of 2027 — the data of the card slip in the receipt from
-      2027-04-01, 16 digits in the numbers of a receipt, the conclusion of ՊԵԿ on their integration program, a till that is silent for 36 hours, the limits of the free plan
-- [ ] agent, by the answer and before 2027-04-01: the server keeps what the bank says about the card payment and passes it with the sale; which data — the notes of KV-90, on top
-- [ ] agent: the answer of VCR about the limits of the free plan is in the notes (asked 2026-12-27, none by 2026-12-30: a paid order would get its key but
-      no receipt; the questions — [docs/letters/README.md](docs/letters/README.md), «VCR»); an answer code the server does not know — a change
-      of the server
+- [ ] the data of the card slip in the receipt (decision N 1976-Ն, annex 11, 12(22), from 2027-04-01): we wait for the explanation of ՊԵԿ and for fields in the API of VCR. On
+      2027-01-02 VCR answered that it has none and no date, and that it is not clear whether the item is about a payment on a site ([notes of KV-90](docs/tasks/090-card-payments.md), on
+      top). Until then the server, the database of orders and the policy stay as they are (the owner's decision, 2027-01-02)
+- [ ] agent, before the first real sale: which of the data VCR advises to keep — number and date of the operation, the masked card, the terminal, the code of the authorisation —
+      does `getOrderStatusExtended.do` return on the test gateway, and can they be asked for later by `bank_id`, which the server keeps. Then a proposal to the owner: what to
+      keep, for how long, and in which words of the policy
+- [ ] owner, on the day of the launch, before the version that opens the payment: the first real receipt, a small sale and its refund at once. Where to make it and what to check —
+      the [notes](docs/tasks/179-buyer-account.md), «Запуск — шаги человека», step 12. No real receipt before that day (the owner's decision, 2027-01-02)
 - [ ] owner: secret `ACCOUNTS` = `on` in Production, and right after it «Re-run all jobs» of the last CI run on `main`, not «Retry deployment»:
       until then the rates do not deploy; the same payment secrets go to the Worker `kvartik-orders` only after it is deployed with the
       production address
@@ -182,6 +186,8 @@ rules of 2027, and it is the day the beta ends (the owner's decision, 2027-01-01
   Postmaster Tools may be added without it
 - the Ministry of Economy (№ 2460614, no answer by 2026-12-30) names another receipt code: `RECEIPT.code`, and `RECEIPT.version` + 1, after asking
   the owner
+- VCR writes that the numbers of receipts change or that the till needs a new certificate (ՊԵԿ decides, the answer of 2027-01-02): the server keeps neither number, and a
+  certificate is the owner's step in the cabinets of ՊԵԿ and VCR
 - VCR asks to accept a new version of the offer at sign-in (2.2 is accepted, by 2026-12-26): its number and day are written here first, the agent
   reads what changed; not accepted in 60 days, it may end the agreement with 30 days' notice, and there would be no receipts
 - a second secret over the password hash («перец»): the agent's proposal, the owner has not decided
@@ -219,7 +225,9 @@ is open. The first request from outside came on 2026-12-27. Notes: [docs/tasks/1
 - owner: the words of the payroll screens, looked at apart from the letter
 
 **To do**
-- [ ] the five places by the answer of ՊԵԿ, when it differs from what the app has taken: `payroll_health` of `am.json` and `tax/payroll.rs`
+- [ ] the five places by the answer of ՊԵԿ, when it differs from what the app has taken: `payroll_health` of `am.json` and `tax/payroll.rs`. The leaflet of ՊԵԿ of 2026-12-29 agrees
+      with two of them ([notes](docs/tasks/148-legal-forms.md), on top)
+- [ ] a company's application for the first year without a link, after its deadline: the calm words and the empty day that the same row of an ԱՁ has since KV-182
 - [ ] `EmployeeHiredHint` («подайте в системе ՊԵԿ заявку о регистрации нового работника») fits an electronic labour contract too: there the system fills the
       application in, and the employer adds what is missing and hands it in (N 410-Ն, 9 and 10; the notes of 2026-12-30)
 - [ ] «Профиль ИП», «ИП в программе», «Добавить ИП», `LlcAccounting`, `AnnualOrganization`, `CalendarSubscribeHint` («сроки всех ИП») fit a
@@ -359,7 +367,8 @@ two ways; the words of 0.0.311 do not wait for the answer, and neither the site 
 **To do**
 - [ ] by the answer: `GuideHealthAnswer`, `GuideHealthReading`, `DeadlineSafe*`, `CalendarSafeAbout`, and `deadlines::safe` when a day changes; the paragraph about the news of ՊԵԿ
       (`GuideHealthSrcNews`, put in by KV-90) goes away
-- [ ] an entrepreneur who stopped before 2027-01-01 and resumed later: the first premium has two dates for them too, the app names one
+- [ ] an entrepreneur who stopped before 2027-01-01 and resumed later: the first premium has two dates for them too, the app names one. The leaflet of ՊԵԿ of 2026-12-29 (example 6:
+      stopped on 2026-10-01, resumes on 2027-05-05) says «from June», as the app counts; by 20 June or by 20 July it does not say ([notes](docs/tasks/185-health-insurance-2027.md), on top)
 - [ ] `/deadlines/` and `/health-insurance/` for a year without a first premium: from 2027-11-01 the first would still advise «первый — до 20.01.2027»,
       the second would lose its answer (`deadlines::safe` exists for the first year only; the tests with numbers written by hand turn red)
 - [ ] from 2028-01-01 the state pays for two more groups (45(1)(7) «ա»), and by 46(5) the law covers a disability without the new assessment only
@@ -480,9 +489,8 @@ the hooks work there.
 done in the branch `kv-188` (KV-182). Notes: [questions 22–24](docs/tasks/151-micro-threshold.md), [the law of 2027](docs/tasks/188-rules-2027.md).
 
 **Needs first**
-- owner: signs and sends the application ([text](docs/letters/2027-01-01-pek-mikro-2027.hy.md), [translation](docs/letters/2027-01-01-pek-mikro-2027.ru.md); the PDF is in the folder of
-  letters). It is urgent: the first question is about the application for 2027, due on 2027-02-22, and its answer is asked for by 2027-02-10
-- the answer of ՊԵԿ
+- the answer of ՊԵԿ to the application ([text](docs/letters/2027-01-01-pek-mikro-2027.hy.md), [translation](docs/letters/2027-01-01-pek-mikro-2027.ru.md)), signed and sent on 2027-01-01 at
+  22:09; no registration number yet. The first question is about the application for 2027, due on 2027-02-22: its answer is asked for by 2027-02-10
 
 **To do**
 - [ ] question 1, micro in 2027 after 24–50 million ֏ in 2026: the app says «yes, 50 million» (the owner's decision, 2027-01-01). The answer is «no» — last year's turnover is compared with
@@ -502,3 +510,5 @@ done in the branch `kv-188` (KV-182). Notes: [questions 22–24](docs/tasks/151-
 - **KV-196** · The line under the tax of a quarter names the deduction too. Since 0.0.47 a quarter of one kind of activity says «доход 5 000 000 ֏ × 10 %»
   (`Subtitle::One`), also when expenses or a carry lowered the tax to 225 000 ֏: the two do not agree, and the reason is only in «Как посчитали». New words in
   three languages are the owner's
+- **KV-197** · Name every quarter a late mark brings to life. Marked in January 2027 that the application was filed on time in August, an entrepreneur gets the tax of Q3 2026 too, whose
+  return was due on 2026-10-20, and only the tax screen shows it: the main screen and the reminders speak of the last quarter alone, as always. New words are the owner's
